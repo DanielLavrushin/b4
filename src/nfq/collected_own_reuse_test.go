@@ -96,23 +96,53 @@ func TestAnOrdinaryConsumerNeverGetsAddressesAProducerCollectedForItself(t *test
 	}
 }
 
-func TestAProducerForItselfIsOwnedOnlyByItsCompanion(t *testing.T) {
+func TestAnOwnReuseSetWhoseReuseCannotRunWatchesNothing(t *testing.T) {
+	for name, withConsumer := range map[string]bool{"alone": false, "next to a Use collected IPs set": true} {
+		t.Run(name, func(t *testing.T) {
+			sets := []*config.SetConfig{ownReuseProducer()}
+			if withConsumer {
+				sets = append([]*config.SetConfig{readyConsumer(true)}, sets...)
+			}
+			r := newCollectReadyRig(t, sets...)
+			r.w.getConfig().Queue.Mark = 0x48000
+			r.p.collectedBase.Queue.Mark = 0x48000
+			if reason := r.p.collectedBase.WSReuseInactiveReason(); reason != "queue_mark" {
+				t.Fatalf("setup: inactive reason %q", reason)
+			}
+			for i, sport := range []uint16{42000, 42001} {
+				r.w.ProcessPacket(silentHelloFrom(sport))
+				if r.watched(sport) {
+					t.Errorf("the ClientHello from port %d is watched although the set's reuse cannot run, so nothing it finds can be collected", sport)
+				}
+				r.stamp()
+				r.serverSends(t, sport, 0x10, nil)
+				r.sweep(time.Duration(2+3*i) * time.Second)
+				r.at(time.Duration(3+3*i) * time.Second)
+			}
+			if r.collected() != 0 {
+				t.Fatal("an address was collected for a companion that cannot run here")
+			}
+			if got := r.p.CollectedState().Unowned; got != 0 {
+				t.Fatalf("unowned = %d, want 0: an address the set could never collect is not a collection no set took", got)
+			}
+			if state := r.p.CollectedState(); state.Idle != "reuse_inactive" || state.Active {
+				t.Fatalf("state %+v, want inactive with idle reuse_inactive", state)
+			}
+		})
+	}
+}
+
+func TestAPlainProducerNextToAnOwnReuseSetWhoseReuseCannotRunStillCollects(t *testing.T) {
 	consumer := readyConsumer(true)
-	r := newCollectReadyRig(t, consumer, ownReuseProducer())
+	r := newCollectReadyRig(t, consumer, readyProducer(), ownReuseProducer())
 	r.w.getConfig().Queue.Mark = 0x48000
 	r.p.collectedBase.Queue.Mark = 0x48000
-	if reason := r.p.collectedBase.WSReuseInactiveReason(); reason != "queue_mark" {
-		t.Fatalf("setup: inactive reason %q", reason)
-	}
 	collectTwice(t, r)
-	if r.collected() != 0 {
-		t.Fatal("an ordinary consumer took an address the producer collects only for its own companion, which cannot run here")
+	if r.collected() != 1 {
+		t.Fatalf("%d addresses collected by the plain producer, want 1", r.collected())
 	}
-	if got := r.p.CollectedState().Unowned; got != 1 {
-		t.Fatalf("unowned = %d, want the one address no set takes", got)
-	}
-	if state := r.p.CollectedState(); state.Idle != "reuse_inactive" || state.Active {
-		t.Fatalf("state %+v, want inactive with idle reuse_inactive", state)
+	if got := viewSet(r.w.getConfig(), consumer.Id).Targets.CollectedIPs; len(got) != 1 {
+		t.Fatalf("the consumer holds %v, want the plain producer's address", got)
 	}
 }
 
