@@ -40,7 +40,7 @@ func TestOwnReuseTopicNamesEveryConditionOfThePredicate(t *testing.T) {
 		"tcp.ip_block_detect on with action collect and tcp.wssize_reuse.enabled, and no targets.use_collected_ips",
 		"An address it collects goes to its own reuse relay only",
 		"A set with targets.use_collected_ips never gets the addresses this set collected",
-		fmt.Sprintf("a queue.mark overlapping 0x%x, reuse does nothing: the set collects nothing", config.SelfDialRelayMark),
+		fmt.Sprintf("a queue.mark overlapping 0x%x, reuse does nothing: the set watches and collects nothing", config.SelfDialRelayMark),
 	} {
 		if !strings.Contains(facts, want) {
 			t.Errorf("%s does not say %q: %s", ownReuseTopic, want, facts)
