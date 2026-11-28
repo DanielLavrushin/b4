@@ -361,7 +361,7 @@ func (w *Worker) watchHelloSilence(cfg *config.Config, set *config.SetConfig, pk
 		}
 	}
 	if h.collect {
-		if set.Targets.UseCollectedIPs || h.tun || hostAddress(pkt.src) || h.scope != nil && h.scope.router {
+		if set.Targets.UseCollectedIPs || set.ReusesOwnCollected() && dport != 443 || h.tun || hostAddress(pkt.src) || h.scope != nil && h.scope.router {
 			return
 		}
 		if _, ok := eligibleCollectedIP(h.dst); !ok {

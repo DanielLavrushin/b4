@@ -116,6 +116,43 @@ func TestAProducerForItselfIsOwnedOnlyByItsCompanion(t *testing.T) {
 	}
 }
 
+func helloTo(sport, dport uint16) []byte {
+	raw := silentHelloFrom(sport)
+	raw[22], raw[23] = byte(dport>>8), byte(dport)
+	return raw
+}
+
+func TestAnOwnReuseSetWatchesNoClientHelloOffPort443(t *testing.T) {
+	for _, own := range []bool{true, false} {
+		var sets []*config.SetConfig
+		producer := readyProducer()
+		if own {
+			producer = ownReuseProducer()
+		} else {
+			consumer := readyConsumer(false)
+			consumer.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
+			consumer.TCP.WSSizeReuse.Enabled = true
+			sets = append(sets, consumer)
+		}
+		producer.TCP.DPortFilter = "443,8443"
+		producer.TCPPortRanges = config.ParsePortRanges("443,8443")
+		r := newCollectReadyRig(t, append(sets, producer)...)
+		r.w.getConfig().BuildTCPPortMap()
+		if !r.w.getConfig().IsTCPPort(8443) {
+			t.Fatal("setup: 8443 is not captured")
+		}
+		r.w.ProcessPacket(helloTo(42010, 8443))
+		watched := r.watched(42010)
+		r.hello(t, 42011)
+		if own && watched {
+			t.Error("a set that reuses its own addresses watches a ClientHello to port 8443, where its relay can never take the next connection")
+		}
+		if !own && !watched {
+			t.Error("control: a plain Collect set no longer watches a ClientHello to port 8443")
+		}
+	}
+}
+
 func TestAPlainProducerNextToAnOwnReuseSetNamesTheMissingConsumer(t *testing.T) {
 	buf := captureLog(t)
 	r := newCollectReadyRig(t, readyProducer(), ownReuseProducer())
