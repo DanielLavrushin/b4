@@ -107,6 +107,7 @@ import {
   groupDrop,
   leanOf,
   nearestSlot,
+  rowLeans,
   setBlocks,
 } from "@models/setGroups";
 import { telegramSetId, telegramSetProblem } from "@models/telegramSet";
@@ -596,6 +597,10 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
       y: session.origin.y + event.delta.y,
     };
     const slot = nearestSlot(center, session.slots);
+    const rect = session.slots[slot];
+    const leans = table
+      ? rowLeans(center, rect, session.visible[slot] === session.activeId)
+      : { lean: leanOf(center, rect, session.vertical), side: undefined };
     const next =
       session.kind === "group"
         ? {
@@ -607,10 +612,8 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
             session.visible,
             session.activeId,
             slot,
-            leanOf(center, session.slots[slot], session.vertical),
-            table
-              ? leanOf(center, session.slots[slot], session.vertical, 0)
-              : undefined,
+            leans.lean,
+            leans.side,
           );
     if (dropRef.current && sameDrop(dropRef.current, next)) return;
     dropRef.current = next;

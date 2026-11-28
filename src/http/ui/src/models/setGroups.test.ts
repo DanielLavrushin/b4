@@ -7,6 +7,7 @@ import {
   nearestSlot,
   normalizeSetGroup,
   parseSetsImport,
+  rowLeans,
   setBlocks,
   setFileName,
   setGroupFileName,
@@ -118,6 +119,37 @@ void test("the facing half decides nothing for a set of that group or between tw
   assert.equal(row("a:yt b:dc x", "x", 1, 0, -1), "a:yt x b:dc");
   assert.equal(row("a:yt b:dc x", "x", 1, 0, 1), "a:yt x b:dc");
   assert.equal(row("a b x", "x", 1, 0, 1), "a x b");
+});
+
+const ROW = 44;
+
+const dragged = (spec: string, id: string, slot: number, dy: number) => {
+  const sets = list(spec);
+  const ids = sets.map((set) => set.id);
+  const rect = { left: 0, top: slot * ROW, width: 800, height: ROW };
+  const center = { x: 400, y: slot * ROW + ROW / 2 + dy };
+  const { lean, side } = rowLeans(center, rect, ids.indexOf(id) === slot);
+  const result = cardDrop(sets, ids, id, slot, lean, side);
+  return spell(spec, result.ids, id, result.group);
+};
+
+void test("a table row released a few pixels from where it was keeps its group", () => {
+  assert.equal(dragged("a:yt b:yt q", "b", 1, 8), "a:yt b:yt q");
+  assert.equal(dragged("a:yt b:yt q", "b", 1, 14), "a:yt b:yt q");
+  assert.equal(dragged("a:yt b:yt q", "a", 0, -8), "a:yt b:yt q");
+  assert.equal(dragged("a:yt b:yt q", "q", 2, -8), "a:yt b:yt q");
+  assert.equal(dragged("a:yt b:yt q", "q", 2, -14), "a:yt b:yt q");
+});
+
+void test("a table row leaning well out of its own place still changes its group", () => {
+  assert.equal(dragged("a:yt b:yt q", "b", 1, 16), "a:yt b q");
+  assert.equal(dragged("a:yt b:yt q", "a", 0, -16), "a b:yt q");
+  assert.equal(dragged("a:yt b:yt q", "q", 2, -16), "a:yt b:yt q:yt");
+});
+
+void test("in another row's place a table row joins a group from the facing half", () => {
+  assert.equal(dragged("x c a:yt b:yt", "x", 1, 2), "c x:yt a:yt b:yt");
+  assert.equal(dragged("x c a:yt b:yt", "x", 1, -2), "c x a:yt b:yt");
 });
 
 void test("a set of a group reorders inside it, up to its first and last place", () => {

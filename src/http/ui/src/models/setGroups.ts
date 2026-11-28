@@ -46,6 +46,7 @@ export interface DropResult {
 
 const GROUP_BLOCK_PREFIX = "group:";
 const LEAN_REACH = 0.15;
+const ROW_HOME_REACH = 1 / 3;
 
 export const MAX_SET_GROUP_CHARS = 64;
 
@@ -108,6 +109,17 @@ export function leanOf(
   const reach = reachShare * (vertical ? slot.height : slot.width);
   if (offset < -reach) return -1;
   return offset > reach ? 1 : 0;
+}
+
+export function rowLeans(
+  center: Point,
+  slot: SlotRect,
+  home: boolean,
+): { lean: Lean; side: Lean } {
+  return {
+    lean: leanOf(center, slot, true, home ? ROW_HOME_REACH : LEAN_REACH),
+    side: leanOf(center, slot, true, 0),
+  };
 }
 
 const runEnds = (list: GroupedSet[], index: number): [number, number] => {
