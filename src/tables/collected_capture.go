@@ -51,11 +51,11 @@ func captureCollectedPoolOf(cfg *config.Config) *captureCollectedPool {
 				family = 1
 			}
 			pool.addrs[family] = append(pool.addrs[family], raw)
-			if producer := config.ProducerSetID(set.Id); producer != set.Id {
+			if config.ProducerSetID(set.Id) != set.Id {
 				if pool.by == nil {
 					pool.by = make(map[string]string)
 				}
-				pool.by[raw] = producer
+				pool.by[raw] = set.Id
 			}
 		}
 	}

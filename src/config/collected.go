@@ -199,13 +199,14 @@ func (c *Config) WithCollectedIPsFrom(ips []string, producers map[string]string)
 		copySet.Targets.CollectedIPs = nil
 		if set.Enabled && set.Targets.UseCollectedIPs && !c.Queue.IsDiscovery {
 			copySet.Targets.CollectedIPs = c.collectedFor(set, ips, func(raw string) bool {
-				_, scoped := own[producers[raw]]
-				return !scoped
+				producer := producers[raw]
+				_, scoped := own[producer]
+				return !scoped && ProducerSetID(producer) == producer
 			})
 		}
 		if set.ReusesOwnCollected() && own[set.Id] {
 			companion := reuseCompanion(set)
-			companion.Targets.CollectedIPs = c.collectedFor(companion, ips, func(raw string) bool { return producers[raw] == set.Id })
+			companion.Targets.CollectedIPs = c.collectedFor(companion, ips, func(raw string) bool { return ProducerSetID(producers[raw]) == set.Id })
 			companions = append(companions, companion)
 			if set.DeclaresIPTargets() {
 				copySet.MSSClamp.Enabled = false

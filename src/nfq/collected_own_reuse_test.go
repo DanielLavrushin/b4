@@ -116,6 +116,73 @@ func TestAProducerForItselfIsOwnedOnlyByItsCompanion(t *testing.T) {
 	}
 }
 
+func TestAnAddressCollectedForOwnReuseNeverReachesAConsumerAfterTheSetChanges(t *testing.T) {
+	for name, edit := range map[string]func(*config.Config){
+		"disabled": func(c *config.Config) { viewSet(c, "own-video").Enabled = false },
+		"deleted": func(c *config.Config) {
+			c.Sets = slices.DeleteFunc(c.Sets, func(s *config.SetConfig) bool { return s.Id == "own-video" })
+		},
+		"reuse off":   func(c *config.Config) { viewSet(c, "own-video").TCP.WSSizeReuse.Enabled = false },
+		"collect off": func(c *config.Config) { viewSet(c, "own-video").TCP.IPBlockDetect.Enabled = false },
+	} {
+		t.Run(name, func(t *testing.T) {
+			consumer := readyConsumer(true)
+			r := newCollectReadyRig(t, consumer, ownReuseProducer())
+			collectTwice(t, r)
+			if r.collected() != 1 {
+				t.Fatalf("setup: %d addresses collected, want 1", r.collected())
+			}
+			r.p.configMu.Lock()
+			base := r.p.collectedBase.Origin().Clone()
+			r.p.configMu.Unlock()
+			next := base.Clone()
+			edit(next)
+			if err := r.p.UpdateConfig(next); err != nil {
+				t.Fatal(err)
+			}
+			if got := viewSet(r.w.getConfig(), consumer.Id).Targets.CollectedIPs; len(got) != 0 {
+				t.Fatalf("right after the save the consumer takes %v, which the set collected for its own reuse", got)
+			}
+			r.sweep(10 * time.Second)
+			if got := viewSet(r.w.getConfig(), consumer.Id).Targets.CollectedIPs; len(got) != 0 {
+				t.Fatalf("after the next pass the consumer takes %v, which the set collected for its own reuse", got)
+			}
+			if name == "deleted" {
+				return
+			}
+			if err := r.p.UpdateConfig(base.Clone()); err != nil {
+				t.Fatal(err)
+			}
+			if companion := viewSet(r.w.getConfig(), config.CompanionSetID("own-video")); companion == nil || len(companion.Targets.CollectedIPs) != 1 {
+				t.Fatalf("with the set back in its mode its companion holds %v, want the address it collected", companion)
+			}
+		})
+	}
+}
+
+func TestAPlainProducersAddressesStaySharedAfterItIsDisabled(t *testing.T) {
+	consumer := readyConsumer(true)
+	r := newCollectReadyRig(t, consumer, readyProducer())
+	collectTwice(t, r)
+	if r.collected() != 1 {
+		t.Fatalf("setup: %d addresses collected, want 1", r.collected())
+	}
+	r.p.configMu.Lock()
+	next := r.p.collectedBase.Origin().Clone()
+	r.p.configMu.Unlock()
+	for _, s := range next.Sets {
+		if s.Id != consumer.Id {
+			s.Enabled = false
+		}
+	}
+	if err := r.p.UpdateConfig(next); err != nil {
+		t.Fatal(err)
+	}
+	if got := viewSet(r.w.getConfig(), consumer.Id).Targets.CollectedIPs; len(got) != 1 {
+		t.Fatalf("the consumer holds %v after the plain producer was disabled, want the shared pool as before", got)
+	}
+}
+
 func helloTo(sport, dport uint16) []byte {
 	raw := silentHelloFrom(sport)
 	raw[22], raw[23] = byte(dport>>8), byte(dport)

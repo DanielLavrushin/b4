@@ -35,12 +35,20 @@ const (
 
 type collectedCandidate struct {
 	setID     string
+	own       bool
 	host      string
 	port      uint16
 	at        time.Time
 	published uint64
 	lateNoted bool
 	drop      bool
+}
+
+func collectedProducerKey(setID string, own bool) string {
+	if own {
+		return config.CompanionSetID(setID)
+	}
+	return setID
 }
 
 func (c collectedCandidate) until() time.Time {
@@ -406,7 +414,7 @@ func (p *Pool) CollectedState() metrics.CollectedList {
 func (p *Pool) collectedProducersLocked() map[string]string {
 	by := make(map[string]string, len(p.collected))
 	for addr, candidate := range p.collected {
-		by[addr.String()] = candidate.setID
+		by[addr.String()] = collectedProducerKey(candidate.setID, candidate.own)
 	}
 	return by
 }
@@ -469,7 +477,7 @@ func (p *Pool) ownCollected(w *Worker, fresh []helloWatch) ([]helloWatch, *colle
 		}
 		addr, _ := eligibleCollectedIP(h.dst)
 		if _, pooled := by[addr.String()]; !pooled {
-			by[addr.String()] = h.setID
+			by[addr.String()] = collectedProducerKey(h.setID, cfg.GetSetById(h.setID).ReusesOwnCollected())
 		}
 		pending = append(pending, h)
 	}
@@ -554,7 +562,7 @@ func (p *Pool) addCollectedLocked(w *Worker, completed []helloWatch, now time.Ti
 			if p.collected == nil {
 				p.collected = make(map[netip.Addr]collectedCandidate)
 			}
-			p.collected[addr] = collectedCandidate{setID: h.setID, host: h.host, port: h.port, at: now}
+			p.collected[addr] = collectedCandidate{setID: h.setID, own: p.collectedBase.GetSetById(h.setID).ReusesOwnCollected(), host: h.host, port: h.port, at: now}
 			p.collectedEpoch.Add(1)
 			p.collectedFullNoted = false
 		}
