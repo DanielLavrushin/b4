@@ -155,7 +155,7 @@ A run also tests the other hosts each confirmed page loads, as the [page hosts](
 
 ### `b4_import_strategy` {#b4-import-strategy}
 
-`text` takes what **Import** on the **Sets** page takes: a zapret (`nfqws`, `winws`) or byedpi command line, or a whole configuration file, see [Importing from zapret or byedpi](../sets/import.md). `tool` and `version` replace the detected source tool and its version. `domains` gives the domains of the first set whose profile has no host list.
+`text` takes the zapret (`nfqws`, `winws`) or byedpi text that **Import** on the **Sets** page takes: a command line or a whole configuration file, see [Importing from zapret or byedpi](../sets/import.md#from-zapret-or-byedpi). `tool` and `version` replace the detected source tool and its version. `domains` gives the domains of the first set whose profile has no host list.
 
 Without `apply`, the tool writes nothing. Its answer lists:
 
@@ -203,7 +203,7 @@ Whatever the switches say, the credentials of the web interface, SOCKS5, MTProto
 | A set's Discovery addresses and watchdog switch | Both make the router fetch sites on a timer; `b4_watchdog` with `set` changes them under its own permissions |
 | The log directory and the geodata file locations | A wrong log directory silently stops file logging, and a wrong geodata path empties every category at once |
 
-The dividing line is recoverability: a wrong value inside a set breaks some sites, visibly and reversibly, while a wrong web server port or capture engine can leave the machine unreachable. The writable areas are named as whole subtrees, and the exclusions are marked on the fields themselves, so a setting added to b4 later stays unwritable until it is opted in. Refusing a location does not refuse the contents: `b4_logs_tail` reads both log files wherever the directory points.
+A setting is writable when a mistake in it can be undone: a wrong value inside a set breaks some sites, visibly and reversibly, while a wrong web server port or capture engine can leave the machine unreachable. The writable areas are named as whole subtrees, and the exclusions are marked on the fields themselves, so a setting added to b4 later stays unwritable until it is opted in. What a refused location holds stays readable: `b4_logs_tail` reads both log files wherever the directory points.
 
 `b4_revert_last_change` restores the configuration from before the most recent change made over MCP since b4 started, and applies it. Repeating it walks further back. It is refused, and the change stays on the list, when the configuration changed after that change, by a watchdog heal, the web interface or another tool. It is also refused when it would switch a set's watchdog or the global watchdog on, or bring back watched domains or the Discovery addresses of a watched set, while **Allow active probes** is off.
 
@@ -220,7 +220,7 @@ Most applications never show resources to the model; LM Studio and the OpenAI-co
 
 ### `b4_api_reference` {#b4-api-reference}
 
-The tool gives the model the reference that the [API reference](/swagger) page shows, from a copy built into b4 that matches the installed version. It covers what the other tools leave out, and the model makes the API calls itself. The tool only describes the API.
+The tool gives the model the reference that the [API reference](/swagger) page shows, from a copy built into b4 that matches the installed version. It covers what the other tools leave out. The tool only describes the API, and the model makes the calls itself.
 
 | Arguments | Answer |
 | --- | --- |

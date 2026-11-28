@@ -4,16 +4,16 @@ title: Community
 description: The catalogue of sets other b4 users published, and the connection to the Community Hub.
 ---
 
-The **Community** page lists sets that other b4 users published, with reports on whether they work, and turns one into a local set in one step. The page is in the menu while the Community Hub is on, see [Switching it on](#switching-it-on).
+The **Community** page lists sets and groups of sets that other b4 users published, with reports on whether they work, and turns one into a local set in one step. The page is in the menu while the Community Hub is on, see [Switching it on](#switching-it-on).
 
 - [Finding a community set](./browsing.md)
 - [Applying a community set](./applying.md)
 - [Reports and complaints](./feedback.md)
-- [Publishing a set](./publishing.md) and [Sharing a set](../sets/sharing.md)
+- [Publishing a set or a group](./publishing.md) and [Sharing a set](../sets/sharing.md)
 
 ## The catalogue
 
-The Community Hub at `https://hub.b4core.app` keeps the catalogue: the newest approved version of every published set, with the reports on it. A moderator approves every version before it is listed. The catalogue is signed with the hub's key, which is built into b4, and a list signed with another key is refused.
+The Community Hub at `https://hub.b4core.app` keeps the catalogue: the newest approved version of every published set and group, with the reports on it. A moderator approves every version before it is listed. The catalogue is signed with the hub's key, which is built into b4, and a list signed with another key is refused.
 
 ```mermaid
 flowchart LR
@@ -42,9 +42,9 @@ Reports count per strategy, not per set. Two sets with the same strategy share o
 | --- | --- |
 | Sync | A request for the catalogue. The hub sees the router's public address and b4 version, and answers with the network it sees the router on: ASN, country and ISP. |
 | Applying a set marked **needs payload**, or testing it in [Discovery](../discovery.md) | A request for the payload file by its hash, which can point to the set. The hub or mirror sees the router's public address and b4 version. |
-| **Works** or **Broken** | The set and version, the kind of report, the domain the list was filtered by, if any, the router's ASN and country, its capture engine and b4 version. |
+| **Works** or **Broken** | The set and version, or the group and version with the version of each of its sets, the kind of report, the domain the list was filtered by, if any, the router's ASN and country, its capture engine and b4 version. |
 | Complaint | The set and version, and the reason typed in. |
-| Publication | The [shared set](../sets/sharing.md), the router's ASN and country, its capture engine and b4 version. |
+| Publication | The [shared set](../sets/sharing.md) with its description, or for a [group](./publishing.md#groups) its sets with the group's title and description, the router's ASN and country, its capture engine and b4 version. |
 
 The names and targets of other sets, and the devices behind the router, are never sent. Every record is signed with the router's [author key](./publishing.md#author-identity). The hub knows a router by this key, not by an account.
 
@@ -69,6 +69,8 @@ Categories are looked up in the geosite database of this router. A category name
 
 The closest match comes first: an exact domain, then a parent domain, a `regexp:` entry, a category. Among equal matches, the order is the nearest network with reports, the higher score, the more reports, then the newer update. With the field empty, the whole catalogue is listed, best rated first.
 
+Groups are listed above the sets, each as one [group card](#group-card). A group is listed when any of its sets covers the domain.
+
 ## Set card
 
 ![A community set card with its strategy summary, score and buttons](/img/community/20260914230100.png)
@@ -89,12 +91,33 @@ The header shows the title, the author label, the version, the technique family,
 | --- | --- |
 | **Apply** | Creates a local set from this one, see [Applying a community set](./applying.md). On an applied set it reads **Applied**, and **Open set** opens the local set. |
 | **Update to version N**, **Reapply** | Replace the local set with the published version, see [Updating and reapplying](./applying.md#updating-and-reapplying). |
-| **Details** | Shows everything the catalogue holds about the set: all targets, the strategy, the payload files, the dates, the fingerprint and the set JSON. |
+| **Details** | Shows everything the catalogue holds about the set: its status, all targets, the strategy, the payload files, the dates, the fingerprint and the set JSON. |
 | **Report** | Sends a complaint to the moderators, see [Complaints](./feedback.md#complaints). |
-| **Works**, **Broken** | Shown on an applied set. They report whether the set works on this network, see [Reports and complaints](./feedback.md). Disabled while the local strategy is edited. |
+| **Works**, **Broken** | Shown on an applied set. They report whether the set works on this network, see [Reports and complaints](./feedback.md). Disabled while the local strategy is edited. Not shown on a set applied as part of a listed group, which is rated through the group. |
 | **Test** | Shown on an applied set. Fetches a domain through b4 and around it, see [Testing an applied set](./applying.md#testing-an-applied-set). |
 
 A link to a set that is not in the local catalogue, such as one still waiting for a moderator, opens **Set details** with a note saying so.
+
+## Group card {#group-card}
+
+![A group card with its title, description, one row per set and Apply group](/img/community/20261128190300.png)
+
+A [group](./publishing.md#groups) published as a whole has one card. The header shows the title with the number of sets, the author label, the version and the group's own score, see [Groups](./browsing.md#groups). The description follows, then one row per set in the group's order: the title, the targets and, for a set that escalates to another set of the group, **Escalates to set &lt;name&gt;**. While the group is listed, its sets by the group's author have no set cards of their own.
+
+| Badge | Meaning |
+| --- | --- |
+| **Applied as &lt;group&gt;** | The group is applied, and its local copy is the group of that name on the **Sets** page. |
+| **Applied as &lt;group&gt;, edited** | A set of the local copy was edited, or the copy no longer has the published sets or escalation links. |
+
+| Button | What it does |
+| --- | --- |
+| **Apply group** | Adds every set of the group to the **Sets** page as one group, see [Applying a group](./applying.md#groups). On an applied group it reads **Applied**. |
+| **Update group**, **Reapply group** | Replace the local copy with the published version, see [Applying a group](./applying.md#groups). |
+| **Details** | On each row. Opens the details of that set, with **Report**. |
+| **Test** | On the row of an applied set, except a set that another set of the group escalates to, see [Testing an applied set](./applying.md#testing-an-applied-set). |
+| **Works**, **Broken** | Shown once the group is applied. They rate the group as a whole, see [Rating a group](./feedback.md#groups). Disabled while the local copy is edited or runs another version than the listed one. |
+
+**Details** of a set published only as part of a group show the status **in a group**. Such a set is applied and updated only with its group. In place of **Apply** or **Update to version N**, the dialog offers **Apply group &lt;group&gt;, N sets** for each group that holds the set, unless that group is applied unchanged. **Open set** stays while a copy of the set is on the router. When the group is already applied, or the hub lists no group for the set, a line in the dialog says so.
 
 ## Switching it on {#switching-it-on}
 
@@ -104,7 +127,7 @@ The connection to the hub is set under **Settings > Integrations > Community Hub
 
 | Field | What it does | Default |
 | --- | --- | --- |
-| **Enable Community Hub** | Adds **Community** to the menu, starts the sync and shows the **Share with other b4 users** section in the set editor. A shared set pasted into **Import** is accepted with the switch off as well. | Off |
+| **Enable Community Hub** | Adds **Community** to the menu, starts the sync and shows **Share** on set cards and group headers of the **Sets** page. A shared set pasted into **Import** is accepted with the switch off as well. | Off |
 | **Hub mirrors** | Other addresses of the same hub, one per line, tried in order until one answers. Mirrors the hub approved are learned from it and added automatically, see [A mirror of another hub](./hosting.md#a-mirror-of-another-hub). | Empty, which means `https://hub.b4core.app` |
 | **Hub public key** | Only for a [hub of one's own](./hosting.md#a-hub-of-its-own), together with its address in **Hub mirrors**. The key of `hub.b4core.app` is built in. | Empty |
 
@@ -114,4 +137,6 @@ b4's own requests to the hub pass through its packet processing like any other t
 
 ## Applied sets on the Sets page
 
-A set applied from the Community page is an ordinary set with a **Community set** chip on its card. The chip opens the set on the Community page. Once the strategy differs from the published one, the chip reads **Community set, edited**, see [Applied and edited](./applying.md#applied-and-edited).
+A set applied from the Community page is an ordinary set. The top right of its [card](../sets/index.md#set-card) shows **Works** and **Broken** while its strategy matches the published one, and the share icon once the strategy is edited, see [Applied and edited](./applying.md#applied-and-edited). **Open in Community** in the set's menu opens the set on the Community page.
+
+A set applied as part of a listed group is rated through the group. Its card has no **Works** and **Broken**. The header of the group shows them while the local copy runs the listed version unchanged.

@@ -55,7 +55,7 @@ While b4 runs the TUN engine, Discovery sends its probes through it, and the pag
 - Strategies that act on the server's replies, **Incoming Mode** and **RST Injection Protection**, are not tested. Remembered winners, community sets and built-in strategies that use them are skipped, and the set's current strategy is tested without them.
 - A run for a set with its own [DSCP value](./sets/routing.md#dscp) does not start.
 
-The engine that counts is the one b4 is running. A new choice under **Settings > Core > Packet Engine** counts after the restart that applies it. While the TUN engine is not running or has no uplink address yet, a run does not start.
+Discovery goes by the engine b4 is running now. A new choice under **Settings > Core > Packet Engine** takes effect after the restart that applies it. While the TUN engine is not running or has no uplink address yet, a run does not start.
 
 ## A run for a set
 
@@ -91,6 +91,8 @@ Every site gets one card, under **Results per address** in a run for a set.
 | **nothing found** | No strategy worked. A new run with **TLS 1.2** or a generated ClientHello sometimes helps. |
 
 Sites that one strategy loaded share one card and one set. The card offers the strategy that loaded the most sites, whatever its speed: [Which strategy a card offers](./internals/discovery.md#which-strategy-a-card-offers) explains why. **N other strategies worked** lists up to twelve other strategies that loaded every site of the card, fastest first, each with **Use instead**.
+
+When the strategy comes from a community set of a published group, the card also offers **Apply group &lt;group&gt;, N sets**, see [Applying a group](./community/applying.md#groups). A set published only inside a group is offered only with its group: its card has no **Apply as a set**, and a run for a set does not write its strategy into the set.
 
 When the last run to end was started from this page, reloading the page or opening it again within 30 minutes of the end shows its results again. **New search** clears them in the browser where it is clicked. The [history](#history) keeps them, also after b4 restarts.
 
