@@ -24,6 +24,14 @@ func (s *SetConfig) ReusesOwnCollected() bool {
 	return !t.UseCollectedIPs && !t.DomainOnly && (len(t.SNIDomains) > 0 || len(t.GeoSiteCategories) > 0)
 }
 
+func (s *SetConfig) ReuseAwaitsOnlyCollectedIPs() bool {
+	if s == nil || s.Routing.Mode != RoutingModeWSReuse || !s.Targets.UseCollectedIPs {
+		return false
+	}
+	t := &s.Targets
+	return len(t.IPs) == 0 && len(t.GeoIpCategories) == 0 && len(t.ASNs) == 0
+}
+
 func (c *Config) OwnReuseActive(set *SetConfig) bool {
 	return c != nil && set.ReusesOwnCollected() && c.WSReuseInactiveReason() == ""
 }

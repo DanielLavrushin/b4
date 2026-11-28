@@ -32,6 +32,18 @@ func TestRoutingDiagnosticsLeaveOutAnEmptyReusePool(t *testing.T) {
 	if got := collectRoutingInfo(filled); got == nil || got.Sets != 1 {
 		t.Fatalf("with a collected address the relay counts as a routing set, got %+v", got)
 	}
+
+	consumer := config.NewSetConfig()
+	consumer.Id, consumer.Name, consumer.Enabled = "cons", "Consumer", true
+	consumer.Targets.UseCollectedIPs = true
+	consumer.Targets.ASNs = []string{"15169"}
+	consumer.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
+	consumer.TCP.WSSizeReuse.Enabled = true
+	withASN := config.NewConfig()
+	withASN.Sets = []*config.SetConfig{&consumer}
+	if got := collectRoutingInfo(withASN.WithCollectedIPs(nil)); got == nil || got.Sets != 1 {
+		t.Fatalf("a reuse set whose ASN has not resolved must still count as a routing set, as on main, got %+v", got)
+	}
 }
 
 func TestRoutingDiagnostics(t *testing.T) {

@@ -83,6 +83,35 @@ func TestRouteWarnNoDestinationNamesUnresolvedTargets(t *testing.T) {
 	}
 }
 
+func TestAReuseSetWithUnresolvedTargetsStillWarns(t *testing.T) {
+	buf := captureTablesLog(t)
+	consumer := config.NewSetConfig()
+	consumer.Id, consumer.Name, consumer.Enabled = "nodest-cons", "Consumer", true
+	consumer.Targets.UseCollectedIPs = true
+	consumer.Targets.ASNs = []string{"15169"}
+	consumer.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
+	consumer.TCP.WSSizeReuse.Enabled = true
+	cfg := config.NewConfig()
+	cfg.Sets = []*config.SetConfig{&consumer}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	var view *config.SetConfig
+	for _, set := range cfg.WithCollectedIPs(nil).RoutingSets() {
+		if set.Id == consumer.Id {
+			view = set
+		}
+	}
+	if view == nil || view.Routing.Mode != config.RoutingModeWSReuse || len(view.TargetIPs()) != 0 {
+		t.Fatalf("setup: want the consumer's reuse routing view with nothing resolved, got %+v", view)
+	}
+	t.Cleanup(func() { routeForgetNoDestinationWarning(view.Id) })
+	routeWarnNoDestination(view)
+	if out := buf.String(); !strings.Contains(out, "'Consumer'") || !strings.Contains(out, "resolve to no domain or address yet") {
+		t.Fatalf("a reuse set whose ASN has not resolved must warn as on main, even with Use collected IPs on:\n%s", out)
+	}
+}
+
 func TestAnEmptyReusePoolIsNoRoutingWarning(t *testing.T) {
 	buf := captureTablesLog(t)
 	producer := config.NewSetConfig()

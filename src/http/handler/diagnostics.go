@@ -395,7 +395,7 @@ func collectRoutingInfo(cfg *config.Config) *DiagRouting {
 	if cfg != nil {
 		sets = tables.RoutingSetsWanted(cfg)
 		for _, set := range cfg.RoutingSets() {
-			if set != nil && set.Enabled && set.Routing.Enabled && set.Routing.Mode == config.RoutingModeWSReuse && set.Targets.UseCollectedIPs && len(set.TargetIPs()) == 0 {
+			if set != nil && set.Enabled && set.Routing.Enabled && set.ReuseAwaitsOnlyCollectedIPs() && len(set.TargetIPs()) == 0 {
 				sets--
 			}
 		}
