@@ -99,7 +99,7 @@ The menu at the top right of a card holds:
 | **Route** | The interface or `socks5` proxy the set routes through, **Telegram bridge**, or `block` with the block action. A set that keeps the default route shows a dash, or **Default route** with `dns pin` for [pinned addresses](../dns.md#pinned-addresses) and `DSCP` with its value for a DSCP mark. |
 | Community slot and menu | The same as on the [set card](#set-card). |
 
-A **Target**, **Split**, **Fake** or **Route** cell shows the details of that part on hover, and a click on it opens that tab of the editor. The facet rail and **Compare across sets** belong to the cards.
+A click on a **Target**, **Split**, **Fake** or **Route** cell opens that tab of the editor. On hover the cell shows the details of that part; a cell with a dash has none. The facet rail and **Compare across sets** belong to the cards.
 
 A group's header stands above the group's first row, and the rows of the group have a coloured left edge. A row dragged between the rows of a group joins it, and a row dragged past the group's first or last row leaves it.
 
