@@ -24,12 +24,22 @@ func (s *SetConfig) ReusesOwnCollected() bool {
 	return !t.UseCollectedIPs && !t.DomainOnly && (len(t.SNIDomains) > 0 || len(t.GeoSiteCategories) > 0)
 }
 
-func (s *SetConfig) ReuseAwaitsOnlyCollectedIPs() bool {
+func (c *Config) ReuseAwaitsCollectedIPs(s *SetConfig) bool {
 	if s == nil || s.Routing.Mode != RoutingModeWSReuse || !s.Targets.UseCollectedIPs {
 		return false
 	}
-	t := &s.Targets
-	return len(t.IPs) == 0 && len(t.GeoIpCategories) == 0 && len(t.ASNs) == 0
+	if t := &s.Targets; len(t.IPs) > 0 || len(t.GeoIpCategories) > 0 || len(t.ASNs) > 0 {
+		return false
+	}
+	if ProducerSetID(s.Id) != s.Id {
+		return true
+	}
+	for _, set := range c.Sets {
+		if set != nil && set.Enabled && set.TCP.IPBlockDetect.Collects() && !set.Targets.UseCollectedIPs && !set.ReusesOwnCollected() {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Config) OwnReuseActive(set *SetConfig) bool {

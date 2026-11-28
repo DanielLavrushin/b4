@@ -44,6 +44,22 @@ func TestRoutingDiagnosticsLeaveOutAnEmptyReusePool(t *testing.T) {
 	if got := collectRoutingInfo(withASN.WithCollectedIPs(nil)); got == nil || got.Sets != 1 {
 		t.Fatalf("a reuse set whose ASN has not resolved must still count as a routing set, as on main, got %+v", got)
 	}
+
+	orphan := config.NewSetConfig()
+	orphan.Id, orphan.Name, orphan.Enabled = "orphan", "Orphan", true
+	orphan.Targets.UseCollectedIPs = true
+	orphan.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
+	orphan.TCP.WSSizeReuse.Enabled = true
+	alone := config.NewConfig()
+	alone.Sets = []*config.SetConfig{&orphan}
+	if got := collectRoutingInfo(alone.WithCollectedIPs(nil)); got == nil || got.Sets != 1 {
+		t.Fatalf("a reuse set with Use collected IPs that no set collects for must count as a routing set, as on main, got %+v", got)
+	}
+	ownOnly := config.NewConfig()
+	ownOnly.Sets = []*config.SetConfig{&orphan, &set}
+	if got := collectRoutingInfo(ownOnly.WithCollectedIPs(nil)); got == nil || got.Sets != 1 {
+		t.Fatalf("addresses a set collects for its own reuse go to that set only, so the other reuse set still counts, got %+v", got)
+	}
 }
 
 func TestRoutingDiagnostics(t *testing.T) {

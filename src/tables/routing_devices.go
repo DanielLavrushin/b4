@@ -631,8 +631,9 @@ func routeSetIsSourceScoped(set *config.SetConfig) bool {
 
 var routeNoDestinationWarned sync.Map
 
-func routeWarnNoDestination(set *config.SetConfig) {
-	if set.ReuseAwaitsOnlyCollectedIPs() {
+func routeWarnNoDestination(cfg *config.Config, set *config.SetConfig) {
+	if cfg.ReuseAwaitsCollectedIPs(set) {
+		routeForgetNoDestinationWarning(set.Id)
 		return
 	}
 	scope := "no domain or IP target"

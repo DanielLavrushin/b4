@@ -53,9 +53,9 @@ func TestRouteWarnNoDestinationNamesUnresolvedTargets(t *testing.T) {
 		routeForgetNoDestinationWarning(empty.Id)
 	})
 
-	routeWarnNoDestination(unresolved)
-	routeWarnNoDestination(unresolved)
-	routeWarnNoDestination(empty)
+	routeWarnNoDestination(nil, unresolved)
+	routeWarnNoDestination(nil, unresolved)
+	routeWarnNoDestination(nil, empty)
 
 	out := buf.String()
 	var asnLine, emptyLine string
@@ -96,8 +96,9 @@ func TestAReuseSetWithUnresolvedTargetsStillWarns(t *testing.T) {
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
+	collected := cfg.WithCollectedIPs(nil)
 	var view *config.SetConfig
-	for _, set := range cfg.WithCollectedIPs(nil).RoutingSets() {
+	for _, set := range collected.RoutingSets() {
 		if set.Id == consumer.Id {
 			view = set
 		}
@@ -106,7 +107,7 @@ func TestAReuseSetWithUnresolvedTargetsStillWarns(t *testing.T) {
 		t.Fatalf("setup: want the consumer's reuse routing view with nothing resolved, got %+v", view)
 	}
 	t.Cleanup(func() { routeForgetNoDestinationWarning(view.Id) })
-	routeWarnNoDestination(view)
+	routeWarnNoDestination(collected, view)
 	if out := buf.String(); !strings.Contains(out, "'Consumer'") || !strings.Contains(out, "resolve to no domain or address yet") {
 		t.Fatalf("a reuse set whose ASN has not resolved must warn as on main, even with Use collected IPs on:\n%s", out)
 	}
@@ -127,8 +128,9 @@ func TestAnEmptyReusePoolIsNoRoutingWarning(t *testing.T) {
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
+	collected := cfg.WithCollectedIPs(nil)
 	var companion *config.SetConfig
-	for _, set := range cfg.WithCollectedIPs(nil).RoutingSets() {
+	for _, set := range collected.RoutingSets() {
 		if set.Id == config.CompanionSetID(producer.Id) {
 			companion = set
 		}
@@ -137,8 +139,58 @@ func TestAnEmptyReusePoolIsNoRoutingWarning(t *testing.T) {
 		t.Fatalf("setup: want the companion's reuse routing view with an empty pool, got %+v", companion)
 	}
 	t.Cleanup(func() { routeForgetNoDestinationWarning(companion.Id) })
-	routeWarnNoDestination(companion)
+	routeWarnNoDestination(collected, companion)
 	if out := buf.String(); strings.Contains(out, "'Video'") {
 		t.Fatalf("an empty pool of collected addresses is reported as a routing set without a destination, for a set with routing off:\n%s", out)
+	}
+}
+
+func TestAReuseSetThatNoSetFeedsStillWarns(t *testing.T) {
+	buf := captureTablesLog(t)
+	consumer := config.NewSetConfig()
+	consumer.Id, consumer.Name, consumer.Enabled = "nodest-orphan", "Orphan", true
+	consumer.Targets.UseCollectedIPs = true
+	consumer.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
+	consumer.TCP.WSSizeReuse.Enabled = true
+	collector := config.NewSetConfig()
+	collector.Id, collector.Name, collector.Enabled = "nodest-collector", "Collector", true
+	collector.Targets.SNIDomains = []string{"example.com"}
+	collector.Targets.DomainsToMatch = []string{"example.com"}
+	collector.TCP.IPBlockDetect.Enabled = true
+	collector.TCP.IPBlockDetect.Action = "collect"
+	own := collector
+	own.Id, own.Name = "nodest-own", "Video"
+	own.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
+	own.TCP.WSSizeReuse.Enabled = true
+	t.Cleanup(func() { routeForgetNoDestinationWarning(consumer.Id) })
+	warnWith := func(others ...config.SetConfig) int {
+		t.Helper()
+		cons := consumer
+		cfg := config.NewConfig()
+		cfg.Sets = []*config.SetConfig{&cons}
+		for i := range others {
+			cfg.Sets = append(cfg.Sets, &others[i])
+		}
+		if err := cfg.Validate(); err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+		view := cfg.WithCollectedIPs(nil)
+		for _, set := range view.RoutingSets() {
+			if set.Id == consumer.Id {
+				routeWarnNoDestination(view, set)
+				return strings.Count(buf.String(), "'Orphan'")
+			}
+		}
+		t.Fatal("setup: the consumer is no routing set")
+		return 0
+	}
+	if n := warnWith(); n != 1 {
+		t.Fatalf("a reuse set with Use collected IPs that no set collects for must warn as on main, got %d warnings:\n%s", n, buf.String())
+	}
+	if n := warnWith(collector); n != 1 {
+		t.Fatalf("an empty pool that a Collect set fills is no routing warning, got %d warnings:\n%s", n, buf.String())
+	}
+	if n := warnWith(own); n != 2 {
+		t.Fatalf("addresses a set collects for its own reuse go to that set only, so the consumer must warn again, got %d warnings:\n%s", n, buf.String())
 	}
 }
