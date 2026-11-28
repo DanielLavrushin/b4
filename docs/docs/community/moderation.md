@@ -4,7 +4,7 @@ title: Moderation console
 description: Approving sets, handling reports, keys and mirrors, and publishing the catalogue of a hub.
 ---
 
-Every version of every set waits for a moderator before it reaches the catalogue, and the console is where that decision is made. It is part of `b4hub`, served at `/admin` on the hub's address, in English and Russian. A mirror has no console, see [Hosting a hub or a mirror](./hosting.md).
+Every version of every set and of every set group waits for a moderator before it reaches the catalogue, and the console is where that decision is made. It is part of `b4hub`, served at `/admin` on the hub's address, in English and Russian. A mirror has no console, see [Hosting a hub or a mirror](./hosting.md).
 
 The console names two things differently from the router: a **vote** here is a **Works** or **Broken** report on the router, and a **report** here is a complaint.
 
@@ -18,7 +18,7 @@ Without the password, every sign-in is refused, and `b4hub moderate` is the only
 
 A decision changes the store at once. The catalogue routers download is rebuilt in the background within about 10 seconds, so a burst of decisions ends in one build. A failed build does not undo a decision: routers keep the previous catalogue until a build succeeds.
 
-**Health** on the **Overview** page lists what needs attention, each item with a link: a failed build, a manifest about to expire, a version pending for over 72 hours, a failing mirror or open reports. The menu counts pending versions, listed sets that need attention, pending mirrors and open reports.
+**Health** on the **Overview** page lists what needs attention, each item with a link: a failed build, a manifest about to expire, a version or a group pending for over 72 hours, a failing mirror or open reports. The menu counts pending versions, listed sets that need attention, pending mirrors and open reports. A pending group counts once, with the set versions it sends.
 
 ## Queue
 
@@ -51,13 +51,38 @@ A click on the card opens the set's panel at this version, with everything it ho
 
 Every dialog states the effect on the catalogue before anything changes. Hiding a listed version lists the newest older active version instead, unless **Also withdraw the whole set** is ticked. Open reports on the version are closed with the decision, unless **Keep the open reports open** is ticked. **Reject as duplicate** fills the reason with the set that is duplicated.
 
-A rejection is a verdict on a submission. Its reason stays in the console: the author's router only sees that the set is not in the catalogue. Hiding takes a version out of circulation, and a hidden version still counts as a duplicate of later shares with the same strategy.
+The reason for a rejection stays in the console: the author's router only sees that the set is not in the catalogue. Hiding takes a version out of circulation, and a hidden version still counts as a duplicate of later shares with the same strategy.
 
 A checkbox on each card, or **Select all**, applies one decision to up to 200 versions at once. Each reason dialog offers the reasons saved for that action, and **Save as a preset** keeps a typed one.
 
+### Set groups {#set-groups}
+
+A version of a set group waits as one item above the single versions. It shows **Set group**, the title with the number of sets, the author, the description and the group's actions. The title and **Open details** open the group's panel.
+
+Below, the sets of the group follow in list order. A caption gives each one's position, where it comes from, the version listed in the catalogue or **not listed**, and the set it escalates to:
+
+| Caption | Meaning |
+| --- | --- |
+| **sent with this group** | The group version brought this set version |
+| **sent with vN of this group** | An earlier version of the group brought this set version |
+| **links an existing set** | The group uses a set the hub already holds, as it is |
+
+A set version this group version sends, or a pending one an earlier version sent, appears as a full card with its own actions, so it can be checked and edited before the group is decided. Any other set appears as a row with its score.
+
+| Action | Reason | Effect |
+| --- | --- | --- |
+| **Approve group** | none | The group version becomes active together with every set version it sent that is pending or rejected, and every pending set version an earlier version of the group sent. Linked sets keep their own state |
+| **Reject group** | required | The group version and the pending set versions it sent are rejected. A set version that a newer version of the group or another group still includes is kept |
+| **Hide group** | optional | Only the group version is hidden. The sets of a pending group return to the queue as separate items |
+| **Restore group** | none | Shown on a hidden version. It returns to the state it was hidden from, and its sets are not changed |
+
+A rejected group version offers **Approve after all**, and an active one **Hide group**. The dialog lists every set with the change it gets and states what happens to the group in the catalogue. A group is listed only while every one of its sets is listed. When the group or one of its sets cannot be changed, nothing is applied. A banned author or a withdrawn set can be overridden on approval, as for a single version.
+
+Approved set versions that a group brought are listed for routers only as part of the group, and routers apply and update them only with it.
+
 ## Editing a pending version {#editing-a-pending-version}
 
-A submission with a good strategy and flawed targets can be corrected instead of rejected. The editor holds the title, the description, a **Moderator note** visible in the console only, and one field per kind of target. **Show the full set JSON** edits everything else the set carries. The router's **Publish to hub** sends no description, and one can be written here.
+A submission with a good strategy and flawed targets can be corrected instead of rejected. The editor holds the title, the description, a **Moderator note** visible in the console only, and one field per kind of target. **Show the full set JSON** edits everything else the set carries. The description is the one the author wrote on the router, and it can be corrected here.
 
 **Check** runs the result through the checks of a fresh share. A change to the targets, title or description keeps the fingerprint, so the recorded votes still count. A change to the strategy changes the fingerprint and drops the votes for this version, and the published set no longer matches the author's copy. A result that duplicates a set the hub holds is refused. Warnings appear under the fields they concern, such as private domains, a `/0` range or a dropped pin.
 
@@ -93,6 +118,12 @@ A card opens the set's panel with every version, its votes and its **History**. 
 
 **Withdraw set** in the panel takes the whole set out of the catalogue at the next build, and **Reinstate** brings back exactly what was listed. A new version of a withdrawn set still enters the queue. **Delete permanently** removes the set with its versions, votes, reports and unused payload files, once the set id is typed in. It is meant for an entry that should never have existed. Routers that applied the set keep their copy.
 
+The sets of a group sit together in one band, in the group's order, under the group's title, its number of sets and the status of the group version, as on the router's **Sets** page. The title opens the group's panel. **In a group** keeps only the sets that belong to a group, and the search also takes a group's title. A set in more than one group sits in the band of one and carries a **Group ...** badge for each other one. A set's panel lists its groups under **Set groups (N)**.
+
+![The Sets page of the console with the sets of a group in one band under the group's title](/img/community/20261128190600.png)
+
+The group's panel shows whether a version of the group is listed, the score routers got for it in the last build, every version with its status, sets and actions, and the group's **History**. For a group published from a copy of another author's group, it names that group.
+
 ## Keys
 
 One row per contributor, by HMAC, with its activity and last network. The search also takes the key id a router shows under **Author identity**. **Operator notes** attach a name shown in place of the HMAC, a note and a tag. The tag **staff** is a label only. The tag **test** stops the key's votes and reports from counting, and leaves its activity out of the statistics.
@@ -101,10 +132,10 @@ One row per contributor, by HMAC, with its activity and last network. The search
 
 ### Banning a key {#banning-a-key}
 
-A ban is a reversible quarantine. From the moment it is set:
+A ban is reversible. From the moment it is set:
 
 - every new record signed by the key is refused;
-- at the next build, its sets leave the catalogue for the **Withheld** tab;
+- at the next build, its sets leave the catalogue for the **Withheld** tab, and its groups leave the catalogue too;
 - its votes stop counting, and its reports stop counting toward the automatic hide;
 - its pending versions can be approved only with a second confirmation, and stay out of the catalogue.
 
@@ -143,6 +174,8 @@ Votes count per strategy, in three cells: the ASN and the country the hub saw th
 
 The two reductions multiply. Every vote loses half its weight every two weeks. The score is `(works + 1) / (all + 2)`. A router uses a cell once at least two devices voted in it with a total weight of at least one. The catalogue lists network and country cells from two devices up, and votes by the authors of a strategy count only in the worldwide cell. The author of a rejected set counts like any other device. Votes are deleted a year after they arrive. The hub also defines capped weights for automated votes from the DPI detector, the watchdog and Discovery, which b4 does not send yet.
 
+Votes on a group count by the same rules, for the group alone, and never change the scores of its sets. They pool by the strategies of the group's sets, their order and their escalations, so a version of the group that changes only its title, its description or the targets of its sets keeps the score. Group votes appear in the group's panel, not under **Votes** or on the **Statistics** page.
+
 ### Reports
 
 **Reports** is the inbox of complaints. A report is **open** until a moderator marks it **dismissed** or **handled**, and **Reopen** returns it. Hiding, rejecting, restoring and withdrawing close the open reports of what they touch.
@@ -173,11 +206,12 @@ Revoking names the signing key of a hub or a mirror and reaches every router. Ba
 
 ## Settings {#settings}
 
-Six limits apply from the next request:
+Seven limits apply from the next request:
 
 | Limit | Per | Default |
 | --- | --- | --- |
 | Shares per key | day | 5 |
+| Groups per key | day | 3 |
 | Votes per key | day | 20 |
 | Reports per key | day | 20 |
 | Mirror announcements per key | day | 48 |
@@ -194,7 +228,7 @@ The hub sends a digest of new events to a Telegram chat, a webhook, or both. Tel
 
 `B4HUB_TELEGRAM_TOKEN`, `B4HUB_TELEGRAM_CHAT`, `B4HUB_WEBHOOK_URL` and `B4HUB_WEBHOOK_SECRET` in the service environment override the console, which then shows the field read-only. Values entered in the console are stored encrypted with a key derived from `secret`.
 
-The events are new sets in the queue, reports, versions hidden by reports, failed builds and new mirrors. New sets and reports are selected until the settings are first saved. The first event after a quiet period goes out at once, and later ones at most once per digest interval: 60 seconds by default, from 30 to 3600. A failed delivery is retried with a growing delay, up to 30 minutes. **Send a test** checks a saved channel.
+The events are new sets in the queue, which include new groups, reports, versions hidden by reports, failed builds and new mirrors. New sets and reports are selected until the settings are first saved. The first event after a quiet period goes out at once, and later ones at most once per digest interval: 60 seconds by default, from 30 to 3600. A failed delivery is retried with a growing delay, up to 30 minutes. **Send a test** checks a saved channel.
 
 The webhook receives a `POST` with a JSON body:
 
@@ -213,6 +247,8 @@ The webhook receives a `POST` with a JSON body:
 
 Every request carries `X-B4hub-Timestamp`, the Unix time of the send. With a secret set, it also carries `X-B4hub-Signature: sha256=<hex>`: the HMAC-SHA256, under the secret, of the timestamp, a dot and the raw body. Redirects are not followed, and any status outside 2xx is a failure.
 
+A new group arrives as an event of the kind `group`, counted under `group` in `counts`. It carries `group_id` in place of `set_id`, the number of its sets in `members`, and a `url` to the group version in the console.
+
 ## Without the console {#without-the-console}
 
 `b4hub moderate` does from the command line what the console does, with the same checks and audit entries. It opens the database directly while the service runs. Every change leaves a build request that `b4hub serve` picks up within about 10 seconds.
@@ -220,6 +256,7 @@ Every request carries `X-B4hub-Timestamp`, the Unix time of the send. With a sec
 | Commands | What they do |
 | --- | --- |
 | `list`, `approve`, `reject`, `hide`, `restore` | The queue and the version decisions. A set is named as `<id>` or `<id>/<version>`. Several can be given at once, and `approve` is all or nothing |
+| `approve-group`, `reject-group`, `hide-group`, `restore-group` | The decisions on one group version, named as `<id>` or `<id>/<version>`. `list` shows the pending groups too |
 | `withdraw`, `reinstate`, `delete` | Whole sets. `delete` needs `--confirm <id>` |
 | `ban`, `unban`, `trust`, `untrust` | Keys, named by their HMAC |
 | `reports`, `dismiss-report`, `resolve-report`, `reopen-report` | The report inbox |

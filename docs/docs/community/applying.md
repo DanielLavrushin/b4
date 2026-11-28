@@ -1,10 +1,10 @@
 ---
 sidebar_position: 2
 title: Applying a community set
-description: Turning a published set into a local set, keeping it up to date and checking that it works.
+description: Turning a published set or group into local sets, keeping them up to date and checking that they work.
 ---
 
-**Apply** creates a local set from a published one. The hub is not changed: the set is created on this router and starts working at once, without a restart.
+**Apply** creates a local set from a published one, and **Apply group** the sets of a published [group](#groups). The hub is not changed: the sets are created on this router and start working at once, without a restart.
 
 ## Requirements
 
@@ -28,9 +28,7 @@ description: Turning a published set into a local set, keeping it up to date and
 - Domains the set lists are removed from every other enabled set that listed them.
 - Geosite categories, geoip categories and ASNs stay in the other sets that list them. The new set is first in the list and handles those targets, see [Other sets affected](#other-sets-affected).
 
-:::warning
-**Undo** deletes the new set. Domains removed from other sets stay removed.
-:::
+**Undo** deletes the new set and returns the domains to the sets they were taken from.
 
 ## Other sets affected {#other-sets-affected}
 
@@ -49,9 +47,9 @@ A set limited to [source devices](../sets/targets.md#source-devices) keeps the t
 
 ## Applied and edited {#applied-and-edited}
 
-The local set stays linked to the published one, and the link is what allows reports and updates. The card on the Community page shows **Applied**, and the set's card on the **Sets** page shows a **Community set** chip.
+The local set stays linked to the published one, which allows reports and updates. The card on the Community page shows **Applied**, and the set's card on the **Sets** page shows **Works** and **Broken**, see [Applied sets on the Sets page](./index.md#applied-sets-on-the-sets-page).
 
-Editing the strategy changes the badge to **Applied, edited** and the chip to **Community set, edited**. The strategy here means the TCP, UDP, fragmentation, fake packet, MSS clamp and DNS redirect settings. **Works** and **Broken** are disabled on an edited set.
+Editing the strategy changes the badge to **Applied, edited** and disables **Works** and **Broken**. The set's card on the **Sets** page shows the share icon in their place. The strategy here means the TCP, UDP, fragmentation, fake packet, MSS clamp and DNS redirect settings.
 
 Targets, port filters, pins, the name, routing and device filters are not part of the strategy. A community set can be narrowed to a few domains or sent through a proxy and stays linked and unedited. **Calls** and **Which calls** on the UDP tab are part of the strategy, see [Sets for calls](../sets/udp.md#protocol-selection): changing either changes the badge to **Applied, edited**.
 
@@ -59,15 +57,27 @@ Targets, port filters, pins, the name, routing and device filters are not part o
 
 When the author publishes a new version, the card of an applied set shows **Update to version N**. An edited set on the newest version shows **Reapply**. Both replace the local set with the published version, after a confirmation.
 
-The set keeps its place in the list, its enabled state, its [Discovery addresses](../sets/discovery.md), the watchdog switch and its own [DSCP value](../sets/routing.md#dscp). Every other setting comes from the published version, and local edits are lost. The [IP priority](../sets/targets.md#ip-addresses) switch is turned off.
+The set keeps its place in the list, its enabled state, its [Discovery addresses](../sets/discovery.md), the watchdog switch, its own [DSCP value](../sets/routing.md#dscp) and its [escalation](../sets/escalation.md) backup. Every other setting comes from the published version, and local edits are lost. The [IP priority](../sets/targets.md#ip-addresses) switch is turned off.
 
 :::warning
-Routing to a proxy or an interface, device filters and escalation are not part of a publication. **Update to version N** and **Reapply** return them to their defaults, so the set has to be routed again afterwards.
+Routing to a proxy or an interface and device filters are not part of a publication. **Update to version N** and **Reapply** return them to their defaults, so the set has to be routed again afterwards.
 :::
 
 When the published version lists targets the local set did not have, the [Other sets affected](#other-sets-affected) window opens for the sets below it, with **Disable** as its only action.
 
 A router keeps running the version it applied until **Update to version N** is clicked. The score on the card belongs to the newest version.
+
+## Applying a group {#groups}
+
+**Apply group** on a [group card](./index.md#group-card) applies every set of a published group at once, each as described under [What applying does](#what-applying-does). The sets go to the top of the **Sets** page as one [group](../sets/index.md#groups) named after the published title, in the published order, with the published escalation links between them. When one set cannot be applied, none of the sets is applied, and the message names that set.
+
+An enabled copy of one of the group's sets that is outside any group is taken over: the published version replaces it inside the group, and local edits to it are lost. The **Apply the group** window names such copies first. A copy that is switched off or in another group stays as it is, and the group gets its own copy.
+
+**Undo**, offered when the apply created every set of the group, deletes them and returns the domains. Sets below that lose targets to the group appear in [Other sets affected](#other-sets-affected), with **Disable** as the only action.
+
+A new version of the group or of one of its sets shows **Update group** on the card, and a local copy with edited sets or escalation links shows **Reapply group**. After a confirmation, both replace each set of the local copy in place, as in [Updating and reapplying](#updating-and-reapplying). The group keeps its local name and place, gains the sets added to it, and lets go of a set it no longer holds, which stays in the list.
+
+A set published only as part of a group is applied and updated only with its group, see [Group card](./index.md#group-card). A copy of it applied earlier on its own keeps working at its version.
 
 ## Testing an applied set {#testing-an-applied-set}
 
@@ -84,9 +94,11 @@ Both fetches use only the IP versions b4 handles. A domain whose only public add
 
 ## Discovery and the catalogue {#discovery-and-the-catalogue}
 
-[Discovery](../discovery.md) has the option **Try community sets first**, shown while the Community Hub is on and enabled by default. A run with it first syncs the catalogue when the router's copy is older than ten minutes. It then takes up to three sets per site, best rated first, and tests them after the strategies remembered from earlier runs and before the built-in presets.
+[Discovery](../discovery.md) has the option **Try community sets first**, shown while the Community Hub is on and enabled by default. A run with it first syncs the catalogue when the router's copy is older than ten minutes. It then takes up to three sets per site, best rated first, including sets published only inside a listed group. It tests them after the strategies remembered from earlier runs and before the built-in presets.
 
 Community strategies appear in the run as `community-<title>-v<version>`. One that wins is applied like any other Discovery result. The set it creates stays linked to the hub set: it shows as **Applied** on the Community page and accepts reports.
+
+A winning set of a published group also offers **Apply group &lt;group&gt;, N sets**. Its window names the sets of the group the run did not test, which are applied as published.
 
 ## When it does not work
 

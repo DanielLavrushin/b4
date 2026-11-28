@@ -1,34 +1,58 @@
 ---
 sidebar_position: 6
-title: Importing from zapret or byedpi
-description: Turning a zapret or byedpi command line or configuration file into b4 sets.
+title: Importing sets
+description: Adding sets on the Sets page from a set, a group or a shared set exported by b4, or from a zapret or byedpi command line or configuration file.
 ---
 
-b4 reads a byedpi or zapret command line, or a whole configuration file, and turns it into sets. b4 is an independent implementation, not a fork of either tool, so the import is a translation: some options land exactly, some approximately, and some have no counterpart. The report lists what became of each option.
+**Import** on the **Sets** page adds sets from one field, **What to import**. It takes a set, several sets, a group or a shared set exported by b4, and translates a byedpi or zapret command line or configuration file into sets. The line under the field says what b4 recognised.
 
-This is not the **Import/Export** tab of the set editor, which moves a b4 set between b4 installations, see [Sets](./index.md#import-and-export).
+![The Import sets dialog with the What to import field](/img/index/20261128190500.png)
 
-## Requirements
+## Importing b4 sets {#from-b4}
+
+| Pasted | Comes from | Result |
+| --- | --- | --- |
+| One set | **Export** in the set's menu, see [Export](./index.md#export) | One set |
+| Several sets | Exported sets one after another, or a JSON list of them | The sets in the same order, outside any group |
+| A group | **Export group** in the group's menu | A new [group](./index.md#groups) with the same sets |
+| A shared set | **Prepare shared set**, see [Sharing a set](./sharing.md) | One set, after the [import checks](./sharing.md#what-the-import-checks) |
+
+1. Open **Sets** and click **Import**.
+2. Paste the JSON into **What to import**, or click **Open file** and choose the exported file.
+3. Check the line under the field. It names the sets b4 found, and their group when there is one.
+4. Click **Import N sets**.
+
+b4 saves the sets at once, at the top of the list. A set or group name already in use gets a number, such as `youtube 2`. The watchdog switch and [IP priority](./targets.md#ip-addresses) of an imported set start off. Links on the [Escalation](./escalation.md) tab are not exported and are set again after the import.
+
+A warning names any payload file the sets use that this router does not have. Their fake packets use a built-in payload until the file is uploaded under the same name in [Settings > Payloads](../settings/payloads.md). A shared set brings its payload files with it.
+
+An imported group is not linked to a community group, even when it was exported from one. A community group is added with **Apply group** on the **Community** page, see [Applying a group](../community/applying.md#groups).
+
+## Importing from zapret or byedpi {#from-zapret-or-byedpi}
+
+b4 reads a byedpi or zapret command line, or a whole configuration file, and turns it into sets. b4 is implemented independently of both tools, so the import translates each option: some land exactly, some approximately, and some have no counterpart. The report lists what became of each option.
+
+### Requirements
 
 - The command line or configuration file of byedpi (`ciadpi` 0.13 or 0.15 to 0.17) or zapret (`nfqws`). Any other tool is refused with a message that names it. zapret2 is refused too: it keeps its strategies in Lua scripts, not in options.
 - The domains the source tool works on. A host list is a file on the other machine, and the import cannot read it.
 
-## Setup
+### Setup
 
 1. Open **Sets** and click **Import**.
-2. Paste the source into **Command line**. It accepts:
+2. Paste the source into **What to import**, or click **Open file** and choose the configuration file. The field accepts:
    - an option list, such as `-Ku -a1 -An -s1+s`, with or without the program name;
    - the `ExecStart=` and `Environment=` lines of a systemd unit;
    - a variable such as `NFQWS_OPT="..."`;
    - a whole configuration file, unedited, such as `/opt/zapret/config`, `/opt/etc/nfqws/nfqws.conf` or the Windows `.bat` that starts `winws`.
-3. Leave **Source tool** and **Version** on **Detect automatically**. When the report says **Version guessed** and the result looks wrong, pick the version by hand: byedpi changed the meaning of several options between 0.13 and 0.15.
+3. Leave **Source tool** and **Version** on **Detect automatically**. When the report says **Version guessed** and the result looks wrong, click **Edit**, pick the source tool and then its version by hand, and click **Analyze** again: byedpi changed the meaning of several options between 0.13 and 0.15.
 4. Click **Analyze**. Nothing is saved yet.
 5. Read the report, see [The report](#the-report).
-6. Enter the domains, see [Domains](#domains). **Shared domains** go to the first set that takes targets, has no host list of its own and does not come from a skipped profile (`--skip`), and each set has its own **Domains (optional)** field. The report warns when no set takes the shared domains.
+6. Enter the domains, see [Domains](#domains). Each set has its own **Domains (optional)** field. **Shared domains**, shown with **Source tool** and **Version**, go to the first set that takes targets, has no host list of its own and does not come from a skipped profile (`--skip`). After the analysis, **Edit** shows that field again. The report warns when no set takes the shared domains.
 7. Click **Create N sets**.
 
-:::warning Importing moves domains away from existing sets
-A domain works in one set only. When an imported set claims a domain that an enabled set already targets, the domain is removed from that set. The message after the import names the sets that lost domains. The imported sets are placed ahead of the existing ones.
+:::warning Importing a command line moves domains away from existing sets
+A domain works in one set only. When a set imported from a command line claims a domain that an enabled set already targets, the domain is removed from that set. The message after the import names the sets that lost domains. The imported sets are placed ahead of the existing ones.
 :::
 
 ## Profiles become sets
@@ -79,13 +103,17 @@ These do not carry over:
 
 ## Checking the result
 
-The new sets appear on the **Sets** page ahead of the existing ones. The result is a starting point, not a verified configuration: the provider, the route and the blocking differ between the source machine and this one. A [Discovery](../discovery.md) run on the imported domains confirms whether the strategy works here, and finds a better one when it does not.
+The new sets appear at the top of the **Sets** page. A set imported from another tool has not been tested on this network: the provider, the route and the blocking differ between the source machine and this one. A [Discovery](../discovery.md) run on the imported domains confirms whether the strategy works here, and finds a better one when it does not.
 
 ## Importing through an AI assistant
 
-An AI assistant connected over [MCP](../settings/mcp.md) converts the same text when **Allow configuration changes** is on. It gets the report before anything is saved, creates the sets on request, and undoes the import when asked. [API and MCP tools](../advanced/api.md#b4-import-strategy) describes its tool.
+An AI assistant connected over [MCP](../settings/mcp.md) converts the same byedpi and zapret text when **Allow configuration changes** is on. It gets the report before anything is saved, creates the sets on request, and undoes the import when asked. [API and MCP tools](../advanced/api.md#b4-import-strategy) describes its tool.
 
 ## When it does not work
+
+**This is a whole b4 configuration, not sets, and Import does not take it.** The file holds the whole configuration, such as one from **Download Configuration**. Sets move with **Export** and **Export group**.
+
+**Not recognised: this JSON is not a set, a group or a shared set.** or **This starts like JSON but is not valid JSON.** The text is not a complete b4 export, for example when only part of it was copied. A shared set that cannot be imported, such as one in the format of a newer b4, gets a message with the reason.
 
 **No set carries a strategy.** The report says that none of the options that do the bypass were recognized. This happens with a variant of the tool with a different option syntax. Such a configuration is worth sending to the [b4 issue tracker](https://github.com/DanielLavrushin/b4/issues).
 

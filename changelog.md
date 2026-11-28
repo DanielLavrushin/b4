@@ -8,7 +8,8 @@ All notable changes to b4 are recorded in this file.
 
 - **Add to a set's resolvers** in the DNS results of the **DPI Detector** puts a working encrypted resolver into a set's **Resolvers**. If the set has **Enable DNS Redirect** off, the resolver goes first and the redirect is switched on. [#680](https://github.com/DanielLavrushin/b4/issues/680)
 - Sets can be grouped through **Select** and **Group**, through a set's menu, or by dragging a set onto a group. A group moves as one, and is enabled, renamed or exported as one file; **MCP** lists each set's group.
-- A group of sets can be published to the community hub with **Publish to hub** in the group's menu. The **Community** page shows a published group as one card whose **Apply group** adds all its sets as one group, and **Discovery** offers the whole group when the set it found belongs to one.
+- A group of sets can be published to the community hub with **Share** on the group. The **Community** page shows a published group as one card with its own score, where **Apply group** adds all its sets as one group and **Works** and **Broken**, also on the group's header on the sets page, rate the group as a whole, and **Discovery** offers the whole group when the set it found belongs to one. A set published only as part of a group is applied only with its group.
+- A set's menu has **Export**, which shows the set's JSON, copies it as one line or downloads it as a file.
 - A set with domains can turn on **Collect detected IPs** and **Reuse WSSIZE connection** together, without a second set with **Use collected IPs**: the addresses it collects go through the reuse connection, and its other connections keep its strategy without the real TCP window. b4 1.93.0 does not start with such a set, and earlier versions block and ban the addresses it detects.
 - The **Collected IPs** panel on the **Dashboard** says why nothing is collected, for example when no set takes collected addresses, and counts the collections left out because no set would take the next connection.
 - **MCP** lists banned and collected addresses, with the port, set and time of each, and says why collection does not run.
@@ -16,9 +17,11 @@ All notable changes to b4 are recorded in this file.
 ### Changed
 
 - **Import** on the sets page takes everything in one field: a set, several sets, a group or a shared set from b4, or a zapret or byedpi command line.
+- **Share with other b4 users** moved from the set editor's **Import/Export** tab to **Share** on the set's card and in its menu, and publishing a set takes a description for its card on the **Community** page. A community set's card has **Works** and **Broken** in its top corner instead of the **Community set** label, and **Open in Community** is in the set's menu; the **Imported shared set** label is gone too.
 - **Recommended DNS Servers** no longer list Mullvad, which announced the end of its public resolvers, or xbox-dns.ru, which its operator reports as not working. 94.140.14.140 is renamed from AdGuard Family to **AdGuard No Filter**. [#680](https://github.com/DanielLavrushin/b4/issues/680)
 - On a router whose DNS server may run on the router or elsewhere on its network, such as OpenWrt, the host name of a set's own `https://` resolver is looked up through the set's resolvers given by IP address, or, when there are none or none answers, through the resolver the device asked, even with **Fail closed when no resolver is reachable** on. **Traffic** marks a lookup passed on unchanged as `doh host`. [#680](https://github.com/DanielLavrushin/b4/issues/680)
 - **Start trace** on the **Logs** page records every log line down to debug whatever the **Log Level**, while the log itself keeps its level. A trace is capped at 8 MB, less when free memory or disk space runs short, and a longer one keeps its first and newest lines.
+- A log trace begins with b4's settings and all sets instead of a summary of the enabled sets, without passwords, tokens and the device list, and tells what a save changed while it recorded.
 - The note under **Settings, Integrations, Community Hub** lists what the hub receives with a sync and with a report.
 - Importing a shared set, or applying one on the **Community** page, warns when the set's DNS redirect is on but has no resolver.
 
@@ -46,13 +49,15 @@ All notable changes to b4 are recorded in this file.
 - **System Info** could report NFQUEUE as failed without testing it, show the firewall backend as `none` in TUN mode and list NFQUEUE modules and packages to install there, report built-in kernel modules as missing in a container, and leave out why iptables refused NFQUEUE. [#531](https://github.com/DanielLavrushin/b4/issues/531)
 - A set exported by b4 before 1.29.0 lost its **TCP Desync Attack** and **Window Manipulation** settings when imported in the set editor.
 - In TUN mode on a MikroTik RouterOS container without `xt_connbytes`, packets b4 sent to the router itself, such as answers to the router's own DNS lookups, could leave by the uplink instead of reaching the router. ([#711](https://github.com/DanielLavrushin/b4/pull/711), thanks [@orshih6](https://github.com/orshih6); [#630](https://github.com/DanielLavrushin/b4/issues/630))
+- In the **Raw feed** on the **Traffic** page, columns kept changing width as rows scrolled by or arrived, and on a narrow screen such as an iPad, scrolling could blank the table or make its rows jump.
+- The **Raw feed** could stay blank for a moment after a filter narrowed a long list, and rows on screen kept showing the address when device names loaded later.
 
 ### Security
 
 - When a download from a custom geodata address failed, the login or token in that address was written to the log and shown under **Geo Databases**.
 - The path of an `https://` resolver address, which can contain an account ID, was written to the log, to log traces and to the saved log and history of **Discovery**, which any account on the router could read.
 - A set published with **Publish to hub** or prepared with **Prepare shared set** carried the full address of a custom geodata source.
-- The safe copy from **Download Configuration** kept the user name and password of an address with no host when the password was a long number.
+- The safe copy from **Download Configuration** kept the user name and password of an address with no host when the password was a long number, a user name and password typed into a set's **Upstream SOCKS5 host**, and the full `https://` address of a resolver that **MCP** or the API had put in the field for an IP address.
 
 ## [1.93.0] - 2026-11-21
 
@@ -680,7 +685,7 @@ All notable changes to b4 are recorded in this file.
 
 ### Added
 
-- The MTProto proxy has a WEB carrier under **Settings, MTProto Proxy** that Telegram Desktop 7.1.1 reaches over ordinary HTTPS, for networks that block MTProxy and fake-TLS outright.
+- The MTProto proxy has a WEB carrier under **Settings, MTProto Proxy** that Telegram reaches over ordinary HTTPS, for networks that block MTProxy and fake-TLS outright.
 - The SOCKS5 proxy under **Settings, SOCKS5 Proxy** has **Allowed Sources**, a list of IP addresses and CIDR ranges allowed to connect, for clients such as Chrome that cannot send a username and password.
 - A set's **UDP** tab has a **Block QUIC (force TCP)** switch, and a UDP action that leaves matched packets alone, for a set that matches QUIC only to learn a site's addresses.
 - **Force IPv4 for matched domains** under **Settings, Core, DNS** drops the IPv6 records from DNS answers for names a set matches, so a dual-stack site cannot skip the set over IPv6.
