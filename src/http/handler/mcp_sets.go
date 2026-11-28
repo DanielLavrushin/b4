@@ -169,7 +169,7 @@ func mcpHoldsAgainstANameSet(matcher *sni.SuffixSet, cfg *config.Config, source 
 		}
 		for _, mac := range devices {
 			listed, owner, prefix := matcher.MatchIPWithSourceDetail(ip, mac)
-			if !listed || owner.Id != source.Id || prefix <= 0 {
+			if !listed || config.ProducerSetID(owner.Id) != source.Id || prefix <= 0 {
 				continue
 			}
 			for _, s := range cfg.Sets {
@@ -278,7 +278,7 @@ func (api *API) addMCPSetTools(srv *mcp.Server) {
 				fresh.Routing.Upstream.Password = ""
 				fresh.DNS.Pins = nil
 				fresh.Discovery.Watchdog = false
-				ipPrioritySwitchedOff = fresh.IPPriorityApplies()
+				ipPrioritySwitchedOff = fresh.IPPriorityApplies() && !oldCfg.OwnReuseActive(src)
 				fresh.Targets.IPPriority = false
 				routingDropped = fresh.Routing.Enabled
 				fresh.Routing = config.RoutingConfig{}

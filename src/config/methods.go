@@ -1294,6 +1294,7 @@ func anyNonBlank(values []string) bool {
 
 // MSSClampFingerprint returns a string representation of the MSS clamp configuration for comparison.
 func (cfg *Config) MSSClampFingerprint() string {
+	cfg = cfg.WithCollectedIPs(nil)
 	parts := []string{}
 
 	global, globalSize := cfg.HasGlobalMSSClamp()

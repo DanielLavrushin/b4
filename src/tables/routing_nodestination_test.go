@@ -82,3 +82,34 @@ func TestRouteWarnNoDestinationNamesUnresolvedTargets(t *testing.T) {
 		t.Errorf("a set with no target at all keeps its original advice, got %q", emptyLine)
 	}
 }
+
+func TestAnEmptyReusePoolIsNoRoutingWarning(t *testing.T) {
+	buf := captureTablesLog(t)
+	producer := config.NewSetConfig()
+	producer.Id, producer.Name, producer.Enabled = "nodest-video", "Video", true
+	producer.Targets.SNIDomains = []string{"googlevideo.com"}
+	producer.Targets.DomainsToMatch = []string{"googlevideo.com"}
+	producer.TCP.IPBlockDetect.Enabled = true
+	producer.TCP.IPBlockDetect.Action = "collect"
+	producer.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
+	producer.TCP.WSSizeReuse.Enabled = true
+	cfg := config.NewConfig()
+	cfg.Sets = []*config.SetConfig{&producer}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	var companion *config.SetConfig
+	for _, set := range cfg.WithCollectedIPs(nil).RoutingSets() {
+		if set.Id == config.CompanionSetID(producer.Id) {
+			companion = set
+		}
+	}
+	if companion == nil || companion.Routing.Mode != config.RoutingModeWSReuse || len(companion.TargetIPs()) != 0 {
+		t.Fatalf("setup: want the companion's reuse routing view with an empty pool, got %+v", companion)
+	}
+	t.Cleanup(func() { routeForgetNoDestinationWarning(companion.Id) })
+	routeWarnNoDestination(companion)
+	if out := buf.String(); strings.Contains(out, "'Video'") {
+		t.Fatalf("an empty pool of collected addresses is reported as a routing set without a destination, for a set with routing off:\n%s", out)
+	}
+}

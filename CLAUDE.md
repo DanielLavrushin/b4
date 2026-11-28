@@ -167,7 +167,7 @@ The `b4-setting` skill holds the full procedure with its traps; the short list:
 b4 serves MCP itself at `/api/mcp` (`src/http/handler/mcp.go`), off by default behind
 `system.web_server.mcp.enabled` and its own token. Read tools: `b4_status`, `b4_get_config`,
 `b4_list_sets`, `b4_get_set`, `b4_check_domain`, `b4_recent_connections`, `b4_logs_tail`,
-`b4_metrics`, `b4_diagnostics`. Writes are behind a second switch, `allow_writes`, and refuse
+`b4_metrics`, `b4_diagnostics`, `b4_blocked_addresses`. Writes are behind a second switch, `allow_writes`, and refuse
 credentials, the web server, the capture engine, the firewall backend and the packet marks.
 
 ## Skills

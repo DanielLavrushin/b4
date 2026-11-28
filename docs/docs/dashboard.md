@@ -128,13 +128,15 @@ Shown while IP block detection has [banned addresses](sets/tcp/general.md#banned
 
 ## Collected IPs {#collected-ips}
 
-Shown while the [collected pool](sets/targets.md#collected-ips) holds an address. Sets with the action [Collect detected IPs](sets/tcp/general.md#collect-detected-ips) add addresses to it, and sets that have **Use collected IPs** turned on target them. Each row shows the address, the domain it was collected on, the set that collected it and the time left until the address leaves the pool. An answer from the address's server can remove it earlier. Once the time is up, the row reads **expiring** until b4 removes the address.
+Shown while a set collects detected IPs or the [collected pool](sets/targets.md#collected-ips) holds an address. Sets with the action [Collect detected IPs](sets/tcp/general.md#collect-detected-ips) add addresses to it, and sets that have **Use collected IPs** turned on target them. A [set that collects for itself](sets/tcp/general.md#own-collected) keeps its addresses for its own reuse. Each row shows the address, the domain it was collected on, the set that collected it and the time left until the address leaves the pool. An answer from the address's server can remove it earlier. Once the time is up, the row reads **expiring** until b4 removes the address.
 
 ![Collected IPs](/img/dashboard/20261120190020.png)
 
 **Remove** takes one address out of the pool at once, and **Clear pool** takes out every address after a confirmation. The sets' manual IP, GeoIP and ASN targets stay as they are. While Discovery runs, both buttons fail with an error.
 
 The pool holds up to 1024 addresses. While it is full, b4 collects no new addresses. Room frees up as addresses leave the pool or are removed. After the full pool refuses an address, a line under the list counts such refusals since b4 started.
+
+An empty panel says why nothing is collected, for example when no set would take the addresses, under the **TUN interface** engine or while Discovery runs. A line under the list counts how often since b4 started an address was left uncollected because no set would take its next connection.
 
 ## Telegram {#telegram}
 

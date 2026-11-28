@@ -19,6 +19,7 @@ interface ClearResult { success: boolean; cleared: number }
 export const clearCollected = (ip?: string) =>
   apiPost<ClearResult>("/api/collected-ips/clear", ip ? { ip } : {});
 const EMPTY: readonly CollectedEntry[] = [];
+const IDLE_REASONS: readonly string[] = ["tun", "skip_setup", "discovery", "reuse_inactive", "no_consumer"];
 
 function CollectedPanelView() {
   const { t, i18n } = useTranslation();
@@ -27,6 +28,12 @@ function CollectedPanelView() {
   const rev = useMetricsFrame((f) => f.collected?.rev) ?? 0;
   const items = useMetricsFrame((f) => f.collected?.items) ?? EMPTY;
   const refused = useMetricsFrame((f) => f.collected?.refused) ?? 0;
+  const unowned = useMetricsFrame((f) => f.collected?.unowned) ?? 0;
+  const active = useMetricsFrame((f) => f.collected?.active) ?? false;
+  const idle = useMetricsFrame((f) => f.collected?.idle) ?? "";
+  const emptyText = IDLE_REASONS.includes(idle)
+    ? t(`dashboard.collected.idle.${idle}`)
+    : t(active ? "dashboard.collected.waiting" : "dashboard.collected.empty");
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -61,7 +68,7 @@ function CollectedPanelView() {
           </Button>
         ) : undefined}
       >
-        {rows.length === 0 ? <Box sx={emptySx}>{t("dashboard.collected.empty")}</Box> : (
+        {rows.length === 0 ? <Box sx={emptySx}>{emptyText}</Box> : (
           <>
             <Box component="ul" id={listId} sx={listSx}>
               {visibleRows(rows, expanded).map((entry) => (
@@ -92,6 +99,11 @@ function CollectedPanelView() {
         {refused > 0 && (
           <Box sx={{ ...rowSx, fontSize: 12, lineHeight: 1.5, color: colors.state.warning }}>
             {t("dashboard.collected.refused", { count: refused, value: formatInteger(refused, i18n.language) })}
+          </Box>
+        )}
+        {unowned > 0 && (
+          <Box sx={{ ...rowSx, fontSize: 12, lineHeight: 1.5, color: colors.state.warning }}>
+            {t("dashboard.collected.unowned", { count: unowned, value: formatInteger(unowned, i18n.language) })}
           </Box>
         )}
       </PanelCard>

@@ -304,7 +304,7 @@ func (m *Manager) OpenConnections() map[string]int64 {
 	ls := m.running()
 	out := make(map[string]int64, len(ls))
 	for _, l := range ls {
-		out[l.SetID] = l.Active()
+		out[config.ProducerSetID(l.SetID)] += l.Active()
 	}
 	return out
 }

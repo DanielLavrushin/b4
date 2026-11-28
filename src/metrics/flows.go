@@ -4,6 +4,8 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+
+	"github.com/daniellavrushin/b4/config"
 )
 
 const (
@@ -330,6 +332,7 @@ func (f *flowState) setIndex(setID string, now int64) uint16 {
 	if setID == "" {
 		return 0
 	}
+	setID = config.ProducerSetID(setID)
 	if i, ok := f.setIdx[setID]; ok {
 		return i + 1
 	}

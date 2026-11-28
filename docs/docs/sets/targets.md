@@ -43,7 +43,7 @@ The **Bypass IPs** sub-tab holds addresses, GeoIP categories and ASNs.
 
 ### Collected IPs {#collected-ips}
 
-**Use collected IPs** adds the addresses that [Collect detected IPs](./tcp/general.md#collect-detected-ips) finds to the set's targets, next to its manual IPs, GeoIP categories and ASNs. Every set that collects fills one pool, and every set with the switch on uses all of it. A collected address is a candidate: the TLS handshake to it stalled, which does not show that this set gets through. An empty pool adds nothing.
+**Use collected IPs** adds the addresses that [Collect detected IPs](./tcp/general.md#collect-detected-ips) finds to the set's targets, next to its manual IPs, GeoIP categories and ASNs. Every set that collects fills one pool, and every set with the switch on uses all of it, except the addresses of a [set that collects for itself](./tcp/general.md#own-collected). A collected address is a candidate: the TLS handshake to it stalled, which does not show that this set gets through. An empty pool adds nothing.
 
 Which of the sets with **Use collected IPs** on takes a connection to a collected address:
 

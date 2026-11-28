@@ -9,6 +9,9 @@ All notable changes to b4 are recorded in this file.
 - **Add to a set's resolvers** in the DNS results of the **DPI Detector** puts a working encrypted resolver into a set's **Resolvers**. If the set has **Enable DNS Redirect** off, the resolver goes first and the redirect is switched on. [#680](https://github.com/DanielLavrushin/b4/issues/680)
 - Sets can be grouped through **Select** and **Group**, through a set's menu, or by dragging a set onto a group. A group moves as one, and is enabled, renamed or exported as one file; **MCP** lists each set's group.
 - A group of sets can be published to the community hub with **Publish to hub** in the group's menu. The **Community** page shows a published group as one card whose **Apply group** adds all its sets as one group, and **Discovery** offers the whole group when the set it found belongs to one.
+- A set with domains can turn on **Collect detected IPs** and **Reuse WSSIZE connection** together, without a second set with **Use collected IPs**: the addresses it collects go through the reuse connection, and its other connections keep its strategy without the real TCP window. b4 1.93.0 does not start with such a set, and earlier versions block and ban the addresses it detects.
+- The **Collected IPs** panel on the **Dashboard** says why nothing is collected, for example when no set takes collected addresses, and counts the collections left out because no set would take the next connection.
+- **MCP** lists banned and collected addresses, with the port, set and time of each, and says why collection does not run.
 
 ### Changed
 

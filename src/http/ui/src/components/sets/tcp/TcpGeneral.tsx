@@ -21,6 +21,8 @@ import {
   mssClampIpScope,
   portFilterCovers,
   reuseTunEngine,
+  collectWouldReuseOwn,
+  reusesOwnCollected,
   wssizeReuseIssues,
 } from "@utils";
 import { useTunEngine } from "@hooks/useEngineMode";
@@ -88,6 +90,7 @@ export const TcpGeneral = ({
     skipSetup,
     queueMark,
   });
+  const ownCollected = reusesOwnCollected(config);
   const dup = config.tcp.duplicate ?? { enabled: false, count: 3 };
   const wsConflict = (config.routing?.enabled ?? false) || dup.enabled;
   const wsTun = ws.enabled && !wsConflict && tunEngine;
@@ -146,6 +149,7 @@ export const TcpGeneral = ({
     !declaresIPs;
   const wsFirstPacketOnly =
     ws.enabled &&
+    !ownCollected &&
     !wsConflict &&
     !wsTun &&
     !wsDomainOnly &&
@@ -203,11 +207,21 @@ export const TcpGeneral = ({
       key={issue}
       severity={isWSSizeReuseRefusal(issue) ? "error" : "warning"}
     >
-      {t(`sets.tcp.general.wssizeReuseIssue.${issue}`, {
-        mark: `0x${effectiveQueueMark(queueMark).toString(16)}`,
-      })}
+      {t(
+        ownCollected && !isWSSizeReuseRefusal(issue)
+          ? `sets.tcp.general.wssizeReuseOwnInactive.${issue}`
+          : `sets.tcp.general.wssizeReuseIssue.${issue}`,
+        { mark: `0x${effectiveQueueMark(queueMark).toString(16)}` },
+      )}
     </B4FieldMessage>
   ));
+  if (ownCollected && !wsConflict && reuseIssues.length === 0) {
+    reuseMessages.push(
+      <B4FieldMessage key="own" severity="info">
+        {t("sets.tcp.general.wssizeReuseOwn")}
+      </B4FieldMessage>,
+    );
+  }
 
   const mssMessage = !mssScopeOk ? (
     <B4FieldMessage>{t("sets.tcp.general.mssScopeRequired")}</B4FieldMessage>
@@ -506,9 +520,11 @@ export const TcpGeneral = ({
             label={t("sets.tcp.general.ibdEnable")}
             description={t("sets.tcp.general.ibdEnableDesc")}
             info={t(
-              ibdCollects
-                ? "sets.tcp.general.ibdCollectInfo"
-                : "sets.tcp.general.ibdInfo",
+              ownCollected
+                ? "sets.tcp.general.ibdCollectOwnInfo"
+                : ibdCollects
+                  ? "sets.tcp.general.ibdCollectInfo"
+                  : "sets.tcp.general.ibdInfo",
             )}
             learnMore="sets/tcp/general"
             checked={ibd.enabled}
@@ -543,13 +559,19 @@ export const TcpGeneral = ({
                   {
                     value: "collect",
                     label: t("sets.tcp.general.ibdCollect"),
-                    note: t("sets.tcp.general.ibdCollectNote"),
+                    note: t(
+                      collectWouldReuseOwn(config)
+                        ? "sets.tcp.general.ibdCollectOwnNote"
+                        : "sets.tcp.general.ibdCollectNote",
+                    ),
                   },
                 ]}
                 helperText={t(
-                  ibdCollects
-                    ? "sets.tcp.general.ibdCollectNote"
-                    : "sets.tcp.general.ibdBlockNote",
+                  ownCollected
+                    ? "sets.tcp.general.ibdCollectOwnNote"
+                    : ibdCollects
+                      ? "sets.tcp.general.ibdCollectNote"
+                      : "sets.tcp.general.ibdBlockNote",
                 )}
                 message={
                   collectFakesClose ? (

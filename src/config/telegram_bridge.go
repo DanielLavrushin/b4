@@ -207,26 +207,32 @@ func (c *Config) releaseTelegramBridgeReservations() {
 			taken[set.Id] = struct{}{}
 		}
 	}
+	rename := func(set *SetConfig, seed, reserved string) {
+		newID := ""
+		for n := 0; newID == ""; n++ {
+			candidate := uuid.NewSHA1(uuid.NameSpaceOID, []byte(fmt.Sprintf("%s:%s:%d", seed, set.Name, n))).String()
+			if _, dup := taken[candidate]; !dup {
+				newID = candidate
+			}
+		}
+		taken[newID] = struct{}{}
+		for _, other := range c.Sets {
+			if other != nil && other.Escalate.To == set.Id {
+				other.Escalate.To = newID
+			}
+		}
+		log.Warnf("Set '%s' carried %s, it was given the id %s", set.Name, reserved, newID)
+		set.Id = newID
+	}
 	for _, set := range c.Sets {
 		if set == nil {
 			continue
 		}
 		if set.Id == TelegramBridgeSetID {
-			newID := ""
-			for n := 0; newID == ""; n++ {
-				candidate := uuid.NewSHA1(uuid.NameSpaceOID, []byte(fmt.Sprintf("b4-telegram-bridge-user:%s:%d", set.Name, n))).String()
-				if _, dup := taken[candidate]; !dup {
-					newID = candidate
-				}
-			}
-			taken[newID] = struct{}{}
-			for _, other := range c.Sets {
-				if other != nil && other.Escalate.To == TelegramBridgeSetID {
-					other.Escalate.To = newID
-				}
-			}
-			log.Warnf("Set '%s' carried the id reserved for the Telegram bridge, it was given the id %s", set.Name, newID)
-			set.Id = newID
+			rename(set, "b4-telegram-bridge-user", "the id reserved for the Telegram bridge")
+		}
+		if c.viewOf == nil && ProducerSetID(set.Id) != set.Id {
+			rename(set, "b4-reuse-companion-user", "an id ending in "+companionSuffix+", which b4 reserves for the relay of a set that reuses its own collected addresses")
 		}
 		if set.Routing.FWMark != 0 && IsTelegramBridgeMark(set.Routing.FWMark) {
 			log.Warnf("Set '%s' pinned the routing mark 0x%x reserved for the Telegram bridge, the pin was removed", set.Name, set.Routing.FWMark)

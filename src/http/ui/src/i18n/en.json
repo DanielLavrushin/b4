@@ -1615,7 +1615,17 @@
       "expiring": "expiring",
       "endsAt": "Leaves the pool at {{time}}, or earlier when an answer from its server removes it",
       "refused_one": "Since b4 started, {{value}} collection was refused because the pool was full; it holds at most 1024 addresses.",
-      "refused_other": "Since b4 started, {{value}} collections were refused because the pool was full; it holds at most 1024 addresses."
+      "refused_other": "Since b4 started, {{value}} collections were refused because the pool was full; it holds at most 1024 addresses.",
+      "waiting": "No collected IPs yet. An address appears here after two connections to it in a row connect over TCP but get no answer to the ClientHello.",
+      "idle": {
+        "tun": "Nothing is collected while the engine is TUN: Collect detected IPs works with the NFQUEUE engine only.",
+        "skip_setup": "Nothing is collected while Skip IPTables/NFTables Setup is on.",
+        "discovery": "Collection is paused while Discovery runs.",
+        "reuse_inactive": "Nothing is collected: only sets that reuse their own collected addresses collect, and Reuse WSSIZE connection cannot run on this router. The set editor says why.",
+        "no_consumer": "Nothing is collected: no enabled set takes collected addresses. No set has Use collected IPs on, and no collecting set with domain targets can run Reuse WSSIZE connection."
+      },
+      "unowned_one": "Since b4 started, {{value}} collection was skipped because no set would take the next connection.",
+      "unowned_other": "Since b4 started, {{value}} collections were skipped because no set would take the next connection."
     }
   },
   "sets": {
@@ -1993,10 +2003,10 @@
       "catchAllIpsPartial": "This set holds {{present}}, but not {{missing}}. Turn the switch on to cover every address, or add the missing entry below.",
       "useCollectedIps": "Use collected IPs",
       "useCollectedIpsDesc": "Adds candidates from the shared detected-IP pool to this set's IP targets.",
-      "useCollectedIpsInfo": "A set that sends traffic through its proxy, its interface, Telegram over WebSocket or WSSIZE reuse takes every connection to a collected address from the devices it applies to, whatever the site name and the set order. Telegram over WebSocket and a proxy without UDP take TCP only, WSSIZE reuse takes TCP/443 only.\n\nAn address stays in the pool for 6 hours after it was collected, or less if its server answers a connection that IP block detection watches in a set that does not use collected IPs, unless a set that uses collected IPs sends that connection through its proxy, its interface or WSSIZE reuse. The pool is cleared when b4 restarts.",
-      "useCollectedIpsTakes": "This set takes every connection to a collected address from the devices it applies to, whatever the site name and the set order.",
-      "useCollectedIpsTakesReuse": "Through WSSIZE reuse this set takes every TCP/443 connection to a collected address from the devices it applies to, whatever the site name and the set order.",
-      "useCollectedIpsTakesTcp": "This set takes every TCP connection to a collected address from the devices it applies to, whatever the site name and the set order.",
+      "useCollectedIpsInfo": "A set that sends traffic through its proxy, its interface, Telegram over WebSocket or WSSIZE reuse takes every connection to a collected address from the devices it applies to, whatever the site name and the set order. Telegram over WebSocket and a proxy without UDP take TCP only, WSSIZE reuse takes TCP/443 only. Addresses that a set collects for its own Reuse WSSIZE connection go to that set only.\n\nAn address stays in the pool for 6 hours after it was collected, or less if its server answers a connection that IP block detection watches in a set that does not use collected IPs, unless a set that uses collected IPs sends that connection through its proxy, its interface or WSSIZE reuse. The pool is cleared when b4 restarts.",
+      "useCollectedIpsTakes": "This set takes every connection to a collected address from the devices it applies to, whatever the site name and the set order, except addresses a set collects for its own Reuse WSSIZE connection.",
+      "useCollectedIpsTakesReuse": "Through WSSIZE reuse this set takes every TCP/443 connection to a collected address from the devices it applies to, whatever the site name and the set order, except addresses a set collects for its own Reuse WSSIZE connection.",
+      "useCollectedIpsTakesTcp": "This set takes every TCP connection to a collected address from the devices it applies to, whatever the site name and the set order, except addresses a set collects for its own Reuse WSSIZE connection.",
       "catchAllIpsInfo": "For DPI matching, a narrower range in any other set is handled there first, whatever the order of the sets, so this set takes only what nothing else claims. Routing is decided by firewall rules, where an overlapping set can win regardless of that order.",
       "ipPriorityInfo": "The set keeps them even when a set lower in the list matches the domain. Meant for servers that carry only this set's sites, such as an ISP's own Google Global Cache nodes; shared CDN ranges carry many sites. Sets limited to source devices still come first, and 0.0.0.0/0 and ::/0 never count.",
       "ipPriorityCatchAll": "0.0.0.0/0 and ::/0 never count for IP priority, so it does not apply to this set's catch-all entries.",
@@ -2097,7 +2107,7 @@
         "wssizeIdle": "Nothing is rewritten until Window is set or the Window Scale option is changed.",
         "wssizeReuse": "Reuse WSSIZE connection",
         "wssizeReuseDesc": "Warms a connection with this set's strategy, then relays the device's TLS unchanged over a new one from the same port.",
-        "wssizeReuseInfo": "The new connection leaves from the same router port as the warmed one. TCP/443, NFQUEUE and IP/GeoIP/ASN targets or Use collected IPs only; no domain or TLS filters. Requires TLS SNI.\n\nThe warm needs TCP timestamps, CA certificates on the router and any HTTP answer to /generate_204 over verified TLS 1.3; without them, or when the warm fails, the connection is relayed with this set's strategy without reuse.\n\nNot used by Discovery or shared through the Community Hub.",
+        "wssizeReuseInfo": "The new connection leaves from the same router port as the warmed one. TCP/443 and NFQUEUE only, with IP/GeoIP/ASN targets, Use collected IPs, or domain targets in a set that collects detected IPs itself; no TLS filter. Requires TLS SNI.\n\nWith domain targets, the set must collect detected IPs itself under IP Block Detection, without Domain-only matching or Use collected IPs: Reuse then applies to the addresses it collects and to its IP targets, and its other connections keep its strategy without the real TCP window.\n\nThe warm needs TCP timestamps, CA certificates on the router and any HTTP answer to /generate_204 over verified TLS 1.3; without them, or when the warm fails, the connection is relayed with this set's strategy without reuse.\n\nNot used by Discovery or shared through the Community Hub.",
         "wssizeReuseAge": "Warm validity (seconds)",
         "wssizeReuseAgeDesc": "1 to 300, default 300. How long a warmed source port keeps taking new connections, from the start of its warm-up.",
         "wssizeReuseAgeInfo": "After that, the next connection warms a new source port. The age never cuts a connection that is already relayed. A warmed port that carries no connection for 2 minutes is dropped earlier.",
@@ -2108,6 +2118,8 @@
         "ibdCollect": "Collect detected IPs",
         "ibdCollectNote": "Add them to the pool that sets with Use collected IPs take",
         "ibdCollectInfo": "Collects an address after two connections to it in a row connect over TCP but get no answer to the ClientHello, within the retest interval of the IP Block Detection settings. The second counts only if it opens after the first one's Detection Timeout has run out, so connections opened together count once. A connection the server answers starts the count over.\n\nOnce a set that uses collected IPs is ready, the connections still waiting on the address are reset so that the retries reach that set. Candidates are not verified bypasses.",
+        "ibdCollectOwnNote": "Hand them to this set's Reuse WSSIZE connection",
+        "ibdCollectOwnInfo": "Collects an address after two connections to it in a row connect over TCP but get no answer to the ClientHello, within the retest interval of the IP Block Detection settings. The second counts only if it opens after the first one's Detection Timeout has run out, so connections opened together count once. A connection the server answers starts the count over.\n\nThe addresses go to this set's Reuse WSSIZE connection only, never to sets with Use collected IPs. Once it is ready, the connections still waiting on the address are reset so that the retries go through it. Candidates are not verified bypasses.",
         "ibdCollectTimeoutHelper": "How long a connection may stay silent after its ClientHello before it counts as silent.",
         "ibdCollectTimeoutInfo": "Counts for an established TCP connection. Two silent connections in a row collect the address.",
         "ibdCollectClosingFakes": "This set's desync fakes close the connection's conntrack entry before the Detection Timeout, so a silent server cannot be told from a closed connection and the set collects nothing. On the {{tab}} tab, set {{mode}} to {{off}} or {{ack}} and turn off {{post}}.",
@@ -2131,13 +2143,19 @@
         "wssizeReuseIssue": {
           "window": "Reuse WSSIZE connection needs Real TCP window (wssize) on, with a Window above 0, so b4 refuses to save the set as it is.",
           "targets": "Reuse WSSIZE connection needs IP targets: Manual IPs, GeoIP Categories, Networks (ASN) or Use collected IPs, so b4 refuses to save the set as it is.",
-          "domains": "Reuse WSSIZE connection does not work with domain targets, so b4 refuses to save the set as it is. Remove the domains and GeoSite categories and turn Domain-only matching off.",
+          "domains": "Reuse WSSIZE connection works with domain targets only while the set collects detected IPs itself, so b4 refuses to save the set as it is. Turn on IP Block Detection with Collect detected IPs and turn Domain-only matching and Use collected IPs off, or remove the domains and GeoSite categories and turn Domain-only matching off.",
           "tls": "Reuse WSSIZE connection does not work while a TLS Version Filter is set, so b4 refuses to save the set as it is.",
           "port": "Reuse WSSIZE connection needs TCP port 443, and the Port Filter leaves it out, so b4 refuses to save the set as it is.",
           "escalation": "Reuse WSSIZE connection does not work together with escalation in the same set, so b4 refuses to save the set as it is. Choose None in Escalate to set on the Escalation tab.",
           "tun": "Reuse WSSIZE connection does nothing while the engine is TUN; the set's connections get its usual strategy.",
           "skip_setup": "Reuse WSSIZE connection does nothing while Skip IPTables/NFTables Setup is on; the set's connections get its usual strategy.",
           "queue_mark": "Reuse WSSIZE connection does nothing while the Packet Mark {{mark}} shares bits with 0x240000, the mark of its relay connections; the set's connections get its usual strategy."
+        },
+        "wssizeReuseOwn": "Reuse applies to the addresses this set collects and to its IP targets; the set's other connections keep its strategy without the real TCP window.",
+        "wssizeReuseOwnInactive": {
+          "tun": "Reuse WSSIZE connection does nothing while the engine is TUN, so this set collects nothing; its connections get its usual strategy without the real TCP window.",
+          "skip_setup": "Reuse WSSIZE connection does nothing while Skip IPTables/NFTables Setup is on, so this set collects nothing; its connections get its usual strategy without the real TCP window.",
+          "queue_mark": "Reuse WSSIZE connection does nothing while the Packet Mark {{mark}} shares bits with 0x240000, the mark of its relay connections, so this set collects nothing; its connections get its usual strategy without the real TCP window."
         }
       },
       "splitting": {
@@ -4577,7 +4595,7 @@
     "wssize_scale_range": "Set \"{{set}}\": Window Scale under Real TCP window (wssize) must be between {{min}} and {{max}}.",
     "wssize_reuse_window": "Set \"{{set}}\": Reuse WSSIZE connection needs Real TCP window (wssize) on, with a Window above 0.",
     "wssize_reuse_targets": "Set \"{{set}}\": Reuse WSSIZE connection needs IP targets: Manual IPs, GeoIP Categories, Networks (ASN) or Use collected IPs.",
-    "wssize_reuse_domains": "Set \"{{set}}\": Reuse WSSIZE connection does not work with domain targets. Remove the domains and GeoSite categories and turn Domain-only matching off.",
+    "wssize_reuse_domains": "Set \"{{set}}\": Reuse WSSIZE connection works with domain targets only while the set collects detected IPs itself. Turn on IP Block Detection with Collect detected IPs and turn Domain-only matching and Use collected IPs off, or remove the domains and GeoSite categories and turn Domain-only matching off.",
     "wssize_reuse_tls": "Set \"{{set}}\": Reuse WSSIZE connection does not work while a TLS Version Filter is set.",
     "wssize_reuse_port": "Set \"{{set}}\": Reuse WSSIZE connection needs TCP port 443, and the Port Filter leaves it out.",
     "wssize_reuse_conflict": "Set \"{{set}}\": Reuse WSSIZE connection does not work together with traffic routing, packet duplication or escalation in the same set.",

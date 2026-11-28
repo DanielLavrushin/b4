@@ -67,7 +67,7 @@ With **Reuse WSSIZE connection** on, the set's TCP connections to port 443 go ou
 
 A warmed port that carries no connection for 2 minutes is dropped earlier.
 
-An enabled set with reuse on is saved only when it meets every condition below. The editor names each one the set breaks.
+An enabled set with reuse on is saved only when it meets every condition below. The editor names the conditions the set breaks; for a set with domains it names the domain condition and leaves out the IP target one.
 
 - **Rewrite the real TCP window** is on, with a **Window** above `0`.
 - The set has an IP target: **Manual Bypass IPs**, **Bypass GeoIP Categories**, **Networks (ASN)** or **Use collected IPs**.
@@ -75,6 +75,8 @@ An enabled set with reuse on is saved only when it meets every condition below. 
 - **TLS Version Filter** is **Any**.
 - The **Port Filter** includes `443` or is empty.
 - The set uses no [routing](../routing.md), **Packet Duplication** or [escalation](../escalation.md).
+
+A [set that collects for itself](#own-collected) is exempt from the second and third conditions.
 
 The router needs TPROXY support in its firewall, TCP timestamps (`net.ipv4.tcp_timestamps` not `0`) and root certificates, the system ones or those Entware installs under `/opt/etc/ssl`. b4 logs a warning for each of them the router lacks. Without TPROXY, the set's connections get its usual strategy. The [Packet marks](../../guides/marks.md#reuse-wssize-connection) page lists the firewall modules and rules of reuse. The server has to answer the warm's request over TLS 1.3, with a certificate the router trusts.
 
@@ -87,6 +89,19 @@ Reuse does nothing, and the set's connections get its usual strategy, while one 
 Discovery runs leave reuse out.
 
 When the warm fails or is skipped, when the relay after a good warm fails, or when no warm slot or port is free, b4 still sends the device's connection: from an ordinary router port, with the set's TCP strategy on the whole connection, as without reuse. The same happens when a device sends only its ClientHello over a warmed port and the server neither answers nor closes the connection within 5 seconds. b4 then sends the ClientHello again from an ordinary router port and stops using the warmed one. Reuse stays on for that server. The [Traffic](../../connections.md) page labels such a connection `fallback`. A warm fails when the server cannot be reached, refuses TLS 1.3, shows a certificate the router does not trust, sends no TCP timestamps or gives no complete answer. It is skipped while the router lacks TCP timestamps or root certificates. It is also skipped for a while after a warm to the same server and site name failed. A saved change to the settings ends that wait, and so does generating, uploading, regenerating or deleting, under [Settings > Payloads](../../settings/payloads.md), a payload that an enabled set uses.
+
+#### A set that collects for itself {#own-collected}
+
+A set with domains or GeoSite categories can turn on reuse together with [Collect detected IPs](#collect-detected-ips), while **Use collected IPs** and **Domain-only matching** are off. No second set is needed to take the addresses it collects.
+
+| Connection | What it gets |
+| --- | --- |
+| Matched by the set's domains | The set's strategy, without the small window. |
+| To an address the set collected, or to its IP, GeoIP or ASN targets | Reuse, for TCP port 443 from the devices the set applies to, whatever the site name. |
+
+The addresses the set collects go to no set with **Use collected IPs**, and the set takes no address that other sets collected. The **Traffic** page and the dashboard show the relayed connections under the set.
+
+While reuse does nothing, in the cases listed above, the set collects nothing, its IP targets get its usual strategy and no connection gets the small window.
 
 ## Packet Duplication {#packet-duplication}
 
@@ -112,16 +127,17 @@ Some server addresses are blocked at the IP level. A CDN often answers DNS with 
 
 ### Collect detected IPs {#collect-detected-ips}
 
-**Collect detected IPs** finds addresses where the TLS handshake stalls and adds them to one pool, the [collected IPs](../targets.md#collected-ips). Sets with **Use collected IPs** on take the connections to these addresses, each with its own strategy or route. Unlike **Block detected IPs**, collecting bans no address and changes no DNS answers or QUIC.
+**Collect detected IPs** finds addresses where the TLS handshake stalls and adds them to one pool, the [collected IPs](../targets.md#collected-ips). Sets with **Use collected IPs** on take the connections to these addresses, each with its own strategy or route. A set with domains or GeoSite categories and **Reuse WSSIZE connection** on keeps the addresses it collects for itself, see [A set that collects for itself](#own-collected). Unlike **Block detected IPs**, collecting bans no address and changes no DNS answers or QUIC.
 
 An address is collected after two connections to it in a row, on the same port, connect over TCP and then get no answer to the ClientHello within the **Detection Timeout**. The second counts only when it opens after the **Detection Timeout** of the first has run out: connections opened at the same time count once. It must also come within the **Retest interval (seconds)** under [Settings > Core](../../settings/core.md#ip-block-detection). A connection that does not connect over TCP does not count, and a connection the server answers starts the count over.
 
-b4 collects the address only when a set with **Use collected IPs** would take the next connection to it, see [Collected IPs](../targets.md#collected-ips). It then resets the connections still waiting on the address, so that the device's retries reach that set. The [Traffic](../../connections.md) page labels these connections `collect`.
+b4 collects the address only when a set with **Use collected IPs**, or the collecting set's own reuse, would take the next connection to it, see [Collected IPs](../targets.md#collected-ips). It then resets the connections still waiting on the address, so that the device's retries reach that set. The [Traffic](../../connections.md) page labels these connections `collect`.
 
 Nothing is collected:
 
 - under the **TUN interface** engine, or with **Skip IPTables/NFTables Setup** on;
-- while no enabled set has **Use collected IPs** on;
+- while no enabled set has **Use collected IPs** on, except by a set that collects for itself;
+- by a set that collects for itself while its reuse does nothing;
 - by a set that has **Use collected IPs** on itself;
 - from the router's own connections, or for private addresses;
 - while Discovery runs.

@@ -14,6 +14,9 @@ func SetRunStrategy(set *config.SetConfig) *config.SetConfig {
 		strategy.TCP.IPBlockDetect = config.DefaultSetConfig.TCP.IPBlockDetect
 	}
 	strategy.TCP.WSSizeReuse = config.DefaultSetConfig.TCP.WSSizeReuse
+	if set.ReusesOwnCollected() {
+		strategy.TCP.WSSize.Enabled = false
+	}
 	strategy.TCP.Win.Values = slices.Clone(set.TCP.Win.Values)
 	strategy.UDP = set.UDP
 	strategy.UDP.FakePayloadData = slices.Clone(set.UDP.FakePayloadData)

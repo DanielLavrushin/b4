@@ -1371,4 +1371,11 @@ func TestMatchAddressesToSetsNamesTheSetCoveringTheHubAddress(t *testing.T) {
 	if matchAddressesToSets(nil, []string{"20.1.2.3"}) != nil {
 		t.Fatal("without a running engine there is no matcher and nothing to report")
 	}
+
+	companion := set
+	companion.Id = config.CompanionSetID("set-cloud")
+	viaCompanion := matchAddressesToSets(sni.NewSuffixSet([]*config.SetConfig{&companion}), []string{"20.1.2.3"})
+	if len(viaCompanion) != 1 || viaCompanion[0].SetId != "set-cloud" {
+		t.Fatalf("matches = %+v, want the producer's id for an address its reuse companion holds", viaCompanion)
+	}
 }

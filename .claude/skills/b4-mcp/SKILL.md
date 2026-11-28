@@ -13,9 +13,11 @@ active probes". Each switch changes the tool list a client sees.
 ## The byte budget
 
 `TestToolsListStaysWithinContextBudget` caps the whole `tools/list` answer, output schemas
-included: 17,911 bytes with the default switches, 32,116 with writes and probes on. Small local
-models get it in every request. On 2026-11-21 the default surface was at 97% and the full one
-6 bytes short of its cap, so new tool text needs a trim somewhere else. The test logs
+included: 18,471 bytes with the default switches, 32,676 with writes and probes on. Small local
+models get it in every request. Both caps grew by 560 bytes on 2026-11-28 for
+`b4_blocked_addresses`, a tool the owner asked for, after the trims found elsewhere came to
+about 60 bytes; the full surface was then 27 bytes short of its cap, so new tool text needs a
+trim somewhere else. The test logs
 the current size; run it before and after a change. `toolkit/b4-mcp.mjs tools <server>` lists
 each tool's size as a running b4 serves it, to find the widest:
 

@@ -8,6 +8,32 @@ import (
 	"github.com/daniellavrushin/b4/tables"
 )
 
+func TestRoutingDiagnosticsLeaveOutAnEmptyReusePool(t *testing.T) {
+	prev := routingStatus
+	t.Cleanup(func() { routingStatus = prev })
+	routingStatus = func() tables.RoutingState { return tables.RoutingState{} }
+	cfg := config.NewConfig()
+	set := config.NewSetConfig()
+	set.Id, set.Name, set.Enabled = "video", "Video", true
+	set.Targets.SNIDomains = []string{"googlevideo.com"}
+	set.Targets.DomainsToMatch = []string{"googlevideo.com"}
+	set.TCP.IPBlockDetect = config.IPBlockDetectConfig{Enabled: true, Action: "collect"}
+	set.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
+	set.TCP.WSSizeReuse.Enabled = true
+	cfg.Sets = []*config.SetConfig{&set}
+	view := cfg.WithCollectedIPs(nil)
+	if view.GetSetById(config.CompanionSetID("video")) == nil {
+		t.Fatal("setup: the view has no companion")
+	}
+	if got := collectRoutingInfo(view); got != nil {
+		t.Fatalf("System Info shows a routing row for a set whose reuse pool is empty, which routing skips by design: %+v", got)
+	}
+	filled := cfg.WithCollectedIPsFrom([]string{"203.0.113.7"}, map[string]string{"203.0.113.7": "video"})
+	if got := collectRoutingInfo(filled); got == nil || got.Sets != 1 {
+		t.Fatalf("with a collected address the relay counts as a routing set, got %+v", got)
+	}
+}
+
 func TestRoutingDiagnostics(t *testing.T) {
 	prev := routingStatus
 	t.Cleanup(func() { routingStatus = prev })

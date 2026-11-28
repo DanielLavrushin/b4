@@ -1,6 +1,10 @@
 package metrics
 
-import "testing"
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
 
 func TestCollectedMetricsRevisionAndIndependentSnapshots(t *testing.T) {
 	m := &MetricsCollector{}
@@ -53,5 +57,44 @@ func TestCollectedRefusalsBumpTheRevision(t *testing.T) {
 	m.UpdateCollectedRefused(3)
 	if tick := m.Tick(sent); tick.Collected == nil || tick.Collected.Refused != 3 {
 		t.Fatal("a new refusal did not reach the frame")
+	}
+}
+
+func TestCollectedStatusReachesTheFrameAndBumpsTheRevision(t *testing.T) {
+	m := &MetricsCollector{}
+	sent := &SentRevs{}
+	m.UpdateCollectedStatus(true, "")
+	tick := m.Tick(sent)
+	if tick.Collected == nil || !tick.Collected.Active || tick.Collected.Idle != "" {
+		t.Fatalf("an active pool must reach the next frame, got %+v", tick.Collected)
+	}
+	m.UpdateCollectedStatus(true, "")
+	if tick := m.Tick(sent); tick.Collected != nil {
+		t.Fatal("an unchanged status sent the list again")
+	}
+	m.UpdateCollectedStatus(false, "no_consumer")
+	if tick := m.Tick(sent); tick.Collected == nil || tick.Collected.Active || tick.Collected.Idle != "no_consumer" {
+		t.Fatalf("an idle reason did not reach the frame, got %+v", tick.Collected)
+	}
+	m.UpdateCollectedUnowned(4)
+	if tick := m.Tick(sent); tick.Collected == nil || tick.Collected.Unowned != 4 {
+		t.Fatalf("the unowned count did not reach the frame, got %+v", tick.Collected)
+	}
+	m.UpdateCollectedUnowned(4)
+	if tick := m.Tick(sent); tick.Collected != nil {
+		t.Fatal("an unchanged unowned count sent the list again")
+	}
+	raw, err := json.Marshal(m.collected.list())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"active":false`, `"idle":"no_consumer"`, `"unowned":4`, `"port":443`} {
+		if key == `"port":443` {
+			m.UpdateCollectedIPs([]CollectedEntry{{IP: "1.2.3.4", Port: 443}})
+			raw, _ = json.Marshal(m.collected.list())
+		}
+		if !strings.Contains(string(raw), key) {
+			t.Fatalf("the wire list misses %s: %s", key, raw)
+		}
 	}
 }

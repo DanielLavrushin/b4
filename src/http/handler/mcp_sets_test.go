@@ -672,6 +672,31 @@ func TestMCPManageSetDuplicateOfATLSFilteredSetTurnsIPPriorityOffSilently(t *tes
 	}
 }
 
+func TestMCPManageSetDuplicateOfASetThatReusesItsOwnAddressesKeepsItsHold(t *testing.T) {
+	cfg := writableCfg(t)
+	video := cfg.Sets[0]
+	video.Targets.SNIDomains = []string{"googlevideo.com"}
+	video.Targets.IPs = []string{"203.0.113.8/29"}
+	video.Targets.IPPriority = true
+	video.TCP.IPBlockDetect = config.IPBlockDetectConfig{Enabled: true, Action: "collect"}
+	video.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
+	video.TCP.WSSizeReuse.Enabled = true
+	if !video.ReusesOwnCollected() {
+		t.Fatal("setup: the source does not reuse its own collected addresses")
+	}
+	srv, _ := newMCPTestServerAPI(t, cfg)
+	t.Cleanup(mcpResetHistory)
+	session, ctx := connectMCP(t, srv)
+	out := decodeManageSet(t, callManageSet(t, session, ctx, map[string]any{
+		"action": "duplicate", "set": "video", "name": "video copy", "position": "first",
+	}))
+	for _, claim := range []string{"ip_priority", "no longer keeps them"} {
+		if strings.Contains(out.Note, claim) {
+			t.Errorf("the copy reuses its own addresses, whose relay holds them with IP priority, so the note must not say %q: %q", claim, out.Note)
+		}
+	}
+}
+
 func TestMCPManageSetDuplicatePlacedAboveAnIPPrioritySetSaysTheSourceStopsKeepingItsAddresses(t *testing.T) {
 	const (
 		lost   = "no longer keeps them"

@@ -383,7 +383,7 @@ func runB4(cmd *cobra.Command, args []string) error {
 	if isTUN {
 		tunEngine, engineErr = startTUNEngine(&cfg, pool, tproxyMgr, mc)
 	} else {
-		engineErr = startNFQueueEngine(&cfg, pool, tproxyMgr, mc)
+		engineErr = startNFQueueEngine(runtimeConfig(&cfg), pool, tproxyMgr, mc)
 	}
 
 	engineName := engineLabel(engineMode(&cfg))

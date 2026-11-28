@@ -28,6 +28,7 @@ type Pool struct {
 	collected          map[netip.Addr]collectedCandidate
 	collectedMu        sync.RWMutex
 	collectedPublished []string
+	collectedPubBy     map[string]string
 	collectedInstall   func(context.Context, *config.Config, func() bool) error
 	collectedApplyMu   sync.Mutex
 	collectedEpoch     atomic.Uint64
@@ -38,10 +39,12 @@ type Pool struct {
 	collectedDirty     bool
 	collectedReinstall bool
 	collectedQuiet     atomic.Bool
+	collectedWasPaused atomic.Bool
 	collectedEngineTUN bool
 	collectedRetryAt   time.Time
 	collectedRetryWait time.Duration
 	collectedRefused   uint64
+	collectedUnowned   uint64
 	collectedFullNoted bool
 	collectedPubGen    uint64
 	collectedViewBase  *config.Config

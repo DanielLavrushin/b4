@@ -1579,8 +1579,8 @@ func TestToolsListStaysWithinContextBudget(t *testing.T) {
 		writes, probes bool
 		budget         int
 	}{
-		{"default", false, false, 17911},
-		{"writes and probes", true, true, 32116},
+		{"default", false, false, 18471},
+		{"writes and probes", true, true, 32676},
 	} {
 		cfg := mcpTestCfg()
 		cfg.System.WebServer.MCP.AllowWrites = c.writes

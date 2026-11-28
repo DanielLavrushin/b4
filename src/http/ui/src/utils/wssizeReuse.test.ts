@@ -2,8 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { B4SetConfig } from "../models/config";
 import {
+  collectWouldReuseOwn,
   isWSSizeReuseRefusal,
   reuseTunEngine,
+  reusesOwnCollected,
   wssizeReuseIssues,
   type WSSizeReuseEnv,
   type WSSizeReuseIssue,
@@ -146,4 +148,115 @@ void test("the TUN reason follows the running engine until a saved engine change
   assert.equal(reuseTunEngine("tun", false), true, "TUN saved, NFQUEUE still running");
   assert.equal(reuseTunEngine("nfqueue", false), false, "NFQUEUE saved and running");
   assert.equal(reuseTunEngine(undefined, false), false, "nothing saved, NFQUEUE running");
+});
+
+const ownCollecting = (set: B4SetConfig) => {
+  set.targets.ip = [];
+  set.targets.geosite_categories = ["youtube"];
+  set.tcp.ip_block_detect = {
+    enabled: true,
+    action: "collect",
+    retransmit_threshold: 3,
+    timeout_ms: 3000,
+    cache_blocked_ips: true,
+    syn_detect: true,
+    syn_threshold: 3,
+    heal_dns: false,
+    heal_ttl_sec: 60,
+  };
+};
+
+const owns = (change: (set: B4SetConfig) => void = () => {}) => {
+  const set = reuseSet();
+  ownCollecting(set);
+  change(set);
+  return reusesOwnCollected(set);
+};
+
+void test("picking Collect tells whether the set would then reuse its own addresses", () => {
+  const blocking = reuseSet();
+  ownCollecting(blocking);
+  blocking.tcp.ip_block_detect!.action = "block";
+  assert.equal(reusesOwnCollected(blocking), false);
+  assert.equal(collectWouldReuseOwn(blocking), true);
+  blocking.targets.use_collected_ips = true;
+  assert.equal(collectWouldReuseOwn(blocking), false);
+  const ipOnly = reuseSet();
+  assert.equal(collectWouldReuseOwn(ipOnly), false);
+});
+
+void test("a set with domains, Collect detected IPs and reuse reuses its own collected addresses, as Go ReusesOwnCollected", () => {
+  assert.equal(owns(), true);
+  assert.equal(owns((s) => (s.targets.geosite_categories = [])), false, "no domains");
+  assert.equal(
+    owns((s) => {
+      s.targets.geosite_categories = [];
+      s.targets.sni_domains = ["video.example"];
+    }),
+    true,
+    "a manual domain",
+  );
+  assert.equal(owns((s) => (s.targets.ip = ["203.0.113.0/24"])), true, "IP targets as well");
+  assert.equal(owns((s) => (s.enabled = false)), false, "disabled set");
+  assert.equal(owns((s) => (s.tcp.ip_block_detect!.enabled = false)), false, "detection off");
+  assert.equal(owns((s) => (s.tcp.ip_block_detect!.action = "block")), false, "action block");
+  assert.equal(owns((s) => (s.tcp.ip_block_detect!.action = undefined)), false, "no action");
+  assert.equal(owns((s) => (s.tcp.ip_block_detect = undefined)), false, "no detection config");
+  assert.equal(
+    owns((s) => (s.tcp.wssize_reuse = { enabled: false, max_age_seconds: 120 })),
+    false,
+    "reuse off",
+  );
+  assert.equal(owns((s) => (s.targets.use_collected_ips = true)), false, "uses collected IPs");
+  assert.equal(owns((s) => (s.targets.domain_only = true)), false, "domain-only");
+});
+
+void test("a set that reuses its own collected addresses needs no IP targets and keeps its domains", () => {
+  assert.deepEqual(issues(ownCollecting), []);
+  assert.deepEqual(
+    issues((s) => {
+      ownCollecting(s);
+      s.targets.ip = ["203.0.113.0/24"];
+    }),
+    [],
+  );
+});
+
+void test("a set that reuses its own collected addresses keeps every other refusal", () => {
+  const own = (change: (set: B4SetConfig) => void) => (set: B4SetConfig) => {
+    ownCollecting(set);
+    change(set);
+  };
+  assert.deepEqual(issues(own((s) => (s.tcp.wssize = { enabled: true, window: 0, scale: 0 }))), ["window"]);
+  assert.deepEqual(issues(own((s) => (s.targets.tls = "1.3"))), ["tls"]);
+  assert.deepEqual(issues(own((s) => (s.tcp.dport_filter = "8443"))), ["port"]);
+  assert.deepEqual(issues(own((s) => (s.escalate = { to: "other" }))), ["escalation"]);
+  assert.deepEqual(issues(own((s) => (s.routing.enabled = true))), []);
+  assert.deepEqual(issues(own(() => {}), { tunEngine: true }), ["tun"]);
+  assert.deepEqual(issues(own(() => {}), { skipSetup: true }), ["skip_setup"]);
+  assert.deepEqual(issues(own(() => {}), { queueMark: 0x48000 }), ["queue_mark"]);
+});
+
+void test("domains with reuse are refused when the set does not collect for itself", () => {
+  assert.deepEqual(
+    issues((s) => {
+      ownCollecting(s);
+      s.tcp.ip_block_detect!.action = "block";
+    }),
+    ["domains"],
+  );
+  assert.deepEqual(
+    issues((s) => {
+      ownCollecting(s);
+      s.targets.use_collected_ips = true;
+    }),
+    ["domains"],
+  );
+  assert.deepEqual(
+    issues((s) => {
+      ownCollecting(s);
+      s.targets.domain_only = true;
+    }),
+    ["domains"],
+  );
 });

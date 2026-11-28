@@ -632,6 +632,9 @@ func routeSetIsSourceScoped(set *config.SetConfig) bool {
 var routeNoDestinationWarned sync.Map
 
 func routeWarnNoDestination(set *config.SetConfig) {
+	if set.Routing.Mode == config.RoutingModeWSReuse && set.Targets.UseCollectedIPs {
+		return
+	}
 	scope := "no domain or IP target"
 	effect := "so there is no destination to steer and no rule is installed"
 	advice := "add a destination, or turn on 'Match any IP address' under Targets to send everything from those devices"

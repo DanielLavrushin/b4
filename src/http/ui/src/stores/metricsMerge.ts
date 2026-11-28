@@ -211,7 +211,14 @@ function collectedList(v: unknown): CollectedList | undefined {
   const items: CollectedEntry[] = objects(v.items).map((o) => ({
     ip: str(o.ip), host: str(o.host), set: str(o.set), since: num(o.since), until: num(o.until),
   }));
-  return { rev: num(v.rev), items, refused: num(v.refused) };
+  return {
+    rev: num(v.rev),
+    items,
+    refused: num(v.refused),
+    active: bool(v.active),
+    idle: str(v.idle),
+    unowned: num(v.unowned),
+  };
 }
 
 function event(o: Obj): B4Event {

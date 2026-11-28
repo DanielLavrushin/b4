@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"maps"
 	"net"
 	"net/netip"
 	"slices"
@@ -64,6 +65,7 @@ func collectedRefusalScope(h helloWatch) string {
 type collectedPrepared struct {
 	base    *config.Config
 	ips     []string
+	by      map[string]string
 	view    *config.Config
 	matcher *sni.SuffixSet
 }
@@ -80,7 +82,7 @@ func (p *Pool) CollectedConfig(cfg *config.Config) *config.Config {
 	if p.collectedView != nil && p.collectedViewGen == p.collectedPubGen && (cfg == p.collectedViewBase || cfg == p.collectedView) {
 		return p.collectedView
 	}
-	view := cfg.WithCollectedIPs(p.collectedPublished)
+	view := cfg.WithCollectedIPsFrom(p.collectedPublished, p.collectedPubBy)
 	p.collectedViewBase, p.collectedViewGen, p.collectedView = cfg, p.collectedPubGen, view
 	return view
 }
@@ -168,7 +170,11 @@ func (p *Pool) collectedPass(now time.Time) {
 	p.configMu.Lock()
 	paused := p.collectedPaused
 	p.configMu.Unlock()
-	if paused != nil && paused() {
+	p.collectedWasPaused.Store(paused != nil && paused())
+	p.configMu.Lock()
+	p.noteCollectedStatusLocked()
+	p.configMu.Unlock()
+	if p.collectedWasPaused.Load() {
 		w.endDueCollected(now)
 		return
 	}
@@ -330,11 +336,71 @@ func (p *Pool) publishCompleted(w *Worker, batch []collectedEntry, removed map[n
 
 func collectedConsumerEnabled(cfg *config.Config) bool {
 	for _, set := range cfg.Sets {
-		if set.Enabled && set.Targets.UseCollectedIPs {
+		if set.Enabled && set.Targets.UseCollectedIPs || cfg.OwnReuseActive(set) {
 			return true
 		}
 	}
 	return false
+}
+
+func collectedStatusOf(cfg *config.Config, engineTUN, paused bool) (bool, string) {
+	if cfg == nil {
+		return false, ""
+	}
+	tun := engineTUN || cfg.Queue.Mode == "tun" || config.RunningEngineTUN()
+	collects, ownOnly := false, true
+	for _, set := range cfg.Sets {
+		if set.Enabled && set.TCP.IPBlockDetect.Collects() && !set.Targets.UseCollectedIPs {
+			collects = true
+			ownOnly = ownOnly && set.ReusesOwnCollected()
+		}
+	}
+	if !collects {
+		return false, ""
+	}
+	active := !tun && !cfg.System.Tables.SkipSetup
+	switch {
+	case tun:
+		return active, "tun"
+	case cfg.System.Tables.SkipSetup:
+		return active, "skip_setup"
+	case cfg.Queue.IsDiscovery || paused:
+		return active, "discovery"
+	case collects && ownOnly && cfg.WSReuseInactiveReason() != "":
+		return active, "reuse_inactive"
+	case !collectedConsumerEnabled(cfg):
+		return active, "no_consumer"
+	}
+	return active, ""
+}
+
+func (p *Pool) noteCollectedStatusLocked() {
+	if cfg := p.collectedBase; cfg != nil && !cfg.Queue.IsDiscovery {
+		active, idle := collectedStatusOf(cfg, p.collectedEngineTUN, p.collectedWasPaused.Load())
+		metrics.GetMetricsCollector().UpdateCollectedStatus(active, idle)
+	}
+}
+
+func (p *Pool) CollectedState() metrics.CollectedList {
+	if p == nil {
+		return metrics.CollectedList{Items: []metrics.CollectedEntry{}}
+	}
+	p.configMu.Lock()
+	paused := p.collectedPaused
+	p.configMu.Unlock()
+	discovery := paused != nil && paused()
+	p.configMu.Lock()
+	defer p.configMu.Unlock()
+	active, idle := collectedStatusOf(p.collectedBase, p.collectedEngineTUN, discovery)
+	return metrics.CollectedList{Items: p.collectedEntriesLocked(), Refused: p.collectedRefused, Active: active, Idle: idle, Unowned: p.collectedUnowned}
+}
+
+func (p *Pool) collectedProducersLocked() map[string]string {
+	by := make(map[string]string, len(p.collected))
+	for addr, candidate := range p.collected {
+		by[addr.String()] = candidate.setID
+	}
+	return by
 }
 
 func (p *Pool) collectedProducerLocked(h helloWatch) (netip.Addr, bool) {
@@ -382,10 +448,7 @@ func (p *Pool) ownCollected(w *Worker, fresh []helloWatch) ([]helloWatch, *colle
 	p.configMu.Lock()
 	cfg := p.collectedBase
 	mark := p.collectedEpoch.Load() + 1
-	pool := make(map[netip.Addr]bool, len(p.collected)+len(fresh))
-	for addr := range p.collected {
-		pool[addr] = true
-	}
+	by := p.collectedProducersLocked()
 	p.configMu.Unlock()
 	if cfg == nil {
 		return fresh, nil
@@ -397,18 +460,20 @@ func (p *Pool) ownCollected(w *Worker, fresh []helloWatch) ([]helloWatch, *colle
 			continue
 		}
 		addr, _ := eligibleCollectedIP(h.dst)
-		pool[addr] = true
+		if _, pooled := by[addr.String()]; !pooled {
+			by[addr.String()] = h.setID
+		}
 		pending = append(pending, h)
 	}
 	if len(pending) == 0 {
 		return nil, nil
 	}
-	ips := make([]string, 0, len(pool))
-	for addr := range pool {
-		ips = append(ips, addr.String())
+	ips := make([]string, 0, len(by))
+	for ip := range by {
+		ips = append(ips, ip)
 	}
 	sort.Strings(ips)
-	prepared := &collectedPrepared{base: cfg, ips: ips, view: cfg.WithCollectedIPs(ips)}
+	prepared := &collectedPrepared{base: cfg, ips: ips, by: by, view: cfg.WithCollectedIPsFrom(ips, by)}
 	prepared.matcher = buildMatcher(prepared.view)
 	taken := make(map[netip.Addr]bool)
 	for _, h := range pending {
@@ -419,6 +484,7 @@ func (p *Pool) ownCollected(w *Worker, fresh []helloWatch) ([]helloWatch, *colle
 	}
 	var owned []helloWatch
 	refused := make(map[netip.AddrPort]bool)
+	unowned := make(map[netip.Addr]bool)
 	for _, h := range pending {
 		addr, _ := eligibleCollectedIP(h.dst)
 		if taken[addr] {
@@ -429,9 +495,26 @@ func (p *Pool) ownCollected(w *Worker, fresh []helloWatch) ([]helloWatch, *colle
 		scope := collectedRefusalScope(h)
 		w.destState.markCollectRunUnowned(h, scope, mark)
 		w.destState.endParkedCollectedFrom(h.dst, h.port, scope)
+		unowned[addr] = true
 		if key := netip.AddrPortFrom(addr, h.port); !refused[key] {
 			refused[key] = true
-			log.Infof("Collected IP: %s not collected: no set with Use collected IPs takes its next connection (set order, IP priority or routing)", addr)
+			set := cfg.GetSetById(h.setID)
+			switch {
+			case set != nil && cfg.OwnReuseActive(set):
+				log.Infof("Collected IP: %s not collected: the reuse relay of set '%s' does not take its next connection (IP version, port filter or the firewall divert)", addr, set.Name)
+			case set != nil && set.ReusesOwnCollected():
+			default:
+				log.Infof("Collected IP: %s not collected: no set with Use collected IPs takes its next connection (set order, IP priority or routing)", addr)
+			}
+		}
+	}
+	if len(unowned) > 0 {
+		p.configMu.Lock()
+		p.collectedUnowned += uint64(len(unowned))
+		count := p.collectedUnowned
+		p.configMu.Unlock()
+		if !cfg.Queue.IsDiscovery {
+			metrics.GetMetricsCollector().UpdateCollectedUnowned(count)
 		}
 	}
 	return owned, prepared
@@ -563,16 +646,26 @@ func collectedOwner(cfg *config.Config, matcher *sni.SuffixSet, h helloWatch) (*
 	if cfg == nil || matcher == nil || !cfg.IPFamilyEnabled(h.ver == IPv6) {
 		return nil, false
 	}
+	only := ""
+	if cfg.GetSetById(h.setID).ReusesOwnCollected() {
+		only = config.CompanionSetID(h.setID)
+	}
+	owns := func(set *config.SetConfig) bool {
+		if only != "" {
+			return set.Id == only
+		}
+		return config.ProducerSetID(set.Id) == set.Id
+	}
 	if taken, taker, _ := matcher.MatchIPWithSourceDetail(h.dst, h.mac, func(set *config.SetConfig) bool {
 		return (!set.ReusesWSSize() || cfg.WSReuseActive(set)) && collectedRouteTakes(set, &h)
 	}); taken {
-		return taker, true
+		return taker, owns(taker)
 	}
 	source := func(set *config.SetConfig) bool {
 		return set.MatchesTCPDPort(h.port) && collectedSourceAllowed(set, h.scope)
 	}
 	found, consumer, _ := matcher.MatchIPWithSourceDetail(h.dst, h.mac, func(set *config.SetConfig) bool {
-		return set.Targets.UseCollectedIPs && source(set)
+		return set.Targets.UseCollectedIPs && source(set) && owns(set)
 	})
 	if !found {
 		return nil, false
@@ -739,9 +832,12 @@ func (p *Pool) publishCollectedWith(requireConsumer bool, prepared *collectedPre
 		ips = append(ips, ip.String())
 	}
 	sort.Strings(ips)
-	unchanged := slices.Equal(ips, p.publishedCollected())
+	by := p.collectedProducersLocked()
+	p.collectedMu.RLock()
+	unchanged := slices.Equal(ips, p.collectedPublished) && maps.Equal(by, p.collectedPubBy)
+	p.collectedMu.RUnlock()
 	if !p.collectedReinstall && !cfg.CollectedViewNeeded() && (len(p.Workers) == 0 || p.Workers[0].getConfig() == cfg) {
-		p.recordPublishedLocked(cfg, cfg, ips, unchanged)
+		p.recordPublishedLocked(cfg, cfg, ips, by, unchanged)
 		p.configMu.Unlock()
 		return collectedPublish{outcome: collectedApplied, unchanged: unchanged}
 	}
@@ -751,10 +847,10 @@ func (p *Pool) publishCollectedWith(requireConsumer bool, prepared *collectedPre
 	switch {
 	case unchanged:
 		view = p.CollectedConfig(cfg)
-	case prepared != nil && prepared.base == cfg && slices.Equal(prepared.ips, ips):
+	case prepared != nil && prepared.base == cfg && slices.Equal(prepared.ips, ips) && maps.Equal(prepared.by, by):
 		view, matcher = prepared.view, prepared.matcher
 	default:
-		view = cfg.WithCollectedIPs(ips)
+		view = cfg.WithCollectedIPsFrom(ips, by)
 	}
 	rebuild := len(p.Workers) == 0 || p.Workers[0].getConfig() != view
 	if rebuild && matcher == nil {
@@ -805,7 +901,7 @@ func (p *Pool) publishCollectedWith(requireConsumer bool, prepared *collectedPre
 			w.matcher.Store(matcher)
 		}
 	}
-	p.recordPublishedLocked(cfg, view, ips, unchanged)
+	p.recordPublishedLocked(cfg, view, ips, by, unchanged)
 	p.collectedReinstall = false
 	if rebuild && p.collectedChanged != nil {
 		p.collectedChanged(matcher)
@@ -814,11 +910,11 @@ func (p *Pool) publishCollectedWith(requireConsumer bool, prepared *collectedPre
 	return result
 }
 
-func (p *Pool) recordPublishedLocked(cfg, view *config.Config, ips []string, unchanged bool) {
+func (p *Pool) recordPublishedLocked(cfg, view *config.Config, ips []string, by map[string]string, unchanged bool) {
 	p.stampPublishedLocked(ips)
 	p.collectedMu.Lock()
 	if !unchanged {
-		p.collectedPublished = ips
+		p.collectedPublished, p.collectedPubBy = ips, by
 		p.collectedPubGen++
 	}
 	p.collectedViewBase, p.collectedViewGen, p.collectedView = cfg, p.collectedPubGen, view
