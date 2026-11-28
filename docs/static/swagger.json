@@ -4,7 +4,7 @@
         "description": "B4 network packet processor REST API",
         "title": "B4 API",
         "contact": {},
-        "version": "1.93.0"
+        "version": "1.94.0"
     },
     "basePath": "/api",
     "paths": {
@@ -3923,7 +3923,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Records every log line, down to debug, to a file until stopped or the max duration elapses; the log level setting and the other log outputs stay as they are. The file is prefixed with build info and a system diagnostics snapshot, cut when it would take more than a quarter of the trace. A trace that reaches its size limit (8 MB, less when free memory or disk space is short) keeps its first and its newest lines. Only one session may run at a time.",
+                "description": "Records every log line, down to debug, to a file until stopped or the max duration elapses; the log level setting and the other log outputs stay as they are. The file is prefixed with build info, a system diagnostics snapshot and the masked configuration, cut when they would take more than a quarter of the trace. A configuration change during the session is written as a line. A trace that reaches its size limit (8 MB, less when free memory or disk space is short) keeps its first and its newest lines. Only one session may run at a time.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11830,6 +11830,9 @@
                 "ip": {
                     "type": "string"
                 },
+                "port": {
+                    "type": "integer"
+                },
                 "set": {
                     "type": "string"
                 },
@@ -11844,6 +11847,12 @@
         "metrics.CollectedList": {
             "type": "object",
             "properties": {
+                "active": {
+                    "type": "boolean"
+                },
+                "idle": {
+                    "type": "string"
+                },
                 "items": {
                     "type": "array",
                     "items": {
@@ -11854,6 +11863,9 @@
                     "type": "integer"
                 },
                 "rev": {
+                    "type": "integer"
+                },
+                "unowned": {
                     "type": "integer"
                 }
             }
