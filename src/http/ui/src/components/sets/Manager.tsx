@@ -8,10 +8,19 @@ import {
   Stack,
   Switch,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate } from "react-router";
 
 import {
@@ -26,6 +35,8 @@ import {
 } from "@b4.icons";
 import { ImportToolDialog } from "./ImportTool";
 import SearchOutlinedIcon from "@mui/icons-material/SearchOutlined";
+import TableRowsOutlinedIcon from "@mui/icons-material/TableRowsOutlined";
+import ViewModuleOutlinedIcon from "@mui/icons-material/ViewModuleOutlined";
 
 import {
   CollisionDetection,
@@ -60,8 +71,15 @@ import { SetCard } from "./SetCard";
 import { ExportTarget, SetExportDialog } from "./ExportDialog";
 import { SetGroupHeader, SetGroupNameDialog } from "./SetGroups";
 import { ShareDialog, ShareTarget } from "./ShareDialog";
-import { EditorSection } from "./facets";
+import { EditorSection, FACET_COLORS } from "./facets";
 import { FacetCompareBar } from "./SignalRail";
+import {
+  SET_COLUMNS,
+  TABLE_BAND_ROOM,
+  setCellSx,
+  setRowGridSx,
+  setTableSx,
+} from "./tableColumns";
 
 import {
   GROUP_ROW_GAP,
@@ -70,6 +88,7 @@ import {
   groupTraySx,
   radius,
   radiusPx,
+  typography,
 } from "@design";
 import { configApi } from "@api/settings";
 import { formatSetTemplate, setTemplateFromSet } from "@models/setTemplate";
@@ -88,6 +107,7 @@ import {
   groupDrop,
   leanOf,
   nearestSlot,
+  rowLeans,
   setBlocks,
 } from "@models/setGroups";
 import { telegramSetId, telegramSetProblem } from "@models/telegramSet";
@@ -110,6 +130,20 @@ export interface SetStats {
 export interface SetWithStats extends B4SetConfig {
   stats: SetStats;
 }
+
+type SetsView = "cards" | "table";
+
+const VIEW_STORAGE_KEY = "b4_sets_view";
+
+const loadView = (): SetsView => {
+  try {
+    return localStorage.getItem(VIEW_STORAGE_KEY) === "table"
+      ? "table"
+      : "cards";
+  } catch {
+    return "cards";
+  }
+};
 
 const TEMP_ID_PREFIX = "temp-";
 const isTempId = (id: string): boolean => id.startsWith(TEMP_ID_PREFIX);
@@ -211,6 +245,8 @@ interface SortableCardWrapperProps {
   id: string;
   tray?: { first: boolean; last: boolean };
   dimmed: boolean;
+  headRoom?: number;
+  role?: string;
   outerRef?: (el: HTMLDivElement | null) => void;
   header?: (handleProps: HandleProps) => React.ReactNode;
   children: (handleProps: HandleProps) => React.JSX.Element;
@@ -220,6 +256,8 @@ const SortableCardWrapper = ({
   id,
   tray,
   dimmed,
+  headRoom,
+  role,
   outerRef,
   header,
   children,
@@ -242,6 +280,7 @@ const SortableCardWrapper = ({
   return (
     <Box
       ref={combinedRef}
+      role={role}
       style={{
         transform: CSS.Translate.toString(transform),
         transition,
@@ -252,6 +291,7 @@ const SortableCardWrapper = ({
         position: "relative",
         height: "100%",
         ...(tray ? groupTraySx(tray.first, tray.last) : null),
+        ...(headRoom ? { mt: `${headRoom}px` } : null),
       }}
     >
       {header?.(handleProps)}
@@ -274,6 +314,17 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
   } = useSets();
 
   const [filterText, setFilterText] = useState("");
+  const [view, setView] = useState<SetsView>(loadView);
+  const table = view === "table";
+  const changeView = (next: SetsView | null) => {
+    if (!next) return;
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_STORAGE_KEY, next);
+    } catch {
+      return;
+    }
+  };
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [deleteDialog, setDeleteDialog] = useState<{
@@ -546,6 +597,10 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
       y: session.origin.y + event.delta.y,
     };
     const slot = nearestSlot(center, session.slots);
+    const rect = session.slots[slot];
+    const leans = table
+      ? rowLeans(center, rect, session.visible[slot] === session.activeId)
+      : { lean: leanOf(center, rect, session.vertical), side: undefined };
     const next =
       session.kind === "group"
         ? {
@@ -557,7 +612,8 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
             session.visible,
             session.activeId,
             slot,
-            leanOf(center, session.slots[slot], session.vertical),
+            leans.lean,
+            leans.side,
           );
     if (dropRef.current && sameDrop(dropRef.current, next)) return;
     dropRef.current = next;
@@ -843,65 +899,70 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
   ) => {
     const index = sets.findIndex((s) => s.id === set.id);
     const grouped = block.group !== "";
+    const groupHeader =
+      grouped && position === 0
+        ? (handleProps: HandleProps) => (
+            <SetGroupHeader
+              group={block.group}
+              count={block.all.length}
+              enabledCount={block.all.filter((s) => s.enabled).length}
+              selectionMode={selectionMode}
+              band={table ? TABLE_BAND_ROOM : undefined}
+              handleProps={handleProps}
+              onToggleEnabled={(enabled) =>
+                handleToggleBlock(block.all, enabled)
+              }
+              onRename={() =>
+                setGroupDialog({
+                  rename: true,
+                  ids: block.all.map((s) => s.id),
+                  initial: block.group,
+                })
+              }
+              onExport={() =>
+                setExportTarget({ group: block.group, sets: block.all })
+              }
+              onShare={
+                hubReady && !block.all.some((s) => isTempId(s.id))
+                  ? () =>
+                      setShareTarget({
+                        group: block.group,
+                        sets: block.all,
+                      })
+                  : undefined
+              }
+              vote={groupVoteOf(publishedGroups.get(block.group))}
+              onUngroup={() =>
+                applyGroup(
+                  block.all.map((s) => s.id),
+                  "",
+                  t("sets.groups.ungrouped", { group: block.group }),
+                )
+              }
+            />
+          )
+        : undefined;
     return (
       <SortableCardWrapper
         id={set.id}
         outerRef={registerCardRef(set.id)}
         dimmed={drag?.kind === "group" && drag.run.includes(set.id)}
         tray={
-          grouped
+          grouped && !table
             ? {
                 first: position === 0,
                 last: position === block.sets.length - 1,
               }
             : undefined
         }
-        header={
-          grouped && position === 0
-            ? (handleProps) => (
-                <SetGroupHeader
-                  group={block.group}
-                  count={block.all.length}
-                  enabledCount={block.all.filter((s) => s.enabled).length}
-                  selectionMode={selectionMode}
-                  handleProps={handleProps}
-                  onToggleEnabled={(enabled) =>
-                    handleToggleBlock(block.all, enabled)
-                  }
-                  onRename={() =>
-                    setGroupDialog({
-                      rename: true,
-                      ids: block.all.map((s) => s.id),
-                      initial: block.group,
-                    })
-                  }
-                  onExport={() =>
-                    setExportTarget({ group: block.group, sets: block.all })
-                  }
-                  onShare={
-                    hubReady && !block.all.some((s) => isTempId(s.id))
-                      ? () =>
-                          setShareTarget({
-                            group: block.group,
-                            sets: block.all,
-                          })
-                      : undefined
-                  }
-                  vote={groupVoteOf(publishedGroups.get(block.group))}
-                  onUngroup={() =>
-                    applyGroup(
-                      block.all.map((s) => s.id),
-                      "",
-                      t("sets.groups.ungrouped", { group: block.group }),
-                    )
-                  }
-                />
-              )
-            : undefined
-        }
+        headRoom={table && groupHeader ? TABLE_BAND_ROOM : undefined}
+        role={table ? "rowgroup" : undefined}
+        header={groupHeader}
       >
         {(dragHandleProps) => (
           <SetCard
+            layout={table ? "row" : "card"}
+            grouped={grouped}
             set={set}
             stats={setsStats[index] || undefined}
             index={index}
@@ -1069,6 +1130,32 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
                   },
                 }}
               />
+              {sets.length > 0 && (
+                <ToggleButtonGroup
+                  size="small"
+                  exclusive
+                  value={view}
+                  onChange={(_, next: SetsView | null) => changeView(next)}
+                  aria-label={t("sets.manager.view")}
+                >
+                  <Tooltip title={t("sets.manager.viewCards")}>
+                    <ToggleButton
+                      value="cards"
+                      aria-label={t("sets.manager.viewCards")}
+                    >
+                      <ViewModuleOutlinedIcon fontSize="small" />
+                    </ToggleButton>
+                  </Tooltip>
+                  <Tooltip title={t("sets.manager.viewTable")}>
+                    <ToggleButton
+                      value="table"
+                      aria-label={t("sets.manager.viewTable")}
+                    >
+                      <TableRowsOutlinedIcon fontSize="small" />
+                    </ToggleButton>
+                  </Tooltip>
+                </ToggleButtonGroup>
+              )}
               {selectionMode ? (
                 <>
                   <Typography
@@ -1158,7 +1245,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
           </Box>
         )}
 
-        {filteredSets.length > 0 && (
+        {filteredSets.length > 0 && !table && (
           <FacetCompareBar
             active={facetSelection.compare}
             onPick={(facet) => {
@@ -1184,20 +1271,85 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
             items={filteredSets.map((s) => s.id)}
             strategy={noShift}
           >
-            <Grid
-              container
-              columnSpacing={3}
-              rowSpacing={groupNames.length > 0 ? `${GROUP_ROW_GAP}px` : 3}
-              sx={groupNames.length > 0 ? { mt: `${GROUP_ROW_GAP - 12}px` } : null}
-            >
-              {visibleBlocks.flatMap((block) =>
-                block.sets.map((set, position) => (
-                  <Grid key={set.id} size={{ xs: 12, sm: 6, lg: 4, xl: 3 }}>
-                    {renderCell(set, block, position)}
-                  </Grid>
-                )),
-              )}
-            </Grid>
+            {table ? (
+              filteredSets.length > 0 && (
+                <Box
+                  role="table"
+                  sx={{
+                    ...setTableSx,
+                    border: `1px solid ${colors.border.default}`,
+                    borderRadius: radius.md,
+                    bgcolor: colors.background.paper,
+                    overflow: "hidden",
+                  }}
+                >
+                  <Box
+                    role="row"
+                    sx={{
+                      ...setRowGridSx,
+                      minHeight: 32,
+                      bgcolor: colors.background.dark,
+                    }}
+                  >
+                    {SET_COLUMNS.map((column) => (
+                      <Box
+                        key={column.key}
+                        role="columnheader"
+                        sx={{
+                          ...typography.recipes.metricLabel,
+                          ...setCellSx(column.key),
+                          alignItems: "center",
+                          gap: 0.75,
+                          px: 1,
+                          minWidth: 0,
+                          overflow: "hidden",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {column.facet && (
+                          <Box
+                            sx={{
+                              width: 6,
+                              height: 6,
+                              borderRadius: "50%",
+                              flexShrink: 0,
+                              bgcolor: FACET_COLORS[column.facet],
+                            }}
+                          />
+                        )}
+                        {column.label ? t(column.label) : null}
+                      </Box>
+                    ))}
+                  </Box>
+                  {visibleBlocks.flatMap((block) =>
+                    block.sets.map((set, position) => (
+                      <Fragment key={set.id}>
+                        {renderCell(set, block, position)}
+                      </Fragment>
+                    )),
+                  )}
+                </Box>
+              )
+            ) : (
+              <Grid
+                container
+                columnSpacing={3}
+                rowSpacing={groupNames.length > 0 ? `${GROUP_ROW_GAP}px` : 3}
+                sx={
+                  groupNames.length > 0
+                    ? { mt: `${GROUP_ROW_GAP - 12}px` }
+                    : null
+                }
+              >
+                {visibleBlocks.flatMap((block) =>
+                  block.sets.map((set, position) => (
+                    <Grid key={set.id} size={{ xs: 12, sm: 6, lg: 4, xl: 3 }}>
+                      {renderCell(set, block, position)}
+                    </Grid>
+                  )),
+                )}
+              </Grid>
+            )}
           </SortableContext>
 
           <DragOverlay>
@@ -1205,7 +1357,14 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
               <Box
                 sx={{
                   height: "100%",
-                  p: 3,
+                  ...(table
+                    ? {
+                        px: 2,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 2,
+                      }
+                    : { p: 3 }),
                   bgcolor: colors.background.paper,
                   border: `2px solid ${colors.secondary}`,
                   borderRadius: radius.md,

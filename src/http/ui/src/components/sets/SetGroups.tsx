@@ -34,6 +34,7 @@ interface SetGroupHeaderProps {
   count: number;
   enabledCount: number;
   selectionMode: boolean;
+  band?: number;
   handleProps?: React.HTMLAttributes<HTMLDivElement>;
   onToggleEnabled: (enabled: boolean) => void;
   onRename: () => void;
@@ -52,6 +53,7 @@ export const SetGroupHeader = ({
   count,
   enabledCount,
   selectionMode,
+  band,
   handleProps,
   onToggleEnabled,
   onRename,
@@ -72,6 +74,7 @@ export const SetGroupHeader = ({
 
   return (
     <Box
+      role={band ? "row" : undefined}
       sx={{
         position: "absolute",
         left: 0,
@@ -83,130 +86,142 @@ export const SetGroupHeader = ({
         alignItems: "center",
         gap: 0.75,
         minWidth: 0,
+        ...(band
+          ? {
+              height: band,
+              mb: 0,
+              px: 1,
+              bgcolor: colors.background.dark,
+              borderTop: `1px solid ${colors.border.light}`,
+              boxShadow: `inset 3px 0 0 ${colors.secondary}`,
+            }
+          : null),
       }}
     >
-      {!selectionMode && (
-        <Box
-          {...handleProps}
-          data-group-handle
-          aria-label={t("sets.groups.dragGroup")}
-          sx={{
-            cursor: "grab",
-            touchAction: "none",
-            color: colors.text.secondary,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            minWidth: 24,
-            height: 24,
-            ml: "-2px",
-            "&:hover": { color: colors.secondary },
-          }}
-        >
-          <DragIcon sx={{ fontSize: 18 }} />
-        </Box>
-      )}
-      <CategoryIcon sx={{ fontSize: 16, color: colors.secondary }} />
-      <Typography
-        variant="body2"
-        fontWeight={600}
-        noWrap
-        title={group}
-        sx={{ minWidth: 0 }}
-      >
-        {group}
-      </Typography>
-      <Typography
-        variant="caption"
-        color="text.secondary"
-        noWrap
-        sx={{ flexShrink: 0 }}
-      >
-        {partly
-          ? t("sets.groups.partlyEnabled", { enabled: enabledCount, count })
-          : t("sets.groups.setCount", { count })}
-      </Typography>
-      {!selectionMode && (
-        <>
-          <Tooltip
-            title={
-              anyEnabled
-                ? t("sets.groups.disableAll")
-                : t("sets.groups.enableAll")
-            }
+      <Box role={band ? "cell" : undefined} sx={{ display: "contents" }}>
+        {!selectionMode && (
+          <Box
+            {...handleProps}
+            data-group-handle
+            aria-label={t("sets.groups.dragGroup")}
+            sx={{
+              cursor: "grab",
+              touchAction: "none",
+              color: colors.text.secondary,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              minWidth: 24,
+              height: 24,
+              ml: "-2px",
+              "&:hover": { color: colors.secondary },
+            }}
           >
-            <Switch
-              size="small"
-              checked={anyEnabled}
-              onChange={(_, checked) => onToggleEnabled(checked)}
-              sx={partly ? { "& .MuiSwitch-track": { opacity: 0.25 } } : null}
-            />
-          </Tooltip>
-          {vote && (
-            <VoteThumbs
-              applied={vote.applied}
-              busy={vote.busy}
-              onVote={vote.onVote}
-            />
-          )}
-          {onShare && !vote && (
-            <Tooltip title={t("sets.share.sectionTitle")}>
+            <DragIcon sx={{ fontSize: 18 }} />
+          </Box>
+        )}
+        <CategoryIcon sx={{ fontSize: 16, color: colors.secondary }} />
+        <Typography
+          variant="body2"
+          fontWeight={600}
+          noWrap
+          title={group}
+          sx={{ minWidth: 0 }}
+        >
+          {group}
+        </Typography>
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          noWrap
+          sx={{ flexShrink: 0 }}
+        >
+          {partly
+            ? t("sets.groups.partlyEnabled", { enabled: enabledCount, count })
+            : t("sets.groups.setCount", { count })}
+        </Typography>
+        {!selectionMode && (
+          <>
+            <Tooltip
+              title={
+                anyEnabled
+                  ? t("sets.groups.disableAll")
+                  : t("sets.groups.enableAll")
+              }
+            >
+              <Switch
+                size="small"
+                checked={anyEnabled}
+                onChange={(_, checked) => onToggleEnabled(checked)}
+                sx={partly ? { "& .MuiSwitch-track": { opacity: 0.25 } } : null}
+              />
+            </Tooltip>
+            {vote && (
+              <VoteThumbs
+                applied={vote.applied}
+                busy={vote.busy}
+                onVote={vote.onVote}
+              />
+            )}
+            {onShare && !vote && (
+              <Tooltip title={t("sets.share.sectionTitle")}>
+                <IconButton
+                  size="small"
+                  aria-label={t("sets.share.sectionTitle")}
+                  onClick={onShare}
+                  sx={{ p: "2px" }}
+                >
+                  <ShareIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+            <Tooltip title={t("sets.groups.actions")}>
               <IconButton
                 size="small"
-                aria-label={t("sets.share.sectionTitle")}
-                onClick={onShare}
+                aria-label={t("sets.groups.actions")}
+                onClick={(e) => setMenuAnchor(e.currentTarget)}
                 sx={{ p: "2px" }}
               >
-                <ShareIcon fontSize="small" />
+                <MoreVertIcon fontSize="small" />
               </IconButton>
             </Tooltip>
-          )}
-          <Tooltip title={t("sets.groups.actions")}>
-            <IconButton
-              size="small"
-              aria-label={t("sets.groups.actions")}
-              onClick={(e) => setMenuAnchor(e.currentTarget)}
-              sx={{ p: "2px" }}
+            <Menu
+              anchorEl={menuAnchor}
+              open={menuAnchor !== null}
+              onClose={() => setMenuAnchor(null)}
+              transformOrigin={{ horizontal: "right", vertical: "top" }}
+              anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
             >
-              <MoreVertIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-          <Menu
-            anchorEl={menuAnchor}
-            open={menuAnchor !== null}
-            onClose={() => setMenuAnchor(null)}
-            transformOrigin={{ horizontal: "right", vertical: "top" }}
-            anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
-          >
-            <MenuItem onClick={() => run(onRename)}>
-              <ListItemIcon>
-                <EditIcon fontSize="small" />
-              </ListItemIcon>
-              <ListItemText>{t("sets.groups.rename")}</ListItemText>
-            </MenuItem>
-            <MenuItem onClick={() => run(onExport)}>
-              <ListItemIcon>
-                <DownloadIcon fontSize="small" />
-              </ListItemIcon>
-              <ListItemText>{t("sets.groups.export")}</ListItemText>
-            </MenuItem>
-            {onShare && (
-              <MenuItem onClick={() => run(onShare)}>
+              <MenuItem onClick={() => run(onRename)}>
                 <ListItemIcon>
-                  <ShareIcon fontSize="small" />
+                  <EditIcon fontSize="small" />
                 </ListItemIcon>
-                <ListItemText>{t("sets.share.menu")}</ListItemText>
+                <ListItemText>{t("sets.groups.rename")}</ListItemText>
               </MenuItem>
-            )}
-            <MenuItem onClick={() => run(onUngroup)}>
-              <ListItemIcon>
-                <CloseIcon fontSize="small" />
-              </ListItemIcon>
-              <ListItemText>{t("sets.groups.ungroup")}</ListItemText>
-            </MenuItem>
-          </Menu>
-        </>
-      )}
+              <MenuItem onClick={() => run(onExport)}>
+                <ListItemIcon>
+                  <DownloadIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>{t("sets.groups.export")}</ListItemText>
+              </MenuItem>
+              {onShare && (
+                <MenuItem onClick={() => run(onShare)}>
+                  <ListItemIcon>
+                    <ShareIcon fontSize="small" />
+                  </ListItemIcon>
+                  <ListItemText>{t("sets.share.menu")}</ListItemText>
+                </MenuItem>
+              )}
+              <MenuItem onClick={() => run(onUngroup)}>
+                <ListItemIcon>
+                  <CloseIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>{t("sets.groups.ungroup")}</ListItemText>
+              </MenuItem>
+            </Menu>
+          </>
+        )}
+      </Box>
     </Box>
   );
 };

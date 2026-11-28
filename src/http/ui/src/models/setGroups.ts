@@ -46,6 +46,7 @@ export interface DropResult {
 
 const GROUP_BLOCK_PREFIX = "group:";
 const LEAN_REACH = 0.15;
+const ROW_HOME_REACH = 1 / 3;
 
 export const MAX_SET_GROUP_CHARS = 64;
 
@@ -96,13 +97,29 @@ export function nearestSlot(center: Point, slots: SlotRect[]): number {
   return best;
 }
 
-export function leanOf(center: Point, slot: SlotRect, vertical: boolean): Lean {
+export function leanOf(
+  center: Point,
+  slot: SlotRect,
+  vertical: boolean,
+  reachShare = LEAN_REACH,
+): Lean {
   const offset = vertical
     ? center.y - (slot.top + slot.height / 2)
     : center.x - (slot.left + slot.width / 2);
-  const reach = LEAN_REACH * (vertical ? slot.height : slot.width);
+  const reach = reachShare * (vertical ? slot.height : slot.width);
   if (offset < -reach) return -1;
   return offset > reach ? 1 : 0;
+}
+
+export function rowLeans(
+  center: Point,
+  slot: SlotRect,
+  home: boolean,
+): { lean: Lean; side: Lean } {
+  return {
+    lean: leanOf(center, slot, true, home ? ROW_HOME_REACH : LEAN_REACH),
+    side: leanOf(center, slot, true, 0),
+  };
 }
 
 const runEnds = (list: GroupedSet[], index: number): [number, number] => {
@@ -141,6 +158,7 @@ export function cardDrop(
   activeId: string,
   slot: number,
   lean: Lean,
+  side?: Lean,
 ): DropResult {
   const home = sets.findIndex((set) => set.id === activeId);
   const unchanged = { ids: sets.map((set) => set.id), group: "" };
@@ -162,11 +180,15 @@ export function cardDrop(
   const after = groupOf(next);
   const alone = own !== "" && !others.some((set) => groupOf(set) === own);
   const detached = alone ? own : "";
+  const lone = before === "" ? after : after === "" ? before : "";
+  const facing =
+    side !== undefined && at !== homeSlot && lone !== "" && lone !== own;
+  const pull = facing ? side : lean;
 
   let group: string;
   if (before !== "" && before === after) group = before;
-  else if (lean < 0) group = before || detached;
-  else if (lean > 0) group = after || detached;
+  else if (pull < 0) group = before || detached;
+  else if (pull > 0) group = after || detached;
   else group = own !== "" && (own === before || own === after) ? own : detached;
 
   if (at === homeSlot && group === own) return unchanged;
