@@ -633,6 +633,19 @@ export const SetCard = ({
               <DragIcon fontSize="small" />
             </Box>
           )}
+          {syncing && (
+            <LinearProgress
+              sx={{
+                position: "absolute",
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 2,
+                bgcolor: "transparent",
+                "& .MuiLinearProgress-bar": { bgcolor: colors.secondary },
+              }}
+            />
+          )}
         </RowCell>
 
         <RowCell column="index" sx={{ px: 0, justifyContent: "center", ...fade }}>
@@ -838,20 +851,6 @@ export const SetCard = ({
           )}
           {menu}
         </RowCell>
-
-        {syncing && (
-          <LinearProgress
-            sx={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 2,
-              bgcolor: "transparent",
-              "& .MuiLinearProgress-bar": { bgcolor: colors.secondary },
-            }}
-          />
-        )}
       </Box>
     );
   }

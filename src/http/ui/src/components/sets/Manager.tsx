@@ -245,6 +245,7 @@ interface SortableCardWrapperProps {
   tray?: { first: boolean; last: boolean };
   dimmed: boolean;
   headRoom?: number;
+  role?: string;
   outerRef?: (el: HTMLDivElement | null) => void;
   header?: (handleProps: HandleProps) => React.ReactNode;
   children: (handleProps: HandleProps) => React.JSX.Element;
@@ -255,6 +256,7 @@ const SortableCardWrapper = ({
   tray,
   dimmed,
   headRoom,
+  role,
   outerRef,
   header,
   children,
@@ -277,6 +279,7 @@ const SortableCardWrapper = ({
   return (
     <Box
       ref={combinedRef}
+      role={role}
       style={{
         transform: CSS.Translate.toString(transform),
         transition,
@@ -896,45 +899,45 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
     const groupHeader =
       grouped && position === 0
         ? (handleProps: HandleProps) => (
-                <SetGroupHeader
-                  group={block.group}
-                  count={block.all.length}
-                  enabledCount={block.all.filter((s) => s.enabled).length}
-                  selectionMode={selectionMode}
-                  band={table ? TABLE_BAND_ROOM : undefined}
-                  handleProps={handleProps}
-                  onToggleEnabled={(enabled) =>
-                    handleToggleBlock(block.all, enabled)
-                  }
-                  onRename={() =>
-                    setGroupDialog({
-                      rename: true,
-                      ids: block.all.map((s) => s.id),
-                      initial: block.group,
-                    })
-                  }
-                  onExport={() =>
-                    setExportTarget({ group: block.group, sets: block.all })
-                  }
-                  onShare={
-                    hubReady && !block.all.some((s) => isTempId(s.id))
-                      ? () =>
-                          setShareTarget({
-                            group: block.group,
-                            sets: block.all,
-                          })
-                      : undefined
-                  }
-                  vote={groupVoteOf(publishedGroups.get(block.group))}
-                  onUngroup={() =>
-                    applyGroup(
-                      block.all.map((s) => s.id),
-                      "",
-                      t("sets.groups.ungrouped", { group: block.group }),
-                    )
-                  }
-                />
-              )
+            <SetGroupHeader
+              group={block.group}
+              count={block.all.length}
+              enabledCount={block.all.filter((s) => s.enabled).length}
+              selectionMode={selectionMode}
+              band={table ? TABLE_BAND_ROOM : undefined}
+              handleProps={handleProps}
+              onToggleEnabled={(enabled) =>
+                handleToggleBlock(block.all, enabled)
+              }
+              onRename={() =>
+                setGroupDialog({
+                  rename: true,
+                  ids: block.all.map((s) => s.id),
+                  initial: block.group,
+                })
+              }
+              onExport={() =>
+                setExportTarget({ group: block.group, sets: block.all })
+              }
+              onShare={
+                hubReady && !block.all.some((s) => isTempId(s.id))
+                  ? () =>
+                      setShareTarget({
+                        group: block.group,
+                        sets: block.all,
+                      })
+                  : undefined
+              }
+              vote={groupVoteOf(publishedGroups.get(block.group))}
+              onUngroup={() =>
+                applyGroup(
+                  block.all.map((s) => s.id),
+                  "",
+                  t("sets.groups.ungrouped", { group: block.group }),
+                )
+              }
+            />
+          )
         : undefined;
     return (
       <SortableCardWrapper
@@ -950,6 +953,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
             : undefined
         }
         headRoom={table && groupHeader ? TABLE_BAND_ROOM : undefined}
+        role={table ? "rowgroup" : undefined}
         header={groupHeader}
       >
         {(dragHandleProps) => (
