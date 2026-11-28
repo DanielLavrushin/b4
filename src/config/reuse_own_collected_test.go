@@ -371,6 +371,27 @@ func TestASetSharingTheProducersIdKeepsItsOwnTargets(t *testing.T) {
 	}
 }
 
+func TestARenamedSetKeepsItsMTProtoUpstreamRole(t *testing.T) {
+	for _, id := range []string{"tg~reuse", TelegramBridgeSetID} {
+		c := NewConfig()
+		set := NewSetConfig()
+		set.Id, set.Name, set.Enabled = id, "Telegram", true
+		set.Targets.SNIDomains = []string{"telegram.org"}
+		set.Targets.DomainsToMatch = []string{"telegram.org"}
+		c.Sets = []*SetConfig{&set}
+		c.System.MTProto.UpstreamSet = id
+		if err := c.Validate(); err != nil {
+			t.Fatalf("%s: validate: %v", id, err)
+		}
+		if set.Id == id {
+			t.Fatalf("%s: the set kept the reserved id", id)
+		}
+		if c.System.MTProto.UpstreamSet != set.Id || c.TelegramUpstreamSet() == nil {
+			t.Fatalf("%s: upstream_set is %q after the set was renamed to %q, so the proxy loses its upstream set", id, c.System.MTProto.UpstreamSet, set.Id)
+		}
+	}
+}
+
 func TestASetIdEndingLikeACompanionIsRenamed(t *testing.T) {
 	c := ownReuseConfig(t)
 	taken := NewSetConfig()
