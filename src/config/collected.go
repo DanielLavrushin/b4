@@ -124,7 +124,7 @@ func reuseCompanion(producer *SetConfig) *SetConfig {
 		ASNs:                 t.ASNs,
 		SourceDevices:        t.SourceDevices,
 		SourceDevicesExclude: t.SourceDevicesExclude,
-		IPPriority:           true,
+		IPPriority:           t.IPPriority,
 		IPVersion:            t.IPVersion,
 	}
 	return &companion

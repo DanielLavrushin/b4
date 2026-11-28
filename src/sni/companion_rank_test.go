@@ -9,6 +9,11 @@ import (
 
 func companionRankView(t *testing.T) (*config.Config, *config.SetConfig) {
 	t.Helper()
+	return companionRankViewWith(t, true)
+}
+
+func companionRankViewWith(t *testing.T, priority bool) (*config.Config, *config.SetConfig) {
+	t.Helper()
 	c := config.NewConfig()
 	video := config.NewSetConfig()
 	video.Id, video.Name, video.Enabled = "video", "Video", true
@@ -16,7 +21,7 @@ func companionRankView(t *testing.T) (*config.Config, *config.SetConfig) {
 	video.Targets.DomainsToMatch = []string{"googlevideo.com"}
 	video.Targets.IPs = []string{"203.0.113.0/24"}
 	video.Targets.IpsToMatch = []string{"203.0.113.0/24"}
-	video.Targets.IPPriority = true
+	video.Targets.IPPriority = priority
 	video.TCP.IPBlockDetect.Enabled = true
 	video.TCP.IPBlockDetect.Action = "collect"
 	video.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
@@ -52,5 +57,17 @@ func TestACompanionKeepsItsProducersPlaceForAddressOwnership(t *testing.T) {
 	}
 	if s.AddressHolds(other, prefix, owner, "") {
 		t.Fatal("a name set below the producer holds against the companion")
+	}
+}
+
+func TestACompanionHoldsItsAddressesOnlyWithTheProducersIPPriority(t *testing.T) {
+	view, other := companionRankViewWith(t, false)
+	s := NewSuffixSet(view.Sets)
+	matched, owner, prefix := s.MatchIPWithSourceDetail(net.ParseIP("203.0.113.5"), "")
+	if !matched || owner.Id != config.CompanionSetID("video") {
+		t.Fatalf("203.0.113.5 goes to %v, want the producer's companion", owner)
+	}
+	if s.AddressHolds(owner, prefix, other, "") {
+		t.Fatal("with ip_priority off the companion still holds the producer's addresses against a name set below it, which the producer itself does not")
 	}
 }

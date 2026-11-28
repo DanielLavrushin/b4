@@ -278,7 +278,7 @@ func (api *API) addMCPSetTools(srv *mcp.Server) {
 				fresh.Routing.Upstream.Password = ""
 				fresh.DNS.Pins = nil
 				fresh.Discovery.Watchdog = false
-				ipPrioritySwitchedOff = fresh.IPPriorityApplies() && !oldCfg.OwnReuseActive(src)
+				ipPrioritySwitchedOff = fresh.IPPriorityApplies()
 				fresh.Targets.IPPriority = false
 				routingDropped = fresh.Routing.Enabled
 				fresh.Routing = config.RoutingConfig{}

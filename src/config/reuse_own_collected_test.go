@@ -168,7 +168,7 @@ func TestCollectedViewAddsTheCompanionAfterTheRealSets(t *testing.T) {
 		t.Fatalf("companion id %q name %q", companion.Id, companion.Name)
 	}
 	ct := companion.Targets
-	if !ct.UseCollectedIPs || len(ct.SNIDomains) != 0 || len(ct.DomainsToMatch) != 0 || len(ct.GeoSiteCategories) != 0 || ct.DomainOnly || !ct.IPPriority || ct.TLSVersion != "" || ct.IPVersion != "4" || !slices.Equal(ct.SourceDevices, producer.Targets.SourceDevices) {
+	if !ct.UseCollectedIPs || len(ct.SNIDomains) != 0 || len(ct.DomainsToMatch) != 0 || len(ct.GeoSiteCategories) != 0 || ct.DomainOnly || ct.IPPriority != producer.Targets.IPPriority || ct.TLSVersion != "" || ct.IPVersion != "4" || !slices.Equal(ct.SourceDevices, producer.Targets.SourceDevices) {
 		t.Fatalf("companion targets %+v", ct)
 	}
 	if !slices.Equal(ct.IPs, []string{"203.0.113.0/24"}) || !slices.Equal(ct.IpsToMatch, []string{"203.0.113.0/24"}) || !slices.Equal(ct.ASNs, []string{"15169"}) {
