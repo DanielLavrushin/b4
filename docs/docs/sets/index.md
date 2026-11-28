@@ -96,7 +96,7 @@ The menu at the top right of a card holds:
 | **Target** | A summary of the set's targets. |
 | **Split** | The splitting strategy, or a dash for a set without one. |
 | **Fake** | The payload and the strategy of the fake packets, or a dash for a set that sends none. |
-| **Route** | The interface or `socks5` proxy the set routes through, **Telegram bridge**, or `block` with the block action. A dash stands for the default route. |
+| **Route** | The interface or `socks5` proxy the set routes through, **Telegram bridge**, or `block` with the block action. A set that keeps the default route shows a dash, or **Default route** with `dns pin` for [pinned addresses](../dns.md#pinned-addresses) and `DSCP` with its value for a DSCP mark. |
 | Community slot and menu | The same as on the [set card](#set-card). |
 
 A **Target**, **Split**, **Fake** or **Route** cell shows the details of that part on hover, and a click on it opens that tab of the editor. The facet rail and **Compare across sets** belong to the cards.

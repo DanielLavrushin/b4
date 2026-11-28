@@ -64,6 +64,7 @@ import {
   buildRouteSummary,
   buildSetFacets,
   buildTargetSummary,
+  routesViaPins,
 } from "./facets";
 import { FacetDrawer, SignalRail } from "./SignalRail";
 import {
@@ -481,6 +482,10 @@ export const SetCard = ({
     const fake = facetOf("fake");
     const routeFacet = facetOf("route");
     const dns = facetOf("dns");
+    const plainRoute =
+      !set.routing?.enabled &&
+      !routesViaPins(set) &&
+      !(set.dscp?.enabled && !dscpRefusal);
     const fade = set.enabled ? null : { opacity: 0.5 };
     const watchTone =
       watchdogOn && watchStatus ? setWatchTone(watchStatus.status) : "default";
@@ -785,17 +790,17 @@ export const SetCard = ({
 
         <RowCell
           column="route"
-          tip={routeFacet?.active && <FacetTip facet={routeFacet} />}
+          tip={routeFacet && !plainRoute && <FacetTip facet={routeFacet} />}
           onClick={editAt(routeFacet)}
           sx={{
-            color: routeFacet?.active ? route.color : colors.text.disabled,
+            color: plainRoute ? colors.text.disabled : route.color,
             "& svg": { fontSize: ROUTE_ICON },
             ...fade,
           }}
         >
-          {routeFacet?.active && route.icon}
+          {!plainRoute && route.icon}
           <Typography noWrap sx={cellTextSx}>
-            {routeFacet?.active ? route.text : "-"}
+            {plainRoute ? "-" : route.text}
           </Typography>
         </RowCell>
 
