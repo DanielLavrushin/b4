@@ -208,8 +208,15 @@ func (d sysctlSnapDir) same(o sysctlSnapDir) bool {
 }
 
 type sysctlSnapID struct {
-	dev uint64
-	ino uint64
+	dev   uint64
+	ino   uint64
+	mode  uint32
+	size  int64
+	ctime int64
+}
+
+func snapIDOf(dev, ino uint64, mode uint32, size, ctimeSec, ctimeNsec int64) sysctlSnapID {
+	return sysctlSnapID{dev: dev, ino: ino, mode: mode, size: size, ctime: ctimeSec*1e9 + ctimeNsec}
 }
 
 type sysctlSnapAttrs struct {
@@ -220,7 +227,7 @@ type sysctlSnapAttrs struct {
 }
 
 func attrsOf(st *syscall.Stat_t) sysctlSnapAttrs {
-	return sysctlSnapAttrs{id: sysctlSnapID{dev: uint64(st.Dev), ino: uint64(st.Ino)}, mode: uint32(st.Mode), uid: st.Uid, nlink: uint64(st.Nlink)}
+	return sysctlSnapAttrs{id: snapIDOf(uint64(st.Dev), uint64(st.Ino), uint32(st.Mode), int64(st.Size), int64(st.Ctim.Sec), int64(st.Ctim.Nsec)), mode: uint32(st.Mode), uid: st.Uid, nlink: uint64(st.Nlink)}
 }
 
 func lstatAt(dirfd int, name string) (sysctlSnapAttrs, error) {
@@ -228,7 +235,7 @@ func lstatAt(dirfd int, name string) (sysctlSnapAttrs, error) {
 	if err := unix.Fstatat(dirfd, name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return sysctlSnapAttrs{}, err
 	}
-	return sysctlSnapAttrs{id: sysctlSnapID{dev: uint64(st.Dev), ino: uint64(st.Ino)}, mode: uint32(st.Mode), uid: st.Uid, nlink: uint64(st.Nlink)}, nil
+	return sysctlSnapAttrs{id: snapIDOf(uint64(st.Dev), uint64(st.Ino), uint32(st.Mode), int64(st.Size), int64(st.Ctim.Sec), int64(st.Ctim.Nsec)), mode: uint32(st.Mode), uid: st.Uid, nlink: uint64(st.Nlink)}, nil
 }
 
 func trustSnapshotOwner(path string, a sysctlSnapAttrs) error {

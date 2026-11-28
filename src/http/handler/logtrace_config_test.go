@@ -294,7 +294,7 @@ func TestTheTraceHeaderHoldsTheSafeCopyWithoutDevicesAndUI(t *testing.T) {
 	header := traceConfigText(doc, nil)
 	lines := strings.Join(values.changesSince(traceConfig{}), "\n")
 
-	withheld := []string{"ui.", "queue.devices.devices[].", "sets[].targets.source_devices[]", "system.socks5.allowed_sources[]", "sets[].hub.id", "sets[].hub.hash", "sets[].hub.vote", "sets[].hub.voted_at", "sets[].hub.group_id"}
+	withheld := []string{"ui.", "queue.devices.devices[].", "sets[].targets.source_devices[]", "system.socks5.allowed_sources[]", "sets[].hub.id", "sets[].hub.hash", "sets[].hub.vote", "sets[].hub.voted_at", "sets[].hub.group_id", "sets[].hub.group_vote"}
 	shown := 0
 	for _, canary := range canaries {
 		want := strings.Contains(string(safe), canary.text) &&
