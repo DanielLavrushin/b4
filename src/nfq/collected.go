@@ -343,6 +343,15 @@ func collectedConsumerEnabled(cfg *config.Config) bool {
 	return false
 }
 
+func plainCollectedConsumerEnabled(cfg *config.Config) bool {
+	for _, set := range cfg.Sets {
+		if set.Enabled && set.Targets.UseCollectedIPs && config.ProducerSetID(set.Id) == set.Id {
+			return true
+		}
+	}
+	return false
+}
+
 func collectedStatusOf(cfg *config.Config, engineTUN, paused bool) (bool, string) {
 	if cfg == nil {
 		return false, ""
@@ -503,6 +512,8 @@ func (p *Pool) ownCollected(w *Worker, fresh []helloWatch) ([]helloWatch, *colle
 			case set != nil && cfg.OwnReuseActive(set):
 				log.Infof("Collected IP: %s not collected: the reuse relay of set '%s' does not take its next connection (IP version, port filter or the firewall divert)", addr, set.Name)
 			case set != nil && set.ReusesOwnCollected():
+			case !plainCollectedConsumerEnabled(cfg):
+				log.Infof("Collected IP: %s not collected: no enabled set has Use collected IPs", addr)
 			default:
 				log.Infof("Collected IP: %s not collected: no set with Use collected IPs takes its next connection (set order, IP priority or routing)", addr)
 			}

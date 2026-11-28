@@ -2,6 +2,7 @@ package nfq
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,6 +113,22 @@ func TestAProducerForItselfIsOwnedOnlyByItsCompanion(t *testing.T) {
 	}
 	if state := r.p.CollectedState(); state.Idle != "reuse_inactive" || !state.Active {
 		t.Fatalf("state %+v, want active with idle reuse_inactive", state)
+	}
+}
+
+func TestAPlainProducerNextToAnOwnReuseSetNamesTheMissingConsumer(t *testing.T) {
+	buf := captureLog(t)
+	r := newCollectReadyRig(t, readyProducer(), ownReuseProducer())
+	collectTwice(t, r)
+	if r.collected() != 0 {
+		t.Fatal("setup: an address of the plain producer was collected without any set using collected IPs")
+	}
+	out := buf.String()
+	if !strings.Contains(out, "not collected: no enabled set has Use collected IPs") {
+		t.Fatalf("the log does not say that no set uses collected IPs:\n%s", out)
+	}
+	if strings.Contains(out, "set order, IP priority or routing") {
+		t.Fatalf("the log blames set order, IP priority or routing while no set uses collected IPs:\n%s", out)
 	}
 }
 
