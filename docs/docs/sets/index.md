@@ -92,12 +92,11 @@ The menu at the top right of a card holds:
 | Column | Shows |
 | --- | --- |
 | Handle, number and switch | The handle drags the set, the number is the set's position in the list, and the switch turns the set on or off. |
-| **Set** | The set's name. |
+| **Set** | The set's name. At its right end, an icon for each of these that the set has: a [DNS redirect or pinned addresses](../dns.md), a [backup set](./escalation.md) or the sets it backs up, an [ASN](./targets.md#asn) without prefixes, the [watchdog](../watchdog.md), the [Telegram set](../telegram/upstream.md#telegram-set). |
 | **Target** | A summary of the set's targets. |
 | **Split** | The splitting strategy, or a dash for a set without one. |
 | **Fake** | The payload and the strategy of the fake packets, or a dash for a set that sends none. |
 | **Route** | The interface or `socks5` proxy the set routes through, **Telegram bridge**, or `block` with the block action. A dash stands for the default route. |
-| Marks | An icon for each of these that the set has: a [DNS redirect or pinned addresses](../dns.md), a [backup set](./escalation.md) or the sets it backs up, an [ASN](./targets.md#asn) without prefixes, the [watchdog](../watchdog.md), the [Telegram set](../telegram/upstream.md#telegram-set). |
 | Community slot and menu | The same as on the [set card](#set-card). |
 
 A **Target**, **Split**, **Fake** or **Route** cell shows the details of that part on hover, and a click on it opens that tab of the editor. The facet rail and **Compare across sets** belong to the cards.

@@ -9,7 +9,6 @@ export type SetColumnKey =
   | "split"
   | "fake"
   | "route"
-  | "marks"
   | "actions";
 
 interface SetColumn {
@@ -21,6 +20,10 @@ interface SetColumn {
 }
 
 export const TABLE_BAND_ROOM = 30;
+export const SET_ROW_MIN_HEIGHT = 44;
+export const SET_MARK_SIZE = 21;
+export const SET_MARKS_PER_LINE = 3;
+export const SET_CELL_PADDING = 8;
 
 export const SET_COLUMNS: SetColumn[] = [
   { key: "handle", width: "36px" },
@@ -28,7 +31,7 @@ export const SET_COLUMNS: SetColumn[] = [
   { key: "enabled", width: "48px" },
   {
     key: "name",
-    width: "minmax(90px, 1.3fr)",
+    width: "minmax(90px, 1.6fr)",
     label: "sets.manager.columnName",
   },
   {
@@ -59,7 +62,6 @@ export const SET_COLUMNS: SetColumn[] = [
     label: "sets.card.f.route",
     facet: "route",
   },
-  { key: "marks", width: "80px", from: 940 },
   { key: "actions", width: "84px" },
 ];
 

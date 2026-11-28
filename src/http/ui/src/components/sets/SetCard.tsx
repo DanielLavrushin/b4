@@ -67,6 +67,10 @@ import {
 } from "./facets";
 import { FacetDrawer, SignalRail } from "./SignalRail";
 import {
+  SET_CELL_PADDING,
+  SET_MARK_SIZE,
+  SET_MARKS_PER_LINE,
+  SET_ROW_MIN_HEIGHT,
   SetColumnKey,
   setCellSx,
   setRowGridSx,
@@ -156,7 +160,7 @@ const RowCell = ({ column, tip, onClick, sx, children }: RowCellProps) => {
         alignItems: "center",
         gap: 0.75,
         minWidth: 0,
-        px: 1,
+        px: `${SET_CELL_PADDING}px`,
         alignSelf: "stretch",
         ...sx,
       }}
@@ -575,7 +579,7 @@ export const SetCard = ({
         sx={{
           ...setRowGridSx,
           position: "relative",
-          minHeight: 44,
+          minHeight: SET_ROW_MIN_HEIGHT,
           cursor: "pointer",
           borderTop: `1px solid ${colors.border.light}`,
           bgcolor: grouped ? colors.background.dark : "transparent",
@@ -655,7 +659,6 @@ export const SetCard = ({
           <ButtonBase
             sx={{
               minWidth: 0,
-              maxWidth: "100%",
               flexDirection: "column",
               alignItems: "flex-start",
               textAlign: "left",
@@ -687,6 +690,46 @@ export const SetCard = ({
               {targetSummary}
             </Typography>
           </ButtonBase>
+          {marks.length > 0 && (
+            <Box
+              onClick={stop}
+              sx={{
+                display: "flex",
+                flexWrap: "wrap",
+                justifyContent: "flex-end",
+                flexShrink: 0,
+                ml: "auto",
+                maxWidth: SET_MARKS_PER_LINE * SET_MARK_SIZE,
+              }}
+            >
+              {marks.map((mark) => (
+                <Tooltip key={mark.key} title={mark.tip}>
+                  <IconButton
+                    size="small"
+                    aria-label={mark.label}
+                    onClick={mark.onClick}
+                    onMouseEnter={
+                      mark.hoverId
+                        ? () => onEscalationHover?.(mark.hoverId ?? null)
+                        : undefined
+                    }
+                    onMouseLeave={
+                      mark.hoverId ? () => onEscalationHover?.(null) : undefined
+                    }
+                    sx={{
+                      p: 0,
+                      width: SET_MARK_SIZE,
+                      height: SET_MARK_SIZE,
+                      color: mark.color,
+                      "& svg": { fontSize: 16 },
+                    }}
+                  >
+                    {mark.icon}
+                  </IconButton>
+                </Tooltip>
+              ))}
+            </Box>
+          )}
         </RowCell>
 
         <RowCell
@@ -756,29 +799,6 @@ export const SetCard = ({
           <Typography noWrap sx={cellTextSx}>
             {routeFacet?.active ? route.text : "-"}
           </Typography>
-        </RowCell>
-
-        <RowCell column="marks" onClick={stop} sx={{ gap: 0, ...fade }}>
-          {marks.map((mark) => (
-            <Tooltip key={mark.key} title={mark.tip}>
-              <IconButton
-                size="small"
-                aria-label={mark.label}
-                onClick={mark.onClick}
-                onMouseEnter={
-                  mark.hoverId
-                    ? () => onEscalationHover?.(mark.hoverId ?? null)
-                    : undefined
-                }
-                onMouseLeave={
-                  mark.hoverId ? () => onEscalationHover?.(null) : undefined
-                }
-                sx={{ p: "3px", color: mark.color, "& svg": { fontSize: 16 } }}
-              >
-                {mark.icon}
-              </IconButton>
-            </Tooltip>
-          ))}
         </RowCell>
 
         <RowCell
