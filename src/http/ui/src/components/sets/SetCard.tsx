@@ -297,6 +297,9 @@ export const SetCard = ({
   const telegramLabel = telegramProblem
     ? t(`sets.card.telegramSetProblem.${telegramProblem.kind}`)
     : t("sets.card.telegramSet");
+  const telegramName = telegramProblem
+    ? `${t("sets.card.telegramSet")}: ${telegramLabel}`
+    : telegramLabel;
   const route = buildRouteSummary(set, t, { dscpRefusal });
   const unresolvedAsns = stats?.asn_unresolved ?? [];
   const watched = !!set.discovery?.watchdog;
@@ -502,7 +505,7 @@ export const SetCard = ({
     if (telegramSet) {
       marks.push({
         key: "telegram",
-        label: telegramLabel,
+        label: telegramName,
         tip: telegramProblem
           ? telegramSetProblemText(t, telegramProblem)
           : t("sets.card.telegramSetTooltip"),
@@ -1112,11 +1115,7 @@ export const SetCard = ({
               <B4Badge
                 icon={<TelegramIcon sx={{ fontSize: ESCALATION_ICON }} />}
                 label={telegramLabel}
-                aria-label={
-                  telegramProblem
-                    ? `${t("sets.card.telegramSet")}: ${telegramLabel}`
-                    : telegramLabel
-                }
+                aria-label={telegramName}
                 size="small"
                 color={telegramProblem ? "warning" : "secondary"}
                 variant="outlined"
