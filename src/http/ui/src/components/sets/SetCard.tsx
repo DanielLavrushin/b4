@@ -530,18 +530,16 @@ export const SetCard = ({
         onClick: () => onEscalationClick?.(escalatesTo.id),
       });
     }
-    if (escalatedFrom && escalatedFrom.length > 0) {
-      const label = `${t("sets.card.escalatedFrom")}: ${escalatedFrom
-        .map((link) => link.name)
-        .join(", ")}`;
+    for (const link of escalatedFrom ?? []) {
+      const label = `${t("sets.card.escalatedFrom")}: ${link.name}`;
       marks.push({
-        key: "escalatedFrom",
+        key: `escalatedFrom-${link.id}`,
         label,
         tip: label,
         icon: <EscalateInIcon />,
         color: facetColors.escalate,
-        hoverId: escalatedFrom[0].id,
-        onClick: () => onEscalationClick?.(escalatedFrom[0].id),
+        hoverId: link.id,
+        onClick: () => onEscalationClick?.(link.id),
       });
     }
     if (unresolvedAsns.length > 0) {
@@ -708,14 +706,14 @@ export const SetCard = ({
                     size="small"
                     aria-label={mark.label}
                     onClick={mark.onClick}
-                    onMouseEnter={
-                      mark.hoverId
-                        ? () => onEscalationHover?.(mark.hoverId ?? null)
-                        : undefined
-                    }
-                    onMouseLeave={
-                      mark.hoverId ? () => onEscalationHover?.(null) : undefined
-                    }
+                    {...(mark.hoverId
+                      ? {
+                          onMouseEnter: () => onEscalationHover?.(mark.hoverId ?? null),
+                          onMouseLeave: () => onEscalationHover?.(null),
+                          onFocus: () => onEscalationHover?.(mark.hoverId ?? null),
+                          onBlur: () => onEscalationHover?.(null),
+                        }
+                      : null)}
                     sx={{
                       p: 0,
                       width: SET_MARK_SIZE,
