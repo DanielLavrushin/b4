@@ -23,7 +23,7 @@ A strategy found on these pages applies to every domain the set targets, althoug
 
 A set created by [Discovery](../discovery.md#creating-a-set) keeps the addresses it was found on. **Use these addresses as the set's discovery URLs**, in the Discovery apply dialog, stores the tested addresses in an existing set. **Watch through &lt;set&gt;** on the watchdog's [older per-domain list](../watchdog.md#older-per-domain-list) adds the address of a domain.
 
-Discovery addresses describe the local network and stay on the router. A set shared or published to the Community Hub carries none, and an update from the hub keeps the local ones. The **Import/Export** JSON carries the addresses, but not the watchdog switch.
+Discovery addresses describe the local network and stay on the router. A set shared or published to the Community Hub carries none, and an update from the hub, or a [group](../community/applying.md#groups) that takes the set over, keeps the local ones. The **Import/Export** JSON carries the addresses, but not the watchdog switch.
 
 ## Suggestions
 
@@ -59,7 +59,7 @@ Discovery addresses describe the local network and stay on the router. A set sha
 
 A caption under the switch names the condition that fails. Under the [TUN engine](../discovery.md#tun), a caption also notes a set with its own DSCP value: the watchdog checks such a set but cannot heal it.
 
-Once the set is saved with the switch on and **Enable Watchdog** is on, the tab shows its watchdog status and the time of the last check. It also shows the last heal with the strategy it wrote, and **Open the watchdog**. On the **Sets** page, the card of a watched set carries a **Watchdog** badge coloured by the status.
+Once the set is saved with the switch on and **Enable Watchdog** is on, the tab shows its watchdog status and the time of the last check. It also shows the last heal with the strategy it wrote, and **Open the watchdog**. On the **Sets** page, the card of a watched set has a **Watchdog** badge coloured by the status.
 
 A heal can change the set while the editor is open on an older copy. Saving that copy is refused with an offer to reload, which discards the unsaved changes.
 

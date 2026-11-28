@@ -45,7 +45,7 @@ Escalation moves a site to a backup set when its own set keeps failing to reach 
 
 ## Community sets {#community-sets}
 
-Community sets are sets that other b4 users published to the Community Hub. The **Community** page lists them, applies one in one step, and collects reports on whether it works. An applied set is a normal set marked **Community set**. The page appears once **Enable Community Hub** is on under **Settings > Integrations** (see [Community](community/index.md)).
+Community sets are sets that other b4 users published to the Community Hub. The **Community** page lists them, applies one in one step, and collects reports on whether it works. An applied set is a normal set that stays linked to the published one. The page appears once **Enable Community Hub** is on under **Settings > Integrations** (see [Community](community/index.md)).
 
 ## Packet engine {#packet-engine}
 
