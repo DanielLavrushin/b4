@@ -547,6 +547,52 @@ func TestARestoreDuringACollectedInstallKeepsTheAddressesItAlreadySynced(t *test
 	}
 }
 
+func TestARestoreDuringAnOwnReuseInstallKeepsTheProducersAddressOnTheCompanion(t *testing.T) {
+	for _, backend := range []string{backendIPTables, backendNFTables} {
+		t.Run(backend, func(t *testing.T) {
+			h := newGoldenHost(t)
+			goldenIsolate(t, h)
+			captureCollectedKeep(t)
+			run = refuseDeletes(run)
+			cfg := captureCollectedTestConfig(backend)
+			video := config.NewSetConfig()
+			video.Id, video.Name, video.Enabled = "video", "Video", true
+			video.Targets.SNIDomains = []string{"googlevideo.com"}
+			video.Targets.DomainsToMatch = []string{"googlevideo.com"}
+			video.Targets.IPs = []string{"198.51.100.0/24"}
+			video.Targets.IpsToMatch = []string{"198.51.100.0/24"}
+			video.TCP.IPBlockDetect = config.IPBlockDetectConfig{Enabled: true, Action: "collect"}
+			video.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
+			video.TCP.WSSizeReuse.Enabled = true
+			video.MSSClamp.Enabled, video.MSSClamp.Size = true, 88
+			cfg.Sets = append(cfg.Sets, &video)
+			published := cfg.WithCollectedIPsFrom([]string{captureSyncedA}, map[string]string{captureSyncedA: "video"})
+			companion := slices.IndexFunc(published.Sets, func(s *config.SetConfig) bool { return s.Id == config.CompanionSetID("video") })
+			if companion < 0 {
+				t.Fatal("setup: the view has no companion")
+			}
+			if err := AddRules(published); err != nil {
+				t.Fatal(err)
+			}
+			synced := cfg.WithCollectedIPsFrom([]string{captureSyncedA, captureSyncedB}, map[string]string{captureSyncedA: "video", captureSyncedB: "video"})
+			if err := SyncCollectedCaptureSets(synced); err != nil {
+				t.Fatal(err)
+			}
+			h.take()
+			captureCollectedRestore(t, backend, published)
+			own := captureCollectedEntries(captureCollectedMSSName(companion, false))
+			if !slices.Contains(own, captureSyncedA) || !slices.Contains(own, captureSyncedB) {
+				t.Errorf("after the restore the companion's clamp set holds %q, want both addresses the producer collected", own)
+			}
+			for _, name := range []string{"b4_mss_0_v4c", "b4_dup_v4c"} {
+				if got := captureCollectedEntries(name); slices.Contains(got, captureSyncedB) {
+					t.Errorf("after the restore %s holds %q: an address the producer collected for itself went to an ordinary consumer", name, got)
+				}
+			}
+		})
+	}
+}
+
 func TestARolledBackCollectedInstallLeavesTheRestoreWithThePublishedPool(t *testing.T) {
 	for _, backend := range []string{backendIPTables, backendNFTables} {
 		t.Run(backend, func(t *testing.T) {
