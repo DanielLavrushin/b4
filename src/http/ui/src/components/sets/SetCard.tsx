@@ -496,6 +496,8 @@ export const SetCard = ({
       !set.routing?.enabled &&
       !routesViaPins(set) &&
       !(set.dscp?.enabled && !dscpRefusal);
+    const refusedDscp = plainRoute && set.dscp?.enabled ? set.dscp : undefined;
+    const plainRouteText = refusedDscp ? `DSCP ${refusedDscp.value}` : "-";
     const fade = set.enabled ? null : { opacity: 0.5 };
     const watchTone =
       watchdogOn && watchStatus ? setWatchTone(watchStatus.status) : "default";
@@ -820,7 +822,7 @@ export const SetCard = ({
 
         <RowCell
           column="route"
-          tip={routeFacet && !plainRoute && <FacetTip facet={routeFacet} />}
+          tip={routeFacet?.active && <FacetTip facet={routeFacet} />}
           onClick={editAt(routeFacet)}
           sx={{
             color: plainRoute ? colors.text.disabled : route.color,
@@ -830,7 +832,7 @@ export const SetCard = ({
         >
           {!plainRoute && route.icon}
           <Typography noWrap sx={cellTextSx}>
-            {plainRoute ? "-" : route.text}
+            {plainRoute ? plainRouteText : route.text}
           </Typography>
         </RowCell>
 
