@@ -310,15 +310,18 @@ func TestAPoolChangeNeverRebuildsTheFirewallForACompanion(t *testing.T) {
 }
 
 func TestAdoptStrategyKeepsACollectSetsDetection(t *testing.T) {
-	set := ownReuseSet()
-	set.TCP.IPBlockDetect.TimeoutMs = 4000
-	set.TCP.IPBlockDetect.SynDetect, set.TCP.IPBlockDetect.HealDNS = false, false
-	before := set.TCP.IPBlockDetect
 	result := NewSetConfig()
 	result.TCP.IPBlockDetect = IPBlockDetectConfig{Enabled: true, Action: "block", CacheBlockedIPs: true, SynDetect: true, HealDNS: true}
-	set.AdoptStrategy(&result)
-	if got := set.TCP.IPBlockDetect; got != before {
-		t.Fatalf("a Discovery result turned a Collect set into %+v, want %+v", got, before)
+	feeder := ownReuseSet()
+	feeder.TCP.WSSizeReuse.Enabled = false
+	for name, set := range map[string]SetConfig{"that reuses its own addresses": ownReuseSet(), "that feeds sets with Use collected IPs": feeder} {
+		set.TCP.IPBlockDetect.TimeoutMs = 4000
+		set.TCP.IPBlockDetect.SynDetect, set.TCP.IPBlockDetect.HealDNS = false, false
+		before := set.TCP.IPBlockDetect
+		set.AdoptStrategy(&result)
+		if got := set.TCP.IPBlockDetect; got != before {
+			t.Errorf("a Discovery result turned a Collect set %s into %+v, want %+v", name, got, before)
+		}
 	}
 	block := NewSetConfig()
 	block.TCP.IPBlockDetect = IPBlockDetectConfig{Enabled: true, Action: "block"}

@@ -44,6 +44,7 @@ All notable changes to b4 are recorded in this file.
 - **Discovery** kept a DNS fix in the set it offered for a site whose link returns an error such as 404, even when the system resolver gave an address that serves the site. [#623](https://github.com/DanielLavrushin/b4/issues/623)
 - With **Enable IPv6 Support** off, or under the TUN engine, the **Watchdog**, **MCP** and **Test** on the **Community** page could fetch a site over IPv6, which b4 does not handle in that case, so their result said nothing about what b4 did. [#631](https://github.com/DanielLavrushin/b4/issues/631)
 - **Page hosts** in **Discovery** could call a host blocked even with a strategy that acts on the first packet of a connection, such as a fake SYN, because b4 did not know the host's address yet. [#642](https://github.com/DanielLavrushin/b4/issues/642)
+- A strategy applied by **Discovery**, the **Watchdog** or **MCP** could switch a set with **Collect detected IPs** to blocking detected addresses, so sets with **Use collected IPs** got no new addresses.
 - In the Russian interface, **Test** on the **Community** page showed its errors and the status of each fetch in English.
 - **Undo** after applying a set on the **Community** page removed the set without giving back the domains it had taken from other sets.
 - Updating or replacing a set from the **Community** page dropped its link to another set on the **Escalation** tab.
