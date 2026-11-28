@@ -587,11 +587,12 @@ export const SetCard = ({
           borderTop: `1px solid ${colors.border.light}`,
           bgcolor: grouped ? colors.background.dark : "transparent",
           boxShadow:
-            highlighted || isSelected
-              ? `inset 0 0 0 1px ${colors.secondary}`
-              : grouped
-                ? `inset 3px 0 0 ${colors.secondary}`
-                : undefined,
+            [
+              (highlighted || isSelected) && `inset 0 0 0 1px ${colors.secondary}`,
+              grouped && `inset 3px 0 0 ${colors.secondary}`,
+            ]
+              .filter(Boolean)
+              .join(", ") || undefined,
           "&:hover": { bgcolor: colors.accent.primary },
         }}
       >
