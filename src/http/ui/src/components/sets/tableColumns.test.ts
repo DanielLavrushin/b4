@@ -4,14 +4,13 @@ import {
   SET_CELL_PADDING,
   SET_COLUMNS,
   SET_MARK_SIZE,
-  SET_MARKS_PER_LINE,
+  SET_NAME_LINE,
   SET_ROW_MIN_HEIGHT,
   setCellSx,
   setRowGridSx,
 } from "./tableColumns";
 
 const NARROWEST_TABLE = 268;
-const MARK_KINDS = 6;
 const ROW_BORDER = 1;
 
 const narrowest = (width: string) => Number(/(\d+)px/.exec(width)?.[1]);
@@ -45,14 +44,13 @@ void test("a column and its cells appear at the same table width", () => {
   }
 });
 
-void test("a full line of marks fits the narrowest name cell", () => {
-  const name = SET_COLUMNS.find((column) => column.key === "name");
-  const inside = narrowest(name?.width ?? "") - 2 * SET_CELL_PADDING;
-  const line = SET_MARKS_PER_LINE * SET_MARK_SIZE;
-  assert.ok(line <= inside, `${line}px of marks in ${inside}px`);
+void test("a name with a line of marks under it keeps the row's height", () => {
+  const lines = SET_NAME_LINE + SET_MARK_SIZE;
+  assert.ok(lines <= SET_ROW_MIN_HEIGHT - ROW_BORDER, `${lines}px of lines`);
 });
 
-void test("one mark of every kind fits a row without making it taller", () => {
-  const lines = Math.ceil(MARK_KINDS / SET_MARKS_PER_LINE);
-  assert.ok(lines * SET_MARK_SIZE <= SET_ROW_MIN_HEIGHT - ROW_BORDER);
+void test("the narrowest name cell holds at least two marks in a line", () => {
+  const name = SET_COLUMNS.find((column) => column.key === "name");
+  const inside = narrowest(name?.width ?? "") - 2 * SET_CELL_PADDING;
+  assert.ok(2 * SET_MARK_SIZE <= inside, `${inside}px inside the name cell`);
 });

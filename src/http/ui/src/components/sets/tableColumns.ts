@@ -22,7 +22,7 @@ interface SetColumn {
 export const TABLE_BAND_ROOM = 30;
 export const SET_ROW_MIN_HEIGHT = 44;
 export const SET_MARK_SIZE = 21;
-export const SET_MARKS_PER_LINE = 3;
+export const SET_NAME_LINE = 21;
 export const SET_CELL_PADDING = 8;
 
 export const SET_COLUMNS: SetColumn[] = [

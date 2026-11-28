@@ -70,7 +70,7 @@ import { FacetDrawer, SignalRail } from "./SignalRail";
 import {
   SET_CELL_PADDING,
   SET_MARK_SIZE,
-  SET_MARKS_PER_LINE,
+  SET_NAME_LINE,
   SET_ROW_MIN_HEIGHT,
   SetColumnKey,
   setCellSx,
@@ -675,14 +675,22 @@ export const SetCard = ({
           </Tooltip>
         </RowCell>
 
-        <RowCell column="name" sx={fade ?? undefined}>
+        <RowCell
+          column="name"
+          sx={{
+            flexDirection: "column",
+            alignItems: "flex-start",
+            justifyContent: "center",
+            gap: 0,
+            ...fade,
+          }}
+        >
           <ButtonBase
             sx={{
-              minWidth: 0,
+              maxWidth: "100%",
               flexDirection: "column",
               alignItems: "flex-start",
               textAlign: "left",
-              py: 0.5,
             }}
           >
             <Typography
@@ -691,6 +699,7 @@ export const SetCard = ({
               sx={{
                 maxWidth: "100%",
                 fontSize: typography.sizes.md,
+                lineHeight: `${SET_NAME_LINE}px`,
                 fontWeight: typography.weights.semibold,
                 textTransform: "uppercase",
                 color: set.enabled ? colors.text.primary : colors.text.secondary,
@@ -716,10 +725,7 @@ export const SetCard = ({
               sx={{
                 display: "flex",
                 flexWrap: "wrap",
-                justifyContent: "flex-end",
-                flexShrink: 0,
-                ml: "auto",
-                maxWidth: SET_MARKS_PER_LINE * SET_MARK_SIZE,
+                ml: "-2px",
               }}
             >
               {marks.map((mark) => (

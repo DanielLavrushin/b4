@@ -92,7 +92,7 @@ The menu at the top right of a card holds:
 | Column | Shows |
 | --- | --- |
 | Handle, number and switch | The handle drags the set, the number is the set's position in the list, and the switch turns the set on or off. |
-| **Set** | The set's name. At its right end, an icon for each of these that the set has: a [DNS redirect or pinned addresses](../dns.md), a [backup set](./escalation.md) or the sets it backs up, an [ASN](./targets.md#asn) without prefixes, the [watchdog](../watchdog.md), the [Telegram set](../telegram/upstream.md#telegram-set). |
+| **Set** | The set's name. Under it, an icon for each of these that the set has: a [DNS redirect or pinned addresses](../dns.md), a [backup set](./escalation.md) or the sets it backs up, an [ASN](./targets.md#asn) without prefixes, the [watchdog](../watchdog.md), the [Telegram set](../telegram/upstream.md#telegram-set). |
 | **Target** | A summary of the set's targets. |
 | **Split** | The splitting strategy, or a dash for a set without one. |
 | **Fake** | The payload and the strategy of the fake packets, or a dash for a set that sends none. |
