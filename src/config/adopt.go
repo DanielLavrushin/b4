@@ -15,7 +15,7 @@ func (s *SetConfig) AdoptStrategy(from *SetConfig) {
 	tcp.Win.Values = slices.Clone(from.TCP.Win.Values)
 	tcp.DPortFilter = s.TCP.DPortFilter
 	tcp.RSTProtection = s.TCP.RSTProtection
-	if !from.TCP.IPBlockDetect.Enabled {
+	if !from.TCP.IPBlockDetect.Enabled || s.TCP.IPBlockDetect.Collects() {
 		tcp.IPBlockDetect = s.TCP.IPBlockDetect
 	}
 	s.TCP = tcp

@@ -50,11 +50,11 @@ func (s *SuffixSet) AddressHolds(addr *config.SetConfig, prefixLen int, name *co
 	if s == nil || addr == nil || name == nil || prefixLen <= 0 || !addr.IPPriorityApplies() || addr.Id == name.Id {
 		return false
 	}
-	addrIndex, known := s.setIndex[addr.Id]
+	addrIndex, known := s.rank[addr.Id]
 	if !known || !setMatchesSource(addr, srcMAC) {
 		return false
 	}
-	nameIndex, known := s.setIndex[name.Id]
+	nameIndex, known := s.rank[name.Id]
 	if !known {
 		return false
 	}
@@ -112,7 +112,7 @@ func (s *SuffixSet) KeepsLearned(cfg *config.Config, set *config.SetConfig, ip n
 			continue
 		}
 		ones, _ := r.ipNet.Mask.Size()
-		if ones == 0 || winner >= nameIndex || !cfg.Sets[winner].IPPriorityApplies() || !built.IPPriorityApplies() {
+		if ones == 0 || s.rank[cfg.Sets[winner].Id] >= s.rank[set.Id] || !cfg.Sets[winner].IPPriorityApplies() || !built.IPPriorityApplies() {
 			return true
 		}
 		return escalatesTo(cfg, cfg.Sets[winner], set.Id) || s.changedOwnershipCovers(cfg, ip)

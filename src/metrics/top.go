@@ -1,5 +1,7 @@
 package metrics
 
+import "github.com/daniellavrushin/b4/config"
+
 type topRow[K any] struct {
 	key   K
 	count uint64
@@ -40,6 +42,7 @@ func topEntries[K any](rows []topRow[K], name func(K) string, off int64) []TopEn
 }
 
 func withSet(sets [TopSetsKept]string, id string) [TopSetsKept]string {
+	id = config.ProducerSetID(id)
 	if sets[0] == id {
 		return sets
 	}

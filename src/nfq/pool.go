@@ -85,7 +85,8 @@ func NewPool(cfg *config.Config) *Pool {
 		threads = 1
 	}
 
-	matcher := buildMatcher(cfg)
+	view := cfg.WithCollectedIPs(nil)
+	matcher := buildMatcher(view)
 
 	dhcpMgr := dhcp.NewManager()
 	if tables.KeeneticOS() {
@@ -103,7 +104,7 @@ func NewPool(cfg *config.Config) *Pool {
 	}
 	ws := make([]*Worker, 0, threads)
 	for i := 0; i < threads; i++ {
-		w := NewWorkerWithQueue(cfg, start+uint16(i))
+		w := NewWorkerWithQueue(view, start+uint16(i))
 		w.matcher.Store(matcher)
 		w.warmFlows = warmFlows
 		w.ipToMac.Store(make(map[string]string))
@@ -129,12 +130,17 @@ func NewPool(cfg *config.Config) *Pool {
 
 	pool := &Pool{warmFlows: warmFlows, Workers: ws, Dhcp: dhcpMgr, stopCleanup: make(chan struct{}), cleanupDone: make(chan struct{}), state: state}
 	pool.collectedBase = cfg
+	if view != cfg {
+		pool.collectedViewBase, pool.collectedView = cfg, view
+	}
 	pool.collectedQuiet.Store(pool.collectedIdleLocked())
 	pool.collectedEngineTUN = cfg.Queue.Mode == "tun"
 	if !cfg.Queue.IsDiscovery {
 		metrics.GetMetricsCollector().UpdateCollectedIPs(nil)
 		metrics.GetMetricsCollector().UpdateCollectedRefused(0)
+		metrics.GetMetricsCollector().UpdateCollectedUnowned(0)
 	}
+	pool.noteCollectedStatusLocked()
 	pool.collectedCtx, pool.collectedCancel = context.WithCancel(context.Background())
 	for _, w := range ws {
 		w.pool = pool
@@ -446,6 +452,7 @@ func (p *Pool) UpdateConfig(newCfg *config.Config) error {
 	p.configMu.Lock()
 	defer p.configMu.Unlock()
 	p.collectedBase = newCfg
+	p.noteCollectedStatusLocked()
 	p.collectedEpoch.Add(1)
 	p.collectedDirty = p.collectedRelevantLocked(newCfg)
 	if !p.collectedIdleLocked() {

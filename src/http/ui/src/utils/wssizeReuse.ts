@@ -36,19 +36,45 @@ export const isWSSizeReuseRefusal = (
 
 const listed = (values?: string[]) => (values?.length ?? 0) > 0;
 
+export const reusesOwnCollected = (set: B4SetConfig): boolean => {
+  const detect = set.tcp.ip_block_detect;
+  const targets = set.targets;
+  return (
+    !!set.enabled &&
+    !!detect?.enabled &&
+    detect.action === "collect" &&
+    !!set.tcp.wssize_reuse?.enabled &&
+    !targets.use_collected_ips &&
+    !targets.domain_only &&
+    (listed(targets.sni_domains) || listed(targets.geosite_categories))
+  );
+};
+
+export const collectWouldReuseOwn = (set: B4SetConfig): boolean =>
+  reusesOwnCollected({
+    ...set,
+    tcp: {
+      ...set.tcp,
+      ip_block_detect: {
+        ...set.tcp.ip_block_detect,
+        enabled: true,
+        action: "collect",
+      },
+    },
+  } as B4SetConfig);
+
 const refusals = (set: B4SetConfig): WSSizeReuseRefusal[] => {
   const ws = set.tcp.wssize;
   const targets = set.targets;
+  const own = reusesOwnCollected(set);
   const out: WSSizeReuseRefusal[] = [];
   if (!ws?.enabled || !ws.window) out.push("window");
-  if (!declaresIpTargets(targets)) out.push("targets");
-  if (
-    targets.domain_only ||
+  const named =
+    !!targets.domain_only ||
     listed(targets.sni_domains) ||
-    listed(targets.geosite_categories)
-  ) {
-    out.push("domains");
-  }
+    listed(targets.geosite_categories);
+  if (!own && !named && !declaresIpTargets(targets)) out.push("targets");
+  if (!own && named) out.push("domains");
   if (targets.tls) out.push("tls");
   if (!portFilterCovers(set.tcp.dport_filter, 443)) out.push("port");
   if (set.escalate?.to) out.push("escalation");

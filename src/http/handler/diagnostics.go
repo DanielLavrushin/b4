@@ -62,12 +62,19 @@ func (api *API) collectDiagnostics() Diagnostics {
 		Tools:     collectTools(),
 		Network:   collectNetworkInterfaces(cfg),
 		Engine:    engine,
-		Firewall:  collectFirewallInfo(cfg, tun, tunRules, packetQueueWorks(kernel)),
+		Firewall:  collectFirewallInfo(firewallConfig(cfg), tun, tunRules, packetQueueWorks(kernel)),
 		Geodata:   api.collectGeodataInfo(),
 		Upstreams: collectUpstreamHealth(),
 		Storage:   collectStorage(),
 		Paths:     collectPaths(cfg.ConfigPath, cfg.System.Logging.ErrorFilePath(), cfg.System.Geo.GeoSitePath, cfg.System.Geo.GeoIpPath),
 	}
+}
+
+func firewallConfig(cfg *config.Config) *config.Config {
+	if globalPool == nil || cfg == nil {
+		return cfg
+	}
+	return globalPool.CollectedConfig(cfg)
 }
 
 func collectUpstreamHealth() []DiagUpstream {
@@ -387,6 +394,11 @@ func collectRoutingInfo(cfg *config.Config) *DiagRouting {
 	sets := 0
 	if cfg != nil {
 		sets = tables.RoutingSetsWanted(cfg)
+		for _, set := range cfg.RoutingSets() {
+			if set != nil && set.Enabled && set.Routing.Enabled && cfg.ReuseAwaitsCollectedIPs(set) && len(set.TargetIPs()) == 0 {
+				sets--
+			}
+		}
 	}
 	st := routingStatus()
 	if sets == 0 && st.Installed == 0 && st.Error == "" && len(st.SetErrors) == 0 {

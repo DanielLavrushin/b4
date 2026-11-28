@@ -18,7 +18,7 @@ func (p *Pool) collectedEntriesLocked() []metrics.CollectedEntry {
 				name = set.Name
 			}
 		}
-		items = append(items, metrics.CollectedEntry{IP: ip.String(), Host: candidate.host, Set: name, Since: candidate.at.UnixMilli(), Until: candidate.until().UnixMilli()})
+		items = append(items, metrics.CollectedEntry{IP: ip.String(), Port: candidate.port, Host: candidate.host, Set: name, Since: candidate.at.UnixMilli(), Until: candidate.until().UnixMilli()})
 	}
 	slices.SortFunc(items, func(a, b metrics.CollectedEntry) int {
 		if a.Since > b.Since {

@@ -8,6 +8,60 @@ import (
 	"github.com/daniellavrushin/b4/tables"
 )
 
+func TestRoutingDiagnosticsLeaveOutAnEmptyReusePool(t *testing.T) {
+	prev := routingStatus
+	t.Cleanup(func() { routingStatus = prev })
+	routingStatus = func() tables.RoutingState { return tables.RoutingState{} }
+	cfg := config.NewConfig()
+	set := config.NewSetConfig()
+	set.Id, set.Name, set.Enabled = "video", "Video", true
+	set.Targets.SNIDomains = []string{"googlevideo.com"}
+	set.Targets.DomainsToMatch = []string{"googlevideo.com"}
+	set.TCP.IPBlockDetect = config.IPBlockDetectConfig{Enabled: true, Action: "collect"}
+	set.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
+	set.TCP.WSSizeReuse.Enabled = true
+	cfg.Sets = []*config.SetConfig{&set}
+	view := cfg.WithCollectedIPs(nil)
+	if view.GetSetById(config.CompanionSetID("video")) == nil {
+		t.Fatal("setup: the view has no companion")
+	}
+	if got := collectRoutingInfo(view); got != nil {
+		t.Fatalf("System Info shows a routing row for a set whose reuse pool is empty, which routing skips by design: %+v", got)
+	}
+	filled := cfg.WithCollectedIPsFrom([]string{"203.0.113.7"}, map[string]string{"203.0.113.7": "video"})
+	if got := collectRoutingInfo(filled); got == nil || got.Sets != 1 {
+		t.Fatalf("with a collected address the relay counts as a routing set, got %+v", got)
+	}
+
+	consumer := config.NewSetConfig()
+	consumer.Id, consumer.Name, consumer.Enabled = "cons", "Consumer", true
+	consumer.Targets.UseCollectedIPs = true
+	consumer.Targets.ASNs = []string{"15169"}
+	consumer.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
+	consumer.TCP.WSSizeReuse.Enabled = true
+	withASN := config.NewConfig()
+	withASN.Sets = []*config.SetConfig{&consumer}
+	if got := collectRoutingInfo(withASN.WithCollectedIPs(nil)); got == nil || got.Sets != 1 {
+		t.Fatalf("a reuse set whose ASN has not resolved must still count as a routing set, as on main, got %+v", got)
+	}
+
+	orphan := config.NewSetConfig()
+	orphan.Id, orphan.Name, orphan.Enabled = "orphan", "Orphan", true
+	orphan.Targets.UseCollectedIPs = true
+	orphan.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
+	orphan.TCP.WSSizeReuse.Enabled = true
+	alone := config.NewConfig()
+	alone.Sets = []*config.SetConfig{&orphan}
+	if got := collectRoutingInfo(alone.WithCollectedIPs(nil)); got == nil || got.Sets != 1 {
+		t.Fatalf("a reuse set with Use collected IPs that no set collects for must count as a routing set, as on main, got %+v", got)
+	}
+	ownOnly := config.NewConfig()
+	ownOnly.Sets = []*config.SetConfig{&orphan, &set}
+	if got := collectRoutingInfo(ownOnly.WithCollectedIPs(nil)); got == nil || got.Sets != 1 {
+		t.Fatalf("addresses a set collects for its own reuse go to that set only, so the other reuse set still counts, got %+v", got)
+	}
+}
+
 func TestRoutingDiagnostics(t *testing.T) {
 	prev := routingStatus
 	t.Cleanup(func() { routingStatus = prev })

@@ -7,6 +7,8 @@ export const hasEscalations = (frame: MetricsFrame): boolean =>
   (frame.escalations?.items.length ?? 0) > 0;
 
 export const hasCollected = (frame: MetricsFrame): boolean =>
+  frame.collected?.active === true ||
+  !!frame.collected?.idle ||
   (frame.collected?.items.length ?? 0) > 0;
 
 export const hasBans = (frame: MetricsFrame): boolean =>

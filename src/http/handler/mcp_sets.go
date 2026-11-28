@@ -169,7 +169,7 @@ func mcpHoldsAgainstANameSet(matcher *sni.SuffixSet, cfg *config.Config, source 
 		}
 		for _, mac := range devices {
 			listed, owner, prefix := matcher.MatchIPWithSourceDetail(ip, mac)
-			if !listed || owner.Id != source.Id || prefix <= 0 {
+			if !listed || config.ProducerSetID(owner.Id) != source.Id || prefix <= 0 {
 				continue
 			}
 			for _, s := range cfg.Sets {

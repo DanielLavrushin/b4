@@ -272,7 +272,7 @@ func (c *wsSizeCache) stepLocked(key streamKey, tcp []byte, hlen int, selected *
 	}
 	if syn && (!exists || f.isn != isn || !f.syn) {
 		c.dropLocked(key)
-		if selected == nil || !selected.Enabled || !selected.TCP.WSSize.Rewrites() || selected.Routing.Enabled || selected.TCP.Duplicate.Enabled {
+		if selected == nil || !selected.Enabled || !selected.TCP.WSSize.Rewrites() || selected.Routing.Enabled || selected.TCP.Duplicate.Enabled || selected.ReusesOwnCollected() {
 			return step
 		}
 		ws := selected.TCP.WSSize

@@ -23,6 +23,7 @@ var captureCollectedApplied = map[string]*captureCollectedSet{}
 type captureCollectedPool struct {
 	addrs [2][]string
 	known [2]bool
+	by    map[string]string
 }
 
 var captureCollectedSynced *captureCollectedPool
@@ -50,6 +51,12 @@ func captureCollectedPoolOf(cfg *config.Config) *captureCollectedPool {
 				family = 1
 			}
 			pool.addrs[family] = append(pool.addrs[family], raw)
+			if config.ProducerSetID(set.Id) != set.Id {
+				if pool.by == nil {
+					pool.by = make(map[string]string)
+				}
+				pool.by[raw] = set.Id
+			}
 		}
 	}
 	return pool
@@ -62,14 +69,20 @@ func captureCollectedFilled(cfg *config.Config) *config.Config {
 	}
 	current := captureCollectedPoolOf(cfg)
 	var ips []string
+	by := make(map[string]string)
 	for family := range synced.addrs {
+		src := current
 		if synced.known[family] {
-			ips = append(ips, synced.addrs[family]...)
-		} else {
-			ips = append(ips, current.addrs[family]...)
+			src = synced
+		}
+		for _, raw := range src.addrs[family] {
+			ips = append(ips, raw)
+			if producer := src.by[raw]; producer != "" {
+				by[raw] = producer
+			}
 		}
 	}
-	return cfg.WithCollectedIPs(ips)
+	return cfg.WithCollectedIPsFrom(ips, by)
 }
 
 func captureCollectedMSSName(setIdx int, v6 bool) string {

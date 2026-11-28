@@ -669,7 +669,7 @@ func replaceStrategy(dst, strategy *config.SetConfig) {
 	dst.DNS.Pins, dst.DNS.Strict, dst.DNS.StripECH = pins, strict, stripECH
 	dst.DNS.Upstreams = upstreams
 
-	if !dst.ReusesWSSize() {
+	if !dst.ReusesWSSize() && !dst.ReusesOwnCollected() {
 		dst.Targets.TLSVersion = strategy.Targets.TLSVersion
 		dst.Targets.IPVersion = strategy.Targets.IPVersion
 	}

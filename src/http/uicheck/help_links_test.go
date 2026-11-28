@@ -28,14 +28,9 @@ var (
 )
 
 var topicsWithoutFacts = map[string]bool{
-	"dns.pins":                             true,
-	"mss_clamp":                            true,
-	"system.ip_health.retest_interval_sec": true,
-	"tcp.http_methodeol":                   true,
-	"tcp.ip_block_detect.heal_dns":         true,
-	"tcp.ip_block_detect.heal_ttl_sec":     true,
-	"tcp.ip_block_detect.syn_detect":       true,
-	"tcp.ip_block_detect.syn_threshold":    true,
+	"dns.pins":           true,
+	"mss_clamp":          true,
+	"tcp.http_methodeol": true,
 }
 
 func headingSlug(title string) string {

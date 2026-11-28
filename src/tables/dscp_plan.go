@@ -68,6 +68,15 @@ func dscpPlanFor(cfg *config.Config) *dscpPlan {
 	}
 	claims := make([]dscpClaim, 0, targets)
 	seen := make(map[string]bool)
+	slot := make(map[string]int, len(cfg.Sets))
+	for index, set := range cfg.Sets {
+		if set == nil {
+			continue
+		}
+		if _, known := slot[set.Id]; !known {
+			slot[set.Id] = index
+		}
+	}
 	for index, set := range cfg.Sets {
 		if set == nil || !set.Enabled || seen[set.Id] {
 			continue
@@ -99,9 +108,15 @@ func dscpPlanFor(cfg *config.Config) *dscpPlan {
 			member.domains = dscpLiteralDomains(set.Targets.SNIDomains)
 		}
 		plan.sets = append(plan.sets, member)
+		rank := index
+		if producer := config.ProducerSetID(set.Id); producer != set.Id {
+			if at, known := slot[producer]; known {
+				rank = at
+			}
+		}
 		for _, raw := range set.TargetIPs() {
 			if prefix, ok := dscpParseTarget(raw); ok && member.matchesFamily(prefix.Addr()) {
-				claims = append(claims, dscpClaimOf(prefix, index, value))
+				claims = append(claims, dscpClaimOf(prefix, rank, value))
 			}
 		}
 	}

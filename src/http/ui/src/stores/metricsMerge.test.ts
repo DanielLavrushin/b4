@@ -30,3 +30,21 @@ void test("a collected list without a refusal count reads as none refused", () =
   const frame = normalizeFrame({ type: "tick", now, collected: { rev: 1, items: [] } });
   assert.equal(frame?.collected?.refused, 0);
 });
+
+void test("a collected list carries whether collection runs, why it is idle and how many addresses no set would take", () => {
+  const frame = normalizeFrame({
+    type: "tick",
+    now,
+    collected: { rev: 2, items: [], refused: 0, active: true, idle: "no_consumer", unowned: 3 },
+  });
+  assert.equal(frame?.collected?.active, true);
+  assert.equal(frame?.collected?.idle, "no_consumer");
+  assert.equal(frame?.collected?.unowned, 3);
+});
+
+void test("a collected list from an older b4 reads as inactive, not idle and nothing unowned", () => {
+  const frame = normalizeFrame({ type: "tick", now, collected: { rev: 1, items: [] } });
+  assert.equal(frame?.collected?.active, false);
+  assert.equal(frame?.collected?.idle, "");
+  assert.equal(frame?.collected?.unowned, 0);
+});

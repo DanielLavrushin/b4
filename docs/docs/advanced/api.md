@@ -88,10 +88,10 @@ The server offers tools according to the two permission switches on the **MCP se
 
 | Permitted | Tools offered |
 | --- | --- |
-| Nothing (default) | 14 |
-| **Allow configuration changes** | 19 |
-| **Allow active probes** | 16 |
-| Both | 21 |
+| Nothing (default) | 15 |
+| **Allow configuration changes** | 20 |
+| **Allow active probes** | 17 |
+| Both | 22 |
 
 | Tool | What it does | Needs |
 | --- | --- | --- |
@@ -104,6 +104,7 @@ The server offers tools according to the two permission switches on the **MCP se
 | `b4_recent_connections` | Connections b4 processed, with the set that matched each | - |
 | `b4_logs_tail` | The tail of `errors.log`, or of `update.log` with `file=update` | - |
 | `b4_diagnostics` | OS, kernel, interfaces, firewall backend and the rule groups b4 installed | - |
+| `b4_blocked_addresses` | The [banned addresses](../sets/tcp/general.md#banned-addresses) and the [collected IPs](../sets/targets.md#collected-ips), with the port, domain, set and times of each, whether collection runs and why not | - |
 | `b4_get_topic` | The description of a setting, see [Topics](#topics) | - |
 | `b4_list_writable_paths` | Which settings can be changed, with types, current values and accepted values | - |
 | `b4_geo_lookup` | Which GeoSite and GeoIP categories exist, what one holds, and which cover a domain or an address | - |

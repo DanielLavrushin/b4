@@ -13,7 +13,37 @@ func SetRunningEngineTUN(on bool) { runningEngineTUN.Store(on) }
 func RunningEngineTUN() bool { return runningEngineTUN.Load() }
 
 func (s *SetConfig) ReusesWSSize() bool {
-	return s != nil && s.Enabled && s.TCP.WSSizeReuse.Enabled
+	return s != nil && s.Enabled && s.TCP.WSSizeReuse.Enabled && !s.ReusesOwnCollected()
+}
+
+func (s *SetConfig) ReusesOwnCollected() bool {
+	if s == nil || !s.Enabled || !s.TCP.IPBlockDetect.Collects() || !s.TCP.WSSizeReuse.Enabled {
+		return false
+	}
+	t := &s.Targets
+	return !t.UseCollectedIPs && !t.DomainOnly && (len(t.SNIDomains) > 0 || len(t.GeoSiteCategories) > 0)
+}
+
+func (c *Config) ReuseAwaitsCollectedIPs(s *SetConfig) bool {
+	if s == nil || s.Routing.Mode != RoutingModeWSReuse || !s.Targets.UseCollectedIPs {
+		return false
+	}
+	if t := &s.Targets; len(t.IPs) > 0 || len(t.GeoIpCategories) > 0 || len(t.ASNs) > 0 {
+		return false
+	}
+	if ProducerSetID(s.Id) != s.Id {
+		return true
+	}
+	for _, set := range c.Sets {
+		if set != nil && set.Enabled && set.TCP.IPBlockDetect.Collects() && !set.Targets.UseCollectedIPs && !set.ReusesOwnCollected() {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Config) OwnReuseActive(set *SetConfig) bool {
+	return c != nil && set.ReusesOwnCollected() && c.WSReuseInactiveReason() == ""
 }
 
 func (c *Config) WSReuseInactiveReason() string {
@@ -94,17 +124,20 @@ func (c *Config) validateWSReuse(v *validator) {
 		if reuse.MaxAgeSeconds < 1 || reuse.MaxAgeSeconds > MaxWSReuseMaxAgeSeconds {
 			v.addf(fmt.Sprintf("sets[%d].tcp.wssize_reuse.max_age_seconds", i), "wssize_reuse_age_range", map[string]any{"set": set.Name, "value": reuse.MaxAgeSeconds, "min": 1, "max": MaxWSReuseMaxAgeSeconds}, "set %q: Reuse WSSIZE connection warm validity %d is outside 1-%d seconds", set.Name, reuse.MaxAgeSeconds, MaxWSReuseMaxAgeSeconds)
 		}
-		if !set.ReusesWSSize() {
+		own := set.ReusesOwnCollected()
+		if !own && !set.ReusesWSSize() {
 			continue
 		}
 		if !set.TCP.WSSize.Rewrites() || set.TCP.WSSize.Window == 0 {
 			v.addf(fmt.Sprintf("sets[%d].tcp.wssize.window", i), "wssize_reuse_window", map[string]any{"set": set.Name}, "set %q: Reuse WSSIZE connection needs tcp.wssize on with a window above 0", set.Name)
 		}
-		if !set.DeclaresIPTargets() {
+		t := &set.Targets
+		named := t.DomainOnly || len(t.SNIDomains) > 0 || len(t.GeoSiteCategories) > 0
+		if !own && !named && !set.DeclaresIPTargets() {
 			v.addf(fmt.Sprintf("sets[%d].targets.ip", i), "wssize_reuse_targets", map[string]any{"set": set.Name}, "set %q: Reuse WSSIZE connection needs IP targets: addresses, GeoIP categories, ASNs or collected IPs", set.Name)
 		}
-		if t := &set.Targets; t.DomainOnly || len(t.SNIDomains) > 0 || len(t.GeoSiteCategories) > 0 {
-			v.addf(fmt.Sprintf("sets[%d].targets.sni_domains", i), "wssize_reuse_domains", map[string]any{"set": set.Name}, "set %q: Reuse WSSIZE connection does not work with domains, GeoSite categories or domain-only matching", set.Name)
+		if !own && named {
+			v.addf(fmt.Sprintf("sets[%d].targets.sni_domains", i), "wssize_reuse_domains", map[string]any{"set": set.Name}, "set %q: Reuse WSSIZE connection works with domain targets only while the set collects detected IPs itself: turn on tcp.ip_block_detect with action collect and turn targets.domain_only and targets.use_collected_ips off, or remove the domains and GeoSite categories and turn targets.domain_only off", set.Name)
 		}
 		if set.Targets.TLSVersion != "" {
 			v.addf(fmt.Sprintf("sets[%d].targets.tls", i), "wssize_reuse_tls", map[string]any{"set": set.Name}, "set %q: Reuse WSSIZE connection does not work with a TLS version filter", set.Name)
@@ -118,7 +151,12 @@ func (c *Config) validateWSReuse(v *validator) {
 		if len(v.fields) > refusals {
 			continue
 		}
-		if cause := c.wsReuseInactiveCause(c.WSReuseInactiveReason()); cause != "" {
+		cause := c.wsReuseInactiveCause(c.WSReuseInactiveReason())
+		switch {
+		case cause == "":
+		case own:
+			warnEgressGatewayOnce("Set '%s': Reuse WSSIZE connection does nothing while %s, so the set collects nothing and its connections get its usual strategy without the real TCP window", set.Name, cause)
+		default:
 			warnEgressGatewayOnce("Set '%s': Reuse WSSIZE connection does nothing while %s; the set's connections get its usual strategy", set.Name, cause)
 		}
 	}
@@ -127,8 +165,12 @@ func (c *Config) validateWSReuse(v *validator) {
 func wsReuseRoutingShape(c *Config) []string {
 	var ids []string
 	for _, set := range c.Sets {
-		if c.WSReuseActive(set) {
+		switch {
+		case ProducerSetID(set.Id) != set.Id:
+		case c.WSReuseActive(set):
 			ids = append(ids, set.Id)
+		case c.OwnReuseActive(set):
+			ids = append(ids, CompanionSetID(set.Id))
 		}
 	}
 	return ids

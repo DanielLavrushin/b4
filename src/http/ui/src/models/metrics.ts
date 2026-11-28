@@ -152,6 +152,9 @@ export interface CollectedList {
   rev: number;
   items: CollectedEntry[];
   refused: number;
+  active?: boolean;
+  idle?: string;
+  unowned?: number;
 }
 
 export interface BanEntry {

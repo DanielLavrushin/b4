@@ -142,7 +142,7 @@ func TestWSReuseTopicSaysAnyHTTPStatusWarms(t *testing.T) {
 func TestWSReuseTopicSaysTheEngineLeavesReuseInactiveNotRefused(t *testing.T) {
 	facts := TopicFacts("tcp.wssize_reuse.enabled")
 	for _, want := range []string{
-		"Domain/TLS filters, routing, duplication and escalation are refused.",
+		"Domain/TLS filters, routing, duplication and escalation are refused, except domains in a Collect set: it reuses what it collects (tcp.wssize_reuse.own_collected).",
 		"Under the TUN engine, with firewall setup skipped or a queue.mark overlapping 0x240000, reuse does nothing (one warning per set) and the set gets its usual strategy.",
 	} {
 		if !strings.Contains(facts, want) {

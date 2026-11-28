@@ -11,6 +11,9 @@ All notable changes to b4 are recorded in this file.
 - A group of sets can be published to the community hub with **Share** on the group. The **Community** page shows a published group as one card with its own score, where **Apply group** adds all its sets as one group and **Works** and **Broken**, also on the group's header on the sets page, rate the group as a whole, and **Discovery** offers the whole group when the set it found belongs to one. A set published only as part of a group is applied only with its group.
 - A set's menu has **Export**, which shows the set's JSON, copies it as one line or downloads it as a file.
 - The sets page has a **Table** view next to **Cards**: one row per set with its targets, split, fake and route, and the same dragging, groups, selection and menu as the cards.
+- A set with domains can turn on **Collect detected IPs** and **Reuse WSSIZE connection** together, without a second set with **Use collected IPs**: the addresses it collects go through the reuse connection, and its other connections keep its strategy without the real TCP window. b4 1.93.0 does not start with such a set, and earlier versions block and ban the addresses it detects.
+- The **Collected IPs** panel on the **Dashboard** says why nothing is collected, for example when no set takes collected addresses, and counts the collections left out because no set would take the next connection.
+- **MCP** lists banned and collected addresses, with the port, set and time of each, and says why collection does not run.
 
 ### Changed
 
@@ -41,6 +44,7 @@ All notable changes to b4 are recorded in this file.
 - **Discovery** kept a DNS fix in the set it offered for a site whose link returns an error such as 404, even when the system resolver gave an address that serves the site. [#623](https://github.com/DanielLavrushin/b4/issues/623)
 - With **Enable IPv6 Support** off, or under the TUN engine, the **Watchdog**, **MCP** and **Test** on the **Community** page could fetch a site over IPv6, which b4 does not handle in that case, so their result said nothing about what b4 did. [#631](https://github.com/DanielLavrushin/b4/issues/631)
 - **Page hosts** in **Discovery** could call a host blocked even with a strategy that acts on the first packet of a connection, such as a fake SYN, because b4 did not know the host's address yet. [#642](https://github.com/DanielLavrushin/b4/issues/642)
+- A strategy applied by **Discovery**, the **Watchdog** or **MCP** could switch a set with **Collect detected IPs** to blocking detected addresses, so sets with **Use collected IPs** got no new addresses.
 - In the Russian interface, **Test** on the **Community** page showed its errors and the status of each fetch in English.
 - **Undo** after applying a set on the **Community** page removed the set without giving back the domains it had taken from other sets.
 - Updating or replacing a set from the **Community** page dropped its link to another set on the **Escalation** tab.

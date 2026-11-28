@@ -24,6 +24,26 @@ func dscpPlanTestSet(id string, value int, targets ...string) *config.SetConfig 
 	return &set
 }
 
+func TestDSCPPlanKeepsTheProducersPlaceForItsCompanion(t *testing.T) {
+	video := dscpPlanTestSet("video", 10, "203.0.113.0/24")
+	video.Targets.SNIDomains = []string{"googlevideo.com"}
+	video.Targets.DomainsToMatch = []string{"googlevideo.com"}
+	video.TCP.IPBlockDetect = config.IPBlockDetectConfig{Enabled: true, Action: "collect"}
+	video.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
+	video.TCP.WSSizeReuse.Enabled = true
+	later := dscpPlanTestSet("later", 20, "203.0.113.0/24")
+	cfg := dscpPlanTestConfig(video, later)
+	view := cfg.WithCollectedIPs(nil)
+	if view.GetSetById(config.CompanionSetID("video")) == nil {
+		t.Fatal("setup: the view has no companion")
+	}
+	for name, c := range map[string]*config.Config{"base": cfg, "view": view} {
+		if value, found := dscpPlanTestLookup(dscpPlanFor(c), netip.MustParseAddr("203.0.113.7")); !found || value != 10 {
+			t.Errorf("%s: 203.0.113.7 is stamped %d (found %v), want the producer's 10: it sits above the later set", name, value, found)
+		}
+	}
+}
+
 func dscpPlanTestConfig(sets ...*config.SetConfig) *config.Config {
 	cfg := config.NewConfig()
 	cfg.Sets = sets

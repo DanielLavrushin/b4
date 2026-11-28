@@ -51,6 +51,8 @@ var mcpAPIPreferredTools = map[string]mcpAPIHint{
 	"GET /api/metrics":                      {tool: "b4_metrics"},
 	"GET /api/metrics/summary":              {tool: "b4_metrics"},
 	"GET /api/system/diagnostics":           {tool: "b4_diagnostics"},
+	"GET /api/ipbans":                       {tool: "b4_blocked_addresses"},
+	"GET /api/collected-ips":                {tool: "b4_blocked_addresses"},
 	"GET /api/mtproto/config":               {tool: "b4_get_config", scope: "section system.mtproto"},
 	"POST /api/mtproto/config":              {tool: "b4_set_config_value", scope: "one setting per call"},
 	"GET /api/socks5/config":                {tool: "b4_get_config", scope: "section system.socks5"},

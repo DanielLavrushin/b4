@@ -1513,7 +1513,7 @@ func routingSyncConfigLocked(cfg *config.Config) {
 			continue
 		}
 		if len(set.TargetIPs()) == 0 && len(set.Targets.DomainsToMatch) == 0 && !set.RoutesUDPByPort() && !cfg.IsTelegramUpstreamSet(set) {
-			routeWarnNoDestination(set)
+			routeWarnNoDestination(cfg, set)
 			continue
 		}
 		routeForgetNoDestinationWarning(set.Id)

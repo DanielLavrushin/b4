@@ -188,6 +188,9 @@ func discoveryPoolConfig(cfg *config.Config, start, threads int, flowMark, injec
 
 	for _, set := range discoveryCfg.Sets {
 		set.DNS = config.DNSConfig{}
+		if set.ReusesOwnCollected() {
+			set.TCP.WSSize.Enabled = false
+		}
 		set.TCP.WSSizeReuse = config.DefaultSetConfig.TCP.WSSizeReuse
 	}
 	return discoveryCfg

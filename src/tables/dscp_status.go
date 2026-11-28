@@ -52,6 +52,15 @@ func DSCPStatus(cfg *config.Config) DSCPState {
 			continue
 		}
 		seen[set.Id] = true
+		if producer := config.ProducerSetID(set.Id); producer != set.Id {
+			for i := range status.Sets {
+				if row := &status.Sets[i]; row.ID == producer && row.Refusal == "" {
+					row.Static += dscpStaticCount(set)
+					row.Applied = row.Applied && st.perSetApplied(set.Id, value)
+				}
+			}
+			continue
+		}
 		row := DSCPSetState{ID: set.Id, Name: set.Name, Value: value, Refusal: cfg.DSCPRefusal(set)}
 		if row.Refusal == "" {
 			count := learned[set.Id]

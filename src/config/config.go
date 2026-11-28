@@ -21,6 +21,7 @@ type Config struct {
 	tcpPortMap map[uint16]bool // pre-computed TCP port set for fast lookup in packet handler
 	viewOf     *Config
 	viewAt     *Config
+	producers  map[string]string
 }
 
 var DefaultSetConfig = SetConfig{

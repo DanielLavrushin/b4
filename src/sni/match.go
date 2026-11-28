@@ -4,6 +4,7 @@ import (
 	"container/list"
 	"net"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -62,6 +63,7 @@ type SuffixSet struct {
 
 	nameSets      []*config.SetConfig
 	setIndex      map[string]int
+	rank          map[string]int
 	scopedSet     map[string]bool
 	anyIPPriority bool
 	builtFrom     []*config.SetConfig
@@ -166,6 +168,7 @@ func NewSuffixSet(sets []*config.SetConfig) *SuffixSet {
 
 		builtFrom: sets,
 		setIndex:  make(map[string]int, len(sets)),
+		rank:      make(map[string]int, len(sets)),
 		scopedSet: make(map[string]bool, len(sets)),
 	}
 
@@ -178,8 +181,15 @@ func NewSuffixSet(sets []*config.SetConfig) *SuffixSet {
 		if !set.Enabled {
 			continue
 		}
+		rank := setOrder
+		if producer := config.ProducerSetID(set.Id); producer != set.Id {
+			if producerRank, known := s.rank[producer]; known {
+				rank = producerRank
+			}
+		}
 		if _, seen := s.setIndex[set.Id]; !seen && set.Id != "" {
 			s.setIndex[set.Id] = setOrder
+			s.rank[set.Id] = rank
 			s.scopedSet[set.Id] = len(set.Targets.SourceDevices) > 0
 		}
 		if set.IPPriorityApplies() && len(set.TargetIPs()) > 0 {
@@ -235,14 +245,18 @@ func NewSuffixSet(sets []*config.SetConfig) *SuffixSet {
 			if ipNet := parseTargetNetwork(ipStr); ipNet != nil {
 				key := ipNet.String()
 				if existing, ok := ipEntries[key]; ok {
-					if existing.sets[len(existing.sets)-1] != set {
-						existing.sets = append(existing.sets, set)
+					if !slices.Contains(existing.sets, set) {
+						at := len(existing.sets)
+						for at > 0 && s.rank[existing.sets[at-1].Id] > rank {
+							at--
+						}
+						existing.sets = slices.Insert(existing.sets, at, set)
 					}
 				} else {
 					entry := &ipRange{
 						ipNet: ipNet,
 						sets:  []*config.SetConfig{set},
-						order: setOrder,
+						order: rank,
 					}
 					ipEntries[key] = entry
 					_ = s.ipRanger.Insert(entry)

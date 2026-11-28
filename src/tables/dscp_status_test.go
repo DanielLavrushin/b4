@@ -77,6 +77,34 @@ func TestSetDSCPStatusIptables(t *testing.T) {
 	}
 }
 
+func TestSetDSCPStatusShowsACompanionUnderItsProducer(t *testing.T) {
+	dscpLearnNftSetup(t)
+	video := dscpPlanTestSet("video", 10, "10.1.2.0/24")
+	video.Targets.SNIDomains = []string{"googlevideo.com"}
+	video.Targets.DomainsToMatch = []string{"googlevideo.com"}
+	video.TCP.IPBlockDetect.Enabled = true
+	video.TCP.IPBlockDetect.Action = "collect"
+	video.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 1}
+	video.TCP.WSSizeReuse.Enabled = true
+	other := dscpPlanTestSet("other", 12, "10.9.0.0/16")
+	cfg := dscpSyncNftConfig(config.DSCPConfig{Enabled: true, Value: 7}, video, other)
+	view := cfg.WithCollectedIPs(nil)
+	if view.GetSetById(config.CompanionSetID("video")) == nil {
+		t.Fatal("setup: the view has no companion")
+	}
+	dscpLearnApply(t, view, backendNFTables)
+	st := DSCPStatus(view)
+	if len(st.Sets) != 2 {
+		t.Fatalf("rows = %+v, want the producer and the other set, without a row for the companion", st.Sets)
+	}
+	if got := dscpStatusRow(t, st, "video"); !got.Applied || got.Static != 1 {
+		t.Errorf("the producer's row must read as applied with the moved address counted, got %+v", got)
+	}
+	if got := dscpStatusRow(t, st, "other"); !got.Applied {
+		t.Errorf("a set next to a companion must read as applied once the firewall carries the view, got %+v", got)
+	}
+}
+
 func TestSetDSCPStatusNftables(t *testing.T) {
 	f, _ := dscpLearnNftSetup(t)
 	a := dscpPlanTestSet("a", 31, "10.1.2.0/24", "2001:db8::/32")

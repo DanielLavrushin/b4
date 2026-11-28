@@ -70,6 +70,21 @@ func TestManagerReportsOpenConnectionsAndHealthWithoutItsLock(t *testing.T) {
 	}
 }
 
+func TestACompanionsOpenConnectionsCountForItsProducer(t *testing.T) {
+	m := NewManager(nil)
+	defer m.Stop()
+	relay := &Listener{SetID: config.CompanionSetID("video"), SetName: "Video", WSReuse: true}
+	relay.activeConns.Add(2)
+	m.mu.Lock()
+	m.listeners[relay.SetID] = relay
+	m.publishLocked()
+	open := m.OpenConnections()
+	m.mu.Unlock()
+	if open["video"] != 2 || len(open) != 1 {
+		t.Fatalf("open connections per set: %+v, want the relay's under the producer's id, which the dashboard knows", open)
+	}
+}
+
 func TestUpstreamFailureTimeKeepsItsMonotonicReading(t *testing.T) {
 	l := &Listener{SetID: "work", SetName: "Work"}
 	l.noteUpstreamFailure("example.com", 443, errors.New("connection refused"))

@@ -278,7 +278,7 @@ func matchAddressesToSets(matcher *sni.SuffixSet, addresses []string) []SetDomai
 			matches = append(matches, SetDomainMatch{
 				Domain:   ip.String(),
 				SetName:  set.Name,
-				SetId:    set.Id,
+				SetId:    config.ProducerSetID(set.Id),
 				Via:      "ip",
 				Relation: string(sni.RelationCovered),
 				Entry:    ip.String(),

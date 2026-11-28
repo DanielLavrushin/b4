@@ -428,6 +428,11 @@ func Scrub(set *config.SetConfig) (map[string]interface{}, *Report, error) {
 	r := &Report{}
 	clone := *set
 	config.ApplySetDefaults(&clone)
+	running := clone
+	running.Enabled = true
+	if running.ReusesOwnCollected() {
+		clone.TCP.WSSize.Enabled = false
+	}
 	clone.TCP.WSSize = clone.TCP.WSSize.Effective()
 	clone.UDP.FilterL7 = sortedL7(clone.UDP.FilterL7)
 	if len(clone.UDP.FilterL7) > 0 {
