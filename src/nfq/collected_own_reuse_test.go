@@ -111,8 +111,8 @@ func TestAProducerForItselfIsOwnedOnlyByItsCompanion(t *testing.T) {
 	if got := r.p.CollectedState().Unowned; got != 1 {
 		t.Fatalf("unowned = %d, want the one address no set takes", got)
 	}
-	if state := r.p.CollectedState(); state.Idle != "reuse_inactive" || !state.Active {
-		t.Fatalf("state %+v, want active with idle reuse_inactive", state)
+	if state := r.p.CollectedState(); state.Idle != "reuse_inactive" || state.Active {
+		t.Fatalf("state %+v, want inactive with idle reuse_inactive", state)
 	}
 }
 
@@ -199,12 +199,12 @@ func TestCollectedStateNamesWhyCollectionIsIdle(t *testing.T) {
 		idle   string
 	}{
 		{"a producer and a consumer", func() []*config.SetConfig { return []*config.SetConfig{readyConsumer(true), plainProducer()} }, nil, true, ""},
-		{"a producer alone", func() []*config.SetConfig { return []*config.SetConfig{plainProducer()} }, nil, true, "no_consumer"},
+		{"a producer alone", func() []*config.SetConfig { return []*config.SetConfig{plainProducer()} }, nil, false, "no_consumer"},
 		{"a producer for itself", func() []*config.SetConfig { return []*config.SetConfig{ownReuseProducer()} }, nil, true, ""},
-		{"a producer for itself without Reuse", func() []*config.SetConfig { return []*config.SetConfig{ownReuseProducer()} }, func(c *config.Config, _ *Pool) { c.Queue.Mark = 0x48000 }, true, "reuse_inactive"},
+		{"a producer for itself without Reuse", func() []*config.SetConfig { return []*config.SetConfig{ownReuseProducer()} }, func(c *config.Config, _ *Pool) { c.Queue.Mark = 0x48000 }, false, "reuse_inactive"},
 		{"TUN", func() []*config.SetConfig { return []*config.SetConfig{readyConsumer(true), plainProducer()} }, func(c *config.Config, _ *Pool) { c.Queue.Mode = "tun" }, false, "tun"},
 		{"Skip setup", func() []*config.SetConfig { return []*config.SetConfig{readyConsumer(true), plainProducer()} }, func(c *config.Config, _ *Pool) { c.System.Tables.SkipSetup = true }, false, "skip_setup"},
-		{"a Discovery run", func() []*config.SetConfig { return []*config.SetConfig{readyConsumer(true), plainProducer()} }, func(_ *config.Config, p *Pool) { p.collectedPaused = func() bool { return true } }, true, "discovery"},
+		{"a Discovery run", func() []*config.SetConfig { return []*config.SetConfig{readyConsumer(true), plainProducer()} }, func(_ *config.Config, p *Pool) { p.collectedPaused = func() bool { return true } }, false, "discovery"},
 		{"nothing collects", func() []*config.SetConfig { return []*config.SetConfig{readyConsumer(true)} }, nil, false, ""},
 		{"no set at all", func() []*config.SetConfig { return nil }, nil, false, ""},
 		{"TUN with nothing collecting", func() []*config.SetConfig { return []*config.SetConfig{readyConsumer(true)} }, func(c *config.Config, _ *Pool) { c.Queue.Mode = "tun" }, false, ""},

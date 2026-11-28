@@ -367,20 +367,19 @@ func collectedStatusOf(cfg *config.Config, engineTUN, paused bool) (bool, string
 	if !collects {
 		return false, ""
 	}
-	active := !tun && !cfg.System.Tables.SkipSetup
 	switch {
 	case tun:
-		return active, "tun"
+		return false, "tun"
 	case cfg.System.Tables.SkipSetup:
-		return active, "skip_setup"
+		return false, "skip_setup"
 	case cfg.Queue.IsDiscovery || paused:
-		return active, "discovery"
-	case collects && ownOnly && cfg.WSReuseInactiveReason() != "":
-		return active, "reuse_inactive"
+		return false, "discovery"
+	case ownOnly && cfg.WSReuseInactiveReason() != "":
+		return false, "reuse_inactive"
 	case !collectedConsumerEnabled(cfg):
-		return active, "no_consumer"
+		return false, "no_consumer"
 	}
-	return active, ""
+	return true, ""
 }
 
 func (p *Pool) noteCollectedStatusLocked() {
