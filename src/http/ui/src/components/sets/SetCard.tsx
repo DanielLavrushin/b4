@@ -135,7 +135,14 @@ const FacetTip = ({ facet }: { facet: SetFacet }) => (
       {facet.label}
     </Box>
     {facet.rows.map((row) => (
-      <Box key={row.label}>
+      <Box
+        key={row.label}
+        sx={{
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+        }}
+      >
         {row.label}: {row.value}
         {row.muted ? ` (${row.muted})` : ""}
       </Box>
