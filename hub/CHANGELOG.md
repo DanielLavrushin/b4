@@ -4,6 +4,8 @@ All notable changes to the b4hub community hub service are recorded in this file
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-11-28
+
 ### Added
 
 - Set groups: a router running the next b4 release can publish a group of up to 10 sets as one record, and the catalogue lists the group while every one of its sets is listed. Each set is filed as an ordinary set or linked to a set already published; **Groups per key** under **Settings, Limits** allows 3 groups a day. A set a group brought is published with the catalogue status `grouped`, so routers before b4 1.94 neither list it nor offer it in **Discovery** on its own, while a set the group only links stays listed for everyone; the status appears with the next catalogue build, at once with **Build now** on the **Catalogue** page.
