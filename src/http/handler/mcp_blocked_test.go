@@ -23,6 +23,19 @@ func blockedCfg(action string) *config.Config {
 	return &cfg
 }
 
+func TestTheUnownedNoteNamesEveryReasonAnAddressGoesUncollected(t *testing.T) {
+	out := mcpBlocked(blockedCfg("collect"), true, nil, metrics.CollectedList{Active: true, Unowned: 3}, 100)
+	_, unowned, found := strings.Cut(out.Note, "unowned:")
+	if !found {
+		t.Fatalf("no unowned sentence in %q", out.Note)
+	}
+	for _, cause := range []string{"targets.use_collected_ips", "IP priority", "tcp.wssize_reuse.own_collected"} {
+		if !strings.Contains(unowned, cause) {
+			t.Errorf("the unowned note leaves out %s: %q", cause, unowned)
+		}
+	}
+}
+
 func TestBlockedAddressesCapsEachListAndSaysHowManyWereLeftOut(t *testing.T) {
 	since := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
 	var bans []metrics.BanEntry

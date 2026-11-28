@@ -116,7 +116,7 @@ func mcpBlocked(cfg *config.Config, running bool, bans []metrics.BanEntry, pool 
 		note = append(note, fmt.Sprintf("refused: %d addresses not collected since b4 started because the pool was full.", pool.Refused))
 	}
 	if pool.Unowned > 0 {
-		note = append(note, fmt.Sprintf("unowned: %d addresses not collected since b4 started because no set took their next connection (set order, IP priority or routing); one refused again counts again.", pool.Unowned))
+		note = append(note, fmt.Sprintf("unowned: %d addresses not collected since b4 started because no set took their next connection: no enabled set has targets.use_collected_ips, set order, IP priority or routing kept the connection from those sets, or the reuse relay of a set that reuses its own addresses did not take it (tcp.wssize_reuse.own_collected); one refused again counts again.", pool.Unowned))
 	}
 	out.Note = strings.Join(note, " ")
 	return out
