@@ -38,12 +38,16 @@ const card = (
   slot: number,
   lean: Lean,
   visible?: string,
+  side?: Lean,
 ) => {
   const sets = list(spec);
   const shown = visible ? visible.split(" ") : sets.map((set) => set.id);
-  const result = cardDrop(sets, shown, id, slot, lean);
+  const result = cardDrop(sets, shown, id, slot, lean, side);
   return spell(spec, result.ids, id, result.group);
 };
+
+const row = (spec: string, id: string, slot: number, lean: Lean, side: Lean) =>
+  card(spec, id, slot, lean, undefined, side);
 
 const group = (spec: string, run: string, slot: number, visible?: string) => {
   const sets = list(spec);
@@ -91,6 +95,29 @@ void test("next to a group, a card joins only when it leans toward the group", (
   assert.equal(card("a:yt b:yt c x", "x", 2, -1), "a:yt b:yt x:yt c");
   assert.equal(card("a:yt b:yt c x", "x", 2, 0), "a:yt b:yt x c");
   assert.equal(card("a:yt b:yt c x", "x", 2, 1), "a:yt b:yt x c");
+});
+
+void test("next to a group, a table row joins from the half that faces the group", () => {
+  assert.equal(row("x c a:yt b:yt", "x", 1, 0, 1), "c x:yt a:yt b:yt");
+  assert.equal(row("x c a:yt b:yt", "x", 1, 0, -1), "c x a:yt b:yt");
+  assert.equal(row("a:yt b:yt c x", "x", 2, 0, -1), "a:yt b:yt x:yt c");
+  assert.equal(row("a:yt b:yt c x", "x", 2, 0, 1), "a:yt b:yt x c");
+  assert.equal(row("a:yt b:yt p c:dc x", "c", 2, 0, -1), "a:yt b:yt c:yt p x");
+});
+
+void test("a table row put back where it was joins no group without a clear lean", () => {
+  assert.equal(row("a:yt b:yt x", "x", 2, 0, -1), "a:yt b:yt x");
+  assert.equal(row("x a:yt b:yt", "x", 0, 0, 1), "x a:yt b:yt");
+  assert.equal(row("a:yt b:yt x", "x", 2, -1, -1), "a:yt b:yt x:yt");
+});
+
+void test("the facing half decides nothing for a set of that group or between two groups", () => {
+  assert.equal(row("p a:yt b:yt q", "b", 2, 0, 1), "p a:yt b:yt q");
+  assert.equal(row("p a:yt b:yt q", "b", 2, 1, 1), "p a:yt b q");
+  assert.equal(row("p a:yt b:yt q", "a", 1, 0, -1), "p a:yt b:yt q");
+  assert.equal(row("a:yt b:dc x", "x", 1, 0, -1), "a:yt x b:dc");
+  assert.equal(row("a:yt b:dc x", "x", 1, 0, 1), "a:yt x b:dc");
+  assert.equal(row("a b x", "x", 1, 0, 1), "a x b");
 });
 
 void test("a set of a group reorders inside it, up to its first and last place", () => {
@@ -164,6 +191,10 @@ void test("the slot is the nearest one and the lean needs a clear offset", () =>
   assert.equal(leanOf({ x: 30, y: 25 }, slots[0], true), 0);
   assert.equal(leanOf({ x: 50, y: 40 }, slots[0], true), 1);
   assert.equal(leanOf({ x: 50, y: 10 }, slots[0], true), -1);
+  assert.equal(leanOf({ x: 50, y: 27 }, slots[0], true), 0);
+  assert.equal(leanOf({ x: 50, y: 27 }, slots[0], true, 0), 1);
+  assert.equal(leanOf({ x: 50, y: 23 }, slots[0], true, 0), -1);
+  assert.equal(leanOf({ x: 50, y: 25 }, slots[0], true, 0), 0);
 });
 
 void test("pasted text is recognised as sets, a group, a shared set or a command line", () => {

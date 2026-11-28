@@ -34,6 +34,7 @@ interface SetGroupHeaderProps {
   count: number;
   enabledCount: number;
   selectionMode: boolean;
+  band?: number;
   handleProps?: React.HTMLAttributes<HTMLDivElement>;
   onToggleEnabled: (enabled: boolean) => void;
   onRename: () => void;
@@ -52,6 +53,7 @@ export const SetGroupHeader = ({
   count,
   enabledCount,
   selectionMode,
+  band,
   handleProps,
   onToggleEnabled,
   onRename,
@@ -83,6 +85,16 @@ export const SetGroupHeader = ({
         alignItems: "center",
         gap: 0.75,
         minWidth: 0,
+        ...(band
+          ? {
+              height: band,
+              mb: 0,
+              px: 1,
+              bgcolor: colors.background.dark,
+              borderTop: `1px solid ${colors.border.light}`,
+              boxShadow: `inset 3px 0 0 ${colors.secondary}`,
+            }
+          : null),
       }}
     >
       {!selectionMode && (

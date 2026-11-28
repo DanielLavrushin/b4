@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   Box,
+  ButtonBase,
   Card,
   CardActionArea,
   CardContent,
   Checkbox,
   Divider,
   IconButton,
+  LinearProgress,
   ListItemIcon,
   ListItemText,
   Menu,
@@ -58,11 +60,18 @@ import { VoteThumbs } from "./VoteThumbs";
 import {
   EditorSection,
   FacetKey,
+  SetFacet,
   buildRouteSummary,
   buildSetFacets,
   buildTargetSummary,
 } from "./facets";
 import { FacetDrawer, SignalRail } from "./SignalRail";
+import {
+  SetColumnKey,
+  setCellSx,
+  setRowGridSx,
+  whileColumnHiddenSx,
+} from "./tableColumns";
 
 const ROUTE_ICON = 14;
 const MENU_GROUPS = 6;
@@ -106,7 +115,63 @@ interface SetCardProps {
   deviceFilter?: boolean;
   telegramSet?: { problem: TelegramSetProblem | null };
   ratedByGroup?: boolean;
+  layout?: "card" | "row";
+  grouped?: boolean;
 }
+
+const cellTextSx = {
+  ...typography.recipes.monoSmall,
+  fontSize: typography.sizes.sm,
+};
+
+const FacetTip = ({ facet }: { facet: SetFacet }) => (
+  <Box sx={{ ...typography.recipes.monoSmall, py: 0.25 }}>
+    <Box sx={{ fontWeight: typography.weights.bold, mb: 0.25 }}>
+      {facet.label}
+    </Box>
+    {facet.rows.map((row) => (
+      <Box key={row.label}>
+        {row.label}: {row.value}
+        {row.muted ? ` (${row.muted})` : ""}
+      </Box>
+    ))}
+  </Box>
+);
+
+interface RowCellProps {
+  column: SetColumnKey;
+  tip?: React.ReactNode;
+  onClick?: (e: React.MouseEvent) => void;
+  sx?: object;
+  children: React.ReactNode;
+}
+
+const RowCell = ({ column, tip, onClick, sx, children }: RowCellProps) => {
+  const cell = (
+    <Box
+      role="cell"
+      onClick={onClick}
+      sx={{
+        ...setCellSx(column),
+        alignItems: "center",
+        gap: 0.75,
+        minWidth: 0,
+        px: 1,
+        alignSelf: "stretch",
+        ...sx,
+      }}
+    >
+      {children}
+    </Box>
+  );
+  return tip ? (
+    <Tooltip title={tip} placement="bottom-start" enterDelay={400}>
+      {cell}
+    </Tooltip>
+  ) : (
+    cell
+  );
+};
 
 export const SetCard = ({
   set,
@@ -142,6 +207,8 @@ export const SetCard = ({
   deviceFilter = false,
   telegramSet,
   ratedByGroup = false,
+  layout = "card",
+  grouped = false,
 }: SetCardProps) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -263,6 +330,504 @@ export const SetCard = ({
     handleMenuClose();
     action();
   };
+
+  const menu = (
+    <Menu
+      anchorEl={menuAnchor}
+      open={Boolean(menuAnchor)}
+      onClose={handleMenuClose}
+      transformOrigin={{ horizontal: "right", vertical: "top" }}
+      anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
+    >
+      <MenuItem onClick={() => handleAction(() => onEdit())}>
+        <ListItemIcon>
+          <EditIcon fontSize="small" />
+        </ListItemIcon>
+        <ListItemText>{t("core.edit")}</ListItemText>
+      </MenuItem>
+      <MenuItem onClick={() => handleAction(onDuplicate)}>
+        <ListItemIcon>
+          <CopyIcon fontSize="small" />
+        </ListItemIcon>
+        <ListItemText>{t("core.duplicate")}</ListItemText>
+      </MenuItem>
+      <MenuItem onClick={() => handleAction(onCompare)}>
+        <ListItemIcon>
+          <CompareIcon fontSize="small" />
+        </ListItemIcon>
+        <ListItemText>{t("core.compare")}</ListItemText>
+      </MenuItem>
+      <MenuItem onClick={() => handleAction(onUseForNewSets)}>
+        <ListItemIcon>
+          <SetsIcon fontSize="small" />
+        </ListItemIcon>
+        <ListItemText>{t("sets.card.useForNewSets")}</ListItemText>
+      </MenuItem>
+      {!set.routing?.enabled && (
+        <MenuItem
+          onClick={() =>
+            handleAction(() => {
+              navigate("/discovery", {
+                state: { setId: set.id },
+              })?.catch(() => {});
+            })
+          }
+        >
+          <ListItemIcon>
+            <DiscoveryIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>{t("sets.card.findStrategy")}</ListItemText>
+        </MenuItem>
+      )}
+      <Divider />
+      <MenuItem onClick={() => handleAction(onExport)}>
+        <ListItemIcon>
+          <DownloadIcon fontSize="small" />
+        </ListItemIcon>
+        <ListItemText>{t("sets.export.menu")}</ListItemText>
+      </MenuItem>
+      {hubId && (
+        <MenuItem
+          onClick={() =>
+            handleAction(() => {
+              navigate(`/hub?set=${encodeURIComponent(hubId)}`)?.catch(
+                () => {},
+              );
+            })
+          }
+        >
+          <ListItemIcon>
+            <CommunityIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>{t("sets.share.openHub")}</ListItemText>
+        </MenuItem>
+      )}
+      {onShare && (
+        <MenuItem onClick={() => handleAction(onShare)}>
+          <ListItemIcon>
+            <ShareIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>{t("sets.share.menu")}</ListItemText>
+        </MenuItem>
+      )}
+      {onNewGroup && <Divider />}
+      {onMoveToGroup &&
+        groups
+          .filter((group) => group !== set.group)
+          .slice(0, MENU_GROUPS)
+          .map((group) => (
+            <MenuItem
+              key={group}
+              onClick={() => handleAction(() => onMoveToGroup(group))}
+            >
+              <ListItemIcon>
+                <CategoryIcon fontSize="small" />
+              </ListItemIcon>
+              <ListItemText
+                sx={{ maxWidth: 260 }}
+                slotProps={{ primary: { noWrap: true } }}
+              >
+                {t(set.group ? "sets.groups.moveTo" : "sets.groups.addTo", {
+                  group,
+                })}
+              </ListItemText>
+            </MenuItem>
+          ))}
+      {onNewGroup && (
+        <MenuItem onClick={() => handleAction(onNewGroup)}>
+          <ListItemIcon>
+            <AddIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>{t("sets.groups.newGroup")}</ListItemText>
+        </MenuItem>
+      )}
+      {set.group && onRemoveFromGroup && (
+        <MenuItem onClick={() => handleAction(onRemoveFromGroup)}>
+          <ListItemIcon>
+            <CloseIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>{t("sets.groups.removeFromGroup")}</ListItemText>
+        </MenuItem>
+      )}
+      <Divider />
+      <MenuItem
+        onClick={() => handleAction(onDelete)}
+        sx={{ color: colors.secondary }}
+      >
+        <ListItemIcon>
+          <ClearIcon fontSize="small" sx={{ color: colors.secondary }} />
+        </ListItemIcon>
+        <ListItemText>{t("core.delete")}</ListItemText>
+      </MenuItem>
+    </Menu>
+  );
+
+  if (layout === "row") {
+    const facetOf = (key: FacetKey) => facets.find((f) => f.key === key);
+    const stop = (e: React.MouseEvent) => e.stopPropagation();
+    const editAt = (facet: SetFacet | undefined) =>
+      selectionMode || !facet
+        ? undefined
+        : (e: React.MouseEvent) => {
+            e.stopPropagation();
+            onEdit(facet.section);
+          };
+    const target = facetOf("target");
+    const split = facetOf("split");
+    const fake = facetOf("fake");
+    const routeFacet = facetOf("route");
+    const dns = facetOf("dns");
+    const fade = set.enabled ? null : { opacity: 0.5 };
+    const watchTone =
+      watchdogOn && watchStatus ? setWatchTone(watchStatus.status) : "default";
+
+    const marks: {
+      key: string;
+      label: string;
+      tip: React.ReactNode;
+      icon: React.ReactNode;
+      color: string;
+      hoverId?: string;
+      onClick: () => void;
+    }[] = [];
+    if (telegramSet) {
+      marks.push({
+        key: "telegram",
+        label: telegramLabel,
+        tip: telegramProblem
+          ? telegramSetProblemText(t, telegramProblem)
+          : t("sets.card.telegramSetTooltip"),
+        icon: <TelegramIcon />,
+        color: telegramProblem ? colors.state.warning : colors.secondary,
+        onClick: () => {
+          navigate("/settings/mtproto")?.catch(() => {});
+        },
+      });
+    }
+    if (dns?.active) {
+      marks.push({
+        key: "dns",
+        label: dns.label,
+        tip: <FacetTip facet={dns} />,
+        icon: dns.icon,
+        color: dns.color,
+        onClick: () => onEdit(dns.section),
+      });
+    }
+    if (escalatesTo) {
+      const label = `${t("sets.card.escalatesTo")}: ${escalatesTo.name}`;
+      marks.push({
+        key: "escalatesTo",
+        label,
+        tip: label,
+        icon: <EscalateOutIcon />,
+        color: facetColors.escalate,
+        hoverId: escalatesTo.id,
+        onClick: () => onEscalationClick?.(escalatesTo.id),
+      });
+    }
+    if (escalatedFrom && escalatedFrom.length > 0) {
+      const label = `${t("sets.card.escalatedFrom")}: ${escalatedFrom
+        .map((link) => link.name)
+        .join(", ")}`;
+      marks.push({
+        key: "escalatedFrom",
+        label,
+        tip: label,
+        icon: <EscalateInIcon />,
+        color: facetColors.escalate,
+        hoverId: escalatedFrom[0].id,
+        onClick: () => onEscalationClick?.(escalatedFrom[0].id),
+      });
+    }
+    if (unresolvedAsns.length > 0) {
+      marks.push({
+        key: "asn",
+        label: t("sets.card.asnUnresolved", { count: unresolvedAsns.length }),
+        tip: t("sets.card.asnUnresolvedTooltip", {
+          asns: unresolvedAsns.map(formatAsn).join(", "),
+        }),
+        icon: <WarningIcon />,
+        color: colors.state.warning,
+        onClick: () => onEdit({ tab: "targets", sub: "asns" }),
+      });
+    }
+    if (watched) {
+      marks.push({
+        key: "watchdog",
+        label: t("sets.card.watchdog"),
+        tip: watchTooltip,
+        icon: <WatchdogIcon />,
+        color:
+          watchTone === "default"
+            ? colors.text.disabled
+            : colors.state[watchTone],
+        onClick: () => {
+          navigate("/watchdog")?.catch(() => {});
+        },
+      });
+    }
+
+    return (
+      <Box
+        role="row"
+        onClick={selectionMode ? onSelect : () => onEdit()}
+        sx={{
+          ...setRowGridSx,
+          position: "relative",
+          minHeight: 44,
+          cursor: "pointer",
+          borderTop: `1px solid ${colors.border.light}`,
+          bgcolor: grouped ? colors.background.dark : "transparent",
+          boxShadow:
+            highlighted || isSelected
+              ? `inset 0 0 0 1px ${colors.secondary}`
+              : grouped
+                ? `inset 3px 0 0 ${colors.secondary}`
+                : undefined,
+          "&:hover": { bgcolor: colors.accent.primary },
+        }}
+      >
+        <RowCell
+          column="handle"
+          onClick={stop}
+          sx={{ px: 0, justifyContent: "center" }}
+        >
+          {selectionMode ? (
+            <Checkbox
+              size="small"
+              checked={selected}
+              onChange={() => onSelect?.()}
+              sx={{
+                color: colors.text.secondary,
+                "&.Mui-checked": { color: colors.secondary },
+                p: spacing.xs,
+              }}
+            />
+          ) : (
+            <Box
+              {...dragHandleProps}
+              sx={{
+                cursor: "grab",
+                touchAction: "none",
+                color: colors.text.secondary,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                minWidth: 32,
+                minHeight: 32,
+                "&:hover": { color: colors.secondary },
+              }}
+            >
+              <DragIcon fontSize="small" />
+            </Box>
+          )}
+        </RowCell>
+
+        <RowCell column="index" sx={{ px: 0, justifyContent: "center", ...fade }}>
+          <Typography
+            sx={{
+              ...typography.recipes.monoSmall,
+              fontWeight: typography.weights.bold,
+              color: colors.background.dark,
+              bgcolor: colors.secondary,
+              borderRadius: "999px",
+              px: spacing.xs,
+              lineHeight: 1.6,
+            }}
+          >
+            {index + 1}
+          </Typography>
+        </RowCell>
+
+        <RowCell column="enabled" onClick={stop} sx={{ px: 0 }}>
+          <Tooltip title={set.enabled ? t("core.disable") : t("core.enable")}>
+            <Switch
+              size="small"
+              checked={set.enabled}
+              disabled={syncing}
+              onChange={(e) => onToggleEnabled(e.target.checked)}
+            />
+          </Tooltip>
+        </RowCell>
+
+        <RowCell column="name" sx={fade ?? undefined}>
+          <ButtonBase
+            sx={{
+              minWidth: 0,
+              maxWidth: "100%",
+              flexDirection: "column",
+              alignItems: "flex-start",
+              textAlign: "left",
+              py: 0.5,
+            }}
+          >
+            <Typography
+              noWrap
+              title={set.name}
+              sx={{
+                maxWidth: "100%",
+                fontSize: typography.sizes.md,
+                fontWeight: typography.weights.semibold,
+                textTransform: "uppercase",
+                color: set.enabled ? colors.text.primary : colors.text.secondary,
+              }}
+            >
+              {set.name}
+            </Typography>
+            <Typography
+              noWrap
+              sx={{
+                ...typography.recipes.monoSmall,
+                ...whileColumnHiddenSx("target"),
+                maxWidth: "100%",
+                color: colors.text.secondary,
+              }}
+            >
+              {targetSummary}
+            </Typography>
+          </ButtonBase>
+        </RowCell>
+
+        <RowCell
+          column="target"
+          tip={target && <FacetTip facet={target} />}
+          onClick={editAt(target)}
+          sx={fade ?? undefined}
+        >
+          <Typography
+            noWrap
+            sx={{ ...cellTextSx, color: colors.text.secondary }}
+          >
+            {targetSummary}
+          </Typography>
+        </RowCell>
+
+        <RowCell
+          column="split"
+          tip={split?.active && <FacetTip facet={split} />}
+          onClick={editAt(split)}
+          sx={fade ?? undefined}
+        >
+          <Typography
+            noWrap
+            sx={{
+              ...cellTextSx,
+              color: split?.active ? colors.text.primary : colors.text.disabled,
+            }}
+          >
+            {split?.active ? split.rows[0]?.value : "-"}
+          </Typography>
+        </RowCell>
+
+        <RowCell
+          column="fake"
+          tip={fake?.active && <FacetTip facet={fake} />}
+          onClick={editAt(fake)}
+          sx={fade ?? undefined}
+        >
+          <Typography
+            noWrap
+            sx={{
+              ...cellTextSx,
+              color: fake?.active ? colors.text.primary : colors.text.disabled,
+            }}
+          >
+            {fake?.active
+              ? fake.rows
+                  .slice(0, 2)
+                  .map((row) => row.value)
+                  .join(" · ")
+              : "-"}
+          </Typography>
+        </RowCell>
+
+        <RowCell
+          column="route"
+          tip={routeFacet?.active && <FacetTip facet={routeFacet} />}
+          onClick={editAt(routeFacet)}
+          sx={{
+            color: routeFacet?.active ? route.color : colors.text.disabled,
+            "& svg": { fontSize: ROUTE_ICON },
+            ...fade,
+          }}
+        >
+          {routeFacet?.active && route.icon}
+          <Typography noWrap sx={cellTextSx}>
+            {routeFacet?.active ? route.text : "-"}
+          </Typography>
+        </RowCell>
+
+        <RowCell column="marks" onClick={stop} sx={{ gap: 0, ...fade }}>
+          {marks.map((mark) => (
+            <Tooltip key={mark.key} title={mark.tip}>
+              <IconButton
+                size="small"
+                aria-label={mark.label}
+                onClick={mark.onClick}
+                onMouseEnter={
+                  mark.hoverId
+                    ? () => onEscalationHover?.(mark.hoverId ?? null)
+                    : undefined
+                }
+                onMouseLeave={
+                  mark.hoverId ? () => onEscalationHover?.(null) : undefined
+                }
+                sx={{ p: "3px", color: mark.color, "& svg": { fontSize: 16 } }}
+              >
+                {mark.icon}
+              </IconButton>
+            </Tooltip>
+          ))}
+        </RowCell>
+
+        <RowCell
+          column="actions"
+          onClick={stop}
+          sx={{ px: 0.5, gap: 0, justifyContent: "flex-end" }}
+        >
+          {!selectionMode && canVote && (
+            <VoteThumbs
+              applied={set.hub}
+              busy={vote.isPending}
+              onVote={(kind) => void castVote(kind)}
+            />
+          )}
+          {!selectionMode && onShare && !publishedAsIs && !canVote && (
+            <Tooltip title={t("sets.share.sectionTitle")}>
+              <IconButton
+                size="small"
+                aria-label={t("sets.share.sectionTitle")}
+                onClick={onShare}
+              >
+                <ShareIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
+          {!selectionMode && (
+            <IconButton size="small" onClick={handleMenuOpen}>
+              <MoreVertIcon fontSize="small" />
+            </IconButton>
+          )}
+          {menu}
+        </RowCell>
+
+        {syncing && (
+          <LinearProgress
+            sx={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 2,
+              bgcolor: "transparent",
+              "& .MuiLinearProgress-bar": { bgcolor: colors.secondary },
+            }}
+          />
+        )}
+      </Box>
+    );
+  }
 
   return (
     <Card
@@ -401,134 +966,7 @@ export const SetCard = ({
           </IconButton>
         )}
 
-        <Menu
-          anchorEl={menuAnchor}
-          open={Boolean(menuAnchor)}
-          onClose={handleMenuClose}
-          transformOrigin={{ horizontal: "right", vertical: "top" }}
-          anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
-        >
-          <MenuItem onClick={() => handleAction(() => onEdit())}>
-            <ListItemIcon>
-              <EditIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>{t("core.edit")}</ListItemText>
-          </MenuItem>
-          <MenuItem onClick={() => handleAction(onDuplicate)}>
-            <ListItemIcon>
-              <CopyIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>{t("core.duplicate")}</ListItemText>
-          </MenuItem>
-          <MenuItem onClick={() => handleAction(onCompare)}>
-            <ListItemIcon>
-              <CompareIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>{t("core.compare")}</ListItemText>
-          </MenuItem>
-          <MenuItem onClick={() => handleAction(onUseForNewSets)}>
-            <ListItemIcon>
-              <SetsIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>{t("sets.card.useForNewSets")}</ListItemText>
-          </MenuItem>
-          {!set.routing?.enabled && (
-            <MenuItem
-              onClick={() =>
-                handleAction(() => {
-                  navigate("/discovery", {
-                    state: { setId: set.id },
-                  })?.catch(() => {});
-                })
-              }
-            >
-              <ListItemIcon>
-                <DiscoveryIcon fontSize="small" />
-              </ListItemIcon>
-              <ListItemText>{t("sets.card.findStrategy")}</ListItemText>
-            </MenuItem>
-          )}
-          <Divider />
-          <MenuItem onClick={() => handleAction(onExport)}>
-            <ListItemIcon>
-              <DownloadIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>{t("sets.export.menu")}</ListItemText>
-          </MenuItem>
-          {hubId && (
-            <MenuItem
-              onClick={() =>
-                handleAction(() => {
-                  navigate(`/hub?set=${encodeURIComponent(hubId)}`)?.catch(
-                    () => {},
-                  );
-                })
-              }
-            >
-              <ListItemIcon>
-                <CommunityIcon fontSize="small" />
-              </ListItemIcon>
-              <ListItemText>{t("sets.share.openHub")}</ListItemText>
-            </MenuItem>
-          )}
-          {onShare && (
-            <MenuItem onClick={() => handleAction(onShare)}>
-              <ListItemIcon>
-                <ShareIcon fontSize="small" />
-              </ListItemIcon>
-              <ListItemText>{t("sets.share.menu")}</ListItemText>
-            </MenuItem>
-          )}
-          {onNewGroup && <Divider />}
-          {onMoveToGroup &&
-            groups
-              .filter((group) => group !== set.group)
-              .slice(0, MENU_GROUPS)
-              .map((group) => (
-                <MenuItem
-                  key={group}
-                  onClick={() => handleAction(() => onMoveToGroup(group))}
-                >
-                  <ListItemIcon>
-                    <CategoryIcon fontSize="small" />
-                  </ListItemIcon>
-                  <ListItemText
-                    sx={{ maxWidth: 260 }}
-                    slotProps={{ primary: { noWrap: true } }}
-                  >
-                    {t(set.group ? "sets.groups.moveTo" : "sets.groups.addTo", {
-                      group,
-                    })}
-                  </ListItemText>
-                </MenuItem>
-              ))}
-          {onNewGroup && (
-            <MenuItem onClick={() => handleAction(onNewGroup)}>
-              <ListItemIcon>
-                <AddIcon fontSize="small" />
-              </ListItemIcon>
-              <ListItemText>{t("sets.groups.newGroup")}</ListItemText>
-            </MenuItem>
-          )}
-          {set.group && onRemoveFromGroup && (
-            <MenuItem onClick={() => handleAction(onRemoveFromGroup)}>
-              <ListItemIcon>
-                <CloseIcon fontSize="small" />
-              </ListItemIcon>
-              <ListItemText>{t("sets.groups.removeFromGroup")}</ListItemText>
-            </MenuItem>
-          )}
-          <Divider />
-          <MenuItem
-            onClick={() => handleAction(onDelete)}
-            sx={{ color: colors.secondary }}
-          >
-            <ListItemIcon>
-              <ClearIcon fontSize="small" sx={{ color: colors.secondary }} />
-            </ListItemIcon>
-            <ListItemText>{t("core.delete")}</ListItemText>
-          </MenuItem>
-        </Menu>
+        {menu}
       </Box>
 
       <CardActionArea

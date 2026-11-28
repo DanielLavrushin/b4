@@ -1,7 +1,7 @@
 ---
 sidebar_position: 6
 title: Sets
-description: The list of sets and set groups, the set card, export and the tabs of the set editor.
+description: The list of sets and set groups, the set card, the table view, export and the tabs of the set editor.
 ---
 
 A set ties a list of targets, such as domains, addresses or networks, to what b4 does with their traffic: a DPI bypass strategy, a route through another interface or a proxy, or a block. The **Sets** page lists the sets, keeps related sets together in groups and opens the set editor.
@@ -16,13 +16,14 @@ Guides that start here: [Unblocking a site](../guides/unblock.md), [Adding sites
 | --- | --- |
 | **Enable All** / **Disable All** | Turns every set on or off at once. |
 | **Search sets...** | Shows only the sets whose name, group, domains, GeoSite categories or ASNs contain the text. |
+| **Cards** / **Table** | Shows the list as cards or as a table, see [Table view](#table-view). The browser remembers the choice. |
 | **Select** | Selects several sets. **Group** puts the selected sets into a group, see [Groups](#groups). **Delete** removes the selected sets after a confirmation, and **Cancel** leaves the selection. |
 | **Import** | Adds sets from one field: a set, several sets, a group or a shared set from b4, or a zapret or byedpi command line, see [Importing sets](./import.md). |
 | **Create Set** | Opens the editor for a new set. The set starts with b4's defaults, or with the values under [Settings, Core, Other](../settings/core.md#new-sets). |
 
 ## Set order
 
-The handle at the top left of a card drags the set to another position, and the handle on a group's header drags the whole group. When several sets could match the same traffic, b4 picks the most specific match, not the first set in the list. The order decides only between matches that are equally specific. Among sets with the same domain entry, a set limited to source devices comes first. Among sets that cover the same address, it comes first too, whatever the length of the range.
+The handle at the top left of a card, or at the start of a row in the [table view](#table-view), drags the set to another position, and the handle on a group's header drags the whole group. When several sets could match the same traffic, b4 picks the most specific match, not the first set in the list. The order decides only between matches that are equally specific. Among sets with the same domain entry, a set limited to source devices comes first. Among sets that cover the same address, it comes first too, whatever the length of the range.
 
 Between a set with the domain and a set with the address, neither the order nor source devices give priority. The packet with the server name goes to the set with the domain. The rest of a TCP connection follows it, unless that set has [Domain-only matching](./targets.md#domains) on. QUIC packets without a server name go to the set with the address. A set with the address keeps its TCP connections when it has [Packet Duplication](./tcp/general.md#packet-duplication) on and b4 has not learned the address for the set with the domain.
 
@@ -81,6 +82,29 @@ The menu at the top right of a card holds:
 | **New group...** | Opens the group dialog for this set alone. |
 | **Remove from group** | Shown for a set in a group. Takes the set out of it. |
 | **Delete** | Deletes the set after a confirmation. |
+
+## Table view {#table-view}
+
+**Table** in the toolbar shows the same list with one row per set. The switches, the menu, **Select**, the search and the handles work as on the cards, and a click on a row opens the set in the editor.
+
+![The Sets page in the table view with a set group](/img/index/20261128210000.png)
+
+| Column | Shows |
+| --- | --- |
+| Handle, number and switch | The handle drags the set, the number is the set's position in the list, and the switch turns the set on or off. |
+| **Set** | The set's name. |
+| **Target** | A summary of the set's targets. |
+| **Split** | The splitting strategy, or a dash for a set without one. |
+| **Fake** | The payload and the strategy of the fake packets, or a dash for a set that sends none. |
+| **Route** | The interface or `socks5` proxy the set routes through, **Telegram bridge**, or `block` with the block action. A dash stands for the default route. |
+| Marks | An icon for each of these that the set has: a [DNS redirect or pinned addresses](../dns.md), a [backup set](./escalation.md) or the sets it backs up, an [ASN](./targets.md#asn) without prefixes, the [watchdog](../watchdog.md), the [Telegram set](../telegram/upstream.md#telegram-set). |
+| Community slot and menu | The same as on the [set card](#set-card). |
+
+A **Target**, **Split**, **Fake** or **Route** cell shows the details of that part on hover, and a click on it opens that tab of the editor. The facet rail and **Compare across sets** belong to the cards.
+
+A group's header stands above the group's first row, and the rows of the group have a coloured left edge. A row dragged between the rows of a group joins it, and a row dragged past the group's first or last row leaves it.
+
+A narrow window shows fewer columns. On a phone a row keeps the handle, the switch, the name with the targets under it, and the menu.
 
 ## Export {#export}
 
