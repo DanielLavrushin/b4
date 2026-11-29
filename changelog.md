@@ -4,6 +4,10 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Security
+
+- **Intercept DNS over TCP** could expose DNS to the internet on KeeneticOS. **Trusted DNS interfaces** must be selected for client interception after updating. [#724](https://github.com/DanielLavrushin/b4/issues/724)
+
 ## [1.94.0] - 2026-11-29
 
 ### Added

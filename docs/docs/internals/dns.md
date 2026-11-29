@@ -11,7 +11,7 @@ b4 intercepts DNS on port 53 and answers the names its sets target. The options 
 | Transport | How it reaches b4 | When |
 | --- | --- | --- |
 | UDP port 53 | Queue rules in `PREROUTING` and `OUTPUT`: requests (`dport 53`) from the raw table, ahead of conntrack (priority -300 on nftables), and replies (`sport 53`) from the mangle table. The exceptions are under [Requests and conntrack](#requests-and-conntrack) | Always, while b4 is running |
-| TCP port 53 | A `nat` `REDIRECT` to a local listener, **Listener port** 5453 by default. TCP to a link-local IPv6 address (`fe80::/10`) is left alone | While an enabled set has **Enable DNS Redirect** on with at least one resolver, or **Remove ECH keys from DNS answers** on, and **Intercept DNS over TCP** is on |
+| TCP port 53 | A `nat` `REDIRECT` to a local listener, **Listener port** 5453 by default. Incoming requests must arrive on a **Trusted DNS interfaces** entry. The router’s own requests are eligible for interception regardless of that list. TCP to a link-local IPv6 address (`fe80::/10`) is left alone | While an enabled set has **Enable DNS Redirect** on with at least one resolver, or **Remove ECH keys from DNS answers** on, and **Intercept DNS over TCP** is on |
 
 Both cover traffic forwarded from the network and the queries the router makes for itself. The queries b4 sends on a client's behalf, and its lookups through a set's resolver, carry the [queue mark](../guides/marks.md#the-queue-mark). The rules skip packets that carry it, so such a query never re-enters the queue. Lookups b4 makes through the router's own resolver carry no mark.
 

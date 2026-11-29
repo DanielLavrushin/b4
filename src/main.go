@@ -243,6 +243,7 @@ func runB4(cmd *cobra.Command, args []string) error {
 	runtimeConfig := func(c *config.Config) *config.Config {
 		return collectedView.Load().(func(*config.Config) *config.Config)(c)
 	}
+	var pool *nfq.Pool
 	refreshTables := func() error {
 		c := runtimeConfig(cfgPtr.Load())
 		if c.System.Tables.SkipSetup {
@@ -265,6 +266,9 @@ func runB4(cmd *cobra.Command, args []string) error {
 
 		if err := tables.RefreshRules(c); err != nil {
 			return err
+		}
+		if pool != nil {
+			pool.DNSTCPIngressRefreshed(c)
 		}
 		nfq.ResetIfaceTraffic()
 		tproxyMgr.SyncConfig(c)
@@ -342,7 +346,7 @@ func runB4(cmd *cobra.Command, args []string) error {
 	config.SetRunningEngineTUN(isTUN)
 	engineAttempt = loadEngineAttempt()
 
-	pool := nfq.NewPool(&cfg)
+	pool = nfq.NewPool(&cfg)
 	collectedView.Store((func(*config.Config) *config.Config)(pool.CollectedConfig))
 	pool.SetCollectedPause(discoveryRT.IsActive)
 	pool.SetCollectedTargetsInstaller(collectedTargetsInstaller(tproxyMgr, collectedInstallSteps{
@@ -410,6 +414,7 @@ func runB4(cmd *cobra.Command, args []string) error {
 
 	if !engineDown.Load() && !cfg.System.Tables.SkipSetup && (isTUN || cfg.System.Tables.MonitorInterval > 0) {
 		tablesMonitor = tables.NewMonitor(&cfgPtr, runtimeConfig)
+		tablesMonitor.DNSTCPIngressRefreshed = pool.DNSTCPIngressRefreshed
 		tablesMonitor.Start()
 		tablesMonitorRef.Store(tablesMonitor)
 	}

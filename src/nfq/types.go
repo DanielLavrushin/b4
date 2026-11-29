@@ -58,6 +58,7 @@ type Pool struct {
 	state              *runtimeState
 	tunSrc             *tunSrcResolver
 	dnsTCP             *dnsTCPServer
+	dnsTCPIngress      []string
 	dnsCopy            *dnsCopyListener
 	conntrack          *ctnl.Worker
 	dropSets           *dropSetWriter

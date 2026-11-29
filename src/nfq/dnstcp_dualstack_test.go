@@ -256,6 +256,48 @@ func TestDNSTCPServerStopIsPromptWithIdleConnection(t *testing.T) {
 	}
 }
 
+func TestDNSIngressRevocationClosesEstablishedTCPSessions(t *testing.T) {
+	srv := newBlockingDNSTCPServer(t)
+	cfg := srv.worker.getConfig().Clone()
+	cfg.System.DNS.TCPPort = srv.port
+	cfg.Sets[0].DNS.StripECH = true
+	cfg.System.DNS.TCPIngressInterfaces = []string{"lan", "guest"}
+	srv.worker.cfg.Store(cfg)
+	pool := &Pool{Workers: []*Worker{srv.worker}, dnsTCP: srv, dnsTCPIngress: cfg.DNSTCPIngressInterfaces()}
+	t.Cleanup(func() {
+		if pool.dnsTCP != nil {
+			pool.dnsTCP.Stop()
+		}
+	})
+
+	addr := net.JoinHostPort("127.0.0.1", itoa(srv.port))
+	conn, err := net.DialTimeout("tcp", addr, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := writeDNSTCPMessage(conn, buildDNSQuery("blocked.test", 0x1234), time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readDNSTCPMessage(conn); err != nil {
+		t.Fatal(err)
+	}
+
+	next := cfg.Clone()
+	next.System.DNS.TCPIngressInterfaces = []string{"lan"}
+	srv.worker.cfg.Store(next)
+	pool.DNSTCPIngressRefreshed(next)
+	if pool.dnsTCP == nil || pool.dnsTCP == srv {
+		t.Fatal("expected a replacement listener")
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+	if _, err := conn.Read(make([]byte, 1)); err == nil {
+		t.Fatal("revoked DNS stream stayed open")
+	} else if timeout, ok := err.(net.Error); ok && timeout.Timeout() {
+		t.Fatal("revoked DNS stream was not closed")
+	}
+}
+
 func TestDNSTCPServerStopRaceWithAccepts(t *testing.T) {
 	for round := 0; round < 20; round++ {
 		srv := newBlockingDNSTCPServer(t)

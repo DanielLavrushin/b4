@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -408,6 +409,20 @@ func (c *Config) DNSTCPListenPort() int {
 		return DefaultDNSTCPPort
 	}
 	return p
+}
+
+func validDNSTCPIngressInterface(name string) bool {
+	return len(name) > 0 && len(name) < 16 && name != "." && name != ".." && sanitizeIfaceName(name) == name
+}
+
+func (c *Config) DNSTCPIngressInterfaces() []string {
+	var interfaces []string
+	for _, name := range c.System.DNS.TCPIngressInterfaces {
+		if validDNSTCPIngressInterface(name) && !slices.Contains(interfaces, name) {
+			interfaces = append(interfaces, name)
+		}
+	}
+	return interfaces
 }
 
 func (c *Config) DNSQueryTimeout() time.Duration {
@@ -1744,6 +1759,9 @@ func FirewallRefreshNeeded(oldCfg, newCfg *Config) bool {
 		return true
 	}
 	if oldCfg.System.DNS.TCPDisabled != newCfg.System.DNS.TCPDisabled || oldCfg.DNSTCPListenPort() != newCfg.DNSTCPListenPort() {
+		return true
+	}
+	if !slices.Equal(oldCfg.DNSTCPIngressInterfaces(), newCfg.DNSTCPIngressInterfaces()) {
 		return true
 	}
 	if oldCfg.DNSTCPInterceptEnabled() != newCfg.DNSTCPInterceptEnabled() {

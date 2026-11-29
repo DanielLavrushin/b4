@@ -257,6 +257,11 @@ func (c *Config) Validate() error {
 	c.releaseTelegramBridgeReservations()
 	c.sanitizeTrustedDNSServer()
 
+	for _, name := range c.System.DNS.TCPIngressInterfaces {
+		if !validDNSTCPIngressInterface(name) {
+			v.addf("system.dns.tcp_ingress_interfaces", "invalid_dns_tcp_interface", map[string]any{"name": name}, "invalid DNS TCP ingress interface %q", name)
+		}
+	}
 	c.checkPortCollisions(v)
 	if v.hasErrors() {
 		return v.result()

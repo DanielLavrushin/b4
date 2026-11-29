@@ -24,6 +24,19 @@ func TestDNSDefaultsWhenSectionAbsent(t *testing.T) {
 	}
 }
 
+func TestDNSTCPIngressValidationRejectsWildcards(t *testing.T) {
+	for _, name := range []string{"eth+", "eth*"} {
+		t.Run(name, func(t *testing.T) {
+			cfg := NewConfig()
+			cfg.System.DNS.TCPIngressInterfaces = []string{name}
+			err := mustValidationErr(t, cfg.Validate())
+			if findField(err, "system.dns.tcp_ingress_interfaces", "invalid_dns_tcp_interface") == nil {
+				t.Fatalf("missing invalid interface error: %+v", err)
+			}
+		})
+	}
+}
+
 func TestDNSExplicitDisableIsHonoured(t *testing.T) {
 	cfg := NewConfig()
 	if err := json.Unmarshal([]byte(`{"system":{"dns":{"tcp_disabled":true}}}`), &cfg); err != nil {

@@ -421,6 +421,7 @@ export interface HubConfig {
 
 export interface DnsSystemConfig {
   tcp_disabled: boolean;
+  tcp_ingress_interfaces?: string[];
   tcp_port: number;
   query_timeout_sec: number;
   tcp_idle_sec: number;

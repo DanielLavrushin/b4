@@ -12,6 +12,8 @@ import (
 )
 
 type Monitor struct {
+	DNSTCPIngressRefreshed func(*config.Config)
+
 	configView func(*config.Config) *config.Config
 	cfgPtr     *atomic.Pointer[config.Config]
 	stop       chan struct{}
@@ -185,10 +187,9 @@ func (m *Monitor) settleKicks() bool {
 
 func (m *Monitor) tick(requested bool) bool {
 	rulesMu.Lock()
-	defer rulesMu.Unlock()
 	defer noteRulesChecked()
 	m.lost = false
-	_, restored := m.ensureRulesLocked(requested)
+	_, restored, applied := m.ensureRulesLocked(requested)
 	if ensureDSCPLocked(m.config(), requested) {
 		m.lost = true
 		restored = true
@@ -197,7 +198,15 @@ func (m *Monitor) tick(requested bool) bool {
 	if m.lost {
 		noteRulesRestore()
 	}
+	rulesMu.Unlock()
+	m.notifyDNSTCPIngressRefreshed(applied)
 	return acted
+}
+
+func (m *Monitor) notifyDNSTCPIngressRefreshed(applied *config.Config) {
+	if applied != nil && !m.tun && m.DNSTCPIngressRefreshed != nil {
+		m.DNSTCPIngressRefreshed(applied)
+	}
 }
 
 func (m *Monitor) reconcileRouting(restored bool) bool {
@@ -425,7 +434,7 @@ func (m *Monitor) checkIPTablesRules(cfg *config.Config) bool {
 		}
 
 		if dnsTCPEnabledFamily(cfg, ipt == ipt6) && hasNATRedirectSupport(ipt, cfg.DNSTCPListenPort()) {
-			if !dnsTCPRulesPresent(ipt, cfg.DNSTCPListenPort(), dnsTCPMarkAccept(cfg)) {
+			if !dnsTCPRulesPresent(ipt, cfg) {
 				log.Tracef("Monitor[%s]: DNS-over-TCP redirect rules missing (PREROUTING/OUTPUT jump, %s chain or its return for b4's own connections)", ipt, dnsTCPChainName)
 				return false
 			}
@@ -455,7 +464,7 @@ func (m *Monitor) checkIPTablesRules(cfg *config.Config) bool {
 			log.Tracef("Monitor[%s]: the rules that queue %s DNS answers to remove ECH keys are missing", ipt, familyLabel(v6))
 			return false
 		}
-		if dnsTCPEnabledFamily(cfg, v6) && hasNATRedirectSupport(ipt, cfg.DNSTCPListenPort()) && !dnsTCPRulesPresent(ipt, cfg.DNSTCPListenPort(), dnsTCPMarkAccept(cfg)) {
+		if dnsTCPEnabledFamily(cfg, v6) && hasNATRedirectSupport(ipt, cfg.DNSTCPListenPort()) && !dnsTCPRulesPresent(ipt, cfg) {
 			log.Tracef("Monitor[%s]: DNS-over-TCP redirect rules missing (PREROUTING/OUTPUT jump, %s chain or its return for b4's own connections)", ipt, dnsTCPChainName)
 			return false
 		}
@@ -596,11 +605,13 @@ func (m *Monitor) checkNFTablesRules(cfg *config.Config) bool {
 
 func (m *Monitor) ensureRules(requested bool) (*config.Config, bool) {
 	rulesMu.Lock()
-	defer rulesMu.Unlock()
-	return m.ensureRulesLocked(requested)
+	cfg, restored, applied := m.ensureRulesLocked(requested)
+	rulesMu.Unlock()
+	m.notifyDNSTCPIngressRefreshed(applied)
+	return cfg, restored
 }
 
-func (m *Monitor) ensureRulesLocked(requested bool) (*config.Config, bool) {
+func (m *Monitor) ensureRulesLocked(requested bool) (*config.Config, bool, *config.Config) {
 	cfg := m.config()
 	if m.checkRules(cfg) {
 		m.pendingApply = nil
@@ -608,7 +619,7 @@ func (m *Monitor) ensureRulesLocked(requested bool) (*config.Config, bool) {
 		if !m.tun && m.firewallBackend() == backendNFTables {
 			NewNFTablesManager(cfg).retryFailedDNSTCP()
 		}
-		return cfg, false
+		return cfg, false, nil
 	}
 	if applied := rulesAppliedCfg; applied != nil && applied != cfg && (m.pendingApply != cfg || activeSteering != nil) && config.FirewallRefreshNeeded(applied, cfg) && m.checkRules(applied) {
 		if m.pendingApply != cfg {
@@ -616,7 +627,7 @@ func (m *Monitor) ensureRulesLocked(requested bool) (*config.Config, bool) {
 			log.Infof("Tables rules still match the previous configuration while a newer one is being applied, leaving the rebuild to that apply")
 		}
 		m.recheckOwnPacketsShield()
-		return cfg, true
+		return cfg, true, nil
 	}
 	m.pendingApply = nil
 	m.lost = true
@@ -625,13 +636,15 @@ func (m *Monitor) ensureRulesLocked(requested bool) (*config.Config, bool) {
 	} else {
 		log.Warnf("Tables rules missing, restoring...")
 	}
+	var applied *config.Config
 	if err := m.restoreRules(cfg); err != nil {
 		log.Errorf("Failed to restore tables rules: %v", err)
 	} else {
+		applied = rulesAppliedCfg
 		log.Infof("Tables rules restored successfully")
 	}
 	m.snapshotRoutingIfaces(cfg)
-	return cfg, true
+	return cfg, true, applied
 }
 
 func (m *Monitor) recheckOwnPacketsShield() {
@@ -669,11 +682,15 @@ func (m *Monitor) firewallBackend() string {
 func (m *Monitor) ForceRestore() error {
 	log.Infof("Manual rule restoration triggered")
 	rulesMu.Lock()
-	defer rulesMu.Unlock()
 	m.tunLost = tunRuleParts{masq: true, mss: true}
 	err := m.restoreRules(m.config())
 	if m.tun {
 		reapplyDSCPLocked()
+	}
+	applied := rulesAppliedCfg
+	rulesMu.Unlock()
+	if err == nil {
+		m.notifyDNSTCPIngressRefreshed(applied)
 	}
 	return err
 }

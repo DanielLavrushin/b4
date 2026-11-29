@@ -222,6 +222,7 @@ b4 хранит конфигурацию в одном JSON-файле, по у�
 | Файрвол | **Значение DSCP** | `system.tables.dscp.value` |
 | Файрвол | Теги интерфейсов DSCP | `system.tables.dscp.interfaces` |
 | DNS | **Перехватывать DNS поверх TCP** | `system.dns.tcp_disabled`, инвертировано: включённый переключатель - это `false` |
+| DNS | **Доверенные интерфейсы DNS** | `system.dns.tcp_ingress_interfaces`, список точных имён интерфейсов |
 | DNS | **Порт слушателя** | `system.dns.tcp_port` |
 | DNS | **Таймаут запроса** | `system.dns.query_timeout_sec` |
 | DNS | **Таймаут простоя** | `system.dns.tcp_idle_sec` |

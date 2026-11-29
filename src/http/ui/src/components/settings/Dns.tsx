@@ -7,6 +7,7 @@ import {
   B4NumberField,
   B4Section,
   B4Switch,
+  InterfaceChips,
 } from "@b4.elements";
 import { B4Config } from "@models/config";
 
@@ -31,6 +32,10 @@ export const DnsSettings = ({ config, onChange }: DnsSettingsProps) => {
   const { t } = useTranslation();
   const dns = { ...DEFAULTS, ...(config.system.dns ?? {}) };
   const tcpOn = !dns.tcp_disabled;
+  const ingressInterfaces = dns.tcp_ingress_interfaces ?? [];
+  const availableIngressInterfaces = (config.available_ifaces ?? []).filter(
+    (iface) => /^[A-Za-z0-9._-]{1,15}$/.test(iface) && iface !== "." && iface !== "..",
+  );
 
   return (
     <B4Section
@@ -70,6 +75,33 @@ export const DnsSettings = ({ config, onChange }: DnsSettingsProps) => {
           />
         )}
       </B4FormGroup>
+
+      {tcpOn && (
+        <B4FormGroup
+          label={t("settings.Dns.tcpIngressInterfaces")}
+          aiTopic="system.dns.tcp_ingress_interfaces"
+          columns={1}
+        >
+          <InterfaceChips
+            available={availableIngressInterfaces}
+            selected={ingressInterfaces}
+            disabled={false}
+            onToggle={(iface) =>
+              onChange(
+                "system.dns.tcp_ingress_interfaces",
+                ingressInterfaces.includes(iface)
+                  ? ingressInterfaces.filter((name) => name !== iface)
+                  : [...ingressInterfaces, iface],
+              )
+            }
+            path="system.dns.tcp_ingress_interfaces"
+            details={config.iface_details}
+          />
+          <Typography variant="caption" color="text.secondary">
+            {t("settings.Dns.tcpIngressInterfacesHelp")}
+          </Typography>
+        </B4FormGroup>
+      )}
 
       <B4FormGroup label={t("settings.Dns.timeoutGroup")} columns={2}>
         <B4NumberField
