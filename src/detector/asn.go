@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/daniellavrushin/b4/asnorigin"
 	"github.com/daniellavrushin/b4/dns"
 	"github.com/daniellavrushin/b4/netprobe"
 )
@@ -38,7 +39,7 @@ func cymruName(ip net.IP) string {
 	return strings.Join(parts, ".") + ".origin6.asn.cymru.com"
 }
 
-func cymruTXT(ctx context.Context, mark uint, name string) (string, error) {
+func cymruTXT(ctx context.Context, mark uint, name string) ([]string, error) {
 	client := netprobe.HTTPClient(int(mark), 5*time.Second)
 	defer client.CloseIdleConnections()
 	query := dns.BuildQuery(name, 0, 16)
@@ -56,12 +57,12 @@ func cymruTXT(ctx context.Context, mark uint, name string) (string, error) {
 			lastErr = fmt.Errorf("no TXT answer")
 			continue
 		}
-		return txts[0], nil
+		return txts, nil
 	}
 	if lastErr == nil {
 		lastErr = fmt.Errorf("no Cymru DoH server configured")
 	}
-	return "", lastErr
+	return nil, lastErr
 }
 
 func lookupASN(ctx context.Context, mark uint, ipStr string) asnInfo {
@@ -77,19 +78,13 @@ func lookupASN(ctx context.Context, mark uint, ipStr string) asnInfo {
 	asnCacheMu.Unlock()
 
 	info := asnInfo{}
-	origin, err := cymruTXT(ctx, mark, cymruName(ip))
+	origins, err := cymruTXT(ctx, mark, cymruName(ip))
 	if err == nil {
-		fields := strings.Split(origin, "|")
-		if len(fields) >= 3 {
-			if asnFields := strings.Fields(fields[0]); len(asnFields) > 0 {
-				info.ASN = asnFields[0]
-				info.Country = strings.TrimSpace(fields[2])
-			}
-		}
+		info.ASN, info.Country = asnorigin.Pick(origins)
 	}
 	if info.ASN != "" {
 		if desc, err := cymruTXT(ctx, mark, "AS"+info.ASN+".asn.cymru.com"); err == nil {
-			fields := strings.Split(desc, "|")
+			fields := strings.Split(desc[0], "|")
 			if len(fields) >= 5 {
 				info.Org = strings.TrimSpace(fields[4])
 			}
