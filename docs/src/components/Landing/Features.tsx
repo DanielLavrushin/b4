@@ -25,7 +25,7 @@ function useFeatures(): Feature[] {
   const devices = useScreenshot("/img/targets/20261023183500.png");
   const watchdog = useScreenshot("/img/discovery/20261004190000.png");
   const routing = useScreenshot("/img/dashboard/20261003220040.png");
-  const traffic = useScreenshot("/img/connections/20260923214001.png");
+  const traffic = useScreenshot("/img/connections/20261130220001.png");
 
   return [
     {

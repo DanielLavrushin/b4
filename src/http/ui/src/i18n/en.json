@@ -4206,6 +4206,7 @@
       "source": "Source",
       "destination": "Destination",
       "waitingForPackets": "Waiting for packets...",
+      "resizeColumn": "Drag to change the width of the {{column}} column, double-click to restore it",
       "enrichAsn": "Enrich ASN",
       "enrichSuccess": "{{asn}} labelled (prefixes: {{prefixes}})",
       "enrichFailed": "Could not look up the network: {{error}}",

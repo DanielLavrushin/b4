@@ -4366,6 +4366,7 @@
       "source": "Источник",
       "destination": "Назначение",
       "waitingForPackets": "Ожидание пакетов...",
+      "resizeColumn": "Перетащите, чтобы изменить ширину столбца «{{column}}», двойной щелчок вернёт исходную",
       "enrichAsn": "Определить ASN",
       "enrichSuccess": "Метка {{asn}} добавлена (префиксов: {{prefixes}})",
       "enrichFailed": "Не удалось определить сеть: {{error}}",

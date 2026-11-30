@@ -12,6 +12,7 @@ import { colors, fonts } from "@design";
 import { formatRelativeShort, stripPort } from "@utils";
 import type { EnrichedGroup } from "@hooks/useConnectionGroups";
 import { useTranslation } from "react-i18next";
+import { groupCellSx, groupRowSx } from "./groupColumns";
 
 export const ROW_HEIGHT = 48;
 
@@ -98,11 +99,8 @@ export const GroupRow = memo<Props>(
       <Box
         onClick={() => onSelect(group.key)}
         sx={{
+          ...groupRowSx,
           height: ROW_HEIGHT,
-          display: "flex",
-          alignItems: "center",
-          gap: 1.5,
-          px: 2,
           borderBottom: `1px solid ${colors.border.light}`,
           cursor: "pointer",
           bgcolor: selected ? colors.accent.primary : "transparent",
@@ -114,11 +112,11 @@ export const GroupRow = memo<Props>(
           transition: "background-color 120ms ease",
         }}
       >
-        <Box sx={{ width: 80, flexShrink: 0 }}>
+        <Box sx={groupCellSx("protocol")}>
           <ProtocolChip protocol={group.protocol} />
         </Box>
 
-        <Box sx={{ flex: 2, minWidth: 0 }}>
+        <Box sx={groupCellSx("domain")}>
           <Stack
             direction="row"
             spacing={1}
@@ -168,7 +166,7 @@ export const GroupRow = memo<Props>(
           </Stack>
         </Box>
 
-        <Box sx={{ flex: 1.5, minWidth: 0 }}>
+        <Box sx={groupCellSx("destination")}>
           <Stack
             direction="row"
             spacing={1}
@@ -218,7 +216,7 @@ export const GroupRow = memo<Props>(
           </Stack>
         </Box>
 
-        <Box sx={{ width: 130, flexShrink: 0 }}>
+        <Box sx={groupCellSx("set")}>
           <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
             {group.hostSet && <B4CountPill value={group.hostSet} />}
             {group.ipSet && group.ipSet !== group.hostSet && (
@@ -227,7 +225,7 @@ export const GroupRow = memo<Props>(
           </Stack>
         </Box>
 
-        <Box sx={{ width: 100, flexShrink: 0 }}>
+        <Box sx={groupCellSx("source")}>
           <Tooltip title={deviceTip || ""} arrow placement="top">
             <Typography
               sx={{
@@ -246,33 +244,18 @@ export const GroupRow = memo<Props>(
           </Tooltip>
         </Box>
 
-        <Box sx={{ width: 120, flexShrink: 0 }}>
-          <B4MiniBars data={group.buckets} height={20} />
-        </Box>
-
-        <Box sx={{ width: 60, flexShrink: 0, textAlign: "right" }}>
-          <Typography
-            sx={{
-              fontFamily: fonts.mono,
-              fontSize: 12,
-              color: colors.text.primary,
-            }}
-          >
-            {group.packets}
-          </Typography>
-        </Box>
-
-        <Box sx={{ width: 48, flexShrink: 0, textAlign: "right" }}>
-          <Typography
-            sx={{
-              fontFamily: fonts.mono,
-              fontSize: 11,
-              color: colors.text.secondary,
-            }}
-          >
-            {formatRelativeShort(t, group.lastSeen, now)}
-          </Typography>
-        </Box>
+        <Tooltip
+          title={[
+            `${t("connections.aggregated.packets")}: ${group.packets}`,
+            `${t("connections.aggregated.seen")}: ${formatRelativeShort(t, group.lastSeen, now)}`,
+          ].join(" · ")}
+          arrow
+          placement="top"
+        >
+          <Box sx={groupCellSx("activity")}>
+            <B4MiniBars data={group.buckets} height={20} />
+          </Box>
+        </Tooltip>
       </Box>
     );
   },

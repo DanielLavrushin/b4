@@ -4,18 +4,26 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Security
+
+- Hosts on the internet could get b4's answers for its sets' domains and, where the router's firewall let them in, as on KeeneticOS, resolve any name through the router while **Intercept DNS over TCP** was on. Hosts on the provider's own network count as local until the LAN interfaces are selected in **Trusted DNS interfaces** under **Settings, Core, DNS**; where b4 runs behind another router, as in a MikroTik container, the sets' DNS options do not apply to clients on other subnets, and their DNS over TCP connections are closed, until the interface they arrive on is selected there. ([#725](https://github.com/DanielLavrushin/b4/pull/725), thanks [@ddark008](https://github.com/ddark008); [#724](https://github.com/DanielLavrushin/b4/issues/724))
+
+## [1.94.1] - 2026-11-30
+
 ### Added
 
 - A set group can be collapsed with the arrow on its header: in **Cards** it takes one cell that lists its sets, in **Table** one line. A group's header no longer shows the number of its sets.
+- Columns in the **Aggregated** and **Raw feed** views of the **Traffic** page can be resized by dragging the edge of a column header; a double-click on the edge restores the usual width, and the widths are remembered in the browser.
+
+### Changed
+
+- The **Aggregated** view of the **Traffic** page has no **Packets** and **Seen** columns: both numbers are in a tooltip on the **Activity** chart and in the detail pane, and a click on **Activity** sorts by packets.
 
 ### Fixed
 
 - When a settings change could not be written to the config file, on a full or read-only flash for example, b4 reported an error but already handled traffic with the unsaved settings, while the web interface kept showing the saved ones. The same happened to a strategy the **Watchdog** adopted. ([#729](https://github.com/DanielLavrushin/b4/pull/729), thanks [@vsolano9](https://github.com/vsolano9); [#594](https://github.com/DanielLavrushin/b4/issues/594))
 - The **DPI Detector** could name the provider of a larger surrounding network instead of the router's or a resolver's own, which the **Community** page then used, and after one failed provider lookup it could report port 53 as hijacked until b4 restarted. ([#727](https://github.com/DanielLavrushin/b4/pull/727), thanks [@RyoKusnadi](https://github.com/RyoKusnadi); [#685](https://github.com/DanielLavrushin/b4/issues/685))
-
-### Security
-
-- Hosts on the internet could get b4's answers for its sets' domains and, where the router's firewall let them in, as on KeeneticOS, resolve any name through the router while **Intercept DNS over TCP** was on. Hosts on the provider's own network count as local until the LAN interfaces are selected in **Trusted DNS interfaces** under **Settings, Core, DNS**; where b4 runs behind another router, as in a MikroTik container, the sets' DNS options do not apply to clients on other subnets, and their DNS over TCP connections are closed, until the interface they arrive on is selected there. ([#725](https://github.com/DanielLavrushin/b4/pull/725), thanks [@ddark008](https://github.com/ddark008); [#724](https://github.com/DanielLavrushin/b4/issues/724))
+- In the **Aggregated** view of the **Traffic** page, the **Domain** and **Destination** headers sat to the right of their columns, and in a list long enough to scroll so did the headers from **Set** to **Seen**.
 
 ## [1.94.0] - 2026-11-29
 
