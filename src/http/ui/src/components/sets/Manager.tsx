@@ -112,6 +112,7 @@ import {
   groupDrop,
   leanOf,
   nearestSlot,
+  parseCollapsed,
   rowLeans,
   setBlocks,
   settledCollapsed,
@@ -157,14 +158,7 @@ const NONE_COLLAPSED: ReadonlySet<string> = new Set();
 
 const loadCollapsed = (): ReadonlySet<string> | null => {
   try {
-    const stored: unknown = JSON.parse(
-      localStorage.getItem(COLLAPSED_STORAGE_KEY) ?? "[]",
-    );
-    return new Set(
-      Array.isArray(stored)
-        ? stored.filter((name): name is string => typeof name === "string")
-        : [],
-    );
+    return new Set(parseCollapsed(localStorage.getItem(COLLAPSED_STORAGE_KEY)));
   } catch {
     return null;
   }

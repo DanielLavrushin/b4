@@ -6,6 +6,7 @@ import {
   leanOf,
   nearestSlot,
   normalizeSetGroup,
+  parseCollapsed,
   parseSetsImport,
   rowLeans,
   setBlocks,
@@ -79,6 +80,13 @@ void test("a collapsed group shows its first set only and takes no set dropped n
   assert.equal(beside("b:yt c:yt d:dc e:dc x", "x", 1, 1), "b:yt c:yt x:dc d:dc e:dc");
   assert.equal(group("a b:yt c:yt d:dc e:dc", "d e", 1, "a b d e"), "a d:dc e:dc b:yt c:yt");
   assert.equal(group("a b:yt c:yt d:dc e:dc", "b c", 3, "a b d e"), "a d:dc e:dc b:yt c:yt");
+});
+
+void test("the stored list of collapsed groups keeps group names only", () => {
+  assert.deepEqual(parseCollapsed(null), []);
+  assert.deepEqual(parseCollapsed('["yt","",7,null,"dc"]'), ["yt", "dc"]);
+  assert.deepEqual(parseCollapsed('{"yt":true}'), []);
+  assert.throws(() => parseCollapsed("[yt"));
 });
 
 void test("collapsed names follow the groups the server has", () => {

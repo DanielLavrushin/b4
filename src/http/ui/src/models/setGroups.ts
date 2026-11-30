@@ -91,6 +91,15 @@ export function shownSets<T extends GroupedSet>(
   );
 }
 
+export function parseCollapsed(text: string | null): string[] {
+  const stored: unknown = JSON.parse(text ?? "[]");
+  return Array.isArray(stored)
+    ? stored.filter(
+        (name): name is string => typeof name === "string" && name !== "",
+      )
+    : [];
+}
+
 export interface GroupRename {
   id: string;
   from: string;
