@@ -71,30 +71,29 @@ func lookupASN(ctx context.Context, mark uint, ipStr string) asnInfo {
 		return asnInfo{}
 	}
 	asnCacheMu.Lock()
-	if info, ok := asnCache[ipStr]; ok {
-		asnCacheMu.Unlock()
+	info, cached := asnCache[ipStr]
+	asnCacheMu.Unlock()
+	if cached && info.Org != "" {
 		return info
 	}
-	asnCacheMu.Unlock()
 
-	info := asnInfo{}
-	origins, err := cymruTXT(ctx, mark, cymruName(ip))
-	if err == nil {
-		info.ASN, info.Country = asnorigin.Pick(origins)
-	}
-	if info.ASN != "" {
-		if desc, err := cymruTXT(ctx, mark, "AS"+info.ASN+".asn.cymru.com"); err == nil {
-			fields := strings.Split(desc[0], "|")
-			if len(fields) >= 5 {
-				info.Org = strings.TrimSpace(fields[4])
-			}
+	if !cached {
+		if origins, err := cymruTXT(ctx, mark, cymruName(ip)); err == nil {
+			info.ASN, info.Country = asnorigin.Pick(origins)
 		}
 	}
-	if info.Org != "" {
-		asnCacheMu.Lock()
-		asnCache[ipStr] = info
-		asnCacheMu.Unlock()
+	if info.ASN == "" {
+		return info
 	}
+	if desc, err := cymruTXT(ctx, mark, "AS"+info.ASN+".asn.cymru.com"); err == nil {
+		fields := strings.Split(desc[0], "|")
+		if len(fields) >= 5 {
+			info.Org = strings.TrimSpace(fields[4])
+		}
+	}
+	asnCacheMu.Lock()
+	asnCache[ipStr] = info
+	asnCacheMu.Unlock()
 	return info
 }
 

@@ -24,12 +24,15 @@ func txtAnswer(query []byte, txts []string) []byte {
 	return resp
 }
 
-func useCymruServer(t *testing.T, origins []string, description func() string) {
+func useCymruServer(t *testing.T, origins []string, description func() string) *atomic.Int32 {
 	t.Helper()
+	var originQueries atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		query, _ := io.ReadAll(r.Body)
 		answer := origins
-		if !bytes.Contains(query, []byte("\x06origin")) {
+		if bytes.Contains(query, []byte("\x06origin")) {
+			originQueries.Add(1)
+		} else {
 			desc := description()
 			if desc == "" {
 				http.Error(w, "timed out", http.StatusGatewayTimeout)
@@ -60,6 +63,7 @@ func useCymruServer(t *testing.T, origins []string, description func() string) {
 		asnCache = savedCache
 		asnCacheMu.Unlock()
 	})
+	return &originQueries
 }
 
 const (
@@ -84,9 +88,9 @@ func TestLookupASNTakesTheMostSpecificOriginInAnyOrder(t *testing.T) {
 	}
 }
 
-func TestLookupASNAsksForTheOrgAgainAfterItsLookupFailed(t *testing.T) {
+func TestLookupASNAsksOnlyForTheOrgAgainAfterItsLookupFailed(t *testing.T) {
 	var calls atomic.Int32
-	useCymruServer(t, []string{narrowOrigin}, func() string {
+	originQueries := useCymruServer(t, []string{narrowOrigin}, func() string {
 		if calls.Add(1) == 1 {
 			return ""
 		}
@@ -97,5 +101,8 @@ func TestLookupASNAsksForTheOrgAgainAfterItsLookupFailed(t *testing.T) {
 	}
 	if second := lookupASN(context.Background(), 0, "93.184.216.34"); second.Org != "EXAMPLE-NET, DE" {
 		t.Fatalf("second lookup = %+v: an empty org was kept, so a resolver on that network counts as hijacked until b4 restarts", second)
+	}
+	if n := originQueries.Load(); n != 1 {
+		t.Fatalf("the origin was asked %d times; the cached ASN must be kept while only the org is asked again", n)
 	}
 }
