@@ -4,6 +4,10 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Added
+
+- A set group can be collapsed with the arrow on its header: in **Cards** it takes one cell that lists its sets, in **Table** one line. A group's header no longer shows the number of its sets.
+
 ## [1.94.0] - 2026-11-29
 
 ### Added
