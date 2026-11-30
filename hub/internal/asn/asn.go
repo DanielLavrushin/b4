@@ -142,7 +142,7 @@ func (r *Resolver) resolve(ctx context.Context, network net.IP) Info {
 	if err != nil {
 		return info
 	}
-	info.ASN, info.Country = PickOrigin(origins)
+	info.ASN, info.Country = asnorigin.Pick(origins)
 	if info.ASN == "" {
 		return info
 	}
@@ -150,14 +150,6 @@ func (r *Resolver) resolve(ctx context.Context, network net.IP) Info {
 		info.Name = ParseDescription(desc[0])
 	}
 	return info
-}
-
-func PickOrigin(txts []string) (asn, country string) {
-	return asnorigin.Pick(txts)
-}
-
-func ParseOrigin(txt string) (asn, country string) {
-	return asnorigin.Parse(txt)
 }
 
 func ParseDescription(txt string) string {
