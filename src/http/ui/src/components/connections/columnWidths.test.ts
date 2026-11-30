@@ -23,6 +23,7 @@ import {
 import {
   GROUP_COLUMN_WIDTHS,
   RESIZABLE_GROUP_COLUMNS,
+  groupCellSx,
   groupColumnVars,
   groupRowMinWidth,
   savedSortColumn,
@@ -229,6 +230,13 @@ void test("restoring a column widened by its left edge at the scroll end keeps i
   const widened = nextScrollLeft("left", 790, 1626, 1926, 836);
   assert.equal(widened, 1090);
   assert.equal(nextScrollLeft("left", widened, 1926, 1626, 836), 790);
+});
+
+void test("an aggregated column narrowed below its content clips it instead of painting over the next column", () => {
+  for (const key of ["protocol", "set", "source", "activity"] as const) {
+    assert.equal(groupCellSx(key).overflow, "hidden", key);
+    assert.equal(groupCellSx(key).minWidth, 0, key);
+  }
 });
 
 void test("the Protocol header fits its column with the Russian label and the sort arrow", () => {

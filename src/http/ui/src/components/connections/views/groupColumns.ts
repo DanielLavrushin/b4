@@ -54,6 +54,8 @@ export const groupCellSx = (key: GroupColumnKey) => {
   return {
     width: `var(--col-${key}, ${GROUP_COLUMN_WIDTHS[key]}px)`,
     flexShrink: 0,
+    minWidth: 0,
+    overflow: "hidden",
   };
 };
 

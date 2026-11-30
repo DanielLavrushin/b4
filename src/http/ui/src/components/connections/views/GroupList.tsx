@@ -58,12 +58,14 @@ const SortHeader = ({
 }) => {
   const active = sortColumn === column;
   return (
-    <Box sx={{ display: "flex", alignItems: "center" }}>
+    <Box sx={{ display: "flex", alignItems: "center", minWidth: 0, overflow: "hidden" }}>
       <TableSortLabel
         active={active}
         direction={active && sortDirection ? sortDirection : "asc"}
         onClick={() => onSort(column)}
         sx={{
+          minWidth: 0,
+          maxWidth: "100%",
           userSelect: "none",
           color: `${colors.secondary} !important`,
           "&:hover": { color: `${colors.primary} !important` },
@@ -73,7 +75,7 @@ const SortHeader = ({
           },
         }}
       >
-        <Typography sx={{ color: "inherit", fontWeight: 600, fontSize: 14 }}>
+        <Typography noWrap sx={{ color: "inherit", fontWeight: 600, fontSize: 14, minWidth: 0 }}>
           {label}
         </Typography>
       </TableSortLabel>
@@ -189,7 +191,10 @@ export const GroupList = ({
             }}
           >
             {columns.map(({ key, label, edge }) => (
-              <Box key={key} sx={{ ...groupCellSx(key), position: "relative" }}>
+              <Box
+                key={key}
+                sx={{ ...groupCellSx(key), position: "relative", overflow: "visible" }}
+              >
                 <SortHeader
                   column={key}
                   label={label}
