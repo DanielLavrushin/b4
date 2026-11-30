@@ -188,11 +188,19 @@ void test("restoring one of two dragged raw feed columns keeps the other and the
 
 void test("a pinned raw feed column keeps its pin when the window changes and another column is dragged", () => {
   const first = applied({}, {}, "domain", 756);
-  const narrower = resizeRawColumn(first.dragged, first.pinned, "domain", 500, {
+  const narrower = resizeRawColumn(first.dragged, first.pinned, "set", 200, {
     ...MEASURED,
     protocol: 150,
   });
-  assert.deepEqual(narrower.pinned, { domain: null });
+  assert.deepEqual(narrower, {
+    dragged: { set: 200 },
+    pinned: { set: null },
+  });
+  assert.deepEqual(withWidths(first.pinned, narrower.pinned), {
+    timestamp: 110,
+    protocol: 276,
+    source: 230,
+  });
 });
 
 void test("without dragged columns the raw feed keeps its usual minimum width", () => {
