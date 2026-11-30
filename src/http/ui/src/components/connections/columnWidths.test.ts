@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  ColumnWidths,
+  MAX_COLUMN_WIDTH,
+  MIN_COLUMN_WIDTH,
+  parseWidths,
+  withWidths,
+} from "./columnWidths";
+import {
+  COLUMN_WIDTHS,
+  LAST_COLUMN_MIN_WIDTH,
+  RAW_COLUMNS,
+  TABLE_MIN_WIDTH,
+  tableMinWidth,
+} from "./rawTable";
+import { groupColumnVars, groupRowMinWidth } from "./views/groupColumns";
+
+const KEYS = ["domain", "source"];
+
+void test("saved widths that are broken, unknown or not numbers are dropped", () => {
+  assert.deepEqual(parseWidths(null, KEYS), {});
+  assert.deepEqual(parseWidths("{not json", KEYS), {});
+  assert.deepEqual(parseWidths("[300]", KEYS), {});
+  assert.deepEqual(
+    parseWidths('{"domain":320.4,"source":"90","other":500}', KEYS),
+    { domain: 320 },
+  );
+});
+
+void test("a saved or dragged width stays between the limits", () => {
+  assert.deepEqual(parseWidths('{"domain":1,"source":99999}', KEYS), {
+    domain: MIN_COLUMN_WIDTH,
+    source: MAX_COLUMN_WIDTH,
+  });
+  assert.deepEqual(withWidths({}, { domain: -50 }), {
+    domain: MIN_COLUMN_WIDTH,
+  });
+});
+
+void test("restoring a column removes only its width", () => {
+  assert.deepEqual(withWidths({ domain: 300, source: 90 }, { domain: null }), {
+    source: 90,
+  });
+});
+
+void test("a drag that pins the other raw feed columns keeps them and adds no width of its own", () => {
+  const pinned = withWidths(
+    { set: 150 },
+    { timestamp: 110, protocol: 144.2, source: 120, domain: 584 },
+  );
+  assert.deepEqual(pinned, {
+    set: 150,
+    timestamp: 110,
+    protocol: 144,
+    source: 120,
+    domain: 584,
+  });
+  const sum = 110 + 144 + 150 + 584 + 120;
+  assert.equal(tableMinWidth(pinned).xs, TABLE_MIN_WIDTH.xs);
+  assert.equal(tableMinWidth(pinned).lg, sum + LAST_COLUMN_MIN_WIDTH);
+});
+
+void test("without dragged columns the raw feed keeps its usual minimum width", () => {
+  assert.deepEqual(tableMinWidth({}), TABLE_MIN_WIDTH);
+});
+
+void test("a widened raw feed column scrolls the table instead of squeezing out the destination", () => {
+  const widths: ColumnWidths = { domain: 900, set: 300 };
+  const table = tableMinWidth(widths).lg;
+  const taken = COLUMN_WIDTHS.reduce<number>((sum, standard, i) => {
+    const width = widths[RAW_COLUMNS[i]] ?? standard;
+    if (typeof width === "number") return sum + width;
+    return width ? sum + (parseFloat(width) / 100) * table : sum;
+  }, 0);
+  assert.ok(table - taken >= LAST_COLUMN_MIN_WIDTH);
+});
+
+void test("the aggregated list reads a dragged width and falls back to the usual one", () => {
+  assert.deepEqual(groupColumnVars({ set: 200, domain: 400 }), {
+    "--col-set": "200px",
+    "--col-domain": "0 0 400px",
+  });
+  assert.deepEqual(groupColumnVars({}), {});
+});
+
+void test("the aggregated list is as wide as its columns need, 860 px with the usual ones", () => {
+  assert.equal(groupRowMinWidth({}), 860);
+  assert.equal(groupRowMinWidth({ set: 180 }), 910);
+  assert.equal(groupRowMinWidth({ set: 100, seen: 40 }), 822);
+  assert.equal(groupRowMinWidth({ domain: 1000 }), 860 - 118 + 1000);
+});

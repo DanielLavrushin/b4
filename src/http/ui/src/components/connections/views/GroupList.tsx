@@ -5,6 +5,16 @@ import { SortDirection } from "@common/SortableTableCell";
 import { GroupRow, ROW_HEIGHT } from "./GroupRow";
 import type { EnrichedGroup } from "@hooks/useConnectionGroups";
 import { useTranslation } from "react-i18next";
+import { ColumnResizer, useColumnWidths } from "../ColumnResizer";
+import {
+  GROUP_COLUMN_GAP,
+  GroupColumnKey,
+  RESIZABLE_GROUP_COLUMNS,
+  groupCellSx,
+  groupColumnVars,
+  groupRowMinWidth,
+  groupRowSx,
+} from "./groupColumns";
 
 export const AGG_SORT_COLUMNS = [
   "protocol",
@@ -34,7 +44,6 @@ interface Props {
 
 const OVERSCAN = 6;
 const HEADER_HEIGHT = 32;
-const MIN_ROW_WIDTH = 860;
 
 const SortHeader = ({
   column,
@@ -99,6 +108,40 @@ export const GroupList = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [containerHeight, setContainerHeight] = useState(600);
+  const { widths, setWidths } = useColumnWidths(
+    "b4_connections_agg_columns",
+    RESIZABLE_GROUP_COLUMNS,
+  );
+  const rowMinWidth = groupRowMinWidth(widths);
+  const columns: {
+    key: GroupColumnKey;
+    label: string;
+    edge?: "left" | "right";
+    align?: "right";
+  }[] = [
+    { key: "protocol", label: t("connections.table.protocol"), edge: "right" },
+    { key: "domain", label: t("connections.table.domain"), edge: "right" },
+    { key: "destination", label: t("connections.table.destination") },
+    { key: "set", label: t("connections.table.set"), edge: "left" },
+    { key: "source", label: t("connections.table.source"), edge: "left" },
+    {
+      key: "activity",
+      label: t("connections.aggregated.activity"),
+      edge: "left",
+    },
+    {
+      key: "packets",
+      label: t("connections.aggregated.packets"),
+      edge: "left",
+      align: "right",
+    },
+    {
+      key: "seen",
+      label: t("connections.aggregated.seen"),
+      edge: "left",
+      align: "right",
+    },
+  ];
 
   const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
   const visibleCount = Math.ceil(containerHeight / ROW_HEIGHT) + OVERSCAN * 2;
@@ -122,6 +165,7 @@ export const GroupList = ({
 
   return (
     <Box
+      style={groupColumnVars(widths)}
       sx={{
         flex: 1,
         minWidth: 0,
@@ -133,12 +177,9 @@ export const GroupList = ({
     >
       <Box
         sx={{
+          ...groupRowSx,
           height: HEADER_HEIGHT,
-          minWidth: MIN_ROW_WIDTH,
-          display: "flex",
-          alignItems: "center",
-          gap: 1.5,
-          px: 2,
+          minWidth: rowMinWidth,
           borderBottom: `2px solid ${colors.border.default}`,
           bgcolor: colors.background.paper,
           color: colors.secondary,
@@ -148,76 +189,34 @@ export const GroupList = ({
           zIndex: 1,
         }}
       >
-        <Box sx={{ width: 170, flexShrink: 0 }}>
-          <SortHeader
-            column="protocol"
-            label={t("connections.table.protocol")}
-            sortColumn={sortColumn}
-            sortDirection={sortDirection}
-            onSort={onSort}
-          />
-        </Box>
-        <Box sx={{ flex: 2, minWidth: 0 }}>
-          <SortHeader
-            column="domain"
-            label={t("connections.table.domain")}
-            sortColumn={sortColumn}
-            sortDirection={sortDirection}
-            onSort={onSort}
-          />
-        </Box>
-        <Box sx={{ flex: 1.5, minWidth: 0 }}>
-          <SortHeader
-            column="destination"
-            label={t("connections.table.destination")}
-            sortColumn={sortColumn}
-            sortDirection={sortDirection}
-            onSort={onSort}
-          />
-        </Box>
-        <Box sx={{ width: 130, flexShrink: 0 }}>
-          <SortHeader
-            column="set"
-            label={t("connections.table.set")}
-            sortColumn={sortColumn}
-            sortDirection={sortDirection}
-            onSort={onSort}
-          />
-        </Box>
-        <Box sx={{ width: 100, flexShrink: 0 }}>
-          <SortHeader
-            column="source"
-            label={t("connections.table.source")}
-            sortColumn={sortColumn}
-            sortDirection={sortDirection}
-            onSort={onSort}
-          />
-        </Box>
-        <Box sx={{ width: 120, flexShrink: 0 }}>
-          <Typography sx={{ color: colors.secondary, fontWeight: 600, fontSize: 14 }}>
-            {t("connections.aggregated.activity")}
-          </Typography>
-        </Box>
-        <Box sx={{ width: 60, flexShrink: 0 }}>
-          <SortHeader
-            column="packets"
-            label={t("connections.aggregated.packets")}
-            sortColumn={sortColumn}
-            sortDirection={sortDirection}
-            onSort={onSort}
-            align="right"
-          />
-        </Box>
-        <Box sx={{ width: 48, flexShrink: 0 }}>
-          <SortHeader
-            column="seen"
-            label={t("connections.aggregated.seen")}
-            sortColumn={sortColumn}
-            sortDirection={sortDirection}
-            onSort={onSort}
-            align="right"
-          />
-        </Box>
+        {columns.map(({ key, label, edge, align }) => (
+          <Box key={key} sx={{ ...groupCellSx(key), position: "relative" }}>
+            {key === "activity" ? (
+              <Typography
+                sx={{ color: colors.secondary, fontWeight: 600, fontSize: 14 }}
+              >
+                {label}
+              </Typography>
+            ) : (
+              <SortHeader
+                column={key}
+                label={label}
+                sortColumn={sortColumn}
+                sortDirection={sortDirection}
+                onSort={onSort}
+                align={align}
+              />
+            )}
+            {edge && (
+              <ColumnResizer
+                edge={edge}
+                outset={GROUP_COLUMN_GAP}
+                label={t("connections.table.resizeColumn", { column: label })}
+                onResize={(width, save) => setWidths({ [key]: width }, save)}
+              />
+            )}
+          </Box>
+        ))}
       </Box>
 
       <Box
@@ -225,7 +224,7 @@ export const GroupList = ({
         onScroll={handleScroll}
         sx={{
           flex: 1,
-          minWidth: MIN_ROW_WIDTH,
+          minWidth: rowMinWidth,
           overflowY: "auto",
           overflowX: "hidden",
           bgcolor: colors.background.dark,

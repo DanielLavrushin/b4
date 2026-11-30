@@ -1,5 +1,6 @@
 import type { ParsedLog } from "../../hooks/useDomainActions";
 import type { AsnLabels } from "../../utils/asn";
+import type { ColumnWidths } from "./columnWidths";
 
 export const ROW_HEIGHT = 41;
 const OVERSCAN = 5;
@@ -12,6 +13,31 @@ export const COLUMN_WIDTHS: (number | string | undefined)[] = [
   undefined,
 ];
 export const TABLE_MIN_WIDTH = { xs: 1420, lg: 980 };
+export const RAW_COLUMNS = [
+  "timestamp",
+  "protocol",
+  "set",
+  "domain",
+  "source",
+  "destination",
+] as const;
+export const RESIZABLE_RAW_COLUMNS = RAW_COLUMNS.slice(0, -1);
+export const LAST_COLUMN_MIN_WIDTH = 200;
+
+export function tableMinWidth(widths: ColumnWidths): { xs: number; lg: number } {
+  let fixed = LAST_COLUMN_MIN_WIDTH;
+  let share = 0;
+  COLUMN_WIDTHS.forEach((standard, i) => {
+    const width = widths[RAW_COLUMNS[i]] ?? standard;
+    if (typeof width === "number") fixed += width;
+    else if (width) share += parseFloat(width) / 100;
+  });
+  const needed = Math.ceil(fixed / (1 - share));
+  return {
+    xs: Math.max(TABLE_MIN_WIDTH.xs, needed),
+    lg: Math.max(TABLE_MIN_WIDTH.lg, needed),
+  };
+}
 
 interface RowInputs {
   log: ParsedLog;

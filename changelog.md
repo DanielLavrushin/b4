@@ -4,6 +4,14 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Columns in the **Aggregated** and **Raw feed** views of the **Traffic** page can be resized by dragging the edge of a column header; a double-click on the edge restores the usual width, and the widths are remembered in the browser.
+
+### Fixed
+
+- In the **Aggregated** view of the **Traffic** page, the **Domain** and **Destination** headers sat to the right of their columns.
+
 ## [1.94.0] - 2026-11-29
 
 ### Added
