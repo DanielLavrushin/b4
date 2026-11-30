@@ -562,13 +562,6 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
     return { escalatesTo, escalatedFrom };
   }, [sets]);
 
-  const handleEscalationHover = useCallback((setId: string | null) => {
-    setHighlightedSetId(setId);
-    if (setId) {
-      const el = cardRefs.current.get(setId);
-      el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
-  }, []);
 
   const handleEscalationClick = useCallback(
     (setId: string) => {
@@ -605,6 +598,27 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
   const shown = useMemo(
     () => shownSets(visibleBlocks, collapsed),
     [visibleBlocks, collapsed],
+  );
+  const standIn = useMemo(
+    () =>
+      new Map(
+        visibleBlocks.flatMap((block) =>
+          collapsed.has(block.group)
+            ? block.sets.slice(1).map((set) => [set.id, block.sets[0].id])
+            : [],
+        ),
+      ),
+    [visibleBlocks, collapsed],
+  );
+  const handleEscalationHover = useCallback(
+    (setId: string | null) => {
+      setHighlightedSetId(setId);
+      if (setId) {
+        const el = cardRefs.current.get(standIn.get(setId) ?? setId);
+        el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    },
+    [standIn],
   );
   const groupNames = useMemo(
     () => [...new Set(sets.map((s) => s.group ?? "").filter(Boolean))],
@@ -972,6 +986,8 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
     const index = sets.findIndex((s) => s.id === set.id);
     const grouped = block.group !== "";
     const folded = collapsed.has(block.group);
+    const lit =
+      folded && block.sets.some((s) => s.id === highlightedSetId);
     const groupHeader =
       grouped && position === 0
         ? (handleProps: HandleProps) => (
@@ -982,6 +998,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
               selectionMode={selectionMode}
               band={table ? TABLE_BAND_ROOM : undefined}
               collapsed={folded}
+              highlighted={lit}
               members={table && folded ? block.sets : undefined}
               handleProps={handleProps}
               onToggleCollapsed={
@@ -1051,6 +1068,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
               {!table && (
                 <SetGroupCollapsed
                   sets={block.sets}
+                  highlighted={lit}
                   onExpand={() => changeCollapsed(block.group)}
                 />
               )}

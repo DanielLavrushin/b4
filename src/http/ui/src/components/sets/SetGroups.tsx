@@ -54,6 +54,7 @@ interface SetGroupHeaderProps {
   selectionMode: boolean;
   band?: number;
   collapsed?: boolean;
+  highlighted?: boolean;
   members?: GroupMember[];
   handleProps?: React.HTMLAttributes<HTMLDivElement>;
   onToggleCollapsed?: () => void;
@@ -76,6 +77,7 @@ export const SetGroupHeader = ({
   selectionMode,
   band,
   collapsed = false,
+  highlighted = false,
   members,
   handleProps,
   onToggleCollapsed,
@@ -251,7 +253,9 @@ export const SetGroupHeader = ({
           alignItems: "center",
           bgcolor: colors.background.dark,
           borderTop: `1px solid ${colors.border.light}`,
-          boxShadow: `inset 3px 0 0 ${colors.secondary}`,
+          boxShadow: highlighted
+            ? `inset 0 0 0 1px ${colors.secondary}, inset 3px 0 0 ${colors.secondary}`
+            : `inset 3px 0 0 ${colors.secondary}`,
         }}
       >
         <Box role="cell" sx={cell("handle", { justifyContent: "center" })}>
@@ -337,10 +341,15 @@ const COLLAPSED_LINES = 4;
 
 interface SetGroupCollapsedProps {
   sets: GroupMember[];
+  highlighted?: boolean;
   onExpand: () => void;
 }
 
-export const SetGroupCollapsed = ({ sets, onExpand }: SetGroupCollapsedProps) => {
+export const SetGroupCollapsed = ({
+  sets,
+  highlighted = false,
+  onExpand,
+}: SetGroupCollapsedProps) => {
   const named =
     sets.length > COLLAPSED_LINES ? sets.slice(0, COLLAPSED_LINES - 1) : sets;
   const rest = sets.length - named.length;
@@ -364,6 +373,9 @@ export const SetGroupCollapsed = ({ sets, onExpand }: SetGroupCollapsedProps) =>
         border: `1px solid ${colors.border.default}`,
         borderRadius: radius.md,
         transition: "border-color 0.2s ease",
+        boxShadow: highlighted
+          ? `0 0 0 2px ${colors.secondary}, 0 8px 24px ${colors.accent.primary}`
+          : undefined,
         "&:hover": { borderColor: colors.secondary },
       }}
     >
