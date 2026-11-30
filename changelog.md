@@ -11,6 +11,7 @@ All notable changes to b4 are recorded in this file.
 ### Fixed
 
 - When a settings change could not be written to the config file, on a full or read-only flash for example, b4 reported an error but already handled traffic with the unsaved settings, while the web interface kept showing the saved ones. The same happened to a strategy the **Watchdog** adopted. ([#729](https://github.com/DanielLavrushin/b4/pull/729), thanks [@vsolano9](https://github.com/vsolano9); [#594](https://github.com/DanielLavrushin/b4/issues/594))
+- The **DPI Detector** could name the provider of a larger surrounding network instead of the router's or a resolver's own, which the **Community** page then used, and after one failed provider lookup it could report port 53 as hijacked until b4 restarted. ([#727](https://github.com/DanielLavrushin/b4/pull/727), thanks [@RyoKusnadi](https://github.com/RyoKusnadi); [#685](https://github.com/DanielLavrushin/b4/issues/685))
 
 ## [1.94.0] - 2026-11-29
 
