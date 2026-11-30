@@ -22,9 +22,7 @@ func saveCollectedFeaturesOff(t *testing.T, r *lifetimeRig) {
 		}
 		next.Sets[i] = &off
 	}
-	if err := r.p.UpdateConfig(&next); err != nil {
-		t.Fatal(err)
-	}
+	r.p.UpdateConfig(&next)
 }
 
 func TestTurningCollectedIPsOffLeavesTheFirewallAndMatcherToTheSave(t *testing.T) {
@@ -154,9 +152,7 @@ func TestTurningCollectedIPsBackOnInstallsThePool(t *testing.T) {
 	r.sweep(6 * time.Second)
 	installs := r.installs
 	n := *on
-	if err := r.p.UpdateConfig(&n); err != nil {
-		t.Fatal(err)
-	}
+	r.p.UpdateConfig(&n)
 	r.sweep(7 * time.Second)
 	if r.installs != installs+1 || len(r.lastView(t)) != 1 || !r.consumerMatches("1.2.3.4") {
 		t.Fatalf("turning Use collected IPs back on did not install the address still pooled: installs %d -> %d, view=%v", installs, r.installs, r.lastView(t))

@@ -1013,9 +1013,7 @@ func TestAClientHelloInFlightDuringAReloadIsRefusedOnlyByAFilterThatStands(t *te
 				if tc.sets != nil {
 					next := cfg.Clone()
 					next.Sets = tc.sets
-					if err := pool.UpdateConfig(next); err != nil {
-						t.Fatal(err)
-					}
+					pool.UpdateConfig(next)
 					escalate()
 				}
 				if newMatcher {

@@ -24,9 +24,7 @@ func TestStopCollectedWaitsForTheInstallInFlight(t *testing.T) {
 		return nil
 	})
 	n := *w.getConfig()
-	if err := p.UpdateConfig(&n); err != nil {
-		t.Fatal(err)
-	}
+	p.UpdateConfig(&n)
 	p.configMu.Lock()
 	p.collected = map[netip.Addr]collectedCandidate{netip.MustParseAddr("203.0.113.7"): {setID: "producer", at: time.Now()}}
 	p.configMu.Unlock()

@@ -29,14 +29,7 @@ func (ds *DiscoverySuite) testPresetInternal(preset ConfigPreset) CheckResult {
 	di := DomainInput{Domain: ds.Domain, CheckURL: ds.CheckURL}
 	testConfig := ds.buildTestConfig(preset)
 
-	if err := ds.applyPoolConfig(testConfig); err != nil {
-		log.DiscoveryLogf("    → FAILED (config error: %v)", err)
-		return CheckResult{
-			Domain: ds.Domain,
-			Status: CheckStatusFailed,
-			Error:  err.Error(),
-		}
-	}
+	ds.applyPoolConfig(testConfig)
 
 	time.Sleep(time.Duration(ds.cfg.System.Checker.ConfigPropagateMs) * time.Millisecond)
 
@@ -126,20 +119,7 @@ func (ds *DiscoverySuite) testPresetAllDomains(preset ConfigPreset) map[string]C
 
 	testConfig := ds.buildTestConfigMulti(preset)
 
-	if err := ds.applyPoolConfig(testConfig); err != nil {
-		log.DiscoveryLogf("    → FAILED (config error: %v)", err)
-		for _, di := range domains {
-			results[di.Domain] = CheckResult{
-				Domain: di.Domain,
-				Status: CheckStatusFailed,
-				Error:  err.Error(),
-			}
-		}
-		ds.CheckSuite.mu.Lock()
-		ds.CompletedChecks += len(domains)
-		ds.CheckSuite.mu.Unlock()
-		return results
-	}
+	ds.applyPoolConfig(testConfig)
 
 	time.Sleep(time.Duration(ds.cfg.System.Checker.ConfigPropagateMs) * time.Millisecond)
 

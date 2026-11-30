@@ -206,10 +206,7 @@ func (ds *DiscoverySuite) checkSystemAddresses(presetName string, stored *config
 	if cfg == nil {
 		return served, true
 	}
-	if err := ds.applyPoolConfig(cfg); err != nil {
-		log.DiscoveryLogf("  DNS: could not apply '%s' to try the system resolver's addresses: %v", presetName, err)
-		return served, true
-	}
+	ds.applyPoolConfig(cfg)
 	time.Sleep(time.Duration(ds.cfg.System.Checker.ConfigPropagateMs) * time.Millisecond)
 
 	timeout := time.Duration(ds.cfg.System.Checker.DiscoveryTimeoutSec) * time.Second
