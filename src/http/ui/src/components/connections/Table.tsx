@@ -21,12 +21,13 @@ import { AsnLabels, stripPort } from "@utils";
 import { ParsedLog } from "@b4.connections";
 import { useTranslation } from "react-i18next";
 import { ColumnResizer, useColumnWidths } from "./ColumnResizer";
-import type { WidthChanges } from "./columnWidths";
+import type { ColumnWidths } from "./columnWidths";
 import {
   COLUMN_WIDTHS,
   RAW_COLUMNS,
   RESIZABLE_RAW_COLUMNS,
   ROW_HEIGHT,
+  resizeRawColumn,
   sameRow,
   tableMinWidth,
   visibleRange,
@@ -302,21 +303,30 @@ export const DomainsTable = ({
   const [scrollTop, setScrollTop] = useState(0);
   const [containerHeight, setContainerHeight] = useState(600);
   const headRow = useRef<HTMLTableRowElement>(null);
-  const { widths, setWidths } = useColumnWidths(
+  const dragged = useColumnWidths(
     "b4_connections_raw_columns",
     RESIZABLE_RAW_COLUMNS,
   );
+  const pinned = useColumnWidths(
+    "b4_connections_raw_pins",
+    RESIZABLE_RAW_COLUMNS,
+  );
+  const widths = { ...pinned.widths, ...dragged.widths };
   const resize = (column: string, width: number | null, save: boolean) => {
-    const changes: WidthChanges = {};
-    if (width !== null) {
-      RESIZABLE_RAW_COLUMNS.forEach((key, i) => {
-        const cell = headRow.current?.children[i];
-        if (cell && widths[key] === undefined) {
-          changes[key] = cell.getBoundingClientRect().width;
-        }
-      });
-    }
-    setWidths({ ...changes, [column]: width }, save);
+    const measured: ColumnWidths = {};
+    RESIZABLE_RAW_COLUMNS.forEach((key, i) => {
+      const cell = headRow.current?.children[i];
+      if (cell) measured[key] = cell.getBoundingClientRect().width;
+    });
+    const next = resizeRawColumn(
+      dragged.widths,
+      pinned.widths,
+      column,
+      width,
+      measured,
+    );
+    dragged.setWidths(next.dragged, save);
+    pinned.setWidths(next.pinned, save);
   };
   const headers: [SortColumn, string][] = [
     ["timestamp", t("connections.table.time")],

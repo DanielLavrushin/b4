@@ -17,6 +17,7 @@ import {
   LAST_COLUMN_MIN_WIDTH,
   RAW_COLUMNS,
   TABLE_MIN_WIDTH,
+  resizeRawColumn,
   tableMinWidth,
 } from "./rawTable";
 import { groupColumnVars, groupRowMinWidth } from "./views/groupColumns";
@@ -126,6 +127,64 @@ void test("a drag that pins the other raw feed columns keeps them and adds no wi
   const sum = 110 + 144 + 150 + 584 + 120;
   assert.equal(tableMinWidth(pinned).xs, TABLE_MIN_WIDTH.xs);
   assert.equal(tableMinWidth(pinned).lg, sum + LAST_COLUMN_MIN_WIDTH);
+});
+
+const MEASURED = {
+  timestamp: 110,
+  protocol: 276,
+  set: 276,
+  domain: 736,
+  source: 230,
+};
+
+const applied = (
+  dragged: ColumnWidths,
+  pinned: ColumnWidths,
+  column: string,
+  width: number | null,
+) => {
+  const next = resizeRawColumn(dragged, pinned, column, width, MEASURED);
+  return {
+    dragged: withWidths(dragged, next.dragged),
+    pinned: withWidths(pinned, next.pinned),
+  };
+};
+
+void test("dragging a raw feed column pins the others where they are, apart from the dragged one", () => {
+  assert.deepEqual(applied({}, {}, "domain", 756), {
+    dragged: { domain: 756 },
+    pinned: { timestamp: 110, protocol: 276, set: 276, source: 230 },
+  });
+});
+
+void test("restoring the only dragged raw feed column releases every pin", () => {
+  const after = applied({}, {}, "domain", 756);
+  assert.deepEqual(applied(after.dragged, after.pinned, "domain", null), {
+    dragged: {},
+    pinned: {},
+  });
+});
+
+void test("restoring one of two dragged raw feed columns keeps the other and the pins", () => {
+  const first = applied({}, {}, "domain", 756);
+  const second = applied(first.dragged, first.pinned, "set", 200);
+  assert.deepEqual(second, {
+    dragged: { domain: 756, set: 200 },
+    pinned: { timestamp: 110, protocol: 276, source: 230 },
+  });
+  assert.deepEqual(applied(second.dragged, second.pinned, "domain", null), {
+    dragged: { set: 200 },
+    pinned: { timestamp: 110, protocol: 276, source: 230 },
+  });
+});
+
+void test("a pinned raw feed column keeps its pin when the window changes and another column is dragged", () => {
+  const first = applied({}, {}, "domain", 756);
+  const narrower = resizeRawColumn(first.dragged, first.pinned, "domain", 500, {
+    ...MEASURED,
+    protocol: 150,
+  });
+  assert.deepEqual(narrower.pinned, { domain: null });
 });
 
 void test("without dragged columns the raw feed keeps its usual minimum width", () => {
