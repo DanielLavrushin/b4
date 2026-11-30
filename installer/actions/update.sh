@@ -153,6 +153,14 @@ _update_restart_b4() {
     fi
 }
 
+_update_stash_current() {
+    stash_binary "$existing_bin" "$backup_bin" && return 0
+    rm -f "$_newbin" 2>/dev/null || true
+    log_err "Could not move the current binary aside"
+    _update_restart_b4
+    exit 1
+}
+
 action_update() {
     target_ver="$1"
     force_arch="$2"
@@ -301,9 +309,10 @@ action_update() {
     if [ -n "$B4_LOCAL_ARCHIVE" ] && [ "$B4_LOCAL_ARCHIVE_OWNED" = "1" ]; then
         rm -f "$B4_LOCAL_ARCHIVE" 2>/dev/null || true
     fi
+    [ -n "$B4_LOCAL_ARCHIVE" ] || rm -f "$archive_path" 2>/dev/null || true
 
     bin_dir=$(dirname "$existing_bin")
-    ensure_bin_space "$bin_dir" "${TEMP_DIR}/${BINARY_NAME}" || exit 1
+    ensure_bin_space "$bin_dir" "${TEMP_DIR}/${BINARY_NAME}" "$existing_bin" || exit 1
 
     saved_cmdline=$(b4_running_cmdline 2>/dev/null || true)
     [ -n "$saved_cmdline" ] && log_info "Running command line: ${saved_cmdline}"
@@ -319,25 +328,25 @@ action_update() {
         exit 1
     }
 
+    ts=$(date '+%Y%m%d_%H%M%S')
+    backup_bin="${B4_BIN_STASH_DIR}/$(basename "$existing_bin").backup.${ts}"
     _newbin="${existing_bin}.new.$$"
     rm -f "${existing_bin}".new.* 2>/dev/null || true
+
+    if [ "$B4_BIN_STASH_DIR" != "$bin_dir" ]; then
+        _update_stash_current
+    fi
     if ! { mv "${TEMP_DIR}/${BINARY_NAME}" "$_newbin" 2>/dev/null || cp "${TEMP_DIR}/${BINARY_NAME}" "$_newbin"; } ||
         ! chmod +x "$_newbin"; then
         rm -f "$_newbin" 2>/dev/null || true
         log_err "Failed to stage the new binary in ${bin_dir}"
+        _restore_stash || true
         _update_restart_b4
         exit 1
     fi
-
-    ts=$(date '+%Y%m%d_%H%M%S')
-    backup_bin="${existing_bin}.backup.${ts}"
-
-    stash_binary "$existing_bin" "$backup_bin" || {
-        rm -f "$_newbin" 2>/dev/null || true
-        log_err "Could not move the current binary aside"
-        _update_restart_b4
-        exit 1
-    }
+    if [ "$B4_BIN_STASH_DIR" = "$bin_dir" ]; then
+        _update_stash_current
+    fi
 
     update_failed=0
     mv -f "$_newbin" "$existing_bin" || {
@@ -353,7 +362,7 @@ action_update() {
     if [ "$update_failed" -eq 0 ] && "$existing_bin" --version >/dev/null 2>&1; then
         new_ver=$("$existing_bin" --version 2>&1 | head -1)
         log_ok "Updated to: ${new_ver}"
-        rm -f "$backup_bin" 2>/dev/null || true
+        drop_stash
     else
         if [ "$update_failed" -eq 0 ]; then
             log_warn "Updated binary failed version check"
