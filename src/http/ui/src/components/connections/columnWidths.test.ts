@@ -99,6 +99,12 @@ void test("a saved or dragged width stays between the limits", () => {
   });
 });
 
+void test("a raw feed column measured on an 8K screen is pinned at its real width", () => {
+  const table = 7680 - 290;
+  const domain = Math.round(table * 0.32);
+  assert.deepEqual(withWidths({}, { domain }), { domain });
+});
+
 void test("restoring a column removes only its width", () => {
   assert.deepEqual(withWidths({ domain: 300, source: 90 }, { domain: null }), {
     source: 90,
