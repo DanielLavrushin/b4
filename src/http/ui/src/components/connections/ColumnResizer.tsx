@@ -1,9 +1,11 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Box } from "@mui/material";
 import { colors } from "@design";
 import {
   ColumnWidths,
   ColumnDrag,
+  MAX_COLUMN_WIDTH,
+  MIN_COLUMN_WIDTH,
   WidthChanges,
   beginDrag,
   endDrag,
@@ -54,10 +56,18 @@ export const ColumnResizer = ({
 }: ColumnResizerProps) => {
   const drag = useRef<ColumnDrag | null>(null);
   const lastTap = useRef(0);
+  const handle = useRef<HTMLDivElement>(null);
   const grows = edge === "right" ? 1 : -1;
 
-  const columnWidth = (handle: HTMLElement): number =>
-    handle.parentElement?.getBoundingClientRect().width ?? 0;
+  const columnWidth = (el: HTMLElement): number =>
+    el.parentElement?.getBoundingClientRect().width ?? 0;
+
+  const announce = () => {
+    const el = handle.current;
+    if (el) el.setAttribute("aria-valuenow", String(Math.round(columnWidth(el))));
+  };
+
+  useLayoutEffect(announce, []);
 
   const finish = () => {
     const width = drag.current ? endDrag(drag.current) : null;
@@ -66,8 +76,11 @@ export const ColumnResizer = ({
 
   return (
     <Box
+      ref={handle}
       role="separator"
       aria-orientation="vertical"
+      aria-valuemin={MIN_COLUMN_WIDTH}
+      aria-valuemax={MAX_COLUMN_WIDTH}
       aria-label={label}
       title={label}
       tabIndex={0}
@@ -106,7 +119,9 @@ export const ColumnResizer = ({
         if (width === undefined) return;
         e.preventDefault();
         onResize(width, true);
+        requestAnimationFrame(announce);
       }}
+      onFocus={announce}
       sx={{
         position: "absolute",
         top: 0,
