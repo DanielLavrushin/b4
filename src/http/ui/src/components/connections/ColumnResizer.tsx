@@ -3,9 +3,12 @@ import { Box } from "@mui/material";
 import { colors } from "@design";
 import {
   ColumnWidths,
+  ColumnDrag,
   WidthChanges,
-  isDrag,
+  beginDrag,
+  endDrag,
   parseWidths,
+  trackDrag,
   withWidths,
 } from "./columnWidths";
 
@@ -49,18 +52,16 @@ export const ColumnResizer = ({
   outset = 0,
   onResize,
 }: ColumnResizerProps) => {
-  const drag = useRef({ x: 0, width: 0, held: false, moved: false });
+  const drag = useRef<ColumnDrag | null>(null);
   const lastTap = useRef(0);
   const grows = edge === "right" ? 1 : -1;
 
   const columnWidth = (handle: HTMLElement): number =>
     handle.parentElement?.getBoundingClientRect().width ?? 0;
 
-  const draggedWidth = (x: number): number | null => {
-    const from = drag.current;
-    if (!from.held) return null;
-    if (isDrag(x - from.x)) from.moved = true;
-    return from.moved ? from.width + grows * (x - from.x) : null;
+  const finish = () => {
+    const width = drag.current ? endDrag(drag.current) : null;
+    if (width !== null) onResize(width, true);
   };
 
   return (
@@ -72,33 +73,34 @@ export const ColumnResizer = ({
       tabIndex={0}
       onClick={(e) => {
         e.stopPropagation();
-        if (drag.current.moved) return;
+        if (drag.current?.moved) return;
         const again = e.timeStamp - lastTap.current < DOUBLE_TAP_MS;
         lastTap.current = again ? 0 : e.timeStamp;
         if (again) onResize(null, true);
       }}
       onPointerDown={(e) => {
+        const started = beginDrag(
+          e.button,
+          e.clientX,
+          columnWidth(e.currentTarget),
+        );
+        if (!started) return;
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = {
-          x: e.clientX,
-          width: columnWidth(e.currentTarget),
-          held: true,
-          moved: false,
-        };
+        drag.current = started;
       }}
       onPointerMove={(e) => {
-        const width = draggedWidth(e.clientX);
-        if (width !== null) onResize(width, false);
+        const held = drag.current;
+        if (held && trackDrag(held, e.clientX, grows)) {
+          onResize(held.last, false);
+        }
       }}
       onPointerUp={(e) => {
-        const width = draggedWidth(e.clientX);
-        drag.current.held = false;
-        if (width !== null) onResize(width, true);
+        if (drag.current) trackDrag(drag.current, e.clientX, grows);
+        finish();
       }}
-      onPointerCancel={() => {
-        drag.current.held = false;
-      }}
+      onPointerCancel={finish}
+      onLostPointerCapture={finish}
       onKeyDown={(e) => {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
         e.preventDefault();

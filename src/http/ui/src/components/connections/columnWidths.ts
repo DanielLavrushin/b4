@@ -8,7 +8,37 @@ export const DRAG_THRESHOLD = 4;
 export const isDrag = (travel: number): boolean =>
   Math.abs(travel) >= DRAG_THRESHOLD;
 
-export const clampWidth =(width: number): number =>
+export interface ColumnDrag {
+  x: number;
+  width: number;
+  last: number;
+  held: boolean;
+  moved: boolean;
+}
+
+export function beginDrag(
+  button: number,
+  x: number,
+  width: number,
+): ColumnDrag | null {
+  if (button !== 0) return null;
+  return { x, width, last: width, held: true, moved: false };
+}
+
+export function trackDrag(drag: ColumnDrag, x: number, grows: 1 | -1): boolean {
+  if (!drag.held) return false;
+  if (isDrag(x - drag.x)) drag.moved = true;
+  if (drag.moved) drag.last = drag.width + grows * (x - drag.x);
+  return drag.moved;
+}
+
+export function endDrag(drag: ColumnDrag): number | null {
+  const width = drag.held && drag.moved ? drag.last : null;
+  drag.held = false;
+  return width;
+}
+
+export const clampWidth = (width: number): number =>
   Math.round(Math.min(MAX_COLUMN_WIDTH, Math.max(MIN_COLUMN_WIDTH, width)));
 
 export function parseWidths(

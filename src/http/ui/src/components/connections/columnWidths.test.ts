@@ -4,8 +4,11 @@ import {
   ColumnWidths,
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
+  beginDrag,
+  endDrag,
   isDrag,
   parseWidths,
+  trackDrag,
   withWidths,
 } from "./columnWidths";
 import {
@@ -25,6 +28,45 @@ void test("a hand that shakes by a pixel or two during a click is not dragging",
   assert.equal(isDrag(-3), false);
   assert.equal(isDrag(4), true);
   assert.equal(isDrag(-40), true);
+});
+
+void test("only the primary button starts a drag", () => {
+  assert.equal(beginDrag(2, 100, 300), null);
+  assert.equal(beginDrag(1, 100, 300), null);
+  assert.deepEqual(beginDrag(0, 100, 300), {
+    x: 100,
+    width: 300,
+    last: 300,
+    held: true,
+    moved: false,
+  });
+});
+
+void test("a drag grows a column from its right edge and shrinks it from its left", () => {
+  const right = beginDrag(0, 100, 300);
+  const left = beginDrag(0, 100, 300);
+  assert.ok(right && left);
+  assert.equal(trackDrag(right, 150, 1), true);
+  assert.equal(trackDrag(left, 150, -1), true);
+  assert.equal(endDrag(right), 350);
+  assert.equal(endDrag(left), 250);
+});
+
+void test("a drag that is cancelled or loses the pointer keeps the width on screen and stops", () => {
+  const drag = beginDrag(0, 100, 300);
+  assert.ok(drag);
+  trackDrag(drag, 160, 1);
+  assert.equal(endDrag(drag), 360);
+  assert.equal(endDrag(drag), null);
+  assert.equal(trackDrag(drag, 400, 1), false);
+  assert.equal(drag.last, 360);
+});
+
+void test("a press released without a drag saves nothing", () => {
+  const drag = beginDrag(0, 100, 300);
+  assert.ok(drag);
+  assert.equal(trackDrag(drag, 102, 1), false);
+  assert.equal(endDrag(drag), null);
 });
 
 void test("saved widths that are broken, unknown or not numbers are dropped", () => {
