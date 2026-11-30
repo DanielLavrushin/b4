@@ -4,6 +4,7 @@ export const MIN_COLUMN_WIDTH = 40;
 export const MAX_COLUMN_WIDTH = 1200;
 
 export const DRAG_THRESHOLD = 4;
+export const KEY_STEP = 16;
 
 export const isDrag = (travel: number): boolean =>
   Math.abs(travel) >= DRAG_THRESHOLD;
@@ -36,6 +37,17 @@ export function endDrag(drag: ColumnDrag): number | null {
   const width = drag.held && drag.moved ? drag.last : null;
   drag.held = false;
   return width;
+}
+
+export function keyWidth(
+  key: string,
+  width: number,
+  grows: 1 | -1,
+): number | null | undefined {
+  if (key === "Enter") return null;
+  if (key === "ArrowRight") return width + grows * KEY_STEP;
+  if (key === "ArrowLeft") return width - grows * KEY_STEP;
+  return undefined;
 }
 
 export const clampWidth = (width: number): number =>

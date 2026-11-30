@@ -7,6 +7,7 @@ import {
   beginDrag,
   endDrag,
   isDrag,
+  keyWidth,
   parseWidths,
   trackDrag,
   withWidths,
@@ -67,6 +68,15 @@ void test("a press released without a drag saves nothing", () => {
   assert.ok(drag);
   assert.equal(trackDrag(drag, 102, 1), false);
   assert.equal(endDrag(drag), null);
+});
+
+void test("the keyboard moves a column edge with the arrows and restores the width with Enter", () => {
+  assert.equal(keyWidth("ArrowRight", 300, 1), 316);
+  assert.equal(keyWidth("ArrowLeft", 300, 1), 284);
+  assert.equal(keyWidth("ArrowRight", 300, -1), 284);
+  assert.equal(keyWidth("ArrowLeft", 300, -1), 316);
+  assert.equal(keyWidth("Enter", 300, 1), null);
+  assert.equal(keyWidth("Tab", 300, 1), undefined);
 });
 
 void test("saved widths that are broken, unknown or not numbers are dropped", () => {

@@ -7,13 +7,13 @@ import {
   WidthChanges,
   beginDrag,
   endDrag,
+  keyWidth,
   parseWidths,
   trackDrag,
   withWidths,
 } from "./columnWidths";
 
 const HANDLE_WIDTH = 12;
-const KEY_STEP = 16;
 const DOUBLE_TAP_MS = 400;
 
 export function useColumnWidths(storageKey: string, keys: readonly string[]) {
@@ -102,10 +102,10 @@ export const ColumnResizer = ({
       onPointerCancel={finish}
       onLostPointerCapture={finish}
       onKeyDown={(e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        const width = keyWidth(e.key, columnWidth(e.currentTarget), grows);
+        if (width === undefined) return;
         e.preventDefault();
-        const step = e.key === "ArrowRight" ? KEY_STEP : -KEY_STEP;
-        onResize(columnWidth(e.currentTarget) + grows * step, true);
+        onResize(width, true);
       }}
       sx={{
         position: "absolute",
