@@ -132,7 +132,16 @@ export const DetailPane = memo<Props>(
             <Box sx={{ mt: 0.5 }}>
               <Sparkline data={group.buckets} width={300} height={40} />
             </Box>
-            <Stack direction="row" spacing={2} sx={{ mt: 0.5 }}>
+            <Stack
+              direction="row"
+              sx={{
+                mt: 0.5,
+                flexWrap: "wrap",
+                columnGap: 2,
+                rowGap: 0.25,
+                "& > *": { whiteSpace: "nowrap" },
+              }}
+            >
               <Typography sx={{ fontSize: 11, color: colors.text.disabled }}>
                 {t("connections.aggregated.packets")}:{" "}
                 <b style={{ color: colors.text.secondary }}>{group.packets}</b>
