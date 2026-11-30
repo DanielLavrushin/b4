@@ -90,7 +90,7 @@ func lookupASN(ctx context.Context, mark uint, ipStr string) asnInfo {
 			}
 		}
 	}
-	if info.ASN != "" {
+	if info.Org != "" {
 		asnCacheMu.Lock()
 		asnCache[ipStr] = info
 		asnCacheMu.Unlock()

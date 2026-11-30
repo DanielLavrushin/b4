@@ -6,7 +6,7 @@ All notable changes to b4 are recorded in this file.
 
 ### Fixed
 
-- The **DPI Detector** could name, in some runs, the provider of a larger surrounding network instead of the router's or a resolver's own, and the **Community** page could then show set results for that provider. ([#727](https://github.com/DanielLavrushin/b4/pull/727), thanks [@RyoKusnadi](https://github.com/RyoKusnadi); [#685](https://github.com/DanielLavrushin/b4/issues/685))
+- The **DPI Detector** could name the provider of a larger surrounding network instead of the router's or a resolver's own, which the **Community** page then used, and after one failed provider lookup it could report port 53 as hijacked until b4 restarted. ([#727](https://github.com/DanielLavrushin/b4/pull/727), thanks [@RyoKusnadi](https://github.com/RyoKusnadi); [#685](https://github.com/DanielLavrushin/b4/issues/685))
 
 ## [1.94.0] - 2026-11-29
 

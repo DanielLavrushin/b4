@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 )
 
@@ -23,13 +24,18 @@ func txtAnswer(query []byte, txts []string) []byte {
 	return resp
 }
 
-func useCymruServer(t *testing.T, origins []string, description string) {
+func useCymruServer(t *testing.T, origins []string, description func() string) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		query, _ := io.ReadAll(r.Body)
-		answer := []string{description}
-		if bytes.Contains(query, []byte("\x06origin")) {
-			answer = origins
+		answer := origins
+		if !bytes.Contains(query, []byte("\x06origin")) {
+			desc := description()
+			if desc == "" {
+				http.Error(w, "timed out", http.StatusGatewayTimeout)
+				return
+			}
+			answer = []string{desc}
 		}
 		w.Header().Set("Content-Type", "application/dns-message")
 		_, _ = w.Write(txtAnswer(query, answer))
@@ -56,21 +62,40 @@ func useCymruServer(t *testing.T, origins []string, description string) {
 	})
 }
 
+const (
+	wideOrigin   = "64500 | 93.184.0.0/16 | US | arin | 2010-01-01"
+	narrowOrigin = "64501 | 93.184.216.0/24 | DE | ripencc | 2015-06-01"
+	narrowDesc   = "64501 | DE | ripencc | 2015-06-01 | EXAMPLE-NET, DE"
+)
+
 func TestLookupASNTakesTheMostSpecificOriginInAnyOrder(t *testing.T) {
-	wide := "64500 | 93.184.0.0/16 | US | arin | 2010-01-01"
-	narrow := "64501 | 93.184.216.0/24 | DE | ripencc | 2015-06-01"
-	description := "64501 | DE | ripencc | 2015-06-01 | EXAMPLE-NET, DE"
 	for name, origins := range map[string][]string{
-		"wide first":   {wide, narrow},
-		"narrow first": {narrow, wide},
+		"wide first":   {wideOrigin, narrowOrigin},
+		"narrow first": {narrowOrigin, wideOrigin},
 	} {
 		t.Run(name, func(t *testing.T) {
-			useCymruServer(t, origins, description)
+			useCymruServer(t, origins, func() string { return narrowDesc })
 			got := lookupASN(context.Background(), 0, "93.184.216.34")
 			want := asnInfo{ASN: "64501", Org: "EXAMPLE-NET, DE", Country: "DE"}
 			if got != want {
 				t.Fatalf("lookupASN = %+v, want %+v", got, want)
 			}
 		})
+	}
+}
+
+func TestLookupASNAsksForTheOrgAgainAfterItsLookupFailed(t *testing.T) {
+	var calls atomic.Int32
+	useCymruServer(t, []string{narrowOrigin}, func() string {
+		if calls.Add(1) == 1 {
+			return ""
+		}
+		return narrowDesc
+	})
+	if first := lookupASN(context.Background(), 0, "93.184.216.34"); first.ASN != "64501" || first.Org != "" {
+		t.Fatalf("first lookup = %+v, want AS64501 without an org", first)
+	}
+	if second := lookupASN(context.Background(), 0, "93.184.216.34"); second.Org != "EXAMPLE-NET, DE" {
+		t.Fatalf("second lookup = %+v: an empty org was kept, so a resolver on that network counts as hijacked until b4 restarts", second)
 	}
 }
