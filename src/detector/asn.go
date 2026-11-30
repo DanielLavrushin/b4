@@ -19,9 +19,12 @@ type asnInfo struct {
 	Country string
 }
 
+const asnOrgRetry = time.Minute
+
 var (
-	asnCache   = make(map[string]asnInfo)
-	asnCacheMu sync.Mutex
+	asnCache    = make(map[string]asnInfo)
+	asnOrgTried = make(map[string]time.Time)
+	asnCacheMu  sync.Mutex
 )
 
 func cymruName(ip net.IP) string {
@@ -72,8 +75,9 @@ func lookupASN(ctx context.Context, mark uint, ipStr string) asnInfo {
 	}
 	asnCacheMu.Lock()
 	info, cached := asnCache[ipStr]
+	tried := asnOrgTried[ipStr]
 	asnCacheMu.Unlock()
-	if cached && info.Org != "" {
+	if cached && (info.Org != "" || time.Since(tried) < asnOrgRetry) {
 		return info
 	}
 
@@ -92,8 +96,16 @@ func lookupASN(ctx context.Context, mark uint, ipStr string) asnInfo {
 		}
 	}
 	asnCacheMu.Lock()
+	defer asnCacheMu.Unlock()
+	if prev := asnCache[ipStr]; prev.Org != "" {
+		return prev
+	}
 	asnCache[ipStr] = info
-	asnCacheMu.Unlock()
+	if info.Org == "" {
+		asnOrgTried[ipStr] = time.Now()
+	} else {
+		delete(asnOrgTried, ipStr)
+	}
 	return info
 }
 

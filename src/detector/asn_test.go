@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func txtAnswer(query []byte, txts []string) []byte {
@@ -52,15 +53,15 @@ func useCymruServer(t *testing.T, origins []string, description func() string) *
 	currentLists = &lists
 	listsMu.Unlock()
 	asnCacheMu.Lock()
-	savedCache := asnCache
-	asnCache = map[string]asnInfo{}
+	savedCache, savedTried := asnCache, asnOrgTried
+	asnCache, asnOrgTried = map[string]asnInfo{}, map[string]time.Time{}
 	asnCacheMu.Unlock()
 	t.Cleanup(func() {
 		listsMu.Lock()
 		currentLists = saved
 		listsMu.Unlock()
 		asnCacheMu.Lock()
-		asnCache = savedCache
+		asnCache, asnOrgTried = savedCache, savedTried
 		asnCacheMu.Unlock()
 	})
 	return &originQueries
@@ -88,21 +89,49 @@ func TestLookupASNTakesTheMostSpecificOriginInAnyOrder(t *testing.T) {
 	}
 }
 
-func TestLookupASNAsksOnlyForTheOrgAgainAfterItsLookupFailed(t *testing.T) {
-	var calls atomic.Int32
+func TestLookupASNAsksForAMissingOrgAgainOnlyAfterAPause(t *testing.T) {
+	const ip = "93.184.216.34"
+	var orgQueries atomic.Int32
 	originQueries := useCymruServer(t, []string{narrowOrigin}, func() string {
-		if calls.Add(1) == 1 {
+		if orgQueries.Add(1) == 1 {
 			return ""
 		}
 		return narrowDesc
 	})
-	if first := lookupASN(context.Background(), 0, "93.184.216.34"); first.ASN != "64501" || first.Org != "" {
+	if first := lookupASN(context.Background(), 0, ip); first.ASN != "64501" || first.Org != "" {
 		t.Fatalf("first lookup = %+v, want AS64501 without an org", first)
 	}
-	if second := lookupASN(context.Background(), 0, "93.184.216.34"); second.Org != "EXAMPLE-NET, DE" {
-		t.Fatalf("second lookup = %+v: an empty org was kept, so a resolver on that network counts as hijacked until b4 restarts", second)
+	if again := lookupASN(context.Background(), 0, ip); again.ASN != "64501" || orgQueries.Load() != 1 {
+		t.Fatalf("a lookup right after the failed one = %+v after %d org queries: the probes of one run must not each wait on Cymru again", again, orgQueries.Load())
+	}
+
+	asnCacheMu.Lock()
+	asnOrgTried[ip] = time.Now().Add(-asnOrgRetry)
+	asnCacheMu.Unlock()
+	if later := lookupASN(context.Background(), 0, ip); later.Org != "EXAMPLE-NET, DE" {
+		t.Fatalf("a lookup after the pause = %+v: an empty org was kept, so a resolver on that network counts as hijacked until b4 restarts", later)
 	}
 	if n := originQueries.Load(); n != 1 {
 		t.Fatalf("the origin was asked %d times; the cached ASN must be kept while only the org is asked again", n)
+	}
+}
+
+func TestLookupASNKeepsTheOrgAnotherLookupStoredMeanwhile(t *testing.T) {
+	const ip = "93.184.216.34"
+	full := asnInfo{ASN: "64501", Org: "EXAMPLE-NET, DE", Country: "DE"}
+	useCymruServer(t, []string{narrowOrigin}, func() string {
+		asnCacheMu.Lock()
+		asnCache[ip] = full
+		asnCacheMu.Unlock()
+		return ""
+	})
+	if got := lookupASN(context.Background(), 0, ip); got != full {
+		t.Fatalf("lookup = %+v, want the entry another lookup stored meanwhile, %+v", got, full)
+	}
+	asnCacheMu.Lock()
+	kept := asnCache[ip]
+	asnCacheMu.Unlock()
+	if kept != full {
+		t.Fatalf("cache = %+v: a lookup whose org failed overwrote the complete entry", kept)
 	}
 }
