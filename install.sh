@@ -151,14 +151,21 @@ same_filesystem() {
 }
 
 BIN_SLACK_KB=512
+B4_BIN_STASH_DIR=""
+B4_BIN_STASH=""
+B4_BIN_STASH_TARGET=""
+B4_BIN_STASH_DONE=0
 
 ensure_bin_space() {
     _ebs_dir="$1"
     _ebs_src="$2"
+    _ebs_old="$3"
+    B4_BIN_STASH_DIR="$_ebs_dir"
 
     [ -d "$_ebs_dir" ] || return 0
     [ -f "$_ebs_src" ] || return 0
     same_filesystem "$(dirname "$_ebs_src")" "$_ebs_dir" && return 0
+    [ -z "$_ebs_old" ] || rm -f "${_ebs_old}".new.* "${_ebs_old}".backup.* 2>/dev/null || true
 
     _ebs_need=$(du -k "$_ebs_src" 2>/dev/null | awk '{print $1}')
     [ -n "$_ebs_need" ] || return 0
@@ -166,13 +173,25 @@ ensure_bin_space() {
 
     _ebs_avail=$(get_avail_kb "$_ebs_dir")
     [ -n "$_ebs_avail" ] || return 0
+    [ "$_ebs_avail" -lt "$_ebs_need" ] 2>/dev/null || return 0
 
-    if [ "$_ebs_avail" -lt "$_ebs_need" ] 2>/dev/null; then
-        log_err "Not enough disk space in ${_ebs_dir}: ${_ebs_avail}KB free, need ${_ebs_need}KB"
-        log_info "Free space there, or re-run with --bin-dir on external storage."
-        return 1
+    _ebs_old_kb=0
+    if [ -n "$_ebs_old" ] && [ -f "$_ebs_old" ]; then
+        _ebs_old_kb=$(du -k "$_ebs_old" 2>/dev/null | awk '{print $1}')
     fi
-    return 0
+    _ebs_stash=$(dirname "$_ebs_src")
+    _ebs_stash_avail=$(get_avail_kb "$_ebs_stash")
+    if [ $((_ebs_avail + ${_ebs_old_kb:-0})) -ge "$_ebs_need" ] &&
+        [ "${_ebs_stash_avail:-0}" -ge $((${_ebs_old_kb:-0} + BIN_SLACK_KB)) ] 2>/dev/null; then
+        B4_BIN_STASH_DIR="$_ebs_stash"
+        log_warn "No room in ${_ebs_dir} for two binaries: ${_ebs_avail}KB free, need ${_ebs_need}KB"
+        log_info "The current binary waits in ${_ebs_stash} until the new one passes its check"
+        return 0
+    fi
+
+    log_err "Not enough disk space in ${_ebs_dir}: ${_ebs_avail}KB free, need ${_ebs_need}KB"
+    log_info "Free space there, or re-run with --bin-dir on external storage."
+    return 1
 }
 
 stash_binary() {
@@ -181,8 +200,23 @@ stash_binary() {
 
     rm -f "${_sb_bin}".backup.* 2>/dev/null || true
     [ -f "$_sb_bin" ] || return 0
-    mv "$_sb_bin" "$_sb_backup" 2>/dev/null || return 1
-    return 0
+    B4_BIN_STASH="$_sb_backup"
+    B4_BIN_STASH_TARGET="$_sb_bin"
+    B4_BIN_STASH_DONE=0
+    if mv "$_sb_bin" "$_sb_backup" 2>/dev/null; then
+        B4_BIN_STASH_DONE=1
+        return 0
+    fi
+    if [ -f "$_sb_bin" ]; then
+        B4_BIN_STASH=""
+        rm -f "$_sb_backup" 2>/dev/null || true
+    fi
+    return 1
+}
+
+drop_stash() {
+    [ -z "$B4_BIN_STASH" ] || rm -f "$B4_BIN_STASH" 2>/dev/null || true
+    B4_BIN_STASH=""
 }
 
 restore_binary() {
@@ -190,11 +224,29 @@ restore_binary() {
     _rb_backup="$2"
 
     [ -n "$_rb_backup" ] && [ -f "$_rb_backup" ] || return 1
-    rm -f "$_rb_bin" 2>/dev/null || true
-    mv "$_rb_backup" "$_rb_bin" 2>/dev/null || return 1
+    rm -f "$_rb_bin" "${_rb_bin}".new.* 2>/dev/null || true
+    if ! mv "$_rb_backup" "$_rb_bin" 2>/dev/null; then
+        [ ! -f "$_rb_backup" ] || rm -f "$_rb_bin" 2>/dev/null || true
+        return 1
+    fi
+    B4_BIN_STASH=""
     chmod +x "$_rb_bin" 2>/dev/null || true
     flush_disk
     return 0
+}
+
+_restore_stash() {
+    [ -n "$B4_BIN_STASH" ] && [ -f "$B4_BIN_STASH" ] || return 0
+    if [ "$B4_BIN_STASH_DONE" != 1 ] && [ -f "$B4_BIN_STASH_TARGET" ]; then
+        drop_stash
+        return 0
+    fi
+    if restore_binary "$B4_BIN_STASH_TARGET" "$B4_BIN_STASH"; then
+        log_warn "Put the previous binary back in ${B4_BIN_STASH_TARGET}"
+        return 0
+    fi
+    log_err "The previous binary is ${B4_BIN_STASH}; move it back to ${B4_BIN_STASH_TARGET}"
+    return 1
 }
 
 flush_disk() {
@@ -272,6 +324,7 @@ cleanup_temp() {
         B4_FETCH_TMP=""
     fi
     _pending_cleanup
+    _restore_stash || return 0
     rm -rf "$TEMP_DIR" 2>/dev/null || true
 }
 
@@ -3985,10 +4038,10 @@ action_install() {
 
     rm -f /var/log/b4.log /opt/var/log/b4.log /tmp/log/b4.log 2>/dev/null || true
 
-    ensure_bin_space "$B4_BIN_DIR" "${TEMP_DIR}/${BINARY_NAME}" || exit 1
+    ensure_bin_space "$B4_BIN_DIR" "${TEMP_DIR}/${BINARY_NAME}" "${B4_BIN_DIR}/${BINARY_NAME}" || exit 1
 
     ts=$(date '+%Y%m%d_%H%M%S')
-    backup_bin="${B4_BIN_DIR}/${BINARY_NAME}.backup.${ts}"
+    backup_bin="${B4_BIN_STASH_DIR}/${BINARY_NAME}.backup.${ts}"
     if [ -f "${B4_BIN_DIR}/${BINARY_NAME}" ]; then
         log_info "Existing binary set aside for rollback"
     fi
@@ -4021,7 +4074,7 @@ action_install() {
         installed_ver=$("${B4_BIN_DIR}/${BINARY_NAME}" --version 2>&1 | head -1)
         log_ok "Binary installed: ${installed_ver}"
         _bin_verified=1
-        rm -f "$backup_bin" 2>/dev/null || true
+        drop_stash
     elif [ "$_ver_exit" -gt 128 ] && arch_is_supported "${B4_ARCH}_softfloat"; then
         _sf_arch="${B4_ARCH}_softfloat"
         log_warn "Binary crashed (exit code $_ver_exit) - likely hardfloat/softfloat mismatch"
@@ -4042,6 +4095,7 @@ action_install() {
             rm -f "${BINARY_NAME}" 2>/dev/null
             tar -xzf "$_sf_archive" 2>/dev/null && rm -f "$_sf_archive"
             if [ -f "${BINARY_NAME}" ]; then
+                rm -f "${B4_BIN_DIR}/${BINARY_NAME}" 2>/dev/null || true
                 _newbin="${B4_BIN_DIR}/${BINARY_NAME}.new.$$"
                 if mv "${BINARY_NAME}" "$_newbin" 2>/dev/null || cp "${BINARY_NAME}" "$_newbin"; then
                     chmod +x "$_newbin"
@@ -4055,7 +4109,7 @@ action_install() {
                     B4_ARCH="$_sf_arch"
                     _sf_ok=1
                     _bin_verified=1
-                    rm -f "$backup_bin" 2>/dev/null || true
+                    drop_stash
                 else
                     log_err "Softfloat binary also failed - manual troubleshooting needed"
                     log_info "Run with --sysinfo for diagnostics, or try --arch=<arch> manually"
@@ -4504,6 +4558,14 @@ _update_restart_b4() {
     fi
 }
 
+_update_stash_current() {
+    stash_binary "$existing_bin" "$backup_bin" && return 0
+    rm -f "$_newbin" 2>/dev/null || true
+    log_err "Could not move the current binary aside"
+    _update_restart_b4
+    exit 1
+}
+
 action_update() {
     target_ver="$1"
     force_arch="$2"
@@ -4644,9 +4706,10 @@ action_update() {
     if [ -n "$B4_LOCAL_ARCHIVE" ] && [ "$B4_LOCAL_ARCHIVE_OWNED" = "1" ]; then
         rm -f "$B4_LOCAL_ARCHIVE" 2>/dev/null || true
     fi
+    [ -n "$B4_LOCAL_ARCHIVE" ] || rm -f "$archive_path" 2>/dev/null || true
 
     bin_dir=$(dirname "$existing_bin")
-    ensure_bin_space "$bin_dir" "${TEMP_DIR}/${BINARY_NAME}" || exit 1
+    ensure_bin_space "$bin_dir" "${TEMP_DIR}/${BINARY_NAME}" "$existing_bin" || exit 1
 
     saved_cmdline=$(b4_running_cmdline 2>/dev/null || true)
     [ -n "$saved_cmdline" ] && log_info "Running command line: ${saved_cmdline}"
@@ -4661,25 +4724,25 @@ action_update() {
         exit 1
     }
 
+    ts=$(date '+%Y%m%d_%H%M%S')
+    backup_bin="${B4_BIN_STASH_DIR}/$(basename "$existing_bin").backup.${ts}"
     _newbin="${existing_bin}.new.$$"
     rm -f "${existing_bin}".new.* 2>/dev/null || true
+
+    if [ "$B4_BIN_STASH_DIR" != "$bin_dir" ]; then
+        _update_stash_current
+    fi
     if ! { mv "${TEMP_DIR}/${BINARY_NAME}" "$_newbin" 2>/dev/null || cp "${TEMP_DIR}/${BINARY_NAME}" "$_newbin"; } ||
         ! chmod +x "$_newbin"; then
         rm -f "$_newbin" 2>/dev/null || true
         log_err "Failed to stage the new binary in ${bin_dir}"
+        _restore_stash || true
         _update_restart_b4
         exit 1
     fi
-
-    ts=$(date '+%Y%m%d_%H%M%S')
-    backup_bin="${existing_bin}.backup.${ts}"
-
-    stash_binary "$existing_bin" "$backup_bin" || {
-        rm -f "$_newbin" 2>/dev/null || true
-        log_err "Could not move the current binary aside"
-        _update_restart_b4
-        exit 1
-    }
+    if [ "$B4_BIN_STASH_DIR" = "$bin_dir" ]; then
+        _update_stash_current
+    fi
 
     update_failed=0
     mv -f "$_newbin" "$existing_bin" || {
@@ -4694,7 +4757,7 @@ action_update() {
     if [ "$update_failed" -eq 0 ] && "$existing_bin" --version >/dev/null 2>&1; then
         new_ver=$("$existing_bin" --version 2>&1 | head -1)
         log_ok "Updated to: ${new_ver}"
-        rm -f "$backup_bin" 2>/dev/null || true
+        drop_stash
     else
         if [ "$update_failed" -eq 0 ]; then
             log_warn "Updated binary failed version check"

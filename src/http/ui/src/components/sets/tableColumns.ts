@@ -90,6 +90,9 @@ export const setRowGridSx = {
 const fromOf = (key: SetColumnKey): number | undefined =>
   SET_COLUMNS.find((column) => column.key === key)?.from;
 
+export const setColumnWidth = (key: SetColumnKey): string =>
+  SET_COLUMNS.find((column) => column.key === key)?.width ?? "auto";
+
 export const setCellSx = (key: SetColumnKey) => {
   const from = fromOf(key);
   return from
