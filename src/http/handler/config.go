@@ -603,6 +603,12 @@ func (a *API) reloadRunningSets(affected func(running *config.Config) []string) 
 	return names, nil
 }
 
+func (a *API) restoreConfigFile(path string) {
+	if err := a.getCfg().Clone().SaveToFile(path); err != nil {
+		log.Errorf("Failed to write the previous configuration back to %s after the packet workers refused the new one: %v", path, err)
+	}
+}
+
 func isRefusal(err error) bool {
 	var ae *APIError
 	return errors.As(err, &ae) && ae.Status < http.StatusInternalServerError
@@ -667,15 +673,16 @@ func (a *API) pushConfigLocked(newCfg *config.Config) error {
 
 	setsChanged := !reflect.DeepEqual(a.getCfg().Sets, newCfg.Sets)
 
+	if err := newCfg.SaveToFile(newCfg.ConfigPath); err != nil {
+		return fmt.Errorf("failed to save config to file: %v", err)
+	}
+
 	if globalPool != nil {
 		err := globalPool.UpdateConfig(newCfg)
 		if err != nil {
+			a.restoreConfigFile(newCfg.ConfigPath)
 			return ErrInternal(fmt.Sprintf("failed to update global pool config: %v", err))
 		}
-	}
-
-	if err := newCfg.SaveToFile(newCfg.ConfigPath); err != nil {
-		return fmt.Errorf("failed to save config to file: %v", err)
 	}
 
 	if exposureShrinkFunc != nil {

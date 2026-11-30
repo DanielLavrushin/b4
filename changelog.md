@@ -4,6 +4,10 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- When a settings change could not be written to the config file, on a full or read-only flash for example, b4 answered with an error but already handled traffic with the unsaved settings, while the web interface kept showing the saved ones. [#594](https://github.com/DanielLavrushin/b4/issues/594)
+
 ## [1.94.0] - 2026-11-29
 
 ### Added
