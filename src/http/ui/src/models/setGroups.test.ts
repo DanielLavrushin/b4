@@ -11,6 +11,7 @@ import {
   setBlocks,
   setFileName,
   setGroupFileName,
+  shownSets,
 } from "./setGroups";
 import type { Lean } from "./setGroups";
 
@@ -55,6 +56,29 @@ const group = (spec: string, run: string, slot: number, visible?: string) => {
   const shown = visible ? visible.split(" ") : sets.map((set) => set.id);
   return spell(spec, groupDrop(sets, shown, run.split(" "), slot));
 };
+
+const beside = (spec: string, id: string, slot: number, lean: Lean, side?: Lean) => {
+  const sets = list(spec);
+  const collapsed = new Set(["yt"]);
+  const shown = shownSets(setBlocks(sets), collapsed).map((set) => set.id);
+  const result = cardDrop(sets, shown, id, slot, lean, side, collapsed);
+  return spell(spec, result.ids, id, result.group);
+};
+
+void test("a collapsed group shows its first set only and takes no set dropped next to it", () => {
+  const sets = list("a b:yt c:yt d:dc e:dc");
+  assert.deepEqual(
+    shownSets(setBlocks(sets), new Set(["yt"])).map((set) => set.id),
+    ["a", "b", "d", "e"],
+  );
+  assert.equal(beside("a b:yt c:yt x", "x", 0, 1), "x a b:yt c:yt");
+  assert.equal(beside("a b:yt c:yt x", "x", 1, 1), "a x b:yt c:yt");
+  assert.equal(beside("x a b:yt c:yt q", "x", 2, -1), "a b:yt c:yt x q");
+  assert.equal(beside("x a b:yt c:yt q", "x", 2, 0, -1), "a b:yt c:yt x q");
+  assert.equal(beside("b:yt c:yt d:dc e:dc x", "x", 1, 1), "b:yt c:yt x:dc d:dc e:dc");
+  assert.equal(group("a b:yt c:yt d:dc e:dc", "d e", 1, "a b d e"), "a d:dc e:dc b:yt c:yt");
+  assert.equal(group("a b:yt c:yt d:dc e:dc", "b c", 3, "a b d e"), "a d:dc e:dc b:yt c:yt");
+});
 
 void test("consecutive sets of one group form one block, the rest stand alone", () => {
   assert.deepEqual(shape("a b:yt c:yt d"), ["-[a]", "yt[b,c]", "-[d]"]);
