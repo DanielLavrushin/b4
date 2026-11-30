@@ -1,6 +1,3 @@
-// Package asnorigin picks the origin AS from the TXT records of a Team Cymru
-// IP-to-ASN answer. Both the router's DPI Detector and the hub use it, so they
-// name the same provider for the same network.
 package asnorigin
 
 import (
@@ -8,10 +5,6 @@ import (
 	"strings"
 )
 
-// Pick returns the origin AS and country of the best record: the most specific
-// prefix wins, then the lowest ASN. A resolver may list a covering prefix and a
-// more specific one in any order, so the first record is not reliable. Records
-// that do not parse are ignored.
 func Pick(txts []string) (asn, country string) {
 	longest := 0
 	for _, txt := range txts {
@@ -27,8 +20,6 @@ func Pick(txts []string) (asn, country string) {
 	return asn, country
 }
 
-// Parse reads one origin record, "ASN [ASN...] | prefix | CC | registry | date".
-// When the record names several ASNs, the lowest one is returned.
 func Parse(txt string) (asn, country string) {
 	fields := strings.Split(txt, "|")
 	if len(fields) < 3 {
