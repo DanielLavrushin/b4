@@ -105,6 +105,7 @@ import { B4Config, B4SetConfig } from "@models/config";
 import { formatAsn } from "@models/asn";
 import {
   DropResult,
+  GroupRename,
   Point,
   SlotRect,
   cardDrop,
@@ -113,6 +114,7 @@ import {
   nearestSlot,
   rowLeans,
   setBlocks,
+  settledCollapsed,
   shownSets,
 } from "@models/setGroups";
 import { telegramSetId, telegramSetProblem } from "@models/telegramSet";
@@ -153,7 +155,7 @@ const loadView = (): SetsView => {
 const COLLAPSED_STORAGE_KEY = "b4_sets_collapsed";
 const NONE_COLLAPSED: ReadonlySet<string> = new Set();
 
-const loadCollapsed = (): ReadonlySet<string> => {
+const loadCollapsed = (): ReadonlySet<string> | null => {
   try {
     const stored: unknown = JSON.parse(
       localStorage.getItem(COLLAPSED_STORAGE_KEY) ?? "[]",
@@ -164,9 +166,20 @@ const loadCollapsed = (): ReadonlySet<string> => {
         : [],
     );
   } catch {
-    return NONE_COLLAPSED;
+    return null;
   }
 };
+
+const storeCollapsed = (names: ReadonlySet<string>) => {
+  try {
+    localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify([...names]));
+  } catch {
+    return;
+  }
+};
+
+const sameNames = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
+  a.size === b.size && [...a].every((name) => b.has(name));
 
 const TEMP_ID_PREFIX = "temp-";
 const isTempId = (id: string): boolean => id.startsWith(TEMP_ID_PREFIX);
@@ -349,17 +362,16 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
       return;
     }
   };
-  const [collapsedGroups, setCollapsedGroups] = useState(loadCollapsed);
+  const [collapsedGroups, setCollapsedGroups] = useState(
+    () => loadCollapsed() ?? NONE_COLLAPSED,
+  );
+  const renamedRef = useRef<GroupRename | null>(null);
   const changeCollapsed = (drop: string, add?: string) => {
-    const next = new Set(collapsedGroups);
+    const next = new Set(loadCollapsed() ?? collapsedGroups);
     next.delete(drop);
     if (add) next.add(add);
+    storeCollapsed(next);
     setCollapsedGroups(next);
-    try {
-      localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify([...next]));
-    } catch {
-      return;
-    }
   };
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -401,6 +413,20 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
 
   useEffect(() => {
     setSetsData(serverData);
+  }, [serverData]);
+
+  useEffect(() => {
+    if (serverData.length === 0) return;
+    const saved = serverData.map((s) => ("set" in s ? s.set : s)) as B4SetConfig[];
+    const renamed = renamedRef.current ?? undefined;
+    const landed = saved.find((s) => s.id === renamed?.id)?.group ?? "";
+    if (renamed && landed !== renamed.from) renamedRef.current = null;
+    setCollapsedGroups((prev) => {
+      const stored = loadCollapsed() ?? prev;
+      const next = new Set(settledCollapsed(stored, saved, renamed));
+      if (!sameNames(stored, next)) storeCollapsed(next);
+      return sameNames(prev, next) ? prev : next;
+    });
   }, [serverData]);
 
   const markSyncing = useCallback((ids: string[], on: boolean) => {
@@ -713,7 +739,14 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
     if (!groupDialog) return;
     const { ids, rename, initial } = groupDialog;
     if (!rename) handleExitSelectionMode();
-    else if (collapsedGroups.has(initial)) changeCollapsed(initial, name);
+    const kept = ids.find((id) => !isTempId(id));
+    if (rename && kept) {
+      renamedRef.current = {
+        id: kept,
+        from: initial,
+        others: groupNames.filter((group) => group !== initial),
+      };
+    }
     applyGroup(
       ids,
       name,
@@ -989,16 +1022,13 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
                   : undefined
               }
               vote={groupVoteOf(publishedGroups.get(block.group))}
-              onUngroup={() => {
-                if (collapsedGroups.has(block.group)) {
-                  changeCollapsed(block.group);
-                }
+              onUngroup={() =>
                 applyGroup(
                   block.all.map((s) => s.id),
                   "",
                   t("sets.groups.ungrouped", { group: block.group }),
-                );
-              }}
+                )
+              }
             />
           )
         : undefined;

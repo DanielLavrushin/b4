@@ -11,6 +11,7 @@ import {
   setBlocks,
   setFileName,
   setGroupFileName,
+  settledCollapsed,
   shownSets,
 } from "./setGroups";
 import type { Lean } from "./setGroups";
@@ -78,6 +79,28 @@ void test("a collapsed group shows its first set only and takes no set dropped n
   assert.equal(beside("b:yt c:yt d:dc e:dc x", "x", 1, 1), "b:yt c:yt x:dc d:dc e:dc");
   assert.equal(group("a b:yt c:yt d:dc e:dc", "d e", 1, "a b d e"), "a d:dc e:dc b:yt c:yt");
   assert.equal(group("a b:yt c:yt d:dc e:dc", "b c", 3, "a b d e"), "a d:dc e:dc b:yt c:yt");
+});
+
+void test("collapsed names follow the groups the server has", () => {
+  const renamed = { id: "a", from: "video", others: ["yt"] };
+  assert.deepEqual(settledCollapsed(["yt", "gone", ""], list("a:yt b")), ["yt"]);
+  assert.deepEqual(
+    settledCollapsed(["video"], list("a:video b:video c:yt"), renamed),
+    ["video"],
+  );
+  assert.deepEqual(
+    settledCollapsed(["video"], list("a:films b:films c:yt"), renamed),
+    ["films"],
+  );
+  assert.deepEqual(
+    settledCollapsed(["video"], list("a:yt b:yt c:yt"), renamed),
+    [],
+  );
+  assert.deepEqual(
+    settledCollapsed(["yt"], list("a:films b:films c:yt"), renamed),
+    ["yt"],
+  );
+  assert.deepEqual(settledCollapsed(["video"], list("b c:yt"), renamed), []);
 });
 
 void test("consecutive sets of one group form one block, the rest stand alone", () => {

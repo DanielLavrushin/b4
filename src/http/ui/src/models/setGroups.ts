@@ -91,6 +91,28 @@ export function shownSets<T extends GroupedSet>(
   );
 }
 
+export interface GroupRename {
+  id: string;
+  from: string;
+  others: string[];
+}
+
+export function settledCollapsed(
+  collapsed: Iterable<string>,
+  sets: GroupedSet[],
+  renamed?: GroupRename,
+): string[] {
+  const names = new Set(collapsed);
+  const to = renamed
+    ? groupOf(sets.find((set) => set.id === renamed.id))
+    : "";
+  if (renamed && names.has(renamed.from) && !renamed.others.includes(to)) {
+    names.add(to);
+  }
+  const groups = new Set(sets.map(groupOf));
+  return [...names].filter((name) => name !== "" && groups.has(name));
+}
+
 export function nearestSlot(center: Point, slots: SlotRect[]): number {
   let best = 0;
   let bestDistance = Infinity;
