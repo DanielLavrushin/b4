@@ -21,7 +21,7 @@ import {
   groupColumnVars,
   groupRowMinWidth,
   groupRowSx,
-  scrollShift,
+  nextScrollLeft,
 } from "./groupColumns";
 
 export type AggSortColumn = GroupColumnKey;
@@ -104,15 +104,17 @@ export const GroupList = ({
   );
   const rowMinWidth = groupRowMinWidth(widths);
   const sideways = useRef<HTMLDivElement>(null);
-  const resized = useRef<{ edge?: "left" | "right"; from: number }>({
-    from: rowMinWidth,
-  });
+  const resized = useRef<{
+    edge?: "left" | "right";
+    left?: number;
+    from: number;
+  }>({ from: rowMinWidth });
   useLayoutEffect(() => {
     const box = sideways.current;
-    const { edge, from } = resized.current;
-    resized.current.from = rowMinWidth;
-    if (box) {
-      box.scrollLeft += scrollShift(edge, from, rowMinWidth, box.clientWidth);
+    const { edge, left, from } = resized.current;
+    resized.current = { from: rowMinWidth };
+    if (box && left !== undefined) {
+      box.scrollLeft = nextScrollLeft(edge, left, from, rowMinWidth, box.clientWidth);
     }
   }, [rowMinWidth]);
   const columns: {
@@ -205,6 +207,7 @@ export const GroupList = ({
                   label={t("connections.table.resizeColumn", { column: label })}
                   onResize={(width, save) => {
                     resized.current.edge = edge;
+                    resized.current.left = sideways.current?.scrollLeft;
                     setWidths({ [key]: width }, save);
                   }}
                 />

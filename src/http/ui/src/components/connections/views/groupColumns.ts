@@ -65,14 +65,15 @@ export const groupColumnVars = (widths: ColumnWidths): Record<string, string> =>
     ]),
   );
 
-export function scrollShift(
+export function nextScrollLeft(
   edge: "left" | "right" | undefined,
+  left: number,
   before: number,
   after: number,
   viewport: number,
 ): number {
-  if (edge !== "left") return 0;
-  return Math.max(0, after - viewport) - Math.max(0, before - viewport);
+  if (edge !== "left") return left;
+  return left + Math.max(0, after - viewport) - Math.max(0, before - viewport);
 }
 
 export function groupRowMinWidth(widths: ColumnWidths): number {

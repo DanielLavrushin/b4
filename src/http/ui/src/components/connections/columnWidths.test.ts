@@ -26,7 +26,7 @@ import {
   groupColumnVars,
   groupRowMinWidth,
   savedSortColumn,
-  scrollShift,
+  nextScrollLeft,
 } from "./views/groupColumns";
 
 const KEYS = ["domain", "source"];
@@ -218,12 +218,17 @@ void test("the aggregated list reads a dragged width and falls back to the usual
 });
 
 void test("a column dragged by its left edge scrolls the list by what no longer fits, so the edge follows the pointer", () => {
-  assert.equal(scrollShift("left", 876, 926, 836), 50);
-  assert.equal(scrollShift("left", 876, 926, 896), 30);
-  assert.equal(scrollShift("left", 876, 926, 1200), 0);
-  assert.equal(scrollShift("left", 926, 876, 836), -50);
-  assert.equal(scrollShift("right", 876, 926, 836), 0);
-  assert.equal(scrollShift(undefined, 876, 926, 836), 0);
+  assert.equal(nextScrollLeft("left", 0, 876, 926, 836), 50);
+  assert.equal(nextScrollLeft("left", 0, 876, 926, 896), 30);
+  assert.equal(nextScrollLeft("left", 0, 876, 926, 1200), 0);
+  assert.equal(nextScrollLeft("right", 20, 876, 926, 836), 20);
+  assert.equal(nextScrollLeft(undefined, 20, 876, 926, 836), 20);
+});
+
+void test("restoring a column widened by its left edge at the scroll end keeps it in view", () => {
+  const widened = nextScrollLeft("left", 790, 1626, 1926, 836);
+  assert.equal(widened, 1090);
+  assert.equal(nextScrollLeft("left", widened, 1926, 1626, 836), 790);
 });
 
 void test("the Protocol header fits its column with the Russian label and the sort arrow", () => {
