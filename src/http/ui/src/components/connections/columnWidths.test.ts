@@ -20,7 +20,11 @@ import {
   resizeRawColumn,
   tableMinWidth,
 } from "./rawTable";
-import { groupColumnVars, groupRowMinWidth } from "./views/groupColumns";
+import {
+  GROUP_COLUMN_WIDTHS,
+  groupColumnVars,
+  groupRowMinWidth,
+} from "./views/groupColumns";
 
 const KEYS = ["domain", "source"];
 
@@ -210,9 +214,14 @@ void test("the aggregated list reads a dragged width and falls back to the usual
   assert.deepEqual(groupColumnVars({}), {});
 });
 
-void test("the aggregated list is as wide as its columns need, 860 px with the usual ones", () => {
-  assert.equal(groupRowMinWidth({}), 860);
-  assert.equal(groupRowMinWidth({ set: 180 }), 910);
-  assert.equal(groupRowMinWidth({ set: 100, seen: 40 }), 822);
-  assert.equal(groupRowMinWidth({ domain: 1000 }), 860 - 118 + 1000);
+void test("the Protocol header fits its column with the Russian label and the sort arrow", () => {
+  const PROTOKOL_WITH_SORT_ARROW = 96;
+  assert.ok(GROUP_COLUMN_WIDTHS.protocol >= PROTOKOL_WITH_SORT_ARROW);
+});
+
+void test("the aggregated list is as wide as its columns need, 876 px with the usual ones", () => {
+  assert.equal(groupRowMinWidth({}), 876);
+  assert.equal(groupRowMinWidth({ set: 180 }), 926);
+  assert.equal(groupRowMinWidth({ set: 100, seen: 40 }), 838);
+  assert.equal(groupRowMinWidth({ domain: 1000 }), 876 - 118 + 1000);
 });

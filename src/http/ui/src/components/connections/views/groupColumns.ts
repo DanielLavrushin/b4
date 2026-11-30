@@ -6,7 +6,7 @@ const DOMAIN_MIN_WIDTH = 118;
 const DESTINATION_MIN_WIDTH = 88;
 
 export const GROUP_COLUMN_WIDTHS = {
-  protocol: 80,
+  protocol: 96,
   set: 130,
   source: 100,
   activity: 120,
