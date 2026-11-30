@@ -133,9 +133,7 @@ func TestTheTelegramSetsTLSFilterStaysOffItsOwnConnectionsAfterASaveThatKeepsThe
 	if !reflect.DeepEqual(cfg.Sets, next.Sets) {
 		t.Fatal("the save changed the sets, so the matcher would be rebuilt and this test proves nothing")
 	}
-	if err := (&Pool{Workers: []*Worker{w}}).UpdateConfig(next); err != nil {
-		t.Fatal(err)
-	}
+	(&Pool{Workers: []*Worker{w}}).UpdateConfig(next)
 
 	mark := config.TelegramSetDialMark
 	own := makeV4TCPPacket(buildClientHello("kws2.web.telegram.org", 16, 0xAB), 1000)

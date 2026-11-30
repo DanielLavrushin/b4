@@ -702,9 +702,7 @@ func TestASettingsChangeEmptiesTheDropSets(t *testing.T) {
 	raw := makeV4UDPPacket([]byte{1}, quicClient, quicServer, 50016, 443)
 	persistNow(t, state.flowDrops, raw, time.Now())
 	next := directionConfig("443,8443")
-	if err := pool.UpdateConfig(&next); err != nil {
-		t.Fatal(err)
-	}
+	pool.UpdateConfig(&next)
 	if !waitFor(t, func() bool { return calls.Load() == 1 }) {
 		t.Fatalf("a settings change must empty the drop sets once, got %d", calls.Load())
 	}

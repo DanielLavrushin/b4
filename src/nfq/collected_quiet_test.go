@@ -78,9 +78,7 @@ func TestACollectedPoolStillGetsItsPass(t *testing.T) {
 	consumer := collectedConsumerSet()
 	cfg := *r.w.getConfig()
 	cfg.Sets = append(append(cfg.Sets[:0:0], cfg.Sets...), &consumer)
-	if err := r.pool.UpdateConfig(&cfg); err != nil {
-		t.Fatal(err)
-	}
+	r.pool.UpdateConfig(&cfg)
 	r.pool.escalationTick(time.Now())
 	if paused.Load() == 0 {
 		t.Fatal("a save that adds a set using collected IPs left the collected pass idle")

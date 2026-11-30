@@ -629,9 +629,7 @@ func runB4(cmd *cobra.Command, args []string) error {
 		}
 		refresh := reloadASNTargetsHeadless(asnCtx, cfgPtr.Load, changed, func(_, c *config.Config) error {
 			if pool != nil {
-				if err := pool.UpdateConfig(c); err != nil {
-					return fmt.Errorf("failed to update pool config: %v", err)
-				}
+				pool.UpdateConfig(c)
 			}
 			if tunEngine != nil {
 				tunEngine.UpdateConfig(c)
@@ -741,9 +739,7 @@ func saveThenApplyToEngines(c *config.Config, pool *nfq.Pool, tunEngine *b4tun.E
 		return fmt.Errorf("failed to save config: %v", err)
 	}
 	if pool != nil {
-		if err := pool.UpdateConfig(c); err != nil {
-			return fmt.Errorf("failed to update pool config: %v", err)
-		}
+		pool.UpdateConfig(c)
 	}
 	if tunEngine != nil {
 		tunEngine.UpdateConfig(c)
