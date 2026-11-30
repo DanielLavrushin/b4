@@ -104,32 +104,39 @@ func dnsTCPRedirectSpec(port int) []string {
 
 func dnsTCPRulesPresent(ipt string, cfg *config.Config) bool {
 	im := &IPTablesManager{}
-	return iptDNSTCPIngressPresent(ipt, cfg.DNSTCPIngressInterfaces()) &&
+	return iptDNSTCPIngressPresent(ipt, cfg.DNSTrustedInterfaces()) &&
 		im.existsRule(ipt, "nat", "OUTPUT", dnsTCPJumpSpec()) &&
 		im.existsRule(ipt, "nat", dnsTCPChainName, iptMarkReturn(dnsTCPMarkAccept(cfg))) &&
 		im.existsRule(ipt, "nat", dnsTCPChainName, dnsTCPRedirectSpec(cfg.DNSTCPListenPort()))
 }
 
 func iptDNSTCPIngressPresent(ipt string, interfaces []string) bool {
-	configured, err := iptDNSTCPIngressInterfaces(ipt)
-	if err != nil {
-		return false
-	}
-	for _, iface := range configured {
-		if !slices.Contains(interfaces, iface) {
-			return false
-		}
-	}
+	return iptDNSTCPIngressInstalled(ipt, interfaces) &&
+		(len(interfaces) == 0 || !(&IPTablesManager{}).existsRule(ipt, "nat", "PREROUTING", dnsTCPJumpSpec()))
+}
+
+func iptDNSTCPIngressInstalled(ipt string, interfaces []string) bool {
 	im := &IPTablesManager{}
-	for _, iface := range interfaces {
-		if !im.existsRule(ipt, "nat", "PREROUTING", iptDNSTCPIngressSpec(iface)) {
+	for _, spec := range iptDNSTCPIngressSpecs(interfaces) {
+		if !im.existsRule(ipt, "nat", "PREROUTING", spec) {
 			return false
 		}
 	}
 	return true
 }
 
-func iptDNSTCPIngressInterfaces(ipt string) ([]string, error) {
+func iptDNSTCPIngressSpecs(interfaces []string) [][]string {
+	if len(interfaces) == 0 {
+		return [][]string{dnsTCPJumpSpec()}
+	}
+	specs := make([][]string, 0, len(interfaces))
+	for _, iface := range interfaces {
+		specs = append(specs, iptDNSTCPIngressSpec(iface))
+	}
+	return specs
+}
+
+func iptDNSTCPIngressIfaces(ipt string) ([]string, error) {
 	out, err := run(ipt, "-w", "-t", "nat", "-L", "PREROUTING", "-v", "-n")
 	if err != nil {
 		return nil, err
@@ -147,25 +154,18 @@ func iptDNSTCPIngressInterfaces(ipt string) ([]string, error) {
 	return interfaces, nil
 }
 
-func (im *IPTablesManager) pruneDNSTCPIngress(ipt string, keep []string) error {
-	existing, err := iptDNSTCPIngressInterfaces(ipt)
+func (im *IPTablesManager) pruneDNSTCPIngress(ipt string, keep []string) {
+	im.delAll(ipt, "nat", "PREROUTING", dnsTCPJumpSpec())
+	existing, err := iptDNSTCPIngressIfaces(ipt)
 	if err != nil {
-		return err
+		log.Warnf("IPTABLES[%s]: could not list nat PREROUTING to remove the DNS-over-TCP jumps of interfaces no longer trusted: %v", ipt, err)
+		return
 	}
 	for _, iface := range existing {
-		if slices.Contains(keep, iface) {
-			continue
-		}
-		spec := dnsTCPJumpSpec()
-		if iface != "*" {
-			spec = iptDNSTCPIngressSpec(iface)
-		}
-		im.delAll(ipt, "nat", "PREROUTING", spec)
-		if im.existsRule(ipt, "nat", "PREROUTING", spec) {
-			return fmt.Errorf("%s: could not remove outdated DNS-over-TCP ingress rule for %s", ipt, iface)
+		if iface != "*" && !slices.Contains(keep, iface) {
+			im.delAll(ipt, "nat", "PREROUTING", iptDNSTCPIngressSpec(iface))
 		}
 	}
-	return nil
 }
 
 func iptDNSTCPIngressSpec(iface string) []string {
@@ -182,11 +182,11 @@ func (manager *IPTablesManager) buildDNSTCPManifest(ipt string) ([]Chain, []Rule
 		{manager: manager, IPT: ipt, Table: "nat", Chain: dnsTCPChainName, Action: "I", Spec: iptMarkReturn(dnsTCPMarkAccept(manager.cfg))},
 		{manager: manager, IPT: ipt, Table: "nat", Chain: dnsTCPChainName, Action: "A",
 			Spec: dnsTCPRedirectSpec(manager.cfg.DNSTCPListenPort())},
-		{manager: manager, IPT: ipt, Table: "nat", Chain: "OUTPUT", Action: "I", Spec: dnsTCPJumpSpec()},
 	}
-	for _, iface := range manager.cfg.DNSTCPIngressInterfaces() {
-		rules = append(rules, Rule{manager: manager, IPT: ipt, Table: "nat", Chain: "PREROUTING", Action: "I", Spec: iptDNSTCPIngressSpec(iface)})
+	for _, spec := range iptDNSTCPIngressSpecs(manager.cfg.DNSTrustedInterfaces()) {
+		rules = append(rules, Rule{manager: manager, IPT: ipt, Table: "nat", Chain: "PREROUTING", Action: "I", Spec: spec})
 	}
+	rules = append(rules, Rule{manager: manager, IPT: ipt, Table: "nat", Chain: "OUTPUT", Action: "I", Spec: dnsTCPJumpSpec()})
 	if strings.HasPrefix(ipt, "ip6") {
 		rules = append(rules, Rule{manager: manager, IPT: ipt, Table: "nat", Chain: dnsTCPChainName, Action: "I", Spec: dnsTCPLinkLocalReturnSpec()})
 	}
@@ -197,9 +197,11 @@ func (im *IPTablesManager) teardownDNSTCPChain(ipt string) {
 	im.delAll(ipt, "nat", "PREROUTING", dnsTCPJumpSpec())
 	im.delAll(ipt, "nat", "OUTPUT", dnsTCPJumpSpec())
 	if im.existsChain(ipt, "nat", dnsTCPChainName) {
-		if err := im.pruneDNSTCPIngress(ipt, nil); err != nil {
-			log.Warnf("IPTABLES[%s]: could not remove DNS-over-TCP ingress rules: %v", ipt, err)
+		for _, iface := range im.cfg.DNSTrustedInterfaces() {
+			im.delAll(ipt, "nat", "PREROUTING", iptDNSTCPIngressSpec(iface))
 		}
+		iptDeleteMatchingJumps(ipt, "nat", "PREROUTING", "DNS over TCP: delete jump PREROUTING->"+dnsTCPChainName,
+			func(target string) bool { return target == dnsTCPChainName })
 		_, _ = run(ipt, "-w", "-t", "nat", "-F", dnsTCPChainName)
 		_, _ = run(ipt, "-w", "-t", "nat", "-X", dnsTCPChainName)
 	}
@@ -269,11 +271,12 @@ func nftDNSTCPRedirectRule(port int) []string {
 }
 
 func (n *NFTablesManager) nftDNSTCPRedirects(chain string, port int) [][]string {
-	if chain == nftDNSTCPOutChain {
+	interfaces := n.cfg.DNSTrustedInterfaces()
+	if chain == nftDNSTCPOutChain || len(interfaces) == 0 {
 		return [][]string{nftDNSTCPRedirectRule(port)}
 	}
 	var redirects [][]string
-	for _, iface := range n.cfg.DNSTCPIngressInterfaces() {
+	for _, iface := range interfaces {
 		redirects = append(redirects, append([]string{"iifname", strconv.Quote(iface)}, nftDNSTCPRedirectRule(port)...))
 	}
 	return redirects

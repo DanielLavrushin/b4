@@ -6,7 +6,6 @@ import (
 	"net"
 	"os"
 	"reflect"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -130,7 +129,6 @@ func NewPool(cfg *config.Config) *Pool {
 	}
 
 	pool := &Pool{warmFlows: warmFlows, Workers: ws, Dhcp: dhcpMgr, stopCleanup: make(chan struct{}), cleanupDone: make(chan struct{}), state: state}
-	pool.dnsTCPIngress = cfg.DNSTCPIngressInterfaces()
 	pool.collectedBase = cfg
 	if view != cfg {
 		pool.collectedViewBase, pool.collectedView = cfg, view
@@ -541,28 +539,6 @@ func (p *Pool) reconcileDNSTCP(newCfg *config.Config) {
 		p.startDNSTCP()
 	}
 	p.publishDNSTCPReady()
-}
-
-func (p *Pool) DNSTCPIngressRefreshed(applied *config.Config) {
-	p.configMu.Lock()
-	defer p.configMu.Unlock()
-
-	interfaces := applied.DNSTCPIngressInterfaces()
-	current := p.GetFirstWorkerConfig()
-	if current == nil || !slices.Equal(interfaces, current.DNSTCPIngressInterfaces()) {
-		return
-	}
-	previous := p.dnsTCPIngress
-	p.dnsTCPIngress = interfaces
-	for _, old := range previous {
-		if p.dnsTCP != nil && !slices.Contains(interfaces, old) {
-			p.dnsTCP.Stop()
-			p.dnsTCP = nil
-			p.startDNSTCP()
-			p.publishDNSTCPReady()
-			return
-		}
-	}
 }
 
 func (p *Pool) GetIPBlockCache() IPBlockCache {

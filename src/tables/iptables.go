@@ -1351,16 +1351,14 @@ func (ipt *IPTablesManager) Apply() error {
 			log.Warnf("IPTABLES: clearing the rules before rebuilding them failed: %v", err)
 		}
 	}
-	interfaces := ipt.cfg.DNSTCPIngressInterfaces()
-	for _, chain := range m.Chains {
-		if chain.Name == dnsTCPChainName {
-			if err := ipt.pruneDNSTCPIngress(chain.IPT, interfaces); err != nil {
-				noteQueueRulesApplied(m.DirectionExact, false)
-				return err
+	result := m.Apply()
+	if trusted := ipt.cfg.DNSTrustedInterfaces(); len(trusted) > 0 {
+		for _, chain := range m.Chains {
+			if chain.Name == dnsTCPChainName && iptDNSTCPIngressInstalled(chain.IPT, trusted) {
+				ipt.pruneDNSTCPIngress(chain.IPT, trusted)
 			}
 		}
 	}
-	result := m.Apply()
 	noteQueueRulesApplied(m.DirectionExact, result == nil)
 	if result == nil {
 		for _, s := range m.IPSets {

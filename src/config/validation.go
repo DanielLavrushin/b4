@@ -257,9 +257,12 @@ func (c *Config) Validate() error {
 	c.releaseTelegramBridgeReservations()
 	c.sanitizeTrustedDNSServer()
 
-	for _, name := range c.System.DNS.TCPIngressInterfaces {
-		if !validDNSTCPIngressInterface(name) {
-			v.addf("system.dns.tcp_ingress_interfaces", "invalid_dns_tcp_interface", map[string]any{"name": name}, "invalid DNS TCP ingress interface %q", name)
+	if c.System.DNS.TrustedInterfaces == nil {
+		c.System.DNS.TrustedInterfaces = []string{}
+	}
+	for _, name := range c.System.DNS.TrustedInterfaces {
+		if !validDNSTrustedInterface(name) {
+			v.addf("system.dns.trusted_interfaces", "invalid_dns_trusted_interface", map[string]any{"name": name}, "invalid trusted DNS interface %q", name)
 		}
 	}
 	c.checkPortCollisions(v)

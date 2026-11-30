@@ -220,6 +220,7 @@ func Forget() {
 	routeMu.Lock()
 	routeIfaces = nil
 	routeMu.Unlock()
+	forgetRoutes()
 }
 
 func MarkDown(name string) {

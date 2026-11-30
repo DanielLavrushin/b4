@@ -24,16 +24,60 @@ func TestDNSDefaultsWhenSectionAbsent(t *testing.T) {
 	}
 }
 
-func TestDNSTCPIngressValidationRejectsWildcards(t *testing.T) {
-	for _, name := range []string{"eth+", "eth*"} {
+func TestDNSTrustedInterfacesValidationTakesOnlyExactKernelNames(t *testing.T) {
+	for _, name := range []string{"eth+", "eth*", ".", "..", "", "sixteen-chars-xx", "br lan"} {
 		t.Run(name, func(t *testing.T) {
 			cfg := NewConfig()
-			cfg.System.DNS.TCPIngressInterfaces = []string{name}
+			cfg.System.DNS.TrustedInterfaces = []string{name}
 			err := mustValidationErr(t, cfg.Validate())
-			if findField(err, "system.dns.tcp_ingress_interfaces", "invalid_dns_tcp_interface") == nil {
+			if findField(err, "system.dns.trusted_interfaces", "invalid_dns_trusted_interface") == nil {
 				t.Fatalf("missing invalid interface error: %+v", err)
 			}
 		})
+	}
+	cfg := NewConfig()
+	cfg.System.DNS.TrustedInterfaces = []string{"br-lan", "lan.20", "fifteen-chars-x"}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("exact interface names were refused: %v", err)
+	}
+}
+
+func TestDNSTrustedInterfacesGetterDropsDuplicatesAndInvalidNames(t *testing.T) {
+	cfg := NewConfig()
+	cfg.System.DNS.TrustedInterfaces = []string{"br0", "wan+", "lan.20", "br0", "wan*"}
+	if got, want := cfg.DNSTrustedInterfaces(), []string{"br0", "lan.20"}; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("DNSTrustedInterfaces() = %v, want %v", got, want)
+	}
+	def := NewConfig()
+	if got := def.DNSTrustedInterfaces(); len(got) != 0 {
+		t.Fatalf("the default config trusts %v, want no interface", got)
+	}
+}
+
+func TestDNSTrustedInterfacesReadAsAnEmptyListAndStayOutOfTheFile(t *testing.T) {
+	cfg := NewConfig()
+	full, err := json.Marshal(cfg.System.DNS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(full), `"trusted_interfaces":[]`) {
+		t.Fatalf("the full config carries %s, want an empty list the UI can read", full)
+	}
+	sparse, err := MarshalSparse(&cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(sparse), "trusted_interfaces") {
+		t.Fatalf("the config file stores the default trusted interfaces: %s", sparse)
+	}
+
+	var put Config
+	if err := put.DecodeWithSetDefaults([]byte(`{"system":{"dns":{"tcp_port":5453}}}`)); err != nil {
+		t.Fatal(err)
+	}
+	_ = put.Validate()
+	if put.System.DNS.TrustedInterfaces == nil {
+		t.Fatal("a saved config without the key reads back as null, which the UI cannot list")
 	}
 }
 

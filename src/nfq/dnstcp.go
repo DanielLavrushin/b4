@@ -217,6 +217,19 @@ func (s *dnsTCPServer) handle(client net.Conn) {
 		clientPort = ta.Port
 	}
 	origIP, origPort, origErr := dnsTCPOriginalDst(client)
+	redirected := origErr == nil && origPort != s.port
+	ingress := dnsTCPIngress(client, redirected)
+	served := func() bool {
+		cfg := s.worker.getConfig()
+		if (redirected || len(cfg.DNSTrustedInterfaces()) == 0 || (clientIP != nil && hostAddress(clientIP))) && servesDNSClient(cfg, clientIP, ingress, false) {
+			return true
+		}
+		log.Tracef("DNS TCP: closing the connection from %s on %q: b4 does not serve this client", clientIP, ingress)
+		return false
+	}
+	if !served() {
+		return
+	}
 	if origErr != nil {
 		log.Tracef("DNS TCP: original destination unavailable for %s: %v", client.RemoteAddr(), origErr)
 	}
@@ -307,7 +320,7 @@ func (s *dnsTCPServer) handle(client net.Conn) {
 		if err != nil {
 			return
 		}
-		if len(query) < dnsTCPMinQueryLen {
+		if len(query) < dnsTCPMinQueryLen || !served() {
 			return
 		}
 

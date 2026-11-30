@@ -200,9 +200,7 @@ func ech6Config(t *testing.T) *config.Config {
 
 func TestNftKeepsLinkLocalDNSOverTCPOutOfTheRelay(t *testing.T) {
 	argvLog := nftFailingListStub(t)
-	cfg := ech6Config(t)
-	cfg.System.DNS.TCPIngressInterfaces = []string{"br0"}
-	n := NewNFTablesManager(cfg)
+	n := NewNFTablesManager(ech6Config(t))
 	for _, v6 := range []bool{false, true} {
 		if err := n.applyDNSTCPFamily(v6); err != nil {
 			t.Fatalf("applyDNSTCPFamily(%v): %v", v6, err)
@@ -212,9 +210,7 @@ func TestNftKeepsLinkLocalDNSOverTCPOutOfTheRelay(t *testing.T) {
 	for _, chain := range []string{nftDNSTCPPreChain, nftDNSTCPOutChain} {
 		prefix := "add rule ip6 " + nftDNSTCPTableName6 + " " + chain + " "
 		ret := slices.Index(lines, prefix+"ip6 daddr fe80::/10 return")
-		redirect := slices.IndexFunc(lines, func(l string) bool {
-			return strings.HasPrefix(l, prefix) && strings.Contains(l, "tcp dport 53 redirect")
-		})
+		redirect := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, prefix+"tcp dport 53 redirect") })
 		if ret < 0 || redirect < 0 || ret > redirect {
 			t.Errorf("%s: link-local destinations must return ahead of the redirect:\n%s", chain, strings.Join(lines, "\n"))
 		}

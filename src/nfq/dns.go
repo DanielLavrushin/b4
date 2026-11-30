@@ -428,6 +428,10 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 	srcMac := pkt.srcMac
 
 	if dport == 53 {
+		if ingress := scopeIfaceName(vc.inDev); !servesDNSClient(w.getConfig(), pkt.src, ingress, vc.routerOriginated()) {
+			log.Tracef("DNS query from %s on %q: b4 does not serve this client, passing the query on unchanged", pkt.srcStr, ingress)
+			return vc.accept()
+		}
 		clientPort := sport
 		if pkt.devicePort != 0 {
 			clientPort = pkt.devicePort
@@ -588,6 +592,10 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 				return 0
 			}
 			if vc.ifaceFiltered {
+				return vc.accept()
+			}
+			if cfg := w.getConfig(); !servesDNSClient(cfg, clientIP, dnsAnswerEgress(cfg, clientIP), false) {
+				log.Tracef("DNS answer to %s: b4 does not serve this client, passing the answer on unchanged", pkt.dstStr)
 				return vc.accept()
 			}
 

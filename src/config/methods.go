@@ -411,14 +411,14 @@ func (c *Config) DNSTCPListenPort() int {
 	return p
 }
 
-func validDNSTCPIngressInterface(name string) bool {
+func validDNSTrustedInterface(name string) bool {
 	return len(name) > 0 && len(name) < 16 && name != "." && name != ".." && sanitizeIfaceName(name) == name
 }
 
-func (c *Config) DNSTCPIngressInterfaces() []string {
+func (c *Config) DNSTrustedInterfaces() []string {
 	var interfaces []string
-	for _, name := range c.System.DNS.TCPIngressInterfaces {
-		if validDNSTCPIngressInterface(name) && !slices.Contains(interfaces, name) {
+	for _, name := range c.System.DNS.TrustedInterfaces {
+		if validDNSTrustedInterface(name) && !slices.Contains(interfaces, name) {
 			interfaces = append(interfaces, name)
 		}
 	}
@@ -1761,7 +1761,7 @@ func FirewallRefreshNeeded(oldCfg, newCfg *Config) bool {
 	if oldCfg.System.DNS.TCPDisabled != newCfg.System.DNS.TCPDisabled || oldCfg.DNSTCPListenPort() != newCfg.DNSTCPListenPort() {
 		return true
 	}
-	if !slices.Equal(oldCfg.DNSTCPIngressInterfaces(), newCfg.DNSTCPIngressInterfaces()) {
+	if !slices.Equal(oldCfg.DNSTrustedInterfaces(), newCfg.DNSTrustedInterfaces()) {
 		return true
 	}
 	if oldCfg.DNSTCPInterceptEnabled() != newCfg.DNSTCPInterceptEnabled() {

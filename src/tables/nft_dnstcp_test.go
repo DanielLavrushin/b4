@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -57,110 +56,7 @@ func nftNatChain(family, table, chain, hook string, rules ...string) string {
 const (
 	nftPaddedReturn = "meta mark & 0x00008000 == 0x00008000 return"
 	nftRedirect     = "tcp dport 53 redirect to :5453"
-	nftLANRedirect  = `iifname "br0" tcp dport 53 redirect to :5453`
 )
-
-func TestDNSTCPDoesNotRedirectIngressByDefault(t *testing.T) {
-	cfg := config.NewConfig()
-	ipt := &IPTablesManager{cfg: &cfg}
-	for _, bin := range []string{"iptables", "ip6tables"} {
-		_, rules := ipt.buildDNSTCPManifest(bin)
-		for _, r := range rules {
-			if r.Chain == "PREROUTING" {
-				t.Errorf("%s: default config intercepts inbound DNS: %v", bin, r.Spec)
-			}
-		}
-		if !slices.ContainsFunc(rules, func(r Rule) bool {
-			return r.Chain == "OUTPUT" && slices.Equal(r.Spec, strings.Fields("-p tcp --dport 53 -j B4_DNSTCP"))
-		}) {
-			t.Errorf("%s: missing OUTPUT redirect", bin)
-		}
-	}
-
-	for _, v6 := range []bool{false, true} {
-		family, table := nftDNSTCPTable(v6)
-		dir := fakeNft(t, "", nil)
-		if err := NewNFTablesManager(&cfg).applyDNSTCPFamily(v6); err != nil {
-			t.Fatal(err)
-		}
-		log := readLog(t, filepath.Join(dir, "calls"))
-		for _, line := range strings.Split(log, "\n") {
-			if strings.HasPrefix(line, "add rule "+family+" "+table+" "+nftDNSTCPPreChain+" ") && strings.Contains(line, " redirect ") {
-				t.Errorf("default config intercepts inbound DNS: %s", line)
-			}
-		}
-		if !strings.Contains(log, "add rule "+family+" "+table+" "+nftDNSTCPOutChain+" "+nftRedirect) {
-			t.Errorf("%s: missing OUTPUT redirect", family)
-		}
-	}
-}
-
-func TestDNSTCPRedirectsOnlyConfiguredIngressInterfaces(t *testing.T) {
-	cfg := config.NewConfig()
-	cfg.System.DNS.TCPIngressInterfaces = []string{"br0", "lan.20", "wan+", "wan*", "br0"}
-	ipt := &IPTablesManager{cfg: &cfg}
-	for _, bin := range []string{"iptables", "ip6tables"} {
-		_, rules := ipt.buildDNSTCPManifest(bin)
-		var got []string
-		for _, r := range rules {
-			if r.Chain == "PREROUTING" {
-				got = append(got, strings.Join(r.Spec, " "))
-			}
-		}
-		want := []string{"-i br0 -p tcp --dport 53 -j B4_DNSTCP", "-i lan.20 -p tcp --dport 53 -j B4_DNSTCP"}
-		if !slices.Equal(got, want) {
-			t.Errorf("%s: ingress rules = %v, want %v", bin, got, want)
-		}
-	}
-
-	for _, v6 := range []bool{false, true} {
-		family, table := nftDNSTCPTable(v6)
-		dir := fakeNft(t, "", nil)
-		if err := NewNFTablesManager(&cfg).applyDNSTCPFamily(v6); err != nil {
-			t.Fatal(err)
-		}
-		prefix := "add rule " + family + " " + table + " " + nftDNSTCPPreChain + " "
-		var got []string
-		for _, line := range strings.Split(readLog(t, filepath.Join(dir, "calls")), "\n") {
-			if strings.HasPrefix(line, prefix) && strings.Contains(line, " redirect ") {
-				got = append(got, strings.TrimPrefix(line, prefix))
-			}
-		}
-		want := []string{nftLANRedirect, `iifname "lan.20" tcp dport 53 redirect to :5453`}
-		if !slices.Equal(got, want) {
-			t.Errorf("%s: ingress rules = %v, want %v", family, got, want)
-		}
-	}
-}
-
-func TestIptablesPrunesOnlyOutdatedDNSTCPIngressRulesBySpec(t *testing.T) {
-	previousRun := run
-	t.Cleanup(func() { run = previousRun })
-	var removed []string
-	run = func(args ...string) (string, error) {
-		switch args[4] {
-		case "-L":
-			return " 0 0 B4_DNSTCP tcp -- * * 0.0.0.0/0 0.0.0.0/0 tcp dpt:53\n" +
-				" 0 0 B4_DNSTCP tcp    br-old * ::/0 ::/0 tcp dpt:53\n" +
-				" 0 0 B4_DNSTCP tcp -- br0 * 0.0.0.0/0 0.0.0.0/0 tcp dpt:53\n" +
-				" 0 0 PORT_FORWARD tcp -- wan0 * 0.0.0.0/0 0.0.0.0/0 tcp dpt:443\n", nil
-		case "-D":
-			spec := strings.Join(args[6:], " ")
-			if !slices.Contains(removed, spec) {
-				removed = append(removed, spec)
-				return "", nil
-			}
-		}
-		return "", fmt.Errorf("rule not found")
-	}
-	if err := (&IPTablesManager{}).pruneDNSTCPIngress("iptables", []string{"br0", "br-missing"}); err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"-p tcp --dport 53 -j B4_DNSTCP", "-i br-old -p tcp --dport 53 -j B4_DNSTCP"}
-	if !slices.Equal(removed, want) {
-		t.Fatalf("deleted rules %v, want %v", removed, want)
-	}
-}
 
 func dnsTCPChains(family, table string, pre, out []string) map[string]string {
 	return map[string]string{
@@ -169,25 +65,8 @@ func dnsTCPChains(family, table string, pre, out []string) map[string]string {
 	}
 }
 
-func TestTheMonitorNotifiesDNSAfterRestoringTheFirewall(t *testing.T) {
-	r := newDNSTCPMonitorRig(t)
-	var notified *config.Config
-	r.m.DNSTCPIngressRefreshed = func(cfg *config.Config) {
-		if !rulesMu.TryLock() {
-			t.Fatal("notification held the firewall lock")
-		}
-		rulesMu.Unlock()
-		notified = cfg
-	}
-	_, restored := r.m.ensureRules(false)
-	if !restored || notified != r.cfg {
-		t.Fatal("missing notification for restored DNS ingress")
-	}
-}
-
 func TestTheNftMonitorWantsTheReturnAheadOfTheRedirectInBothDNSTCPChains(t *testing.T) {
 	intact := []string{nftPaddedReturn, nftRedirect}
-	preIntact := []string{nftPaddedReturn, nftLANRedirect}
 	both := "table inet b4_mangle\ntable ip b4_dnsnat\ntable ip6 b4_dnsnat6\n"
 	for _, tc := range []struct {
 		name     string
@@ -195,21 +74,19 @@ func TestTheNftMonitorWantsTheReturnAheadOfTheRedirectInBothDNSTCPChains(t *test
 		pre, out []string
 		want     bool
 	}{
-		{"both chains as nft lists them", both, preIntact, intact, true},
-		{"the return gone from the prerouting chain", both, []string{nftLANRedirect}, intact, false},
-		{"the redirect gone from the output chain", both, preIntact, []string{nftPaddedReturn}, false},
-		{"the return below the redirect", both, []string{nftLANRedirect, nftPaddedReturn}, intact, false},
-		{"a return for another mark", both, []string{"meta mark & 0x00400000 == 0x00400000 return", nftLANRedirect}, intact, false},
-		{"a redirect to another port", both, preIntact, []string{nftPaddedReturn, "tcp dport 53 redirect to :5454"}, false},
-		{"a stale wildcard ingress redirect", both, []string{nftPaddedReturn, nftLANRedirect, nftRedirect}, intact, false},
-		{"the configured interface is missing", both, []string{nftPaddedReturn}, intact, false},
-		{"a UDP redirect to the listener", both, preIntact, []string{nftPaddedReturn, "udp dport 53 redirect to :5453"}, false},
-		{"only the IPv6 table", "table inet b4_mangle\ntable ip6 b4_dnsnat6\n", preIntact, intact, false},
+		{"both chains as nft lists them", both, intact, intact, true},
+		{"the return gone from the prerouting chain", both, []string{nftRedirect}, intact, false},
+		{"the redirect gone from the output chain", both, intact, []string{nftPaddedReturn}, false},
+		{"the return below the redirect", both, []string{nftRedirect, nftPaddedReturn}, intact, false},
+		{"a return for another mark", both, []string{"meta mark & 0x00400000 == 0x00400000 return", nftRedirect}, intact, false},
+		{"a redirect to another port", both, intact, []string{nftPaddedReturn, "tcp dport 53 redirect to :5454"}, false},
+		{"another port's redirect to the listener", both, []string{nftPaddedReturn, "tcp dport 853 redirect to :5453"}, intact, false},
+		{"a UDP redirect to the listener", both, intact, []string{nftPaddedReturn, "udp dport 53 redirect to :5453"}, false},
+		{"only the IPv6 table", "table inet b4_mangle\ntable ip6 b4_dnsnat6\n", intact, intact, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fakeNft(t, tc.tables, dnsTCPChains("ip", nftDNSTCPTableName, tc.pre, tc.out))
 			c := config.NewConfig()
-			c.System.DNS.TCPIngressInterfaces = []string{"br0"}
 			if got := NewNFTablesManager(&c).dnsTCPFamilyIntact(false, 0x8000, 5453); got != tc.want {
 				t.Errorf("the IPv4 DNS-over-TCP rules read as intact = %v, want %v", got, tc.want)
 			}
@@ -219,7 +96,7 @@ func TestTheNftMonitorWantsTheReturnAheadOfTheRedirectInBothDNSTCPChains(t *test
 
 func TestTheIPv6DNSTCPTableIsNotTakenForTheIPv4One(t *testing.T) {
 	intact := []string{nftPaddedReturn, nftRedirect}
-	dir := fakeNft(t, "table inet b4_mangle\ntable ip6 b4_dnsnat6\n", dnsTCPChains("ip6", nftDNSTCPTableName6, []string{nftPaddedReturn}, intact))
+	dir := fakeNft(t, "table inet b4_mangle\ntable ip6 b4_dnsnat6\n", dnsTCPChains("ip6", nftDNSTCPTableName6, intact, intact))
 	c := config.NewConfig()
 	n := NewNFTablesManager(&c)
 	if n.dnsTCPFamilyExists(false) {
@@ -252,7 +129,7 @@ case "$*" in
 "list chain inet @MANGLE@ "*) cat "$d/mangle" ;;
 "list chain ip @NAT4@ "*|"list chain ip6 @NAT6@ "*)
 	if [ ! -f "$d/$3" ]; then echo "Error: No such file or directory" >&2; exit 1; fi
-	cat "$d/nat.$5"
+	cat "$d/nat"
 	;;
 "add table ip @NAT4@"|"add table ip6 @NAT6@") touch "$d/$3" ;;
 "delete table ip @NAT4@"|"delete table ip6 @NAT6@") rm -f "$d/$3" ;;
@@ -287,8 +164,8 @@ func newDNSTCPMonitorRig(t *testing.T) *dnsTCPMonitorRig {
 	r.write(t, "nft", strings.NewReplacer("@MANGLE@", nftTableName, "@NAT4@", nftDNSTCPTableName, "@NAT6@", nftDNSTCPTableName6).Replace(statefulDNSTCPNftScript), 0o755)
 	r.write(t, "mangle", fmt.Sprintf("table inet %s {\n\tchain any {\n\t\tjump %s\n\t\tmeta nfproto ipv4 %s\n\t\tmeta nfproto ipv6 %s\n\t\tudp dport 53 counter queue flags bypass to %d\n\t\ttcp sport 443 counter queue flags bypass to %d\n\t\t%s accept\n\t}\n}\n",
 		nftTableName, nftChainName, answers, answers, cfg.Queue.StartNum, cfg.Queue.StartNum, markRule), 0o644)
-	r.write(t, "nat."+nftDNSTCPPreChain, markRule+" return\n", 0o644)
-	r.write(t, "nat."+nftDNSTCPOutChain, markRule+" return\n"+strings.Join(nftDNSTCPRedirectRule(cfg.DNSTCPListenPort()), " ")+"\n", 0o644)
+	r.write(t, "nat", fmt.Sprintf("table any any {\n\tchain any {\n\t\t%s return\n\t\t%s\n\t}\n}\n",
+		markRule, strings.Join(nftDNSTCPRedirectRule(cfg.DNSTCPListenPort()), " ")), 0o644)
 	t.Setenv("PATH", r.dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	sys := t.TempDir()
@@ -343,7 +220,7 @@ func (r *dnsTCPMonitorRig) apply() {
 func (r *dnsTCPMonitorRig) tick() bool {
 	rulesMu.Lock()
 	defer rulesMu.Unlock()
-	_, restored, _ := r.m.ensureRulesLocked(false)
+	_, restored := r.m.ensureRulesLocked(false)
 	return restored
 }
 
