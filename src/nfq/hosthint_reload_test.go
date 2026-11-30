@@ -31,9 +31,7 @@ func hintReloadPool(t *testing.T, sets ...*config.SetConfig) (*Worker, func(sets
 		t.Helper()
 		next := cfg.Clone()
 		next.Sets = sets
-		if err := pool.UpdateConfig(next); err != nil {
-			t.Fatal(err)
-		}
+		pool.UpdateConfig(next)
 	}
 	return w, reload
 }

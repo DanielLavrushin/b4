@@ -82,6 +82,74 @@ export function setBlocks<T extends GroupedSet>(sets: T[]): SetBlock<T>[] {
   return blocks;
 }
 
+export function shownSets<T extends GroupedSet>(
+  blocks: SetBlock<T>[],
+  collapsed: ReadonlySet<string>,
+): T[] {
+  return blocks.flatMap((block) =>
+    collapsed.has(block.group) ? block.sets.slice(0, 1) : block.sets,
+  );
+}
+
+export function parseCollapsed(text: string | null): string[] {
+  const stored: unknown = JSON.parse(text ?? "[]");
+  return Array.isArray(stored)
+    ? stored.filter(
+        (name): name is string => typeof name === "string" && name !== "",
+      )
+    : [];
+}
+
+export interface GroupRename {
+  id: string;
+  from: string;
+  others: string[];
+}
+
+export function settledCollapsed(
+  collapsed: Iterable<string>,
+  sets: GroupedSet[],
+  renamed?: GroupRename,
+): string[] {
+  const names = new Set(collapsed);
+  const to = renamed
+    ? groupOf(sets.find((set) => set.id === renamed.id))
+    : "";
+  if (renamed && names.has(renamed.from) && !renamed.others.includes(to)) {
+    names.add(to);
+  }
+  const groups = new Set(sets.map(groupOf));
+  return [...names].filter((name) => name !== "" && groups.has(name));
+}
+
+export interface SlotMove {
+  id: string;
+  dx: number;
+  dy: number;
+}
+
+export function slotMoves(
+  before: ReadonlyMap<string, SlotRect>,
+  after: ReadonlyMap<string, SlotRect>,
+  still: ReadonlySet<string>,
+): { moved: SlotMove[]; entered: string[] } {
+  const moved: SlotMove[] = [];
+  const entered: string[] = [];
+  for (const [id, now] of after) {
+    const was = before.get(id);
+    if (!was) {
+      entered.push(id);
+      continue;
+    }
+    const dx = was.left - now.left;
+    const dy = was.top - now.top;
+    if (!still.has(id) && (Math.abs(dx) >= 1 || Math.abs(dy) >= 1)) {
+      moved.push({ id, dx, dy });
+    }
+  }
+  return { moved, entered };
+}
+
 export function nearestSlot(center: Point, slots: SlotRect[]): number {
   let best = 0;
   let bestDistance = Infinity;
@@ -159,6 +227,7 @@ export function cardDrop(
   slot: number,
   lean: Lean,
   side?: Lean,
+  collapsed?: ReadonlySet<string>,
 ): DropResult {
   const home = sets.findIndex((set) => set.id === activeId);
   const unchanged = { ids: sets.map((set) => set.id), group: "" };
@@ -176,8 +245,10 @@ export function cardDrop(
   const at = Math.max(0, Math.min(slot, seen.length));
   const prev = seen[at - 1];
   const next = seen[at];
-  const before = groupOf(prev);
-  const after = groupOf(next);
+  const open = (set: GroupedSet | undefined): string =>
+    collapsed?.has(groupOf(set)) ? "" : groupOf(set);
+  const before = open(prev);
+  const after = open(next);
   const alone = own !== "" && !others.some((set) => groupOf(set) === own);
   const detached = alone ? own : "";
   const lone = before === "" ? after : after === "" ? before : "";

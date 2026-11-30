@@ -55,9 +55,7 @@ func (r *inflightRig) reload(t *testing.T, sets ...*config.SetConfig) {
 	next := r.cfg.Clone()
 	next.Queue.IsDiscovery = true
 	next.Sets = sets
-	if err := pool.UpdateConfig(next); err != nil {
-		t.Error(err)
-	}
+	pool.UpdateConfig(next)
 }
 
 func (r *inflightRig) ask(t *testing.T, overTCP bool, txid uint16) {

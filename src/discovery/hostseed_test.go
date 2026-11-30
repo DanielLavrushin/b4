@@ -50,7 +50,10 @@ func TestAPageHostOnAnUnseenAddressIsTestedWithTheSYNTimePart(t *testing.T) {
 		ds.carrier = carrier
 		ds.cfg.Queue.IsDiscovery, ds.cfg.Queue.Mode = true, cfg.Queue.Mode
 		ds.pool = pool
-		ds.hostConfigFn = ds.applyPoolConfig
+		ds.hostConfigFn = func(c *config.Config) error {
+			ds.applyPoolConfig(c)
+			return nil
+		}
 		stubResolver(t, map[string]stubName{pageHost: {a: pageHostV4}})
 		cands := blockedPageHost(f, pageHost)
 		ds.hostProbeFn = func(ctx context.Context, rawURL, origin string, with bool) hostProbe {

@@ -424,9 +424,7 @@ func TestAHintForTheConnectionsOwnSetKeepsItsRowAfterAReload(t *testing.T) {
 	w.sock = &sock.Sender{}
 	t.Cleanup(w.wg.Wait)
 	pool := &Pool{Workers: []*Worker{w}, state: &runtimeState{tlsCache: w.tlsCache}}
-	if err := pool.UpdateConfig(cfg.Clone()); err != nil {
-		t.Fatal(err)
-	}
+	pool.UpdateConfig(cfg.Clone())
 	reloaded := w.getConfig().GetSetById(set.Id)
 	w.storeHostHint("10.0.0.1", "1.2.3.4", reloaded, "i.ytimg.com", "dns", 0, 0)
 
@@ -828,18 +826,14 @@ func TestASetChangeForgetsTheConnectionsDecision(t *testing.T) {
 	w.ProcessPacket(makeV4TCPPacket(hello, 1000))
 	w.ProcessPacket(makeV4TCPPacket(tlsAppData(64), 1000+uint32(len(hello))))
 
-	if err := pool.UpdateConfig(&cfg); err != nil {
-		t.Fatal(err)
-	}
+	pool.UpdateConfig(&cfg)
 	if d, _ := w.tlsCache.Decision(key); d.decidedBy == nil {
 		t.Fatal("a reload that leaves the sets alone keeps the decision")
 	}
 
 	changed := cfg.Clone()
 	changed.Sets[0].Name = "Renamed"
-	if err := pool.UpdateConfig(changed); err != nil {
-		t.Fatal(err)
-	}
+	pool.UpdateConfig(changed)
 	if d, _ := w.tlsCache.Decision(key); d.decidedBy != nil || d.set != nil {
 		t.Fatal("a set change must drop decisions that point at the old matcher and sets")
 	}

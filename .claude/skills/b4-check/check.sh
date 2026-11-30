@@ -140,8 +140,8 @@ fi
 if grep -E '^hub/' "$tmp/changed" | grep -Evq '^hub/CHANGELOG\.md$|_test\.go$' && ! has '^hub/CHANGELOG\.md$'; then
   note "hub/ changed with no hub/CHANGELOG.md bullet (English only, its own version)"
 fi
-if has '^src/hubwire/'; then
-  note "src/hubwire changed: it crosses router and hub, so changelog.md and hub/CHANGELOG.md each get a bullet"
+if has '^src/(hubwire|asnorigin)/'; then
+  note "src/hubwire or src/asnorigin changed: the router and the hub both run it, so changelog.md and hub/CHANGELOG.md each get a bullet"
 fi
 
 if has '^installer/|^install\.sh$'; then
@@ -224,6 +224,19 @@ fi
 if grep -E '^src/http/handler/.+\.go$' "$tmp/changed" | grep -Evq '_test\.go$'; then
   note "handler code changed: if API annotations changed, make swagger VERSION=<next> regenerates docs/static/swagger.json"
 fi
+hub_src=0
+has '^src/go\.(mod|sum)$' && hub_src=1
+grep -E '^src/.+/' "$tmp/changed" | grep -Ev '_test\.go$|/testdata/' > "$tmp/src_files"
+if [ -s "$tmp/src_files" ]; then
+  if GOPROXY=off go -C hub list -deps -test ./... > "$tmp/hub_list" 2>/dev/null; then
+    sed -n 's| .*||; s|^github\.com/daniellavrushin/b4/|src/|p' "$tmp/hub_list" > "$tmp/hub_deps"
+    awk 'NR == FNR { dep[$0] = 1; next } { d = $0; while (sub(/\/[^\/]*$/, "", d)) if (d in dep) found = 1 } END { exit !found }' \
+      "$tmp/hub_deps" "$tmp/src_files" && hub_src=1
+  else
+    hub_src=1
+    note "go -C hub list failed (no go, or a module missing offline), so the hub's src dependencies are unknown: the hub tests are listed for any src change"
+  fi
+fi
 
 echo
 echo "Run next:"
@@ -238,7 +251,7 @@ fi
 if has '^src/(tables|tproxy|tun|ctnl)/'; then
   suite "make test-netns"
 fi
-if grep -Eq '^hub/.+\.go$|^hub/go\.(mod|sum)$|^src/hubwire/' "$tmp/changed"; then
+if grep -Eq '^hub/.+\.go$|^hub/go\.(mod|sum)$' "$tmp/changed" || [ "$hub_src" = 1 ]; then
   suite "go -C hub test ./..."
 fi
 if has '^(src/http/ui|shared/design)/|^pnpm-lock\.yaml$|^src/config/'; then

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/daniellavrushin/b4/asnorigin"
 )
 
 const (
@@ -140,7 +142,7 @@ func (r *Resolver) resolve(ctx context.Context, network net.IP) Info {
 	if err != nil {
 		return info
 	}
-	info.ASN, info.Country = PickOrigin(origins)
+	info.ASN, info.Country = asnorigin.Pick(origins)
 	if info.ASN == "" {
 		return info
 	}
@@ -148,57 +150,6 @@ func (r *Resolver) resolve(ctx context.Context, network net.IP) Info {
 		info.Name = ParseDescription(desc[0])
 	}
 	return info
-}
-
-func PickOrigin(txts []string) (asn, country string) {
-	longest := 0
-	for _, txt := range txts {
-		candidate, cc := ParseOrigin(txt)
-		if candidate == "" {
-			continue
-		}
-		bits := originPrefix(txt)
-		if asn == "" || bits > longest || (bits == longest && lowerASN(candidate, asn)) {
-			asn, country, longest = candidate, cc, bits
-		}
-	}
-	return asn, country
-}
-
-func originPrefix(txt string) int {
-	fields := strings.Split(txt, "|")
-	if len(fields) < 2 {
-		return 0
-	}
-	_, n, err := net.ParseCIDR(strings.TrimSpace(fields[1]))
-	if err != nil {
-		return 0
-	}
-	bits, _ := n.Mask.Size()
-	return bits
-}
-
-func lowerASN(a, b string) bool {
-	if len(a) != len(b) {
-		return len(a) < len(b)
-	}
-	return a < b
-}
-
-func ParseOrigin(txt string) (asn, country string) {
-	fields := strings.Split(txt, "|")
-	if len(fields) < 3 {
-		return "", ""
-	}
-	for _, candidate := range strings.Fields(fields[0]) {
-		if asn == "" || lowerASN(candidate, asn) {
-			asn = candidate
-		}
-	}
-	if asn == "" {
-		return "", ""
-	}
-	return asn, strings.ToUpper(strings.TrimSpace(fields[2]))
 }
 
 func ParseDescription(txt string) string {
