@@ -8,7 +8,7 @@ import (
 func Pick(txts []string) (asn, country string) {
 	longest := 0
 	for _, txt := range txts {
-		candidate, cc := Parse(txt)
+		candidate, cc := parse(txt)
 		if candidate == "" {
 			continue
 		}
@@ -20,7 +20,7 @@ func Pick(txts []string) (asn, country string) {
 	return asn, country
 }
 
-func Parse(txt string) (asn, country string) {
+func parse(txt string) (asn, country string) {
 	fields := strings.Split(txt, "|")
 	if len(fields) < 3 {
 		return "", ""
