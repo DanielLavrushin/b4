@@ -450,7 +450,7 @@ func buildMatcher(cfg *config.Config) *sni.SuffixSet {
 	return sni.NewSuffixSet([]*config.SetConfig{})
 }
 
-func (p *Pool) UpdateConfig(newCfg *config.Config) error {
+func (p *Pool) UpdateConfig(newCfg *config.Config) {
 	p.configMu.Lock()
 	defer p.configMu.Unlock()
 	p.collectedBase = newCfg
@@ -521,8 +521,6 @@ func (p *Pool) UpdateConfig(newCfg *config.Config) error {
 		p.state.direction.noteChange(time.Now())
 		p.state.flowDrops.settingsChanged()
 	}
-
-	return nil
 }
 
 func (p *Pool) reconcileDNSTCP(newCfg *config.Config) {

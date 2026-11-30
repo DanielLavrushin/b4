@@ -66,9 +66,7 @@ func TestASaveWithoutCollectedSetsRunsNoCollectedInstall(t *testing.T) {
 			next.Queue.Mode = tc.mode
 			next.System.Tables.SkipSetup = tc.skip
 			next.Queue.IsDiscovery = tc.discovery
-			if err := p.UpdateConfig(next); err != nil {
-				t.Fatal(err)
-			}
+			p.UpdateConfig(next)
 			before := w.getMatcher()
 			p.collectedPass(time.Now())
 			if calls != tc.want {
@@ -90,9 +88,7 @@ func TestATUNEngineNeverReconcilesCollected(t *testing.T) {
 	n := *w.getConfig()
 	next := &n
 	next.Queue.Mode = ""
-	if err := p.UpdateConfig(next); err != nil {
-		t.Fatal(err)
-	}
+	p.UpdateConfig(next)
 	before := w.getMatcher()
 	p.collectedPass(time.Now())
 	if calls != 0 || w.getMatcher() != before {
@@ -153,9 +149,7 @@ func TestAnUnchangedCollectedReconcileKeepsTheMatcher(t *testing.T) {
 	next := &n
 	next.System.Logging.Instaflush = !next.System.Logging.Instaflush
 	before := w.getMatcher()
-	if err := p.UpdateConfig(next); err != nil {
-		t.Fatal(err)
-	}
+	p.UpdateConfig(next)
 	m := w.getMatcher()
 	if m != before {
 		t.Fatal("setup: UpdateConfig rebuilt the matcher, so the save did not keep the sets")
@@ -181,9 +175,7 @@ func TestAFailedCollectedReconcileIsRetried(t *testing.T) {
 		return nil
 	})
 	n := *w.getConfig()
-	if err := p.UpdateConfig(&n); err != nil {
-		t.Fatal(err)
-	}
+	p.UpdateConfig(&n)
 	now := time.Now()
 	p.collectedPass(now)
 	if calls != 1 || !p.collectedDirty {

@@ -286,9 +286,7 @@ func TestASeededSynFakePresetMatchesTheFirstSYNToAColdAddress(t *testing.T) {
 		ds := seededSuite(t, carrier, "cold.example")
 		ds.pool = pool
 		ds.carrierSeeds = map[string][]string{"cold.example": {coldSeed}}
-		if err := ds.applyPoolConfig(ds.buildTestConfigMulti(preset)); err != nil {
-			t.Fatal(err)
-		}
+		ds.applyPoolConfig(ds.buildTestConfigMulti(preset))
 
 		m := pool.GetMatcher()
 		matched, set := m.MatchIPWithSource(cold, "")

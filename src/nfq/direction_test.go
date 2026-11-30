@@ -483,9 +483,7 @@ func TestAConfigChangeIsWarnedAboutOnceItSettles(t *testing.T) {
 	wide.BuildTCPPortMap()
 	wide.BuildSetPortRanges()
 	before := time.Now()
-	if err := pool.UpdateConfig(&wide); err != nil {
-		t.Fatal(err)
-	}
+	pool.UpdateConfig(&wide)
 	pool.reportQueueDirection(before.Add(queueDirectionSettle - time.Second))
 	if got := directionWarnings(since); len(got) != 0 {
 		t.Fatalf("a config change waits for the rules refresh it triggers, got %+v", got)

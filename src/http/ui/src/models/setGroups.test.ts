@@ -6,11 +6,15 @@ import {
   leanOf,
   nearestSlot,
   normalizeSetGroup,
+  parseCollapsed,
   parseSetsImport,
   rowLeans,
   setBlocks,
   setFileName,
   setGroupFileName,
+  settledCollapsed,
+  shownSets,
+  slotMoves,
 } from "./setGroups";
 import type { Lean } from "./setGroups";
 
@@ -55,6 +59,82 @@ const group = (spec: string, run: string, slot: number, visible?: string) => {
   const shown = visible ? visible.split(" ") : sets.map((set) => set.id);
   return spell(spec, groupDrop(sets, shown, run.split(" "), slot));
 };
+
+const beside = (spec: string, id: string, slot: number, lean: Lean, side?: Lean) => {
+  const sets = list(spec);
+  const collapsed = new Set(["yt"]);
+  const shown = shownSets(setBlocks(sets), collapsed).map((set) => set.id);
+  const result = cardDrop(sets, shown, id, slot, lean, side, collapsed);
+  return spell(spec, result.ids, id, result.group);
+};
+
+void test("a collapsed group shows its first set only and takes no set dropped next to it", () => {
+  const sets = list("a b:yt c:yt d:dc e:dc");
+  assert.deepEqual(
+    shownSets(setBlocks(sets), new Set(["yt"])).map((set) => set.id),
+    ["a", "b", "d", "e"],
+  );
+  assert.equal(beside("a b:yt c:yt x", "x", 0, 1), "x a b:yt c:yt");
+  assert.equal(beside("a b:yt c:yt x", "x", 1, 1), "a x b:yt c:yt");
+  assert.equal(beside("x a b:yt c:yt q", "x", 2, -1), "a b:yt c:yt x q");
+  assert.equal(beside("x a b:yt c:yt q", "x", 2, 0, -1), "a b:yt c:yt x q");
+  assert.equal(beside("b:yt c:yt d:dc e:dc x", "x", 1, 1), "b:yt c:yt x:dc d:dc e:dc");
+  assert.equal(group("a b:yt c:yt d:dc e:dc", "d e", 1, "a b d e"), "a d:dc e:dc b:yt c:yt");
+  assert.equal(group("a b:yt c:yt d:dc e:dc", "b c", 3, "a b d e"), "a d:dc e:dc b:yt c:yt");
+});
+
+void test("the stored list of collapsed groups keeps group names only", () => {
+  assert.deepEqual(parseCollapsed(null), []);
+  assert.deepEqual(parseCollapsed('["yt","",7,null,"dc"]'), ["yt", "dc"]);
+  assert.deepEqual(parseCollapsed('{"yt":true}'), []);
+  assert.throws(() => parseCollapsed("[yt"));
+});
+
+void test("after a collapse or expand, cells slide from where they were and new ones enter", () => {
+  const at = (left: number, top: number) => ({ left, top, width: 100, height: 40 });
+  const before = new Map([
+    ["rep", at(0, 0)],
+    ["x", at(100, 0)],
+    ["y", at(200, 0)],
+    ["gone", at(0, 40)],
+  ]);
+  const after = new Map([
+    ["rep", at(0, 30)],
+    ["m2", at(100, 0)],
+    ["x", at(200, 0)],
+    ["y", at(0, 40.4)],
+  ]);
+  assert.deepEqual(slotMoves(before, after, new Set(["rep"])), {
+    moved: [
+      { id: "x", dx: -100, dy: 0 },
+      { id: "y", dx: 200, dy: -40.4 },
+    ],
+    entered: ["m2"],
+  });
+  assert.deepEqual(slotMoves(before, before, new Set()), { moved: [], entered: [] });
+});
+
+void test("collapsed names follow the groups the server has", () => {
+  const renamed = { id: "a", from: "video", others: ["yt"] };
+  assert.deepEqual(settledCollapsed(["yt", "gone", ""], list("a:yt b")), ["yt"]);
+  assert.deepEqual(
+    settledCollapsed(["video"], list("a:video b:video c:yt"), renamed),
+    ["video"],
+  );
+  assert.deepEqual(
+    settledCollapsed(["video"], list("a:films b:films c:yt"), renamed),
+    ["films"],
+  );
+  assert.deepEqual(
+    settledCollapsed(["video"], list("a:yt b:yt c:yt"), renamed),
+    [],
+  );
+  assert.deepEqual(
+    settledCollapsed(["yt"], list("a:films b:films c:yt"), renamed),
+    ["yt"],
+  );
+  assert.deepEqual(settledCollapsed(["video"], list("b c:yt"), renamed), []);
+});
 
 void test("consecutive sets of one group form one block, the rest stand alone", () => {
   assert.deepEqual(shape("a b:yt c:yt d"), ["-[a]", "yt[b,c]", "-[d]"]);

@@ -517,16 +517,8 @@ func runB4(cmd *cobra.Command, args []string) error {
 		if err := c.Validate(); err != nil {
 			return fmt.Errorf("invalid configuration: %v", err)
 		}
-		if pool != nil {
-			if err := pool.UpdateConfig(c); err != nil {
-				return fmt.Errorf("failed to update pool config: %v", err)
-			}
-		}
-		if tunEngine != nil {
-			tunEngine.UpdateConfig(c)
-		}
-		if err := c.SaveToFile(c.ConfigPath); err != nil {
-			return fmt.Errorf("failed to save config: %v", err)
+		if err := saveThenApplyToEngines(c, pool, tunEngine); err != nil {
+			return err
 		}
 		publishConfig(c)
 		socks5Server.UpdateConfig(c)
@@ -642,9 +634,7 @@ func runB4(cmd *cobra.Command, args []string) error {
 		}
 		refresh := reloadASNTargetsHeadless(asnCtx, cfgPtr.Load, changed, func(_, c *config.Config) error {
 			if pool != nil {
-				if err := pool.UpdateConfig(c); err != nil {
-					return fmt.Errorf("failed to update pool config: %v", err)
-				}
+				pool.UpdateConfig(c)
 			}
 			if tunEngine != nil {
 				tunEngine.UpdateConfig(c)
@@ -748,6 +738,19 @@ const (
 	shutdownHardLimit = 15 * time.Second
 	tunTeardownWait   = 3 * time.Second
 )
+
+func saveThenApplyToEngines(c *config.Config, pool *nfq.Pool, tunEngine *b4tun.Engine) error {
+	if err := c.SaveToFile(c.ConfigPath); err != nil {
+		return fmt.Errorf("failed to save config: %v", err)
+	}
+	if pool != nil {
+		pool.UpdateConfig(c)
+	}
+	if tunEngine != nil {
+		tunEngine.UpdateConfig(c)
+	}
+	return nil
+}
 
 func learnedAddressKeeper(pool *nfq.Pool) func(cfg *config.Config, set *config.SetConfig, ip net.IP) bool {
 	return func(cfg *config.Config, set *config.SetConfig, ip net.IP) bool {

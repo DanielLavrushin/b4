@@ -167,9 +167,7 @@ func TestAnAddressCollectedForOwnReuseNeverReachesAConsumerAfterTheSetChanges(t 
 			r.p.configMu.Unlock()
 			next := base.Clone()
 			edit(next)
-			if err := r.p.UpdateConfig(next); err != nil {
-				t.Fatal(err)
-			}
+			r.p.UpdateConfig(next)
 			if got := viewSet(r.w.getConfig(), consumer.Id).Targets.CollectedIPs; len(got) != 0 {
 				t.Fatalf("right after the save the consumer takes %v, which the set collected for its own reuse", got)
 			}
@@ -180,9 +178,7 @@ func TestAnAddressCollectedForOwnReuseNeverReachesAConsumerAfterTheSetChanges(t 
 			if name == "deleted" {
 				return
 			}
-			if err := r.p.UpdateConfig(base.Clone()); err != nil {
-				t.Fatal(err)
-			}
+			r.p.UpdateConfig(base.Clone())
 			if companion := viewSet(r.w.getConfig(), config.CompanionSetID("own-video")); companion == nil || len(companion.Targets.CollectedIPs) != 1 {
 				t.Fatalf("with the set back in its mode its companion holds %v, want the address it collected", companion)
 			}
@@ -205,9 +201,7 @@ func TestAPlainProducersAddressesStaySharedAfterItIsDisabled(t *testing.T) {
 			s.Enabled = false
 		}
 	}
-	if err := r.p.UpdateConfig(next); err != nil {
-		t.Fatal(err)
-	}
+	r.p.UpdateConfig(next)
 	if got := viewSet(r.w.getConfig(), consumer.Id).Targets.CollectedIPs; len(got) != 1 {
 		t.Fatalf("the consumer holds %v after the plain producer was disabled, want the shared pool as before", got)
 	}

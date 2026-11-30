@@ -113,10 +113,10 @@ action_install() {
     # Remove stale stdout log files from older service scripts
     rm -f /var/log/b4.log /opt/var/log/b4.log /tmp/log/b4.log 2>/dev/null || true
 
-    ensure_bin_space "$B4_BIN_DIR" "${TEMP_DIR}/${BINARY_NAME}" || exit 1
+    ensure_bin_space "$B4_BIN_DIR" "${TEMP_DIR}/${BINARY_NAME}" "${B4_BIN_DIR}/${BINARY_NAME}" || exit 1
 
     ts=$(date '+%Y%m%d_%H%M%S')
-    backup_bin="${B4_BIN_DIR}/${BINARY_NAME}.backup.${ts}"
+    backup_bin="${B4_BIN_STASH_DIR}/${BINARY_NAME}.backup.${ts}"
     if [ -f "${B4_BIN_DIR}/${BINARY_NAME}" ]; then
         log_info "Existing binary set aside for rollback"
     fi
@@ -151,7 +151,7 @@ action_install() {
         installed_ver=$("${B4_BIN_DIR}/${BINARY_NAME}" --version 2>&1 | head -1)
         log_ok "Binary installed: ${installed_ver}"
         _bin_verified=1
-        rm -f "$backup_bin" 2>/dev/null || true
+        drop_stash
     elif [ "$_ver_exit" -gt 128 ] && arch_is_supported "${B4_ARCH}_softfloat"; then
         # Binary crashed (SIGILL/segfault) on MIPS hardfloat, retry with softfloat
         _sf_arch="${B4_ARCH}_softfloat"
@@ -173,6 +173,7 @@ action_install() {
             rm -f "${BINARY_NAME}" 2>/dev/null
             tar -xzf "$_sf_archive" 2>/dev/null && rm -f "$_sf_archive"
             if [ -f "${BINARY_NAME}" ]; then
+                rm -f "${B4_BIN_DIR}/${BINARY_NAME}" 2>/dev/null || true
                 _newbin="${B4_BIN_DIR}/${BINARY_NAME}.new.$$"
                 if mv "${BINARY_NAME}" "$_newbin" 2>/dev/null || cp "${BINARY_NAME}" "$_newbin"; then
                     chmod +x "$_newbin"
@@ -186,7 +187,7 @@ action_install() {
                     B4_ARCH="$_sf_arch"
                     _sf_ok=1
                     _bin_verified=1
-                    rm -f "$backup_bin" 2>/dev/null || true
+                    drop_stash
                 else
                     log_err "Softfloat binary also failed - manual troubleshooting needed"
                     log_info "Run with --sysinfo for diagnostics, or try --arch=<arch> manually"

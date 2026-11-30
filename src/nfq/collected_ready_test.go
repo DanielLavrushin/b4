@@ -318,9 +318,7 @@ func TestAnAddressCollectedAgainBeforeItsRemovalIsPublishedIsNotInstalledAgain(t
 			r.p.configMu.Lock()
 			n := *r.p.collectedBase
 			r.p.configMu.Unlock()
-			if err := r.p.UpdateConfig(&n); err != nil {
-				t.Fatal(err)
-			}
+			r.p.UpdateConfig(&n)
 		}
 		return install(ctx, view, current)
 	}
