@@ -998,9 +998,7 @@ func TestWSSizeAConfigUpdateEmptiesTheCache(t *testing.T) {
 	w.cfg.Store(cfg)
 	w.matcher.Store(buildMatcher(cfg))
 	pool := &Pool{Workers: []*Worker{w}, state: &runtimeState{wssize: c}}
-	if err := pool.UpdateConfig(cfg.Clone()); err != nil {
-		t.Fatal(err)
-	}
+	pool.UpdateConfig(cfg.Clone())
 	if len(c.flows) != 0 || c.helloBytes != 0 {
 		t.Fatalf("%d records and %d buffered bytes of the replaced config are still held", len(c.flows), c.helloBytes)
 	}

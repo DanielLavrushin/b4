@@ -88,14 +88,21 @@ same_filesystem() {
 }
 
 BIN_SLACK_KB=512
+B4_BIN_STASH_DIR=""
+B4_BIN_STASH=""
+B4_BIN_STASH_TARGET=""
+B4_BIN_STASH_DONE=0
 
 ensure_bin_space() {
     _ebs_dir="$1"
     _ebs_src="$2"
+    _ebs_old="$3"
+    B4_BIN_STASH_DIR="$_ebs_dir"
 
     [ -d "$_ebs_dir" ] || return 0
     [ -f "$_ebs_src" ] || return 0
     same_filesystem "$(dirname "$_ebs_src")" "$_ebs_dir" && return 0
+    [ -z "$_ebs_old" ] || rm -f "${_ebs_old}".new.* "${_ebs_old}".backup.* 2>/dev/null || true
 
     _ebs_need=$(du -k "$_ebs_src" 2>/dev/null | awk '{print $1}')
     [ -n "$_ebs_need" ] || return 0
@@ -103,13 +110,25 @@ ensure_bin_space() {
 
     _ebs_avail=$(get_avail_kb "$_ebs_dir")
     [ -n "$_ebs_avail" ] || return 0
+    [ "$_ebs_avail" -lt "$_ebs_need" ] 2>/dev/null || return 0
 
-    if [ "$_ebs_avail" -lt "$_ebs_need" ] 2>/dev/null; then
-        log_err "Not enough disk space in ${_ebs_dir}: ${_ebs_avail}KB free, need ${_ebs_need}KB"
-        log_info "Free space there, or re-run with --bin-dir on external storage."
-        return 1
+    _ebs_old_kb=0
+    if [ -n "$_ebs_old" ] && [ -f "$_ebs_old" ]; then
+        _ebs_old_kb=$(du -k "$_ebs_old" 2>/dev/null | awk '{print $1}')
     fi
-    return 0
+    _ebs_stash=$(dirname "$_ebs_src")
+    _ebs_stash_avail=$(get_avail_kb "$_ebs_stash")
+    if [ $((_ebs_avail + ${_ebs_old_kb:-0})) -ge "$_ebs_need" ] &&
+        [ "${_ebs_stash_avail:-0}" -ge $((${_ebs_old_kb:-0} + BIN_SLACK_KB)) ] 2>/dev/null; then
+        B4_BIN_STASH_DIR="$_ebs_stash"
+        log_warn "No room in ${_ebs_dir} for two binaries: ${_ebs_avail}KB free, need ${_ebs_need}KB"
+        log_info "The current binary waits in ${_ebs_stash} until the new one passes its check"
+        return 0
+    fi
+
+    log_err "Not enough disk space in ${_ebs_dir}: ${_ebs_avail}KB free, need ${_ebs_need}KB"
+    log_info "Free space there, or re-run with --bin-dir on external storage."
+    return 1
 }
 
 stash_binary() {
@@ -118,8 +137,23 @@ stash_binary() {
 
     rm -f "${_sb_bin}".backup.* 2>/dev/null || true
     [ -f "$_sb_bin" ] || return 0
-    mv "$_sb_bin" "$_sb_backup" 2>/dev/null || return 1
-    return 0
+    B4_BIN_STASH="$_sb_backup"
+    B4_BIN_STASH_TARGET="$_sb_bin"
+    B4_BIN_STASH_DONE=0
+    if mv "$_sb_bin" "$_sb_backup" 2>/dev/null; then
+        B4_BIN_STASH_DONE=1
+        return 0
+    fi
+    if [ -f "$_sb_bin" ]; then
+        B4_BIN_STASH=""
+        rm -f "$_sb_backup" 2>/dev/null || true
+    fi
+    return 1
+}
+
+drop_stash() {
+    [ -z "$B4_BIN_STASH" ] || rm -f "$B4_BIN_STASH" 2>/dev/null || true
+    B4_BIN_STASH=""
 }
 
 restore_binary() {
@@ -127,11 +161,29 @@ restore_binary() {
     _rb_backup="$2"
 
     [ -n "$_rb_backup" ] && [ -f "$_rb_backup" ] || return 1
-    rm -f "$_rb_bin" 2>/dev/null || true
-    mv "$_rb_backup" "$_rb_bin" 2>/dev/null || return 1
+    rm -f "$_rb_bin" "${_rb_bin}".new.* 2>/dev/null || true
+    if ! mv "$_rb_backup" "$_rb_bin" 2>/dev/null; then
+        [ ! -f "$_rb_backup" ] || rm -f "$_rb_bin" 2>/dev/null || true
+        return 1
+    fi
+    B4_BIN_STASH=""
     chmod +x "$_rb_bin" 2>/dev/null || true
     flush_disk
     return 0
+}
+
+_restore_stash() {
+    [ -n "$B4_BIN_STASH" ] && [ -f "$B4_BIN_STASH" ] || return 0
+    if [ "$B4_BIN_STASH_DONE" != 1 ] && [ -f "$B4_BIN_STASH_TARGET" ]; then
+        drop_stash
+        return 0
+    fi
+    if restore_binary "$B4_BIN_STASH_TARGET" "$B4_BIN_STASH"; then
+        log_warn "Put the previous binary back in ${B4_BIN_STASH_TARGET}"
+        return 0
+    fi
+    log_err "The previous binary is ${B4_BIN_STASH}; move it back to ${B4_BIN_STASH_TARGET}"
+    return 1
 }
 
 flush_disk() {
@@ -211,6 +263,7 @@ cleanup_temp() {
         B4_FETCH_TMP=""
     fi
     _pending_cleanup
+    _restore_stash || return 0
     rm -rf "$TEMP_DIR" 2>/dev/null || true
 }
 

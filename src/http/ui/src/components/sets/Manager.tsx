@@ -17,6 +17,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -69,7 +70,11 @@ import {
 import { SetCompare } from "./Compare";
 import { SetCard } from "./SetCard";
 import { ExportTarget, SetExportDialog } from "./ExportDialog";
-import { SetGroupHeader, SetGroupNameDialog } from "./SetGroups";
+import {
+  SetGroupCollapsed,
+  SetGroupHeader,
+  SetGroupNameDialog,
+} from "./SetGroups";
 import { ShareDialog, ShareTarget } from "./ShareDialog";
 import { EditorSection, FACET_COLORS } from "./facets";
 import { FacetCompareBar } from "./SignalRail";
@@ -101,14 +106,19 @@ import { B4Config, B4SetConfig } from "@models/config";
 import { formatAsn } from "@models/asn";
 import {
   DropResult,
+  GroupRename,
   Point,
   SlotRect,
   cardDrop,
   groupDrop,
   leanOf,
   nearestSlot,
+  parseCollapsed,
   rowLeans,
   setBlocks,
+  settledCollapsed,
+  shownSets,
+  slotMoves,
 } from "@models/setGroups";
 import { telegramSetId, telegramSetProblem } from "@models/telegramSet";
 import { useTranslation } from "react-i18next";
@@ -144,6 +154,40 @@ const loadView = (): SetsView => {
     return "cards";
   }
 };
+
+const COLLAPSED_STORAGE_KEY = "b4_sets_collapsed";
+const NONE_COLLAPSED: ReadonlySet<string> = new Set();
+
+const loadCollapsed = (): ReadonlySet<string> | null => {
+  try {
+    return new Set(parseCollapsed(localStorage.getItem(COLLAPSED_STORAGE_KEY)));
+  } catch {
+    return null;
+  }
+};
+
+const storeCollapsed = (names: ReadonlySet<string>) => {
+  try {
+    localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify([...names]));
+  } catch {
+    return;
+  }
+};
+
+const sameNames = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
+  a.size === b.size && [...a].every((name) => b.has(name));
+
+const FOLD_TIMING: KeyframeAnimationOptions = {
+  duration: 220,
+  easing: "cubic-bezier(0.2, 0, 0, 1)",
+};
+
+interface FoldSnapshot {
+  rects: Map<string, DOMRect>;
+  still: Set<string>;
+  tableHeight: number;
+  cover?: string;
+}
 
 const TEMP_ID_PREFIX = "temp-";
 const isTempId = (id: string): boolean => id.startsWith(TEMP_ID_PREFIX);
@@ -236,6 +280,7 @@ interface DragSession {
   run: string[];
   base: B4SetConfig[];
   visible: string[];
+  collapsed: ReadonlySet<string>;
   slots: SlotRect[];
   origin: Point;
   vertical: boolean;
@@ -325,6 +370,35 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
       return;
     }
   };
+  const [collapsedGroups, setCollapsedGroups] = useState(
+    () => loadCollapsed() ?? NONE_COLLAPSED,
+  );
+  const renamedRef = useRef<GroupRename | null>(null);
+  const foldRef = useRef<FoldSnapshot | null>(null);
+  const foldMotion = useRef<Animation[]>([]);
+  const tableRef = useRef<HTMLDivElement | null>(null);
+  const settleFold = () => {
+    for (const motion of foldMotion.current) motion.cancel();
+    foldMotion.current = [];
+  };
+  const measureCells = () =>
+    new Map(
+      [...cardRefs.current].map(([id, el]) => [id, el.getBoundingClientRect()]),
+    );
+  const changeCollapsed = (drop: string, add?: string) => {
+    settleFold();
+    foldRef.current = {
+      rects: measureCells(),
+      still: new Set(sets.filter((s) => s.group === drop).map((s) => s.id)),
+      tableHeight: tableRef.current?.offsetHeight ?? 0,
+      cover: table ? colors.background.paper : undefined,
+    };
+    const next = new Set(loadCollapsed() ?? collapsedGroups);
+    next.delete(drop);
+    if (add) next.add(add);
+    storeCollapsed(next);
+    setCollapsedGroups(next);
+  };
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [deleteDialog, setDeleteDialog] = useState<{
@@ -366,6 +440,56 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
   useEffect(() => {
     setSetsData(serverData);
   }, [serverData]);
+
+  useEffect(() => {
+    if (serverData.length === 0) return;
+    const saved = serverData.map((s) => ("set" in s ? s.set : s)) as B4SetConfig[];
+    const renamed = renamedRef.current ?? undefined;
+    const landed = saved.find((s) => s.id === renamed?.id)?.group ?? "";
+    if (renamed && landed !== renamed.from) renamedRef.current = null;
+    setCollapsedGroups((prev) => {
+      const stored = loadCollapsed() ?? prev;
+      const next = new Set(settledCollapsed(stored, saved, renamed));
+      if (!sameNames(stored, next)) storeCollapsed(next);
+      return sameNames(prev, next) ? prev : next;
+    });
+  }, [serverData]);
+
+  useLayoutEffect(() => {
+    const before = foldRef.current;
+    foldRef.current = null;
+    if (!before) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const play = (el: Element | null | undefined, frames: Keyframe[]) => {
+      if (el) foldMotion.current.push(el.animate(frames, FOLD_TIMING));
+    };
+    const { moved, entered } = slotMoves(
+      before.rects,
+      measureCells(),
+      before.still,
+    );
+    for (const { id, dx, dy } of moved) {
+      play(cardRefs.current.get(id), [
+        {
+          transform: `translate(${dx}px, ${dy}px)`,
+          backgroundColor: before.cover,
+        },
+        { transform: "none", backgroundColor: before.cover },
+      ]);
+    }
+    for (const id of entered) {
+      play(cardRefs.current.get(id), [{ opacity: 0 }, { opacity: 1 }]);
+    }
+    const height = tableRef.current?.offsetHeight ?? 0;
+    if (before.tableHeight > 0 && height > 0 && height !== before.tableHeight) {
+      const from = `${before.tableHeight}px`;
+      const to = `${height}px`;
+      play(tableRef.current, [
+        { minHeight: from, maxHeight: from },
+        { minHeight: to, maxHeight: to },
+      ]);
+    }
+  }, [collapsedGroups]);
 
   const markSyncing = useCallback((ids: string[], on: boolean) => {
     setSyncingIds((prev) => {
@@ -506,13 +630,6 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
     return { escalatesTo, escalatedFrom };
   }, [sets]);
 
-  const handleEscalationHover = useCallback((setId: string | null) => {
-    setHighlightedSetId(setId);
-    if (setId) {
-      const el = cardRefs.current.get(setId);
-      el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
-  }, []);
 
   const handleEscalationClick = useCallback(
     (setId: string) => {
@@ -544,6 +661,33 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
     () => visibleBlocks.flatMap((block) => block.sets),
     [visibleBlocks],
   );
+  const foldable = !selectionMode && !filterText.trim();
+  const collapsed = foldable ? collapsedGroups : NONE_COLLAPSED;
+  const shown = useMemo(
+    () => shownSets(visibleBlocks, collapsed),
+    [visibleBlocks, collapsed],
+  );
+  const standIn = useMemo(
+    () =>
+      new Map(
+        visibleBlocks.flatMap((block) =>
+          collapsed.has(block.group)
+            ? block.sets.slice(1).map((set) => [set.id, block.sets[0].id])
+            : [],
+        ),
+      ),
+    [visibleBlocks, collapsed],
+  );
+  const handleEscalationHover = useCallback(
+    (setId: string | null) => {
+      setHighlightedSetId(setId);
+      if (setId) {
+        const el = cardRefs.current.get(standIn.get(setId) ?? setId);
+        el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    },
+    [standIn],
+  );
   const groupNames = useMemo(
     () => [...new Set(sets.map((s) => s.group ?? "").filter(Boolean))],
     [sets],
@@ -557,8 +701,9 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
   };
 
   const handleDragStart = (event: DragStartEvent) => {
+    settleFold();
     const id = String(event.active.id);
-    const visible = filteredSets.map((s) => s.id);
+    const visible = shown.map((s) => s.id);
     const slots = visible.flatMap((setId) => {
       const el = cardRefs.current.get(setId);
       return el ? [el.getBoundingClientRect()] : [];
@@ -576,6 +721,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
       run: block ? block.sets.map((s) => s.id) : [id],
       base: sets,
       visible,
+      collapsed,
       slots,
       origin: {
         x: home.left + home.width / 2,
@@ -614,6 +760,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
             slot,
             leans.lean,
             leans.side,
+            session.collapsed,
           );
     if (dropRef.current && sameDrop(dropRef.current, next)) return;
     dropRef.current = next;
@@ -667,8 +814,16 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
 
   const confirmGroupDialog = (name: string) => {
     if (!groupDialog) return;
-    const { ids, rename } = groupDialog;
+    const { ids, rename, initial } = groupDialog;
     if (!rename) handleExitSelectionMode();
+    const kept = ids.find((id) => !isTempId(id));
+    if (rename && kept) {
+      renamedRef.current = {
+        id: kept,
+        from: initial,
+        others: groupNames.filter((group) => group !== initial),
+      };
+    }
     applyGroup(
       ids,
       name,
@@ -899,6 +1054,9 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
   ) => {
     const index = sets.findIndex((s) => s.id === set.id);
     const grouped = block.group !== "";
+    const folded = collapsed.has(block.group);
+    const lit =
+      folded && block.sets.some((s) => s.id === highlightedSetId);
     const groupHeader =
       grouped && position === 0
         ? (handleProps: HandleProps) => (
@@ -908,7 +1066,19 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
               enabledCount={block.all.filter((s) => s.enabled).length}
               selectionMode={selectionMode}
               band={table ? TABLE_BAND_ROOM : undefined}
+              collapsed={folded}
+              highlighted={lit}
+              members={table && folded ? block.sets : undefined}
               handleProps={handleProps}
+              onToggleCollapsed={
+                foldable
+                  ? () =>
+                      changeCollapsed(
+                        block.group,
+                        folded ? undefined : block.group,
+                      )
+                  : undefined
+              }
               onToggleEnabled={(enabled) =>
                 handleToggleBlock(block.all, enabled)
               }
@@ -951,72 +1121,86 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
           grouped && !table
             ? {
                 first: position === 0,
-                last: position === block.sets.length - 1,
+                last: folded || position === block.sets.length - 1,
               }
             : undefined
         }
-        headRoom={table && groupHeader ? TABLE_BAND_ROOM : undefined}
+        headRoom={
+          table && groupHeader && !folded ? TABLE_BAND_ROOM : undefined
+        }
         role={table ? "rowgroup" : undefined}
         header={groupHeader}
       >
-        {(dragHandleProps) => (
-          <SetCard
-            layout={table ? "row" : "card"}
-            grouped={grouped}
-            set={set}
-            stats={setsStats[index] || undefined}
-            index={index}
-            onEdit={(section?: EditorSection) => handleEditSet(set, section)}
-            onDuplicate={() => handleDuplicateSet(set)}
-            onCompare={() => setCompareDialog({ open: true, setId: set.id })}
-            onExport={() => setExportTarget({ set })}
-            onShare={
-              hubEnabled && !isTempId(set.id)
-                ? () => setShareTarget({ set })
-                : undefined
-            }
-            onUseForNewSets={() => setTemplateSetId(set.id)}
-            onDelete={() => setDeleteDialog({ open: true, setId: set.id })}
-            groups={groupNames}
-            onMoveToGroup={(group) =>
-              applyGroup(
-                [set.id],
-                group,
-                t("sets.groups.grouped", { count: 1, group }),
-              )
-            }
-            onNewGroup={() =>
-              setGroupDialog({ rename: false, ids: [set.id], initial: "" })
-            }
-            onRemoveFromGroup={() =>
-              applyGroup([set.id], "", t("sets.groups.removed", { count: 1 }))
-            }
-            onToggleEnabled={(enabled) => handleToggleEnabled(set, enabled)}
-            syncing={syncingIds.has(set.id)}
-            dragHandleProps={dragHandleProps}
-            selectionMode={selectionMode}
-            selected={selectedIds.has(set.id)}
-            onSelect={() => handleToggleSelection(set.id)}
-            escalatesTo={escalationMaps.escalatesTo.get(set.id)}
-            escalatedFrom={escalationMaps.escalatedFrom.get(set.id)}
-            highlighted={highlightedSetId === set.id}
-            onEscalationHover={handleEscalationHover}
-            onEscalationClick={handleEscalationClick}
-            activeFacet={facetSelection.open[set.id] ?? null}
-            onFacetSelect={(key) => {
-              facetSelection.selectFacet(set.id, key);
-            }}
-            onVoted={onRefresh}
-            watchStatus={watchStatuses.byId.get(set.id)}
-            watchdogOn={watchdogOn}
-            deviceFilter={deviceFilter}
-            telegramSet={set.id === telegramId ? telegramState : undefined}
-            ratedByGroup={
-              Boolean(set.group) &&
-              groupCopies.get(set.hub?.group_id ?? "") === set.group
-            }
-          />
-        )}
+        {(dragHandleProps) =>
+          folded ? (
+            <>
+              {!table && (
+                <SetGroupCollapsed
+                  sets={block.sets}
+                  highlighted={lit}
+                  onExpand={() => changeCollapsed(block.group)}
+                />
+              )}
+            </>
+          ) : (
+            <SetCard
+              layout={table ? "row" : "card"}
+              grouped={grouped}
+              set={set}
+              stats={setsStats[index] || undefined}
+              index={index}
+              onEdit={(section?: EditorSection) => handleEditSet(set, section)}
+              onDuplicate={() => handleDuplicateSet(set)}
+              onCompare={() => setCompareDialog({ open: true, setId: set.id })}
+              onExport={() => setExportTarget({ set })}
+              onShare={
+                hubEnabled && !isTempId(set.id)
+                  ? () => setShareTarget({ set })
+                  : undefined
+              }
+              onUseForNewSets={() => setTemplateSetId(set.id)}
+              onDelete={() => setDeleteDialog({ open: true, setId: set.id })}
+              groups={groupNames}
+              onMoveToGroup={(group) =>
+                applyGroup(
+                  [set.id],
+                  group,
+                  t("sets.groups.grouped", { count: 1, group }),
+                )
+              }
+              onNewGroup={() =>
+                setGroupDialog({ rename: false, ids: [set.id], initial: "" })
+              }
+              onRemoveFromGroup={() =>
+                applyGroup([set.id], "", t("sets.groups.removed", { count: 1 }))
+              }
+              onToggleEnabled={(enabled) => handleToggleEnabled(set, enabled)}
+              syncing={syncingIds.has(set.id)}
+              dragHandleProps={dragHandleProps}
+              selectionMode={selectionMode}
+              selected={selectedIds.has(set.id)}
+              onSelect={() => handleToggleSelection(set.id)}
+              escalatesTo={escalationMaps.escalatesTo.get(set.id)}
+              escalatedFrom={escalationMaps.escalatedFrom.get(set.id)}
+              highlighted={highlightedSetId === set.id}
+              onEscalationHover={handleEscalationHover}
+              onEscalationClick={handleEscalationClick}
+              activeFacet={facetSelection.open[set.id] ?? null}
+              onFacetSelect={(key) => {
+                facetSelection.selectFacet(set.id, key);
+              }}
+              onVoted={onRefresh}
+              watchStatus={watchStatuses.byId.get(set.id)}
+              watchdogOn={watchdogOn}
+              deviceFilter={deviceFilter}
+              telegramSet={set.id === telegramId ? telegramState : undefined}
+              ratedByGroup={
+                Boolean(set.group) &&
+                groupCopies.get(set.hub?.group_id ?? "") === set.group
+              }
+            />
+          )
+        }
       </SortableCardWrapper>
     );
   };
@@ -1268,12 +1452,13 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
           onDragCancel={endDrag}
         >
           <SortableContext
-            items={filteredSets.map((s) => s.id)}
+            items={shown.map((s) => s.id)}
             strategy={noShift}
           >
             {table ? (
               filteredSets.length > 0 && (
                 <Box
+                  ref={tableRef}
                   role="table"
                   sx={{
                     ...setTableSx,
@@ -1322,7 +1507,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
                     ))}
                   </Box>
                   {visibleBlocks.flatMap((block) =>
-                    block.sets.map((set, position) => (
+                    shownSets([block], collapsed).map((set, position) => (
                       <Fragment key={set.id}>
                         {renderCell(set, block, position)}
                       </Fragment>
@@ -1342,7 +1527,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
                 }
               >
                 {visibleBlocks.flatMap((block) =>
-                  block.sets.map((set, position) => (
+                  shownSets([block], collapsed).map((set, position) => (
                     <Grid key={set.id} size={{ xs: 12, sm: 6, lg: 4, xl: 3 }}>
                       {renderCell(set, block, position)}
                     </Grid>

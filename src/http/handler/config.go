@@ -589,9 +589,7 @@ func (a *API) reloadRunningSets(affected func(running *config.Config) []string) 
 		return nil, fmt.Errorf("invalid configuration: %v", err)
 	}
 	if globalPool != nil {
-		if err := globalPool.UpdateConfig(next); err != nil {
-			return nil, fmt.Errorf("failed to update global pool config: %v", err)
-		}
+		globalPool.UpdateConfig(next)
 	}
 	if globalTUNEngine != nil {
 		globalTUNEngine.UpdateConfig(next)
@@ -667,15 +665,12 @@ func (a *API) pushConfigLocked(newCfg *config.Config) error {
 
 	setsChanged := !reflect.DeepEqual(a.getCfg().Sets, newCfg.Sets)
 
-	if globalPool != nil {
-		err := globalPool.UpdateConfig(newCfg)
-		if err != nil {
-			return ErrInternal(fmt.Sprintf("failed to update global pool config: %v", err))
-		}
-	}
-
 	if err := newCfg.SaveToFile(newCfg.ConfigPath); err != nil {
 		return fmt.Errorf("failed to save config to file: %v", err)
+	}
+
+	if globalPool != nil {
+		globalPool.UpdateConfig(newCfg)
 	}
 
 	if exposureShrinkFunc != nil {

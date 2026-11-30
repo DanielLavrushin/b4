@@ -151,11 +151,11 @@ func carrierPoolConfig(cfg *config.Config) *config.Config {
 	return &out
 }
 
-func (ds *DiscoverySuite) applyPoolConfig(cfg *config.Config) error {
+func (ds *DiscoverySuite) applyPoolConfig(cfg *config.Config) {
 	if ds.carrier {
 		cfg = carrierPoolConfig(cfg)
 	}
-	return ds.pool.UpdateConfig(cfg)
+	ds.pool.UpdateConfig(cfg)
 }
 
 func (ds *DiscoverySuite) skipOnCarrier(preset ConfigPreset) bool {

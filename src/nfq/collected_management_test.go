@@ -97,9 +97,7 @@ func TestCollectedManagementRemovalOutlastsASaveDuringItsInstall(t *testing.T) {
 					n := *p.collectedBase
 					p.configMu.Unlock()
 					tc.mode(&n)
-					if err := p.UpdateConfig(&n); err != nil {
-						t.Fatal(err)
-					}
+					p.UpdateConfig(&n)
 				}
 				if !current() {
 					return errors.New("superseded")

@@ -708,18 +708,14 @@ func TestSetChangesForgetAddressesCachedAsBlocked(t *testing.T) {
 	w.matcher.Store(buildMatcher(&cfg))
 	pool := &Pool{Workers: []*Worker{w}, state: &runtimeState{destState: ds}}
 
-	if err := pool.UpdateConfig(&cfg); err != nil {
-		t.Fatal(err)
-	}
+	pool.UpdateConfig(&cfg)
 	if !ds.IsBlocked("203.0.113.7:443") {
 		t.Fatal("a reload that leaves the sets alone keeps the cache")
 	}
 
 	changed := cfg.Clone()
 	changed.Sets[0].Fragmentation.Strategy = "combo"
-	if err := pool.UpdateConfig(changed); err != nil {
-		t.Fatal(err)
-	}
+	pool.UpdateConfig(changed)
 	if ds.IsBlocked("203.0.113.7:443") {
 		t.Fatal("a new strategy can open an address the old one lost, so the cache must be tested again")
 	}
@@ -743,18 +739,14 @@ func TestAHostEscalatedToASetThatTurnsToCallsOnlyLosesItsEscalation(t *testing.T
 
 	tuned := cfg.Clone()
 	tuned.Sets[1].Fragmentation.Strategy = "combo"
-	if err := pool.UpdateConfig(tuned); err != nil {
-		t.Fatal(err)
-	}
+	pool.UpdateConfig(tuned)
 	if _, _, ok := ds.GetEscalation("ntc.party"); !ok {
 		t.Fatal("a new strategy on the target set keeps the hosts escalated to it")
 	}
 
 	calls := tuned.Clone()
 	calls.Sets[1].UDP.FilterL7 = []string{config.UDPL7Discord}
-	if err := pool.UpdateConfig(calls); err != nil {
-		t.Fatal(err)
-	}
+	pool.UpdateConfig(calls)
 	if _, _, ok := ds.GetEscalation("ntc.party"); ok {
 		t.Fatal("a set that handles only calls acts on nothing but the calls it selects, so a host escalated to it must lose that escalation")
 	}

@@ -93,7 +93,7 @@ func TestCollectInstallDoesNotHoldConfigWrites(t *testing.T) {
 	p.configMu.Unlock()
 	next := &n
 	next.System.Logging.Instaflush = !next.System.Logging.Instaflush
-	if !returnsWithin(100*time.Millisecond, func() { _ = p.UpdateConfig(next) }) {
+	if !returnsWithin(100*time.Millisecond, func() { p.UpdateConfig(next) }) {
 		t.Fatal("a save waited for the collected install")
 	}
 	b.mu.Lock()
@@ -248,9 +248,7 @@ func TestNoCollectionWhileDiscoveryRuns(t *testing.T) {
 	paused := true
 	r.p.SetCollectedPause(func() bool { return paused })
 	n := *r.w.getConfig()
-	if err := r.p.UpdateConfig(&n); err != nil {
-		t.Fatal(err)
-	}
+	r.p.UpdateConfig(&n)
 	if !r.p.collectedDirty {
 		t.Fatal("setup: a save with a consumer must leave the pool to reconcile")
 	}
@@ -312,9 +310,7 @@ func TestARollbackASaveSupersedesIsNotReportedAsIncomplete(t *testing.T) {
 			p.configMu.Lock()
 			n := *p.collectedBase
 			p.configMu.Unlock()
-			if err := p.UpdateConfig(&n); err != nil {
-				t.Fatal(err)
-			}
+			p.UpdateConfig(&n)
 			if !current() {
 				return errors.New("superseded")
 			}
@@ -391,9 +387,7 @@ func TestACollectedCommitSettlesThePendingReconcileUnderItsOwnLock(t *testing.T)
 	w := newInjectingWorker(t, &set)
 	p := collectedTestPool(t, w, func(context.Context, *config.Config) error { return nil })
 	n := *w.getConfig()
-	if err := p.UpdateConfig(&n); err != nil {
-		t.Fatal(err)
-	}
+	p.UpdateConfig(&n)
 	p.configMu.Lock()
 	p.collectedRetryWait, p.collectedRetryAt = collectedRetryFirst, time.Now().Add(time.Hour)
 	dirty := p.collectedDirty
@@ -425,9 +419,7 @@ func TestAPendingFirewallRefreshIsRetriedWithoutAWarning(t *testing.T) {
 		return nil
 	}
 	n := *w.getConfig()
-	if err := p.UpdateConfig(&n); err != nil {
-		t.Fatal(err)
-	}
+	p.UpdateConfig(&n)
 	logs := captureLog(t)
 	now := time.Now()
 	p.collectedPass(now)

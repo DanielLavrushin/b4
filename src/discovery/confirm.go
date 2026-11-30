@@ -163,10 +163,7 @@ func (ds *DiscoverySuite) confirmPreset(presetName string, stored *config.SetCon
 		log.DiscoveryLogf("Confirmation: could not rebuild '%s' as it would be deployed", presetName)
 		return passes, true
 	}
-	if err := ds.applyPoolConfig(confirmCfg); err != nil {
-		log.DiscoveryLogf("Confirmation: could not apply '%s': %v", presetName, err)
-		return passes, true
-	}
+	ds.applyPoolConfig(confirmCfg)
 	time.Sleep(time.Duration(ds.cfg.System.Checker.ConfigPropagateMs) * time.Millisecond)
 
 	timeout := time.Duration(ds.cfg.System.Checker.DiscoveryTimeoutSec) * time.Second
