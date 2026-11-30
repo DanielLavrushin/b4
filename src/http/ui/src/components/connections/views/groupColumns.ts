@@ -55,6 +55,16 @@ export const groupColumnVars = (widths: ColumnWidths): Record<string, string> =>
     ]),
   );
 
+export function scrollShift(
+  edge: "left" | "right" | undefined,
+  before: number,
+  after: number,
+  viewport: number,
+): number {
+  if (edge !== "left") return 0;
+  return Math.max(0, after - viewport) - Math.max(0, before - viewport);
+}
+
 export function groupRowMinWidth(widths: ColumnWidths): number {
   const fixed = Object.entries(GROUP_COLUMN_WIDTHS).reduce(
     (sum, [key, standard]) => sum + (widths[key] ?? standard),

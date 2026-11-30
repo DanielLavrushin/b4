@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Box, Stack, TableSortLabel, Typography } from "@mui/material";
 import { colors } from "@design";
 import { SortDirection } from "@common/SortableTableCell";
@@ -14,6 +21,7 @@ import {
   groupColumnVars,
   groupRowMinWidth,
   groupRowSx,
+  scrollShift,
 } from "./groupColumns";
 
 export const AGG_SORT_COLUMNS = [
@@ -113,6 +121,18 @@ export const GroupList = ({
     RESIZABLE_GROUP_COLUMNS,
   );
   const rowMinWidth = groupRowMinWidth(widths);
+  const sideways = useRef<HTMLDivElement>(null);
+  const resized = useRef<{ edge?: "left" | "right"; from: number }>({
+    from: rowMinWidth,
+  });
+  useLayoutEffect(() => {
+    const box = sideways.current;
+    const { edge, from } = resized.current;
+    resized.current.from = rowMinWidth;
+    if (box) {
+      box.scrollLeft += scrollShift(edge, from, rowMinWidth, box.clientWidth);
+    }
+  }, [rowMinWidth]);
   const columns: {
     key: GroupColumnKey;
     label: string;
@@ -165,6 +185,7 @@ export const GroupList = ({
 
   return (
     <Box
+      ref={sideways}
       style={groupColumnVars(widths)}
       sx={{
         flex: 1,
@@ -222,7 +243,10 @@ export const GroupList = ({
                   edge={edge}
                   outset={GROUP_COLUMN_GAP}
                   label={t("connections.table.resizeColumn", { column: label })}
-                  onResize={(width, save) => setWidths({ [key]: width }, save)}
+                  onResize={(width, save) => {
+                    resized.current.edge = edge;
+                    setWidths({ [key]: width }, save);
+                  }}
                 />
               )}
             </Box>
