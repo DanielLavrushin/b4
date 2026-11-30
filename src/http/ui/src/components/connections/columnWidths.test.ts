@@ -4,6 +4,7 @@ import {
   ColumnWidths,
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
+  isDrag,
   parseWidths,
   withWidths,
 } from "./columnWidths";
@@ -17,6 +18,14 @@ import {
 import { groupColumnVars, groupRowMinWidth } from "./views/groupColumns";
 
 const KEYS = ["domain", "source"];
+
+void test("a hand that shakes by a pixel or two during a click is not dragging", () => {
+  assert.equal(isDrag(0), false);
+  assert.equal(isDrag(1), false);
+  assert.equal(isDrag(-3), false);
+  assert.equal(isDrag(4), true);
+  assert.equal(isDrag(-40), true);
+});
 
 void test("saved widths that are broken, unknown or not numbers are dropped", () => {
   assert.deepEqual(parseWidths(null, KEYS), {});

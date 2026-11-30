@@ -3,7 +3,12 @@ export type ColumnWidths = Record<string, number>;
 export const MIN_COLUMN_WIDTH = 40;
 export const MAX_COLUMN_WIDTH = 1200;
 
-export const clampWidth = (width: number): number =>
+export const DRAG_THRESHOLD = 4;
+
+export const isDrag = (travel: number): boolean =>
+  Math.abs(travel) >= DRAG_THRESHOLD;
+
+export const clampWidth =(width: number): number =>
   Math.round(Math.min(MAX_COLUMN_WIDTH, Math.max(MIN_COLUMN_WIDTH, width)));
 
 export function parseWidths(

@@ -4,6 +4,7 @@ import { colors } from "@design";
 import {
   ColumnWidths,
   WidthChanges,
+  isDrag,
   parseWidths,
   withWidths,
 } from "./columnWidths";
@@ -58,7 +59,7 @@ export const ColumnResizer = ({
   const draggedWidth = (x: number): number | null => {
     const from = drag.current;
     if (!from.held) return null;
-    if (x !== from.x) from.moved = true;
+    if (isDrag(x - from.x)) from.moved = true;
     return from.moved ? from.width + grows * (x - from.x) : null;
   };
 
