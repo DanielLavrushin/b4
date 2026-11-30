@@ -173,6 +173,7 @@ action_install() {
             rm -f "${BINARY_NAME}" 2>/dev/null
             tar -xzf "$_sf_archive" 2>/dev/null && rm -f "$_sf_archive"
             if [ -f "${BINARY_NAME}" ]; then
+                rm -f "${B4_BIN_DIR}/${BINARY_NAME}" 2>/dev/null || true
                 _newbin="${B4_BIN_DIR}/${BINARY_NAME}.new.$$"
                 if mv "${BINARY_NAME}" "$_newbin" 2>/dev/null || cp "${BINARY_NAME}" "$_newbin"; then
                     chmod +x "$_newbin"
