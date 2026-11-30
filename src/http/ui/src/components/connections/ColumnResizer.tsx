@@ -71,7 +71,9 @@ export const ColumnResizer = ({
 
   const finish = () => {
     const width = drag.current ? endDrag(drag.current) : null;
-    if (width !== null) onResize(width, true);
+    if (width === null) return;
+    onResize(width, true);
+    requestAnimationFrame(announce);
   };
 
   return (
@@ -89,7 +91,9 @@ export const ColumnResizer = ({
         if (drag.current?.moved) return;
         const again = e.timeStamp - lastTap.current < DOUBLE_TAP_MS;
         lastTap.current = again ? 0 : e.timeStamp;
-        if (again) onResize(null, true);
+        if (!again) return;
+        onResize(null, true);
+        requestAnimationFrame(announce);
       }}
       onPointerDown={(e) => {
         const started = beginDrag(

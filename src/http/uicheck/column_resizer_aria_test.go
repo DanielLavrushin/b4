@@ -19,4 +19,7 @@ func TestColumnEdgeTellsAScreenReaderItsWidth(t *testing.T) {
 			t.Errorf("the column edge has no %s, so a screen reader announces no width when it is focused or moved with the arrow keys", want)
 		}
 	}
+	if n := strings.Count(resizer, "requestAnimationFrame(announce)"); n < 3 {
+		t.Errorf("the column edge rereads its width after %d of the 3 ways to change it (keys, drag, restore), so its announced width goes stale", n)
+	}
 }
