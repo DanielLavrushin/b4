@@ -59,7 +59,7 @@ b4 tries its strategies on the sites. A run takes from one to ten minutes, depen
 1. Open the site in a browser on a device in the network.
 2. Open **Traffic** in the side menu. The **Set** column shows the name of the new set next to the site's domain.
 
-![The Traffic page, with set names in the Set column](/img/connections/20260923214001.png)
+![The Traffic page, with set names in the Set column](/img/connections/20261130220001.png)
 
 The **Sets** panel of the dashboard counts the set's connections as well. When the site still does not open, [Unblocking a site](guides/unblock.md) lists the next steps. A browser that had the site open before keeps reusing its old connections; see [The browser opens new connections](troubleshooting/index.md#browser).
 

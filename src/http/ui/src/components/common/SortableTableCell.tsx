@@ -9,6 +9,7 @@ interface SortableTableCellProps {
   direction: SortDirection;
   onSort: () => void;
   align?: "left" | "center" | "right";
+  children?: React.ReactNode;
 }
 
 export const SortableTableCell = ({
@@ -17,6 +18,7 @@ export const SortableTableCell = ({
   direction,
   onSort,
   align = "left",
+  children,
 }: SortableTableCellProps) => {
   return (
     <TableCell
@@ -55,6 +57,7 @@ export const SortableTableCell = ({
       >
         {label}
       </TableSortLabel>
+      {children}
     </TableCell>
   );
 };

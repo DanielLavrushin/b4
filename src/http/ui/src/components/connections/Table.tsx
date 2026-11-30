@@ -20,11 +20,17 @@ import { B4Badge } from "@common/B4Badge";
 import { AsnLabels, stripPort } from "@utils";
 import { ParsedLog } from "@b4.connections";
 import { useTranslation } from "react-i18next";
+import { ColumnResizer, useColumnWidths } from "./ColumnResizer";
+import type { ColumnWidths } from "./columnWidths";
 import {
   COLUMN_WIDTHS,
+  RAW_COLUMNS,
+  RESIZABLE_RAW_COLUMNS,
   ROW_HEIGHT,
-  TABLE_MIN_WIDTH,
+  columnsToMeasure,
+  resizeRawColumn,
   sameRow,
+  tableMinWidth,
   visibleRange,
 } from "./rawTable";
 
@@ -297,6 +303,40 @@ export const DomainsTable = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [containerHeight, setContainerHeight] = useState(600);
+  const headRow = useRef<HTMLTableRowElement>(null);
+  const dragged = useColumnWidths(
+    "b4_connections_raw_columns",
+    RESIZABLE_RAW_COLUMNS,
+  );
+  const pinned = useColumnWidths(
+    "b4_connections_raw_pins",
+    RESIZABLE_RAW_COLUMNS,
+  );
+  const widths = { ...pinned.widths, ...dragged.widths };
+  const resize = (column: string, width: number | null, save: boolean) => {
+    const measured: ColumnWidths = {};
+    for (const key of columnsToMeasure(dragged.widths, pinned.widths, column, width)) {
+      const cell = headRow.current?.children[RAW_COLUMNS.indexOf(key)];
+      if (cell) measured[key] = cell.getBoundingClientRect().width;
+    }
+    const next = resizeRawColumn(
+      dragged.widths,
+      pinned.widths,
+      column,
+      width,
+      measured,
+    );
+    dragged.setWidths(next.dragged, save);
+    pinned.setWidths(next.pinned, save);
+  };
+  const headers: [SortColumn, string][] = [
+    ["timestamp", t("connections.table.time")],
+    ["protocol", t("connections.table.protocol")],
+    ["set", t("connections.table.set")],
+    ["domain", t("connections.table.domain")],
+    ["source", t("connections.table.source")],
+    ["destination", t("connections.table.destination")],
+  ];
 
   const { start: startIndex, end: endIndex } = visibleRange(
     scrollTop,
@@ -367,7 +407,7 @@ export const DomainsTable = ({
         size="small"
         sx={{
           tableLayout: "fixed",
-          minWidth: TABLE_MIN_WIDTH,
+          minWidth: tableMinWidth(widths),
           "& .MuiTableCell-root": {
             whiteSpace: "nowrap",
             overflow: "hidden",
@@ -377,48 +417,33 @@ export const DomainsTable = ({
         }}
       >
         <colgroup>
-          {COLUMN_WIDTHS.map((width, i) => (
-            <col key={i} style={{ width }} />
+          {RAW_COLUMNS.map((column, i) => (
+            <col
+              key={column}
+              style={{ width: widths[column] ?? COLUMN_WIDTHS[i] }}
+            />
           ))}
         </colgroup>
         <TableHead>
-          <TableRow>
-            <SortableTableCell
-              label={t("connections.table.time")}
-              active={sortColumn === "timestamp"}
-              direction={sortColumn === "timestamp" ? sortDirection : null}
-              onSort={() => onSort("timestamp")}
-            />
-            <SortableTableCell
-              label={t("connections.table.protocol")}
-              active={sortColumn === "protocol"}
-              direction={sortColumn === "protocol" ? sortDirection : null}
-              onSort={() => onSort("protocol")}
-            />
-            <SortableTableCell
-              label={t("connections.table.set")}
-              active={sortColumn === "set"}
-              direction={sortColumn === "set" ? sortDirection : null}
-              onSort={() => onSort("set")}
-            />
-            <SortableTableCell
-              label={t("connections.table.domain")}
-              active={sortColumn === "domain"}
-              direction={sortColumn === "domain" ? sortDirection : null}
-              onSort={() => onSort("domain")}
-            />
-            <SortableTableCell
-              label={t("connections.table.source")}
-              active={sortColumn === "source"}
-              direction={sortColumn === "source" ? sortDirection : null}
-              onSort={() => onSort("source")}
-            />
-            <SortableTableCell
-              label={t("connections.table.destination")}
-              active={sortColumn === "destination"}
-              direction={sortColumn === "destination" ? sortDirection : null}
-              onSort={() => onSort("destination")}
-            />
+          <TableRow ref={headRow}>
+            {headers.map(([column, label], i) => (
+              <SortableTableCell
+                key={column}
+                label={label}
+                active={sortColumn === column}
+                direction={sortColumn === column ? sortDirection : null}
+                onSort={() => onSort(column)}
+              >
+                {i < RESIZABLE_RAW_COLUMNS.length && (
+                  <ColumnResizer
+                    label={t("connections.table.resizeColumn", {
+                      column: label,
+                    })}
+                    onResize={(width, save) => resize(column, width, save)}
+                  />
+                )}
+              </SortableTableCell>
+            ))}
           </TableRow>
         </TableHead>
         <TableBody>
