@@ -20,7 +20,8 @@ import {
 import { SortDirection } from "@common/SortableTableCell";
 import { AggregatedControlBar, TimeWindow } from "./AggregatedControlBar";
 import { DeviceSidebar } from "./DeviceSidebar";
-import { AGG_SORT_COLUMNS, AggSortColumn, GroupList } from "./GroupList";
+import { AggSortColumn, GroupList } from "./GroupList";
+import { savedSortColumn } from "./groupColumns";
 import { DetailPane } from "./DetailPane";
 import { useTranslation } from "react-i18next";
 
@@ -117,9 +118,8 @@ const initialWindow = (params: URLSearchParams): TimeWindow => {
 
 const loadAggSort = (): { column: AggSortColumn | null; direction: SortDirection } => {
   const { column, direction } = loadSortState(AGG_SORT_STORAGE_KEY);
-  if (column && direction && (AGG_SORT_COLUMNS as readonly string[]).includes(column)) {
-    return { column: column as AggSortColumn, direction };
-  }
+  const known = savedSortColumn(column);
+  if (known && direction) return { column: known, direction };
   return { column: null, direction: null };
 };
 
@@ -318,11 +318,9 @@ export const AggregatedView = ({
       return arr.sort((a, b) => b.lastSeen - a.lastSeen || b.packets - a.packets);
     }
     const dir = sortDirection === "asc" ? 1 : -1;
-    if (sortColumn === "packets" || sortColumn === "seen") {
-      const pick = (g: EnrichedGroup) =>
-        sortColumn === "packets" ? g.packets : g.lastSeen;
+    if (sortColumn === "activity") {
       return arr.sort(
-        (a, b) => (pick(a) - pick(b)) * dir || b.lastSeen - a.lastSeen,
+        (a, b) => (a.packets - b.packets) * dir || b.lastSeen - a.lastSeen,
       );
     }
     const field = sortColumn === "source" ? "device" : sortColumn;
@@ -395,6 +393,7 @@ export const AggregatedView = ({
           >
             <DetailPane
               group={selectedGroup}
+              now={now}
               onClose={() => setSelectedKey(null)}
               onAddDomain={onAddDomain}
               onAddIp={onAddIp}

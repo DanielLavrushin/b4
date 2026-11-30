@@ -24,17 +24,7 @@ import {
   scrollShift,
 } from "./groupColumns";
 
-export const AGG_SORT_COLUMNS = [
-  "protocol",
-  "domain",
-  "destination",
-  "set",
-  "source",
-  "packets",
-  "seen",
-] as const;
-
-export type AggSortColumn = (typeof AGG_SORT_COLUMNS)[number];
+export type AggSortColumn = GroupColumnKey;
 
 interface Props {
   groups: EnrichedGroup[];
@@ -59,24 +49,16 @@ const SortHeader = ({
   sortColumn,
   sortDirection,
   onSort,
-  align = "left",
 }: {
   column: AggSortColumn;
   label: string;
   sortColumn: AggSortColumn | null;
   sortDirection: SortDirection;
   onSort: (column: AggSortColumn) => void;
-  align?: "left" | "right";
 }) => {
   const active = sortColumn === column;
   return (
-    <Box
-      sx={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: align === "right" ? "flex-end" : "flex-start",
-      }}
-    >
+    <Box sx={{ display: "flex", alignItems: "center" }}>
       <TableSortLabel
         active={active}
         direction={active && sortDirection ? sortDirection : "asc"}
@@ -137,7 +119,6 @@ export const GroupList = ({
     key: GroupColumnKey;
     label: string;
     edge?: "left" | "right";
-    align?: "right";
   }[] = [
     { key: "protocol", label: t("connections.table.protocol"), edge: "right" },
     { key: "domain", label: t("connections.table.domain"), edge: "right" },
@@ -148,18 +129,6 @@ export const GroupList = ({
       key: "activity",
       label: t("connections.aggregated.activity"),
       edge: "left",
-    },
-    {
-      key: "packets",
-      label: t("connections.aggregated.packets"),
-      edge: "left",
-      align: "right",
-    },
-    {
-      key: "seen",
-      label: t("connections.aggregated.seen"),
-      edge: "left",
-      align: "right",
     },
   ];
 
@@ -220,24 +189,15 @@ export const GroupList = ({
             zIndex: 1,
           }}
         >
-          {columns.map(({ key, label, edge, align }) => (
+          {columns.map(({ key, label, edge }) => (
             <Box key={key} sx={{ ...groupCellSx(key), position: "relative" }}>
-              {key === "activity" ? (
-                <Typography
-                  sx={{ color: colors.secondary, fontWeight: 600, fontSize: 14 }}
-                >
-                  {label}
-                </Typography>
-              ) : (
-                <SortHeader
-                  column={key}
-                  label={label}
-                  sortColumn={sortColumn}
-                  sortDirection={sortDirection}
-                  onSort={onSort}
-                  align={align}
-                />
-              )}
+              <SortHeader
+                column={key}
+                label={label}
+                sortColumn={sortColumn}
+                sortDirection={sortDirection}
+                onSort={onSort}
+              />
               {edge && (
                 <ColumnResizer
                   edge={edge}

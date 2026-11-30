@@ -10,8 +10,6 @@ export const GROUP_COLUMN_WIDTHS = {
   set: 130,
   source: 100,
   activity: 120,
-  packets: 60,
-  seen: 48,
 } as const;
 
 export type GroupColumnKey =
@@ -25,9 +23,21 @@ export const RESIZABLE_GROUP_COLUMNS: GroupColumnKey[] = [
   "set",
   "source",
   "activity",
-  "packets",
-  "seen",
 ];
+
+const AGG_SORT_COLUMNS: GroupColumnKey[] = [
+  "protocol",
+  "domain",
+  "destination",
+  "set",
+  "source",
+  "activity",
+];
+
+export function savedSortColumn(column: string | null): GroupColumnKey | null {
+  const current = column === "packets" ? "activity" : column;
+  return AGG_SORT_COLUMNS.find((known) => known === current) ?? null;
+}
 
 export const groupRowSx = {
   display: "flex",

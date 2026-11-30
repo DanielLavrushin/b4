@@ -22,8 +22,10 @@ import {
 } from "./rawTable";
 import {
   GROUP_COLUMN_WIDTHS,
+  RESIZABLE_GROUP_COLUMNS,
   groupColumnVars,
   groupRowMinWidth,
+  savedSortColumn,
   scrollShift,
 } from "./views/groupColumns";
 
@@ -229,9 +231,30 @@ void test("the Protocol header fits its column with the Russian label and the so
   assert.ok(GROUP_COLUMN_WIDTHS.protocol >= PROTOKOL_WITH_SORT_ARROW);
 });
 
-void test("the aggregated list is as wide as its columns need, 876 px with the usual ones", () => {
-  assert.equal(groupRowMinWidth({}), 876);
-  assert.equal(groupRowMinWidth({ set: 180 }), 926);
-  assert.equal(groupRowMinWidth({ set: 100, seen: 40 }), 838);
-  assert.equal(groupRowMinWidth({ domain: 1000 }), 876 - 118 + 1000);
+void test("the aggregated list is as wide as its columns need, 744 px with the usual ones", () => {
+  assert.equal(groupRowMinWidth({}), 744);
+  assert.equal(groupRowMinWidth({ set: 180 }), 794);
+  assert.equal(groupRowMinWidth({ set: 100, source: 80 }), 694);
+  assert.equal(groupRowMinWidth({ domain: 1000 }), 744 - 118 + 1000);
+});
+
+void test("the aggregated list fits beside the menu and the device list on a 1366 px laptop", () => {
+  const LIST_ON_A_1366_LAPTOP = 836;
+  assert.ok(groupRowMinWidth({}) <= LIST_ON_A_1366_LAPTOP);
+});
+
+void test("a sort saved on a column that is gone falls back: Packets to Activity, Seen to the usual order", () => {
+  assert.equal(savedSortColumn("packets"), "activity");
+  assert.equal(savedSortColumn("seen"), null);
+  assert.equal(savedSortColumn("domain"), "domain");
+  assert.equal(savedSortColumn("activity"), "activity");
+  assert.equal(savedSortColumn(null), null);
+  assert.equal(savedSortColumn("constructor"), null);
+});
+
+void test("the widths saved for Packets and Seen are ignored", () => {
+  assert.deepEqual(
+    parseWidths('{"packets":90,"seen":70,"set":150}', RESIZABLE_GROUP_COLUMNS),
+    { set: 150 },
+  );
 });

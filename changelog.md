@@ -8,6 +8,10 @@ All notable changes to b4 are recorded in this file.
 
 - Columns in the **Aggregated** and **Raw feed** views of the **Traffic** page can be resized by dragging the edge of a column header; a double-click on the edge restores the usual width, and the widths are remembered in the browser.
 
+### Changed
+
+- The **Aggregated** view of the **Traffic** page has no **Packets** and **Seen** columns: both numbers are in a tooltip on the **Activity** chart and in the detail pane, and a click on **Activity** sorts by packets.
+
 ### Fixed
 
 - In the **Aggregated** view of the **Traffic** page, the **Domain** and **Destination** headers sat to the right of their columns, and in a list long enough to scroll so did the headers from **Set** to **Seen**.

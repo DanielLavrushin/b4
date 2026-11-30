@@ -11,13 +11,14 @@ import { CloseIcon, AddIcon, NetworkIcon } from "@b4.icons";
 import { B4Badge } from "@common/B4Badge";
 import { ProtocolChip } from "@common/ProtocolChip";
 import { colors } from "@design";
-import { stripPort } from "@utils";
+import { formatRelativeShort, stripPort } from "@utils";
 import { Sparkline } from "./Sparkline";
 import type { EnrichedGroup } from "@hooks/useConnectionGroups";
 import { useTranslation } from "react-i18next";
 
 interface Props {
   group: EnrichedGroup | null;
+  now: number;
   onClose: () => void;
   onAddDomain: (domain: string) => void;
   onAddIp: (ip: string) => void;
@@ -30,6 +31,7 @@ interface Props {
 export const DetailPane = memo<Props>(
   ({
     group,
+    now,
     onClose,
     onAddDomain,
     onAddIp,
@@ -138,6 +140,12 @@ export const DetailPane = memo<Props>(
               <Typography sx={{ fontSize: 11, color: colors.text.disabled }}>
                 {t("connections.aggregated.duration")}:{" "}
                 <b style={{ color: colors.text.secondary }}>{duration}s</b>
+              </Typography>
+              <Typography sx={{ fontSize: 11, color: colors.text.disabled }}>
+                {t("connections.aggregated.seen")}:{" "}
+                <b style={{ color: colors.text.secondary }}>
+                  {formatRelativeShort(t, group.lastSeen, now)}
+                </b>
               </Typography>
             </Stack>
           </Box>

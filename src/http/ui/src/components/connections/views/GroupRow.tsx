@@ -244,33 +244,18 @@ export const GroupRow = memo<Props>(
           </Tooltip>
         </Box>
 
-        <Box sx={groupCellSx("activity")}>
-          <B4MiniBars data={group.buckets} height={20} />
-        </Box>
-
-        <Box sx={{ ...groupCellSx("packets"), textAlign: "right" }}>
-          <Typography
-            sx={{
-              fontFamily: fonts.mono,
-              fontSize: 12,
-              color: colors.text.primary,
-            }}
-          >
-            {group.packets}
-          </Typography>
-        </Box>
-
-        <Box sx={{ ...groupCellSx("seen"), textAlign: "right" }}>
-          <Typography
-            sx={{
-              fontFamily: fonts.mono,
-              fontSize: 11,
-              color: colors.text.secondary,
-            }}
-          >
-            {formatRelativeShort(t, group.lastSeen, now)}
-          </Typography>
-        </Box>
+        <Tooltip
+          title={[
+            `${t("connections.aggregated.packets")}: ${group.packets}`,
+            `${t("connections.aggregated.seen")}: ${formatRelativeShort(t, group.lastSeen, now)}`,
+          ].join(" · ")}
+          arrow
+          placement="top"
+        >
+          <Box sx={groupCellSx("activity")}>
+            <B4MiniBars data={group.buckets} height={20} />
+          </Box>
+        </Tooltip>
       </Box>
     );
   },
