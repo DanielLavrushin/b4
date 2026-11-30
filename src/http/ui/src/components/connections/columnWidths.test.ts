@@ -17,6 +17,7 @@ import {
   LAST_COLUMN_MIN_WIDTH,
   RAW_COLUMNS,
   TABLE_MIN_WIDTH,
+  columnsToMeasure,
   resizeRawColumn,
   tableMinWidth,
 } from "./rawTable";
@@ -201,6 +202,19 @@ void test("a pinned raw feed column keeps its pin when the window changes and an
     protocol: 276,
     source: 230,
   });
+});
+
+void test("a raw feed drag measures the other columns only on its first step", () => {
+  assert.deepEqual(columnsToMeasure({}, {}, "domain", 756), [
+    "timestamp",
+    "protocol",
+    "set",
+    "source",
+  ]);
+  const first = applied({}, {}, "domain", 756);
+  assert.deepEqual(columnsToMeasure(first.dragged, first.pinned, "domain", 760), []);
+  assert.deepEqual(columnsToMeasure(first.dragged, first.pinned, "set", 200), []);
+  assert.deepEqual(columnsToMeasure({}, {}, "domain", null), []);
 });
 
 void test("without dragged columns the raw feed keeps its usual minimum width", () => {

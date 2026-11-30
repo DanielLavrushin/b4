@@ -27,6 +27,7 @@ import {
   RAW_COLUMNS,
   RESIZABLE_RAW_COLUMNS,
   ROW_HEIGHT,
+  columnsToMeasure,
   resizeRawColumn,
   sameRow,
   tableMinWidth,
@@ -314,10 +315,10 @@ export const DomainsTable = ({
   const widths = { ...pinned.widths, ...dragged.widths };
   const resize = (column: string, width: number | null, save: boolean) => {
     const measured: ColumnWidths = {};
-    RESIZABLE_RAW_COLUMNS.forEach((key, i) => {
-      const cell = headRow.current?.children[i];
+    for (const key of columnsToMeasure(dragged.widths, pinned.widths, column, width)) {
+      const cell = headRow.current?.children[RAW_COLUMNS.indexOf(key)];
       if (cell) measured[key] = cell.getBoundingClientRect().width;
-    });
+    }
     const next = resizeRawColumn(
       dragged.widths,
       pinned.widths,

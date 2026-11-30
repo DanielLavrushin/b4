@@ -24,6 +24,21 @@ export const RAW_COLUMNS = [
 export const RESIZABLE_RAW_COLUMNS = RAW_COLUMNS.slice(0, -1);
 export const LAST_COLUMN_MIN_WIDTH = 200;
 
+export function columnsToMeasure(
+  dragged: ColumnWidths,
+  pinned: ColumnWidths,
+  column: string,
+  width: number | null,
+): (typeof RESIZABLE_RAW_COLUMNS)[number][] {
+  if (width === null) return [];
+  return RESIZABLE_RAW_COLUMNS.filter(
+    (key) =>
+      key !== column &&
+      dragged[key] === undefined &&
+      pinned[key] === undefined,
+  );
+}
+
 export function resizeRawColumn(
   dragged: ColumnWidths,
   pinned: ColumnWidths,
