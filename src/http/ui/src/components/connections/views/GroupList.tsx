@@ -176,50 +176,6 @@ export const GroupList = ({
       }}
     >
       <Box
-        sx={{
-          ...groupRowSx,
-          height: HEADER_HEIGHT,
-          minWidth: rowMinWidth,
-          borderBottom: `2px solid ${colors.border.default}`,
-          bgcolor: colors.background.paper,
-          color: colors.secondary,
-          fontWeight: 600,
-          position: "sticky",
-          top: 0,
-          zIndex: 1,
-        }}
-      >
-        {columns.map(({ key, label, edge, align }) => (
-          <Box key={key} sx={{ ...groupCellSx(key), position: "relative" }}>
-            {key === "activity" ? (
-              <Typography
-                sx={{ color: colors.secondary, fontWeight: 600, fontSize: 14 }}
-              >
-                {label}
-              </Typography>
-            ) : (
-              <SortHeader
-                column={key}
-                label={label}
-                sortColumn={sortColumn}
-                sortDirection={sortDirection}
-                onSort={onSort}
-                align={align}
-              />
-            )}
-            {edge && (
-              <ColumnResizer
-                edge={edge}
-                outset={GROUP_COLUMN_GAP}
-                label={t("connections.table.resizeColumn", { column: label })}
-                onResize={(width, save) => setWidths({ [key]: width }, save)}
-              />
-            )}
-          </Box>
-        ))}
-      </Box>
-
-      <Box
         ref={containerRef}
         onScroll={handleScroll}
         sx={{
@@ -230,6 +186,48 @@ export const GroupList = ({
           bgcolor: colors.background.dark,
         }}
       >
+        <Box
+          sx={{
+            ...groupRowSx,
+            height: HEADER_HEIGHT,
+            borderBottom: `2px solid ${colors.border.default}`,
+            bgcolor: colors.background.paper,
+            color: colors.secondary,
+            fontWeight: 600,
+            position: "sticky",
+            top: 0,
+            zIndex: 1,
+          }}
+        >
+          {columns.map(({ key, label, edge, align }) => (
+            <Box key={key} sx={{ ...groupCellSx(key), position: "relative" }}>
+              {key === "activity" ? (
+                <Typography
+                  sx={{ color: colors.secondary, fontWeight: 600, fontSize: 14 }}
+                >
+                  {label}
+                </Typography>
+              ) : (
+                <SortHeader
+                  column={key}
+                  label={label}
+                  sortColumn={sortColumn}
+                  sortDirection={sortDirection}
+                  onSort={onSort}
+                  align={align}
+                />
+              )}
+              {edge && (
+                <ColumnResizer
+                  edge={edge}
+                  outset={GROUP_COLUMN_GAP}
+                  label={t("connections.table.resizeColumn", { column: label })}
+                  onResize={(width, save) => setWidths({ [key]: width }, save)}
+                />
+              )}
+            </Box>
+          ))}
+        </Box>
         {groups.length === 0 ? (
           <Stack sx={{ py: 6, alignItems: "center", color: colors.text.disabled }}>
             <Typography sx={{ fontStyle: "italic" }}>

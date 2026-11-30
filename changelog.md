@@ -10,7 +10,7 @@ All notable changes to b4 are recorded in this file.
 
 ### Fixed
 
-- In the **Aggregated** view of the **Traffic** page, the **Domain** and **Destination** headers sat to the right of their columns.
+- In the **Aggregated** view of the **Traffic** page, the **Domain** and **Destination** headers sat to the right of their columns, and in a list long enough to scroll so did the headers from **Set** to **Seen**.
 
 ## [1.94.0] - 2026-11-29
 
