@@ -341,14 +341,13 @@ interface SetGroupCollapsedProps {
 }
 
 export const SetGroupCollapsed = ({ sets, onExpand }: SetGroupCollapsedProps) => {
-  const { t } = useTranslation();
   const named =
     sets.length > COLLAPSED_LINES ? sets.slice(0, COLLAPSED_LINES - 1) : sets;
   const rest = sets.length - named.length;
 
   return (
     <ButtonBase
-      aria-label={t("sets.groups.expand")}
+      tabIndex={-1}
       aria-expanded={false}
       onClick={onExpand}
       sx={{
@@ -365,7 +364,7 @@ export const SetGroupCollapsed = ({ sets, onExpand }: SetGroupCollapsedProps) =>
         border: `1px solid ${colors.border.default}`,
         borderRadius: radius.md,
         transition: "border-color 0.2s ease",
-        "&:hover, &.Mui-focusVisible": { borderColor: colors.secondary },
+        "&:hover": { borderColor: colors.secondary },
       }}
     >
       {named.map((set) => (
