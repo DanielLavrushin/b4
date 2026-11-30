@@ -135,7 +135,7 @@ The set changes no packets, and its port filters of 53 keep it off TLS and QUIC 
 
 ## Global DNS settings
 
-[Settings > Core > DNS](settings/core.md#dns) holds the interception of DNS over TCP and the timeouts for all sets. Without **Intercept DNS over TCP**, a device that retries a query over TCP reaches its own resolver, past the set.
+[Settings > Core > DNS](settings/core.md#dns) holds **Trusted DNS interfaces**, the interception of DNS over TCP and the timeouts for all sets. Without **Intercept DNS over TCP**, a device that retries a query over TCP reaches its own resolver, past the set.
 
 ## Checking the result {#reading-the-result}
 
@@ -169,7 +169,7 @@ The [log](logs.md) records the same decisions, as `dns-doh->`, `dns-pin` and so 
 | A pinned site opens on the router, but devices behind a resolver on the network still get the old address | The resolver keeps the name's earlier answer, often an alias valid for up to an hour, until it expires. Clearing that resolver's cache brings in the pins at once. |
 | `servfail`, `fallback-cache` or `fallback-upstream` | None of the set's resolvers is reachable from this connection. Another resolver, or DoH in place of plain DNS, is the next try. A DoH resolver given by host name also fails when the router's resolver has no address or a wrong one for that name; a URL with the server's IP address needs no lookup. |
 | The set's names resolve slowly or not at all, with a resolver on the router among the set's resolvers | A resolver on the router has to reach its own upstream over DoH or DoT, which b4 does not intercept. This holds wherever it stands in **Resolvers**, and also for the router's resolver when a resolver on the network uses it as its upstream. The router's own resolver does not need a place in **Resolvers**: a set without **Fail closed when no resolver is reachable** falls back to the resolver the device asked. |
-| A browser still uses ECH, with a resolver on the network that checks DNSSEC, such as BIND or Unbound | The resolver gets the original answer on a path b4 does not see: DoT or DoH to its upstream, an interface left out of **Capture Interfaces**, or TCP while **Intercept DNS over TCP** is off. With **Intercept DNS over TCP** on, plain DNS through a captured interface closes these paths (see [ECH keys](internals/dns.md#ech-keys)). |
+| A browser still uses ECH, with a resolver on the network that checks DNSSEC, such as BIND or Unbound | The resolver gets the original answer on a path b4 does not see: DoT or DoH to its upstream, an interface left out of **Capture Interfaces**, or TCP while **Intercept DNS over TCP** is off. With **Intercept DNS over TCP** on, plain DNS through a captured interface closes these paths, as long as **Trusted DNS interfaces** is empty or lists that interface (see [ECH keys](internals/dns.md#ech-keys)). |
 
 ### On KeeneticOS and older kernels {#copied-requests}
 

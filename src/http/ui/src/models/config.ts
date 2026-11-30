@@ -421,13 +421,13 @@ export interface HubConfig {
 
 export interface DnsSystemConfig {
   tcp_disabled: boolean;
-  tcp_ingress_interfaces?: string[];
   tcp_port: number;
   query_timeout_sec: number;
   tcp_idle_sec: number;
   tcp_io_sec: number;
   tcp_dial_sec: number;
   keep_ipv6_answers: boolean;
+  trusted_interfaces: string[];
 }
 
 export type SetTemplate = Record<string, unknown>;

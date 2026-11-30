@@ -640,8 +640,8 @@
       "tcpGroup": "DNS over TCP",
       "tcpEnable": "Intercept DNS over TCP",
       "tcpEnableDesc": "Without this, a client that falls back to TCP reaches the upstream resolver and the set's DNS server is skipped",
-      "tcpIngressInterfaces": "Trusted DNS interfaces",
-      "tcpIngressInterfacesHelp": "Select only local interfaces to intercept TCP DNS from clients. An empty list keeps interception limited to the router itself.",
+      "trustedInterfaces": "Trusted DNS interfaces",
+      "trustedInterfacesHelp": "b4 handles DNS only for the router and for clients on these interfaces. With none selected, it handles every client except those the main routing table reaches only through its default route, such as hosts on the internet, clients of a router b4 runs behind, or VPN clients routed through another table.",
       "tcpPort": "Listener port",
       "tcpPortHelp": "Local port b4 redirects TCP port 53 to. Change it only if something else already uses this port.",
       "timeoutGroup": "Timeouts (seconds)",
@@ -4530,7 +4530,7 @@
     }
   },
   "errors": {
-    "invalid_dns_tcp_interface": "Invalid TCP DNS interface name: {{name}}",
+    "invalid_dns_trusted_interface": "Invalid trusted DNS interface name: {{name}}",
     "port_in_use": "Port {{port}} is already used by {{conflict}}",
     "port_in_use_system": "Port {{port}} on {{bind}} is already in use",
     "out_of_range": "Value is out of allowed range",

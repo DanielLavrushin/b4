@@ -221,8 +221,8 @@ The tables list the fields of the web interface with the path that stores each o
 | Firewall | **Set DSCP** | `system.tables.dscp.enabled` |
 | Firewall | **DSCP value** | `system.tables.dscp.value` |
 | Firewall | The interface tags of DSCP | `system.tables.dscp.interfaces` |
+| DNS | **Trusted DNS interfaces** | `system.dns.trusted_interfaces`, a list of exact interface names |
 | DNS | **Intercept DNS over TCP** | `system.dns.tcp_disabled`, inverted: the switch on is `false` |
-| DNS | **Trusted DNS interfaces** | `system.dns.tcp_ingress_interfaces`, a list of exact interface names |
 | DNS | **Listener port** | `system.dns.tcp_port` |
 | DNS | **Query timeout** | `system.dns.query_timeout_sec` |
 | DNS | **Idle timeout** | `system.dns.tcp_idle_sec` |
