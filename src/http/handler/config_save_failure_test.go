@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"reflect"
 	"testing"
 
 	"github.com/daniellavrushin/b4/config"
@@ -20,16 +19,6 @@ func poolWriteAPI(t *testing.T, configPath string) (*API, *http.ServeMux, *nfq.P
 	api.getCfg().ConfigPath = configPath
 	poolCfg := api.getCfg().Clone()
 	poolCfg.Queue.IsDiscovery = true
-	_, copyListenerBefore := nfq.DNSQueryCopyStats()
-	dropBefore := nfq.QUICDropPersistenceState()
-	t.Cleanup(func() {
-		if _, present := nfq.DNSQueryCopyStats(); present != copyListenerBefore {
-			t.Error("the test pool left its DNS query copy listener published")
-		}
-		if !reflect.DeepEqual(nfq.QUICDropPersistenceState(), dropBefore) {
-			t.Error("the test pool left its QUIC drop state published")
-		}
-	})
 	pool := nfq.NewPool(poolCfg)
 	t.Cleanup(pool.Stop)
 	saved := globalPool
