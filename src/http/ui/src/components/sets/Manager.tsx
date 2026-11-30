@@ -17,6 +17,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -117,6 +118,7 @@ import {
   setBlocks,
   settledCollapsed,
   shownSets,
+  slotMoves,
 } from "@models/setGroups";
 import { telegramSetId, telegramSetProblem } from "@models/telegramSet";
 import { useTranslation } from "react-i18next";
@@ -174,6 +176,18 @@ const storeCollapsed = (names: ReadonlySet<string>) => {
 
 const sameNames = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
   a.size === b.size && [...a].every((name) => b.has(name));
+
+const FOLD_TIMING: KeyframeAnimationOptions = {
+  duration: 220,
+  easing: "cubic-bezier(0.2, 0, 0, 1)",
+};
+
+interface FoldSnapshot {
+  rects: Map<string, DOMRect>;
+  still: Set<string>;
+  tableHeight: number;
+  cover?: string;
+}
 
 const TEMP_ID_PREFIX = "temp-";
 const isTempId = (id: string): boolean => id.startsWith(TEMP_ID_PREFIX);
@@ -360,7 +374,25 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
     () => loadCollapsed() ?? NONE_COLLAPSED,
   );
   const renamedRef = useRef<GroupRename | null>(null);
+  const foldRef = useRef<FoldSnapshot | null>(null);
+  const foldMotion = useRef<Animation[]>([]);
+  const tableRef = useRef<HTMLDivElement | null>(null);
+  const settleFold = () => {
+    for (const motion of foldMotion.current) motion.cancel();
+    foldMotion.current = [];
+  };
+  const measureCells = () =>
+    new Map(
+      [...cardRefs.current].map(([id, el]) => [id, el.getBoundingClientRect()]),
+    );
   const changeCollapsed = (drop: string, add?: string) => {
+    settleFold();
+    foldRef.current = {
+      rects: measureCells(),
+      still: new Set(sets.filter((s) => s.group === drop).map((s) => s.id)),
+      tableHeight: tableRef.current?.offsetHeight ?? 0,
+      cover: table ? colors.background.paper : undefined,
+    };
     const next = new Set(loadCollapsed() ?? collapsedGroups);
     next.delete(drop);
     if (add) next.add(add);
@@ -422,6 +454,42 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
       return sameNames(prev, next) ? prev : next;
     });
   }, [serverData]);
+
+  useLayoutEffect(() => {
+    const before = foldRef.current;
+    foldRef.current = null;
+    if (!before) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const play = (el: Element | null | undefined, frames: Keyframe[]) => {
+      if (el) foldMotion.current.push(el.animate(frames, FOLD_TIMING));
+    };
+    const { moved, entered } = slotMoves(
+      before.rects,
+      measureCells(),
+      before.still,
+    );
+    for (const { id, dx, dy } of moved) {
+      play(cardRefs.current.get(id), [
+        {
+          transform: `translate(${dx}px, ${dy}px)`,
+          backgroundColor: before.cover,
+        },
+        { transform: "none", backgroundColor: before.cover },
+      ]);
+    }
+    for (const id of entered) {
+      play(cardRefs.current.get(id), [{ opacity: 0 }, { opacity: 1 }]);
+    }
+    const height = tableRef.current?.offsetHeight ?? 0;
+    if (before.tableHeight > 0 && height > 0 && height !== before.tableHeight) {
+      const from = `${before.tableHeight}px`;
+      const to = `${height}px`;
+      play(tableRef.current, [
+        { minHeight: from, maxHeight: from },
+        { minHeight: to, maxHeight: to },
+      ]);
+    }
+  }, [collapsedGroups]);
 
   const markSyncing = useCallback((ids: string[], on: boolean) => {
     setSyncingIds((prev) => {
@@ -633,6 +701,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
   };
 
   const handleDragStart = (event: DragStartEvent) => {
+    settleFold();
     const id = String(event.active.id);
     const visible = shown.map((s) => s.id);
     const slots = visible.flatMap((setId) => {
@@ -1389,6 +1458,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
             {table ? (
               filteredSets.length > 0 && (
                 <Box
+                  ref={tableRef}
                   role="table"
                   sx={{
                     ...setTableSx,

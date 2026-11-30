@@ -14,6 +14,7 @@ import {
   setGroupFileName,
   settledCollapsed,
   shownSets,
+  slotMoves,
 } from "./setGroups";
 import type { Lean } from "./setGroups";
 
@@ -87,6 +88,30 @@ void test("the stored list of collapsed groups keeps group names only", () => {
   assert.deepEqual(parseCollapsed('["yt","",7,null,"dc"]'), ["yt", "dc"]);
   assert.deepEqual(parseCollapsed('{"yt":true}'), []);
   assert.throws(() => parseCollapsed("[yt"));
+});
+
+void test("after a collapse or expand, cells slide from where they were and new ones enter", () => {
+  const at = (left: number, top: number) => ({ left, top, width: 100, height: 40 });
+  const before = new Map([
+    ["rep", at(0, 0)],
+    ["x", at(100, 0)],
+    ["y", at(200, 0)],
+    ["gone", at(0, 40)],
+  ]);
+  const after = new Map([
+    ["rep", at(0, 30)],
+    ["m2", at(100, 0)],
+    ["x", at(200, 0)],
+    ["y", at(0, 40.4)],
+  ]);
+  assert.deepEqual(slotMoves(before, after, new Set(["rep"])), {
+    moved: [
+      { id: "x", dx: -100, dy: 0 },
+      { id: "y", dx: 200, dy: -40.4 },
+    ],
+    entered: ["m2"],
+  });
+  assert.deepEqual(slotMoves(before, before, new Set()), { moved: [], entered: [] });
 });
 
 void test("collapsed names follow the groups the server has", () => {

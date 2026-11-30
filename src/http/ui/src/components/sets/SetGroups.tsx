@@ -19,7 +19,6 @@ import { useTranslation } from "react-i18next";
 import {
   CategoryIcon,
   CloseIcon,
-  CollapseIcon,
   DownloadIcon,
   DragIcon,
   EditIcon,
@@ -130,11 +129,14 @@ export const SetGroupHeader = ({
         onClick={onToggleCollapsed}
         sx={{ p: "2px" }}
       >
-        {collapsed ? (
-          <ExpandIcon fontSize="small" />
-        ) : (
-          <CollapseIcon fontSize="small" />
-        )}
+        <ExpandIcon
+          fontSize="small"
+          sx={{
+            transform: collapsed ? "none" : "rotate(180deg)",
+            transition: "transform 0.2s ease",
+            "@media (prefers-reduced-motion: reduce)": { transition: "none" },
+          }}
+        />
       </IconButton>
     </Tooltip>
   ) : (

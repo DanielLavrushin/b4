@@ -122,6 +122,34 @@ export function settledCollapsed(
   return [...names].filter((name) => name !== "" && groups.has(name));
 }
 
+export interface SlotMove {
+  id: string;
+  dx: number;
+  dy: number;
+}
+
+export function slotMoves(
+  before: ReadonlyMap<string, SlotRect>,
+  after: ReadonlyMap<string, SlotRect>,
+  still: ReadonlySet<string>,
+): { moved: SlotMove[]; entered: string[] } {
+  const moved: SlotMove[] = [];
+  const entered: string[] = [];
+  for (const [id, now] of after) {
+    const was = before.get(id);
+    if (!was) {
+      entered.push(id);
+      continue;
+    }
+    const dx = was.left - now.left;
+    const dy = was.top - now.top;
+    if (!still.has(id) && (Math.abs(dx) >= 1 || Math.abs(dy) >= 1)) {
+      moved.push({ id, dx, dy });
+    }
+  }
+  return { moved, entered };
+}
+
 export function nearestSlot(center: Point, slots: SlotRect[]): number {
   let best = 0;
   let bestDistance = Infinity;
