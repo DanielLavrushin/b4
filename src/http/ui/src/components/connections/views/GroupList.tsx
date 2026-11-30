@@ -103,14 +103,13 @@ export const GroupList = ({
     RESIZABLE_GROUP_COLUMNS,
   );
   const rowMinWidth = groupRowMinWidth(widths);
-  const sideways = useRef<HTMLDivElement>(null);
   const resized = useRef<{
     edge?: "left" | "right";
     left?: number;
     from: number;
   }>({ from: rowMinWidth });
   useLayoutEffect(() => {
-    const box = sideways.current;
+    const box = containerRef.current;
     const { edge, left, from } = resized.current;
     resized.current = { from: rowMinWidth };
     if (box && left !== undefined) {
@@ -156,15 +155,13 @@ export const GroupList = ({
 
   return (
     <Box
-      ref={sideways}
       style={groupColumnVars(widths)}
       sx={{
         flex: 1,
         minWidth: 0,
         display: "flex",
         flexDirection: "column",
-        overflowX: "auto",
-        overflowY: "hidden",
+        overflow: "hidden",
       }}
     >
       <Box
@@ -172,75 +169,77 @@ export const GroupList = ({
         onScroll={handleScroll}
         sx={{
           flex: 1,
-          minWidth: rowMinWidth,
-          overflowY: "auto",
-          overflowX: "hidden",
+          minWidth: 0,
+          overflow: "auto",
           bgcolor: colors.background.dark,
         }}
       >
-        <Box
-          sx={{
-            ...groupRowSx,
-            height: HEADER_HEIGHT,
-            borderBottom: `2px solid ${colors.border.default}`,
-            bgcolor: colors.background.paper,
-            color: colors.secondary,
-            fontWeight: 600,
-            position: "sticky",
-            top: 0,
-            zIndex: 1,
-          }}
-        >
-          {columns.map(({ key, label, edge }) => (
-            <Box key={key} sx={{ ...groupCellSx(key), position: "relative" }}>
-              <SortHeader
-                column={key}
-                label={label}
-                sortColumn={sortColumn}
-                sortDirection={sortDirection}
-                onSort={onSort}
-              />
-              {edge && (
-                <ColumnResizer
-                  edge={edge}
-                  outset={GROUP_COLUMN_GAP}
-                  label={t("connections.table.resizeColumn", { column: label })}
-                  onResize={(width, save) => {
-                    resized.current.edge = edge;
-                    resized.current.left = sideways.current?.scrollLeft;
-                    setWidths({ [key]: width }, save);
-                  }}
+        <Box sx={{ minWidth: rowMinWidth }}>
+          <Box
+            sx={{
+              ...groupRowSx,
+              height: HEADER_HEIGHT,
+              borderBottom: `2px solid ${colors.border.default}`,
+              bgcolor: colors.background.paper,
+              color: colors.secondary,
+              fontWeight: 600,
+              position: "sticky",
+              top: 0,
+              zIndex: 1,
+            }}
+          >
+            {columns.map(({ key, label, edge }) => (
+              <Box key={key} sx={{ ...groupCellSx(key), position: "relative" }}>
+                <SortHeader
+                  column={key}
+                  label={label}
+                  sortColumn={sortColumn}
+                  sortDirection={sortDirection}
+                  onSort={onSort}
                 />
-              )}
-            </Box>
-          ))}
+                {edge && (
+                  <ColumnResizer
+                    edge={edge}
+                    outset={GROUP_COLUMN_GAP}
+                    label={t("connections.table.resizeColumn", { column: label })}
+                    onResize={(width, save) => {
+                      resized.current.edge = edge;
+                      resized.current.left = containerRef.current?.scrollLeft;
+                      setWidths({ [key]: width }, save);
+                    }}
+                  />
+                )}
+              </Box>
+            ))}
+          </Box>
+          {groups.length > 0 && (
+            <>
+              <Box style={{ height: startIndex * ROW_HEIGHT }} />
+              {visible.map((g) => (
+                <GroupRow
+                  key={g.key}
+                  group={g}
+                  now={now}
+                  selected={selectedKey === g.key}
+                  onSelect={onSelect}
+                  onAddDomain={onAddDomain}
+                  onAddIp={onAddIp}
+                  onEnrichAsn={onEnrichAsn}
+                  enrichingIps={enrichingIps}
+                />
+              ))}
+              <Box
+                style={{ height: Math.max(0, (groups.length - endIndex) * ROW_HEIGHT) }}
+              />
+            </>
+          )}
         </Box>
-        {groups.length === 0 ? (
+        {groups.length === 0 && (
           <Stack sx={{ py: 6, alignItems: "center", color: colors.text.disabled }}>
             <Typography sx={{ fontStyle: "italic" }}>
               {t("connections.table.waitingForPackets")}
             </Typography>
           </Stack>
-        ) : (
-          <>
-            <Box style={{ height: startIndex * ROW_HEIGHT }} />
-            {visible.map((g) => (
-              <GroupRow
-                key={g.key}
-                group={g}
-                now={now}
-                selected={selectedKey === g.key}
-                onSelect={onSelect}
-                onAddDomain={onAddDomain}
-                onAddIp={onAddIp}
-                onEnrichAsn={onEnrichAsn}
-                enrichingIps={enrichingIps}
-              />
-            ))}
-            <Box
-              style={{ height: Math.max(0, (groups.length - endIndex) * ROW_HEIGHT) }}
-            />
-          </>
         )}
       </Box>
     </Box>
