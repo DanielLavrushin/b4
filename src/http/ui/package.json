@@ -29,7 +29,7 @@
     "react-dom": "^19.3.0",
     "react-i18next": "^17.0.16",
     "react-markdown": "^10.1.0",
-    "react-router": "^8.4.0",
+    "react-router": "^8.5.1",
     "uuid": "^14.0.2"
   },
   "devDependencies": {
