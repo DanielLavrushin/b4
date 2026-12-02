@@ -1276,6 +1276,9 @@ func (manager *IPTablesManager) setMSSRules(ipt, preChain string, e config.SetMS
 			if !ok {
 				continue
 			}
+			for _, mac := range e.ExcludedMACs {
+				out = append(out, "-m", "mac", "!", "--mac-source", mac)
+			}
 			spec := append(out, "-p", "tcp", "--dport", "443")
 			if setName != "" {
 				spec = append(spec, "-m", "set", "--match-set", setName, "dst")
@@ -1285,7 +1288,7 @@ func (manager *IPTablesManager) setMSSRules(ipt, preChain string, e config.SetMS
 				Rule{manager: manager, IPT: ipt, Table: "mangle", Chain: "FORWARD", Action: "I", Spec: spec},
 			)
 			back, backOK := iptReplyMatchArgs(src, isV6)
-			if !backOK {
+			if !backOK || len(e.ExcludedMACs) > 0 {
 				continue
 			}
 			reply := append(back, "-p", "tcp", "--sport", "443")

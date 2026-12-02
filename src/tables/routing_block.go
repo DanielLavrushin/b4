@@ -37,6 +37,9 @@ func routeEnsureBlockRule(be routeBackend, cfg *config.Config, set *config.SetCo
 			return err
 		}
 		be.flushChain(st.chainPre, true)
+		if err := routeSourceIPGuard(be, cfg, set, st.chainPre, "filter"); err != nil {
+			return err
+		}
 		routeAddBlacklistGate(be, "filter", st.chainPre, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled, gate)
 		if err := routeCollectedGuard(be, cfg, set, st, st.chainPre); err != nil {
 			return err
@@ -56,6 +59,9 @@ func routeEnsureBlockRule(be routeBackend, cfg *config.Config, set *config.SetCo
 	default:
 		legacy := isLegacyIptBackend(be)
 		if err := ensureBlockChainIpt(st.chainPre, legacy); err != nil {
+			return err
+		}
+		if err := routeSourceIPGuard(be, cfg, set, st.chainPre, "filter"); err != nil {
 			return err
 		}
 		routeAddBlacklistGate(be, "filter", st.chainPre, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled, gate)

@@ -4,6 +4,10 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Sources** in a set accepts IPv4/IPv6 source addresses, CIDRs and ranges, so forwarded clients can use different strategies without registering each device. Source networks combine with existing device filters and apply on save.
+
 ## [1.94.1] - 2026-11-30
 
 ### Added

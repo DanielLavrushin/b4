@@ -651,7 +651,7 @@ func collectedTakenAway(cfg *config.Config, matcher *sni.SuffixSet, h *helloWatc
 		return false
 	}
 	found, _, _ := matcher.MatchIPWithSourceDetail(h.dst, h.mac, func(set *config.SetConfig) bool {
-		return (!set.ReusesWSSize() || cfg.WSReuseActive(set)) && collectedRouteTakes(set, h)
+		return set.MatchesSourceIP(h.client) && (!set.ReusesWSSize() || cfg.WSReuseActive(set)) && collectedRouteTakes(set, h)
 	})
 	return found
 }
@@ -675,7 +675,7 @@ func collectedOwner(cfg *config.Config, matcher *sni.SuffixSet, h helloWatch) (*
 		return config.ProducerSetID(set.Id) == set.Id
 	}
 	if taken, taker, _ := matcher.MatchIPWithSourceDetail(h.dst, h.mac, func(set *config.SetConfig) bool {
-		return (!set.ReusesWSSize() || cfg.WSReuseActive(set)) && collectedRouteTakes(set, &h)
+		return set.MatchesSourceIP(h.client) && (!set.ReusesWSSize() || cfg.WSReuseActive(set)) && collectedRouteTakes(set, &h)
 	}); taken {
 		return taker, owns(taker)
 	}
@@ -1268,6 +1268,9 @@ func (w *Worker) resetParkedCollected(dst net.IP, port uint16, owned func(helloW
 }
 
 func collectedSourceAllowed(set *config.SetConfig, scope *ingressScope) bool {
+	if scope == nil && !set.MatchesSourceIP(nil) {
+		return false
+	}
 	if scope != nil && !scope.admits(set) {
 		return false
 	}

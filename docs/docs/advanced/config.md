@@ -344,6 +344,7 @@ The AI API key is not part of this file. b4 keeps it in `ai_secrets.json`.
 | Targets | **IP Version Filter** | `targets.ip_version` |
 | Targets | **Domain-only matching** | `targets.domain_only` |
 | Targets | **IP priority** | `targets.ip_priority` |
+| Targets | **Source IPs / networks** | `targets.source_ips` |
 | TCP > General | **Port Filter** | `tcp.dport_filter` |
 | TCP > General | **Rewrite the real TCP window** | `tcp.wssize.enabled` |
 | TCP > General | **Window** | `tcp.wssize.window` |
@@ -402,3 +403,11 @@ When the format changes between releases, b4 migrates the file at startup: new f
 A file that cannot be read at startup, for example one cut short by a power loss or left with a JSON syntax error, is copied next to itself as `b4.json.corrupt`. When an earlier copy with different content is there, the name is `b4.json.corrupt.1` and onward. The log names the copy. b4 then starts on the defaults, and the next save replaces the original file, so the unreadable settings remain only in that copy.
 
 A file whose `version` is higher than the running binary understands is loaded as it is, with a warning. Settings that binary does not know are dropped at the next save.
+
+## Per-set source IP selectors {#source-ip-selectors}
+
+The optional `targets.source_ips` array accepts IP addresses, CIDRs and inclusive start-end ranges. Omitted, null and empty arrays mean any source. Entries use OR; source devices and other filters use AND with this restriction. Invalid entries reject loading or saving the configuration. Selectors are compiled during validation. No configuration migration is required.
+
+```json
+{"targets":{"source_ips":["192.168.88.0/24","10.10.10.20-10.10.10.50","2001:db8::/64"]}}
+```

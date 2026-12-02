@@ -4,7 +4,7 @@ title: Targets
 description: The Targets tab of the set editor, which decides the domains, addresses, networks and devices a set applies to.
 ---
 
-The **Targets** tab decides which traffic the set applies to. It has three sub-tabs: **Bypass Domains**, **Bypass IPs** and **Source Devices**.
+The **Targets** tab decides which traffic the set applies to. It has three sub-tabs: **Bypass Domains**, **Bypass IPs** and **Sources**.
 
 [Adding sites to a set](../guides/add-sites.md) shows the ways to fill this tab, including from the Traffic page and the dashboard. [How sets match traffic](../internals/matching.md) describes how b4 chooses between sets that target the same site.
 
@@ -73,9 +73,25 @@ For routing, where two sets of the same kind cover the same addresses, the set h
 A large network expands into thousands of prefixes, which costs memory on a small router. The panel warns above 2,000 prefixes or 16,777,216 IPv4 addresses. A cloud, hosting or CDN network such as AWS, Google Cloud, Cloudflare, Akamai or Hetzner carries many unrelated services. Its ASN also catches every other site hosted there, public DNS resolvers such as `8.8.8.8` and `1.1.1.1` included. A domain target, or a narrower set placed above, keeps the set to the service meant.
 :::
 
+## Source IPs / networks {#source-ips}
+
+The **Sources** sub-tab limits a set to clients by their original source address. Registration in the device table is unnecessary.
+
+| Field | What it does | Default |
+| --- | --- | --- |
+| **Source IPs / networks** | Accepts individual IPv4 or IPv6 addresses, CIDRs such as `192.168.88.0/24` and `2001:db8::/64`, and inclusive ranges such as `10.10.10.20-10.10.10.50`. | Empty: any source IP |
+
+An address needs to match one entry. When source devices are also selected, both filters must match. **All devices except selected** still excludes those devices inside the allowed networks.
+
+The source restriction also applies to matches by destination IP, learned addresses, DNS and port filters. It does not select destinations itself. **Match any IP address** under **Bypass IPs** selects all destinations from the allowed sources. IPv6 traffic requires IPv6 support under **Settings > Core**.
+
+Source-filtered sets use the same domain and address priority tier as device-filtered sets. Between overlapping source networks, the existing set order decides; a smaller source subnet has no extra priority. The most-specific destination domain still determines the domain candidates.
+
+Forwarded packets must retain their original source addresses. The global device filter can restrict traffic before per-set matching. Source-IP restrictions stay in full configuration backups and are omitted from portable set exports. The watchdog cannot check a set on behalf of its source clients, and per-set DSCP stamping is unavailable for these sets.
+
 ## Source devices {#source-devices}
 
-The **Source Devices** sub-tab limits the set to traffic from selected devices. [Applying b4 to selected devices](../guides/devices.md) shows the setup.
+The device table on **Sources** limits the set to traffic from selected devices. [Applying b4 to selected devices](../guides/devices.md) shows the setup.
 
 ![The Source Devices sub-tab with two devices selected, one of them offline](/img/targets/20261023183500.png)
 
@@ -84,7 +100,7 @@ The **Source Devices** sub-tab limits the set to traffic from selected devices. 
 | Device table | The devices with their MAC address, IP address and name. **offline** marks a device not on the network now. The set applies to the traffic of the selected ones. | None selected |
 | **All devices except selected** | Applies the set to every device except the selected ones. | Off |
 
-With no device selected, the set applies to all traffic. A set limited to devices takes priority over a set without devices that has the same domain entry or covers the same address.
+With no device selected, the device filter adds no restriction; a configured source-IP filter still applies. A set limited to devices takes priority over a set without devices that has the same domain entry or covers the same address.
 
 A device that has left the network for good is removed from this set by clearing its checkbox, or from every set by [forgetting it](../settings/core.md#device-table) under **Settings > Core > Devices**.
 

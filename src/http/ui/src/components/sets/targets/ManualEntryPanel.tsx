@@ -16,6 +16,8 @@ interface ManualEntryPanelProps {
   title: string;
   description?: string;
   info?: ReactNode;
+  aiTopic?: string;
+  learnMore?: string;
   inputLabel: string;
   inputHelper: string;
   inputPlaceholder: string;
@@ -37,6 +39,8 @@ export const ManualEntryPanel = ({
   title,
   description,
   info,
+  aiTopic,
+  learnMore,
   inputLabel,
   inputHelper,
   inputPlaceholder,
@@ -107,7 +111,7 @@ export const ManualEntryPanel = ({
         }}
       >
         {icon} {title}
-        <B4Help label={title} info={info} />
+        <B4Help label={title} info={info} aiTopic={aiTopic} learnMore={learnMore} />
       </Typography>
       {description && (
         <Typography

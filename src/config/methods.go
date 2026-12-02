@@ -807,6 +807,9 @@ func (set *SetConfig) RoutingIncludesRouterTraffic() bool {
 }
 
 func (set *SetConfig) RoutingSourceScoped() bool {
+	if set.HasSourceIPs() {
+		return true
+	}
 	for _, s := range set.Routing.SourceInterfaces {
 		if strings.TrimSpace(s) != "" {
 			return true
@@ -1096,6 +1099,12 @@ func (cfg *Config) CollectSetMSSClamps() []SetMSSClampEntry {
 				entry.Sources = AppendDeviceMatch(entry.Sources, seenSource, m)
 			}
 		}
+		if set.HasSourceIPs() {
+			entry.Sources, entry.ExcludedMACs = cfg.sourceIPMSSMatches(set, entry.Sources)
+			if len(entry.Sources) == 0 {
+				continue
+			}
+		}
 		if len(entry.IPv4) == 0 && len(entry.IPv6) == 0 && len(entry.Sources) == 0 && !entry.Collected {
 			continue
 		}
@@ -1167,6 +1176,7 @@ const (
 	DSCPRefusedRoutingBlock     = "routing_block"
 	DSCPRefusedRoutingProxy     = "routing_proxy"
 	DSCPRefusedRoutingMTProtoWS = "routing_mtproto_ws"
+	DSCPRefusedSourceIPs        = "source_ips"
 	DSCPRefusedSourceDevices    = "source_devices"
 	DSCPRefusedSourceInterfaces = "source_interfaces"
 	DSCPRefusedDeviceFilter     = "device_filter"
@@ -1214,6 +1224,8 @@ func (cfg *Config) DSCPRefusal(set *SetConfig) string {
 		}
 	}
 	switch {
+	case set.HasSourceIPs():
+		return DSCPRefusedSourceIPs
 	case anyNonBlank(set.Targets.SourceDevices):
 		return DSCPRefusedSourceDevices
 	case set.Routing.Enabled && anyNonBlank(set.Routing.SourceInterfaces):
@@ -1317,11 +1329,12 @@ func (cfg *Config) MSSClampFingerprint() string {
 			declared = cfg.Sets[e.SetIdx].DeclaresIPTargets()
 			collected = cfg.Sets[e.SetIdx].Targets.UseCollectedIPs
 		}
-		parts = append(parts, fmt.Sprintf("set:%s:%d:v4=%s:v6=%s:src=%s:declared=%t:collected=%t",
+		parts = append(parts, fmt.Sprintf("set:%s:%d:v4=%s:v6=%s:src=%s;excluded=%s:declared=%t:collected=%t",
 			e.SetID, e.Size,
 			strings.Join(ipv4, ","),
 			strings.Join(ipv6, ","),
 			deviceMatchKeys(e.Sources),
+			strings.Join(e.ExcludedMACs, ","),
 			declared, collected))
 	}
 

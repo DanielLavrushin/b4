@@ -204,3 +204,7 @@ No size limit is enforced. A large network expands into thousands of prefixes. E
 [Real TCP window (wssize)](../sets/tcp/general.md#wssize) changes a connection from its first packet, so its set is the one that steps 1-4 above give for the SYN. When the host of a DNS or learned match is escalated, that is its backup set, as in step 7. A name match in step 5 comes too late to start the rewrite, and the first connection to a domain whose address b4 has not seen passes unchanged.
 
 A connection that started with one set's rewrite keeps it up to the stop, also when step 5 moves the connection to another set or step 6 drops the match. The set's **TLS Version Filter** plays no part in the rewrite. [Real TCP window rewriting](./wssize.md) describes the packets and the limits.
+
+## Source IP eligibility {#source-ip-eligibility}
+
+A nonempty source-IP list is an additional eligibility condition for every match. Its entries use OR; device restrictions and other conditions use AND. A source-IP-filtered set has the same domain/address priority tier as a device-filtered set described above. Source prefix length does not break ties. Port-only selection retains list order. A source mismatch is never relaxed by TLS/IP-version fallback. Learned addresses and cached connection decisions remain subject to the client scope. When a more-specific configured domain rejects the source, matching does not retry its parent suffix; an eligible regex may still match.

@@ -818,6 +818,9 @@ func (n *NFTablesManager) ApplyMSSClamp() error {
 			if src != nil {
 				args = append(args, nftSourceMatchArgs(*src)...)
 			}
+			for _, mac := range e.ExcludedMACs {
+				args = append(args, "ether", "saddr", "!=", mac)
+			}
 			if setName != "" {
 				args = append(args, addrFamily, "daddr", "@"+setName)
 			}
@@ -833,6 +836,9 @@ func (n *NFTablesManager) ApplyMSSClamp() error {
 			args := []string{"meta", "nfproto", family}
 			if src != nil {
 				args = append(args, nftReplyMatchArgs(*src)...)
+			}
+			for _, mac := range e.ExcludedMACs {
+				args = append(args, "ether", "daddr", "!=", mac)
 			}
 			if setName != "" {
 				args = append(args, addrFamily, "saddr", "@"+setName)

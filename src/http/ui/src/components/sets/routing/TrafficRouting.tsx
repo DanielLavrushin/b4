@@ -135,7 +135,8 @@ export const TrafficRouting = ({
   const egressIsTunnel = tunnelIfaces.includes(routing.egress_interface);
   const sourceScoped =
     (routing.source_interfaces?.length ?? 0) > 0 ||
-    (!config.targets.source_devices_exclude && sourceDeviceCount > 0);
+    ((config.targets.source_ips ?? []).some((entry) => entry.trim() !== "") ||
+      (!config.targets.source_devices_exclude && sourceDeviceCount > 0));
   const routerTrafficLoops =
     isInterface && egressIsTunnel && routerTraffic === "include" && !sourceScoped;
   const routerTrafficHeldBack =

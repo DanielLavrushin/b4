@@ -184,6 +184,7 @@ var DefaultSetConfig = SetConfig{
 		GeoIpCategories:   []string{},
 		ASNs:              []string{},
 		SourceDevices:     []string{},
+		SourceIPs:         []string{},
 	},
 
 	Escalate: EscalateConfig{
@@ -346,6 +347,7 @@ func NewSetConfig() SetConfig {
 	cfg.Targets.GeoSiteCategories = append(make([]string, 0), DefaultSetConfig.Targets.GeoSiteCategories...)
 	cfg.Targets.GeoIpCategories = append(make([]string, 0), DefaultSetConfig.Targets.GeoIpCategories...)
 	cfg.Targets.ASNs = append(make([]string, 0), DefaultSetConfig.Targets.ASNs...)
+	cfg.Targets.SourceIPs = append(make([]string, 0), DefaultSetConfig.Targets.SourceIPs...)
 	cfg.Targets.SourceDevices = append(make([]string, 0), DefaultSetConfig.Targets.SourceDevices...)
 	cfg.Fragmentation.SeqOverlapPattern = append(make([]string, 0), DefaultSetConfig.Fragmentation.SeqOverlapPattern...)
 	cfg.Fragmentation.StrategyPool = append(make([]string, 0), DefaultSetConfig.Fragmentation.StrategyPool...)

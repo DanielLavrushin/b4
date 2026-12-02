@@ -135,7 +135,7 @@ export const TcpGeneral = ({
   const declaresIPs = declaresIpTargets(config.targets);
   const hasIPScope = mssClampIpScope(config.targets);
   const hasMACScope = (config.targets?.source_devices?.length ?? 0) > 0;
-  const mssScopeOk = hasIPScope || hasMACScope;
+  const mssScopeOk = hasIPScope || hasMACScope || (config.targets.source_ips?.length ?? 0) > 0;
   const hasDomainTargets =
     (config.targets?.sni_domains?.length ?? 0) > 0 ||
     (config.targets?.geosite_categories?.length ?? 0) > 0;

@@ -60,6 +60,7 @@ type SuffixSet struct {
 	regexCacheSize int32
 
 	scopesBlock bool
+	scopesIPs   bool
 
 	nameSets      []*config.SetConfig
 	setIndex      map[string]int
@@ -190,10 +191,13 @@ func NewSuffixSet(sets []*config.SetConfig) *SuffixSet {
 		if _, seen := s.setIndex[set.Id]; !seen && set.Id != "" {
 			s.setIndex[set.Id] = setOrder
 			s.rank[set.Id] = rank
-			s.scopedSet[set.Id] = len(set.Targets.SourceDevices) > 0
+			s.scopedSet[set.Id] = set.HasSourceFilter()
 		}
 		if set.IPPriorityApplies() && len(set.TargetIPs()) > 0 {
 			s.anyIPPriority = true
+		}
+		if set.HasSourceIPs() {
+			s.scopesIPs = true
 		}
 		if set.BlockRoutingScoped() {
 			s.scopesBlock = true
@@ -289,6 +293,18 @@ func NewSuffixSet(sets []*config.SetConfig) *SuffixSet {
 	return s
 }
 
+func (s *SuffixSet) ScopesSources() bool {
+	return s != nil && (s.scopesBlock || s.scopesIPs)
+}
+
+func (s *SuffixSet) ScopesSourceIPs() bool {
+	return s != nil && s.scopesIPs
+}
+
+func SourceIPFilter(ip net.IP) SetFilter {
+	return func(set *config.SetConfig) bool { return set.MatchesSourceIP(ip) }
+}
+
 func (s *SuffixSet) ScopesBlockSets() bool {
 	return s != nil && s.scopesBlock
 }
@@ -318,11 +334,11 @@ func (s *SuffixSet) NameSetCoversTCPPort(port uint16) bool {
 	return false
 }
 
-func (s *SuffixSet) ScopedBlockSetWins(host, srcMAC string, tlsVersion uint16, ipVersion uint8) bool {
+func (s *SuffixSet) ScopedBlockSetWins(host, srcMAC string, tlsVersion uint16, ipVersion uint8, keep ...SetFilter) bool {
 	if !s.ScopesBlockSets() {
 		return false
 	}
-	matched, set := s.MatchSNIWithSourceTLS(host, srcMAC, tlsVersion, ipVersion)
+	matched, set := s.MatchSNIWithSourceTLS(host, srcMAC, tlsVersion, ipVersion, keep...)
 	return matched && set.BlockRoutingScoped()
 }
 
@@ -837,7 +853,7 @@ func (s *SuffixSet) MatchSNIForUnknownDevice(host string, keep ...SetFilter) (bo
 	var buf [regexMemoSize]int8
 	memo := s.regexMemo(&buf)
 	for _, rws := range s.regexes {
-		if len(rws.set.Targets.SourceDevices) == 0 && acceptsAnyVersion(rws.set) && rws.matches(lower, memo) && keepSet.Keeps(rws.set) {
+		if !rws.set.HasSourceFilter() && acceptsAnyVersion(rws.set) && rws.matches(lower, memo) && keepSet.Keeps(rws.set) {
 			return true, rws.set
 		}
 	}
@@ -858,7 +874,7 @@ func (s *SuffixSet) unknownDeviceSetAt(name string, keep SetFilter) (bool, *conf
 
 	listed := false
 	for _, set := range sets {
-		if len(set.Targets.SourceDevices) > 0 || !keep.Keeps(set) {
+		if set.HasSourceFilter() || !keep.Keeps(set) {
 			continue
 		}
 		listed = true
@@ -980,7 +996,7 @@ func (s *SuffixSet) MatchIPWithSource(ip net.IP, srcMAC string, keep ...SetFilte
 	return selectSetBySource(candidates, srcMAC, ipVersionOf(ip), joinFilters(keep))
 }
 
-func (s *SuffixSet) ListsPrivateTCPTarget(ip net.IP, srcMAC string, dport uint16) bool {
+func (s *SuffixSet) ListsPrivateTCPTarget(ip net.IP, srcMAC string, dport uint16, keep ...SetFilter) bool {
 	if s == nil || s.ipRanger == nil || ip == nil {
 		return false
 	}
@@ -995,10 +1011,10 @@ func (s *SuffixSet) ListsPrivateTCPTarget(ip net.IP, srcMAC string, dport uint16
 			continue
 		}
 		for _, set := range r.sets {
-			if len(set.Targets.SourceDevices) > 0 && !setMatchesSource(set, srcMAC) {
+			if set.HasSourceFilter() && !setMatchesSource(set, srcMAC) {
 				continue
 			}
-			if set.MatchesIPVersion(version) && set.MatchesTCPDPort(dport) {
+			if set.MatchesIPVersion(version) && set.MatchesTCPDPort(dport) && joinFilters(keep).Keeps(set) {
 				return true
 			}
 		}
@@ -1107,12 +1123,15 @@ func (s *SuffixSet) matchLearnedIPKept(ipStr string, ipVersion uint8, srcMAC str
 	set, domain := entry.set, entry.domain
 	s.learnedIPCacheMu.Unlock()
 
-	if !setMatchesSource(set, srcMAC) || !set.MatchesIPVersion(ipVersion) || !keep(set) {
+	eligible := setMatchesSource(set, srcMAC) && set.MatchesIPVersion(ipVersion) && keep(set)
+	if !eligible || s.scopesIPs {
 		matched, altSet := s.MatchSNIWithSourceTLS(domain, srcMAC, 0, ipVersion, keep)
-		if !matched {
+		if !matched && !eligible {
 			return false, nil, ""
 		}
-		set = altSet
+		if matched {
+			set = altSet
+		}
 	}
 
 	s.learnedIPCacheMu.Lock()
@@ -1134,13 +1153,13 @@ func selectSetBySourceAndTLS(candidates []*config.SetConfig, srcMAC string, tlsV
 	}
 
 	for _, set := range candidates {
-		if len(set.Targets.SourceDevices) > 0 && setMatchesSource(set, srcMAC) && set.MatchesTLSVersion(tlsVersion) && set.MatchesIPVersion(ipVersion) && keep.Keeps(set) {
+		if set.HasSourceFilter() && setMatchesSource(set, srcMAC) && set.MatchesTLSVersion(tlsVersion) && set.MatchesIPVersion(ipVersion) && keep.Keeps(set) {
 			return true, set
 		}
 	}
 
 	for _, set := range candidates {
-		if len(set.Targets.SourceDevices) == 0 && set.MatchesTLSVersion(tlsVersion) && set.MatchesIPVersion(ipVersion) && keep.Keeps(set) {
+		if !set.HasSourceFilter() && set.MatchesTLSVersion(tlsVersion) && set.MatchesIPVersion(ipVersion) && keep.Keeps(set) {
 			return true, set
 		}
 	}

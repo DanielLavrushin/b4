@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
+	"net/netip"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -558,6 +559,9 @@ type TargetsConfig struct {
 	GeoSiteCategories    []string `json:"geosite_categories"`
 	GeoIpCategories      []string `json:"geoip_categories"`
 	ASNs                 []string `json:"asns"`
+	SourceIPs            []string `json:"source_ips"`
+	sourceIPPrefixes     []netip.Prefix
+	sourceIPExclusions   []netip.Prefix
 	SourceDevices        []string `json:"source_devices"`
 	SourceDevicesExclude bool     `json:"source_devices_exclude"`
 	DomainOnly           bool     `json:"domain_only"`
@@ -977,11 +981,12 @@ type UpstreamProxyConfig struct {
 }
 
 type SetMSSClampEntry struct {
-	SetID     string
-	SetIdx    int
-	Size      int
-	IPv4      []string
-	IPv6      []string
-	Sources   []DeviceMatch
-	Collected bool
+	SetID        string
+	SetIdx       int
+	Size         int
+	IPv4         []string
+	IPv6         []string
+	Sources      []DeviceMatch
+	ExcludedMACs []string
+	Collected    bool
 }

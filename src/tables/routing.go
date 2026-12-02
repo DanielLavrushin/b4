@@ -71,6 +71,7 @@ type routeState struct {
 	sourcesKey  string
 	sources     []string
 	deviceKey   string
+	sourceIPKey string
 	blockAction string
 	quicReject  bool
 	srcScoped   bool
@@ -650,17 +651,18 @@ func buildRouteState(cfg *config.Config, set *config.SetConfig) routeState {
 	chainPre, chainOut, chainSNAT := routeBuildChainNames(set.Id)
 
 	st := routeState{
-		collected:  set.Targets.UseCollectedIPs,
-		setID:      set.Id,
-		domainOnly: set.Targets.DomainOnly,
-		mode:       mode,
-		sourcesKey: sourcesKey,
-		sources:    sources,
-		deviceKey:  routeSetDeviceGate(cfg, set).key(),
-		srcScoped:  routeSetIsSourceScoped(set),
-		ipv4:       cfg.Queue.IPv4Enabled,
-		ipv6:       cfg.Queue.IPv6Enabled,
-		setV4:      setV4, setV6: setV6,
+		collected:   set.Targets.UseCollectedIPs,
+		setID:       set.Id,
+		domainOnly:  set.Targets.DomainOnly,
+		mode:        mode,
+		sourcesKey:  sourcesKey,
+		sources:     sources,
+		deviceKey:   routeSetDeviceGate(cfg, set).key(),
+		sourceIPKey: strings.Join(set.Targets.SourceIPs, "\x00"),
+		srcScoped:   routeSetIsSourceScoped(set),
+		ipv4:        cfg.Queue.IPv4Enabled,
+		ipv6:        cfg.Queue.IPv6Enabled,
+		setV4:       setV4, setV6: setV6,
 		chainPre: chainPre, chainOut: chainOut, chainSNAT: chainSNAT,
 		chainQUIC: routeBuildQUICChainName(set.Id),
 		chainQOut: routeBuildQUICOutChainName(set.Id),
@@ -720,6 +722,7 @@ func routeStateSameConfig(a, b routeState) bool {
 		a.reuseV6 == b.reuseV6 &&
 		a.sourcesKey == b.sourcesKey &&
 		a.deviceKey == b.deviceKey &&
+		a.sourceIPKey == b.sourceIPKey &&
 		a.srcScoped == b.srcScoped &&
 		a.routerOut == b.routerOut &&
 		a.killSwitch == b.killSwitch &&
@@ -1113,8 +1116,12 @@ func routeNftRulesPresent(cfg *config.Config) bool {
 	}
 
 	present, bypass := parseNftRouteChains(out)
+	guards := routeNftSourceGuards(out)
 
 	for _, st := range routeRuleCache {
+		if !routeSourceGuardsPresent(cfg, st, "", nil, guards) {
+			return false
+		}
 		for _, c := range routeStateChains(st) {
 			if !present[c.chain] {
 				return false
@@ -1217,6 +1224,12 @@ func routeIptRulesPresent(be *routeIptBackend, cfg *config.Config) bool {
 				return false
 			}
 			chains := parseIptDump(out)
+			guards := routeIptSourceGuards(chains)
+			for _, st := range routeRuleCache {
+				if !routeSourceGuardsPresent(cfg, st, table, &v6, guards) {
+					return false
+				}
+			}
 			if !v6 && table == "mangle" {
 				routeCheckCTMarkFromDump(chains)
 			}
@@ -1836,6 +1849,9 @@ func routeEnsureRule(be routeBackend, cfg *config.Config, set *config.SetConfig,
 	routeSelfDialBypass(be, cfg, st.chainPre)
 	be.addClaimedBypassRule(st.chainPre, 0)
 
+	if err := routeSourceIPGuard(be, cfg, set, st.chainPre, "mangle"); err != nil {
+		return err
+	}
 	routeAddBlacklistGate(be, "mangle", st.chainPre, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled, gate)
 	if !routeAddEgressGuard(be, cfg, st) && len(sources) == 0 {
 		return fmt.Errorf("the guard on traffic arriving from %s did not install, and without it every packet %s hands back for a destination in this set is marked again and sent straight back to it", st.iface, st.iface)
@@ -1855,6 +1871,9 @@ func routeEnsureRule(be routeBackend, cfg *config.Config, set *config.SetConfig,
 	}
 
 	if err := routeCollectedGuard(be, cfg, set, st, st.chainOut); err != nil {
+		return err
+	}
+	if err := routeSourceIPGuard(be, cfg, set, st.chainOut, "mangle"); err != nil {
 		return err
 	}
 	routeAddOutChainRules(be, cfg, st, gate)
@@ -2027,7 +2046,7 @@ func routeEgressCanRedial(iface string) bool {
 func routeSetScopeRank(cfg *config.Config, set *config.SetConfig) int {
 	gate := routeSetDeviceGate(cfg, set)
 	switch {
-	case gate.isWhitelist():
+	case gate.isWhitelist(), set.HasSourceIPs():
 		return 0
 	case len(routeNormalizedSources(set.Routing.SourceInterfaces)) > 0:
 		return 1

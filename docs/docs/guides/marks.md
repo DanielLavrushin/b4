@@ -1060,3 +1060,7 @@ The addresses of the sets' own DSCP values live in these objects:
 | `b4d_l_<set>_v4`, `b4d_l_<set>_v6` | Sets `l_<set>_4` and `l_<set>_6` | The addresses b4 learned for one set, each with its own timeout |
 
 System Info in the web interface lists b4's firewall rules and the output of `ip rule`. While an enabled set has its own DSCP value switched on, its `Per-set DSCP` group gives each such set's value and why it is refused, or whether it is applied, with the number of its static entries and of the learned addresses b4 wrote for it from each source.
+
+## Per-set source IP guards {#source-ip-guards}
+
+A set with a source-IP restriction returns packets outside its allowed networks from its owned routing chains before restoring or assigning its route mark. Block and QUIC-reject chains apply the same guard before their actions. Existing device gates remain additional conditions. Source checks use ordinary IPv4/IPv6 address matches on both firewall backends; they add no mark bits or policy-routing priorities. The routing monitor checks that these guards remain installed.

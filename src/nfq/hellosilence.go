@@ -295,7 +295,7 @@ func (t *destStateTracker) escalatedAway(cfg *config.Config, h helloWatch) bool 
 		return false
 	}
 	target := cfg.GetSetById(to)
-	return target != nil && target.Enabled && sni.SetMatchesSource(target, h.mac) && (h.scope == nil || h.scope.admits(target))
+	return target != nil && target.Enabled && target.MatchesSourceIP(h.client) && sni.SetMatchesSource(target, h.mac) && (h.scope == nil || h.scope.admits(target))
 }
 
 func (t *destStateTracker) unwatchLocked(key string) {

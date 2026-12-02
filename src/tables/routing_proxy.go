@@ -391,6 +391,9 @@ func routeInstallProxyRule(be routeBackend, cfg *config.Config, set *config.SetC
 	sourceScoped := routeSetIsSourceScoped(set)
 	routeSelfDialBypass(be, cfg, st.chainPre)
 	be.addClaimedBypassRule(st.chainPre, st.mark)
+	if err := routeSourceIPGuard(be, cfg, set, st.chainPre, "mangle"); err != nil {
+		return err
+	}
 	routeAddBlacklistGate(be, "mangle", st.chainPre, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled, gate)
 	routeAddLocalDestinationGuard(be, st.chainPre, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled)
 	if !sourceScoped {
@@ -536,10 +539,14 @@ func routeEnsureQUICReject(be routeBackend, cfg *config.Config, st routeState, g
 				return err
 			}
 		}
-		routeFillQUICChainNft(be, cfg, st, st.chainQUIC, gate, sources)
+		if err := routeFillQUICChainNft(be, cfg, st, st.chainQUIC, gate, sources); err != nil {
+			return err
+		}
 		ensureBlockJumpNft(routeNftBlockFwd, st.chainQUIC, gate)
 		if out != "" {
-			routeFillQUICChainNft(be, cfg, st, out, routeDeviceGate{}, nil)
+			if err := routeFillQUICChainNft(be, cfg, st, out, routeDeviceGate{}, nil); err != nil {
+				return err
+			}
 			ensureBlockJumpNft(routeNftBlockOut, out, routeDeviceGate{})
 		}
 	default:
@@ -549,10 +556,14 @@ func routeEnsureQUICReject(be routeBackend, cfg *config.Config, st routeState, g
 				return err
 			}
 		}
-		routeFillQUICChainIpt(be, cfg, st, st.chainQUIC, gate, sources, legacy)
+		if err := routeFillQUICChainIpt(be, cfg, st, st.chainQUIC, gate, sources, legacy); err != nil {
+			return err
+		}
 		ensureBlockJumpIpt("FORWARD", st.chainQUIC, legacy, true, gate)
 		if out != "" {
-			routeFillQUICChainIpt(be, cfg, st, out, routeDeviceGate{}, nil, legacy)
+			if err := routeFillQUICChainIpt(be, cfg, st, out, routeDeviceGate{}, nil, legacy); err != nil {
+				return err
+			}
 			ensureBlockJumpIpt("OUTPUT", out, legacy, false, routeDeviceGate{})
 		}
 	}
@@ -566,9 +577,12 @@ func routeQUICOutChain(st routeState) string {
 	return st.chainQOut
 }
 
-func routeFillQUICChainNft(be routeBackend, cfg *config.Config, st routeState, chain string, gate routeDeviceGate, sources []string) {
+func routeFillQUICChainNft(be routeBackend, cfg *config.Config, st routeState, chain string, gate routeDeviceGate, sources []string) error {
 	be.flushChain(chain, true)
 	routeSelfDialBypass(be, cfg, chain)
+	if err := routeSourceIPGuard(be, cfg, cfg.GetSetById(st.setID), chain, "filter"); err != nil {
+		return err
+	}
 	routeAddBlacklistGate(be, "filter", chain, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled, gate)
 	if cfg.Queue.IPv4Enabled {
 		addQUICRejectRuleNft(chain, false, st.setV4, sources)
@@ -576,12 +590,16 @@ func routeFillQUICChainNft(be routeBackend, cfg *config.Config, st routeState, c
 	if cfg.Queue.IPv6Enabled {
 		addQUICRejectRuleNft(chain, true, st.setV6, sources)
 	}
+	return nil
 }
 
-func routeFillQUICChainIpt(be routeBackend, cfg *config.Config, st routeState, chain string, gate routeDeviceGate, sources []string, legacy bool) {
+func routeFillQUICChainIpt(be routeBackend, cfg *config.Config, st routeState, chain string, gate routeDeviceGate, sources []string, legacy bool) error {
 	flushBlockChainIpt(chain, legacy)
 	for _, m := range quicBypassMarks(cfg) {
 		addQUICBypassRuleIpt(chain, m, legacy)
+	}
+	if err := routeSourceIPGuard(be, cfg, cfg.GetSetById(st.setID), chain, "filter"); err != nil {
+		return err
 	}
 	routeAddBlacklistGate(be, "filter", chain, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled, gate)
 	if cfg.Queue.IPv4Enabled {
@@ -590,6 +608,7 @@ func routeFillQUICChainIpt(be routeBackend, cfg *config.Config, st routeState, c
 	if cfg.Queue.IPv6Enabled {
 		addQUICRejectRuleIpt(true, chain, st.setV6, sources, legacy)
 	}
+	return nil
 }
 
 func routeCleanupQUICReject(be routeBackend, st routeState) {

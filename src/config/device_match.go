@@ -16,6 +16,9 @@ func (m DeviceMatch) IsIP() bool { return m.IP != "" }
 
 func (m DeviceMatch) Key() string {
 	if m.IsIP() {
+		if m.MAC != "" {
+			return "mac=" + m.MAC + ";ip=" + m.IP
+		}
 		if m.V6 {
 			return "ip6=" + m.IP
 		}

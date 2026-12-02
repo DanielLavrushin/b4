@@ -40,6 +40,7 @@ const LABEL_EXCEPTIONS: Record<string, string> = {
   "targets.sni_domains": "sets.targets.manualDomains",
   "targets.ip": "sets.targets.manualIps",
   "targets.asns": "sets.targets.asn.activeTitle",
+  "targets.source_ips": "sets.targets.sourceIpsTitle",
   "targets.source_devices": "core.devices.devicesTitle",
   "faking.tls_mod": "sets.faking.fakeSni.tlsModTitle",
   "tcp.wssize.enabled": "sets.tcp.general.wssizeEnable",

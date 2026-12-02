@@ -1767,7 +1767,8 @@
         "asns": "ASNs",
         "manualDomains": "Manual domains",
         "manualIps": "Manual IPs",
-        "devices": "Devices"
+        "devices": "Devices",
+        "sourceIps": "Source IPs / networks"
       }
     },
     "card": {
@@ -1908,7 +1909,8 @@
       "tabs": {
         "domains": "Domains",
         "ips": "IP Addresses",
-        "sourceDevices": "Source Devices"
+        "sourceDevices": "Source Devices",
+        "sources": "Sources"
       },
       "domainAlert": "Domains this set applies to: manual entries and GeoSite categories.",
       "manualDomains": "Manual Domains",
@@ -2023,7 +2025,13 @@
       "tlsHelperVersion": "With a domain in several sets, this one is used for {{version}}. By address: {{version}} over TCP, any QUIC.",
       "tlsInfo": "The version is the highest one the client offers.\n\nMatched by domain, the filter is a preference: among the sets that list the domain, one whose filter fits comes first, and when none fits, one of them still takes the connection.\n\nMatched by address, a set whose filter does not fit does not take a TCP connection. It takes QUIC by address whatever the filter; between sets that list the same domain, QUIC counts as TLS 1.3.",
       "ipVersionHelperVersion": "When several sets match a connection, this one is used for {{version}}.",
-      "ipVersionInfo": "The filter is a preference, for matches by domain and by address alike: among the matching sets, one whose filter fits comes first.\n\nAn ASN target loads only the prefixes of the chosen family."
+      "ipVersionInfo": "The filter is a preference, for matches by domain and by address alike: among the matching sets, one whose filter fits comes first.\n\nAn ASN target loads only the prefixes of the chosen family.",
+      "sourceIpsTitle": "Source IPs / networks",
+      "sourceIpsInfo": "Only clients in these networks can use this set. Entries are combined with OR; source devices and other set filters must also match. No device registration is needed. Destinations or port filters still select the traffic.",
+      "sourceIpsHelper": "IPv4 or IPv6 addresses, CIDRs or inclusive start-end ranges. Separate entries with spaces or commas.",
+      "sourceIpsActive": "Source addresses and networks",
+      "sourceIpsEmpty": "All source IP addresses",
+      "sourceIpsDesc": "Applies this set only to the listed source addresses and networks."
     },
     "tcp": {
       "sectionTitle": "TCP Configuration",
@@ -2848,7 +2856,8 @@
       "advanced": "learned addresses",
       "advancedSummary": "Kept for {{ttl}} s",
       "dscpEnableInfo": "ECN bits and the packets going back to LAN clients keep their value.\n\nDomains get the value through the addresses b4 learns for them: from the DNS answers it sees, from TLS and QUIC names, and from its own lookups of the listed domains. Where b4 sees no DNS answers, as when it runs as a container on MikroTik, add IP, GeoIP or ASN targets for traffic that must carry the value from the first packet.",
-      "dscpValueInfo": "0 clears the DSCP field. Other values can land in another queue: 1 (lowest priority); 2-5, 27 and 29 (cake or pfifo_fast); 8-23 (Wi-Fi background); 24, 26, 28, 30 and 32-63 (Wi-Fi video and voice). pfSense cannot match 7, 31, 6 or 25: of its classes, AF11-AF13 (10, 12, 14) disturb traffic least. OPNsense matches any value. The router that reads the value should reset it before its internet uplink.\n\nA device could write a set's value itself and take that set's route. With Set DSCP on, b4 overwrites the value of every other packet, which rules this out for devices whose traffic passes through b4. With it off, b4 writes only the sets' values, and a check on b4's address in the router that reads the value stops only the devices that reach that router directly."
+      "dscpValueInfo": "0 clears the DSCP field. Other values can land in another queue: 1 (lowest priority); 2-5, 27 and 29 (cake or pfifo_fast); 8-23 (Wi-Fi background); 24, 26, 28, 30 and 32-63 (Wi-Fi video and voice). pfSense cannot match 7, 31, 6 or 25: of its classes, AF11-AF13 (10, 12, 14) disturb traffic least. OPNsense matches any value. The router that reads the value should reset it before its internet uplink.\n\nA device could write a set's value itself and take that set's route. With Set DSCP on, b4 overwrites the value of every other packet, which rules this out for devices whose traffic passes through b4. With it off, b4 writes only the sets' values, and a check on b4's address in the router that reads the value stops only the devices that reach that router directly.",
+      "dscpOffSourceIps": "DSCP stamping is unavailable for sets limited to source IP addresses."
     },
     "importExport": {
       "sectionTitle": "Import/Export Set configuration",
@@ -2858,7 +2867,7 @@
       "copyJson": "Copy JSON",
       "formatJson": "Format JSON",
       "import": "Import",
-      "deviceFilterWarning": "This set has source device filters configured. They are excluded from export as they are device-specific.",
+      "deviceFilterWarning": "This set has source device or IP filters. These local filters are excluded from portable export.",
       "copiedToClipboard": "Copied to clipboard",
       "copyFailed": "Failed to copy to clipboard",
       "invalidFields": "Invalid set configuration: missing required fields",
@@ -4476,7 +4485,7 @@
     "errors": {
       "no_urls": "The set has no Discovery addresses to check.",
       "routed_set": "The set routes its traffic instead of applying a bypass strategy.",
-      "device_scoped": "The set is limited to specific devices. The router's own check carries no device MAC and never matches it.",
+      "device_scoped": "The set is limited to source devices or IP addresses. The router cannot check it on behalf of those clients.",
       "set_disabled": "The set is disabled.",
       "too_many_urls": "The set already holds the maximum of 5 Discovery addresses.",
       "not_found": "The set or domain was not found.",
@@ -4606,7 +4615,8 @@
     "wssize_reuse_port": "Set \"{{set}}\": Reuse WSSIZE connection needs TCP port 443, and the Port Filter leaves it out.",
     "wssize_reuse_conflict": "Set \"{{set}}\": Reuse WSSIZE connection does not work together with traffic routing, packet duplication or escalation in the same set.",
     "wssize_reuse_age_range": "Set \"{{set}}\": Warm validity under Reuse WSSIZE connection must be between {{min}} and {{max}} seconds.",
-    "invalid_enum": "Select one of the supported values."
+    "invalid_enum": "Select one of the supported values.",
+    "invalid_source_ip": "{{value}} is not a valid source IP address, CIDR or range."
   },
   "hub": {
     "title": "Community Hub",

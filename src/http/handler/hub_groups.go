@@ -684,7 +684,7 @@ func hubGroupJointOwner(sets []*config.SetConfig, ids map[string]bool, name stri
 		if !slices.Contains(out, joint) {
 			out = append(out, joint)
 		}
-		if !set.Enabled || len(set.Targets.SourceDevices) > 0 || set.BlockRoutingScoped() {
+		if !set.Enabled || set.HasSourceFilter() || set.BlockRoutingScoped() {
 			continue
 		}
 		if !hubJointFilter(&t.TLSVersion, set.Targets.TLSVersion) || !hubJointFilter(&t.IPVersion, set.Targets.IPVersion) {

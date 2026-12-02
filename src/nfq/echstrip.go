@@ -30,7 +30,7 @@ func (w *Worker) echMatchSet(host, clientMac string, unknownDevice bool, from ..
 	matcher, keep := w.matcherIn(scope), scope.filter()
 	var matched bool
 	var set *config.SetConfig
-	if unknownDevice {
+	if unknownDevice && (scope == nil || !matcher.ScopesSourceIPs() || scope.client == nil) {
 		matched, set = matcher.MatchSNIForUnknownDevice(host, keep)
 	} else {
 		matched, set = matcher.MatchSNIWithSource(host, clientMac, keep)

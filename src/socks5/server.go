@@ -463,7 +463,7 @@ func (s *Server) proxySetFor(client net.Addr, dest string) (*config.SetConfig, s
 	if err != nil || host == "" {
 		return nil, "", 0
 	}
-	matched, set := s.getMatcher().MatchSNIWithSource(host, "")
+	matched, set := s.getMatcher().MatchSNIWithSource(host, "", sni.SourceIPFilter(nil))
 	if !matched || set == nil || !set.Enabled || !set.Routing.Enabled ||
 		set.Routing.Mode != config.RoutingModeProxy || set.RoutingSourceScoped() ||
 		set.Targets.DomainOnly || s.upstreamIsSelf(set.Routing.Upstream) {
