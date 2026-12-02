@@ -12,6 +12,11 @@ func overlapSet(name string, enabled bool, domains ...string) *config.SetConfig 
 	return set
 }
 
+func fromSources(set *config.SetConfig, sources ...string) *config.SetConfig {
+	set.Targets.SourceIPs = sources
+	return set
+}
+
 func TestFindDomainOverlaps(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -69,6 +74,27 @@ func TestFindDomainOverlaps(t *testing.T) {
 				overlapSet("first", true, "meduza.io", "meduza.io"),
 			},
 			expected: map[string][]string{},
+		},
+		{
+			name: "sets separated by source IPs and devices around one fallback do not overlap",
+			sets: []*config.SetConfig{
+				fromSources(overlapSet("vlan10", true, "meduza.io"), "192.168.10.0/24"),
+				fromSources(overlapSet("vlan20", true, "meduza.io"), "192.168.20.0/24"),
+				onDevices(overlapSet("phone", true, "meduza.io"), priorityMAC),
+				overlapSet("fallback", true, "meduza.io"),
+			},
+			expected: map[string][]string{},
+		},
+		{
+			name: "two sets without a source filter still overlap next to a scoped one",
+			sets: []*config.SetConfig{
+				fromSources(overlapSet("vlan10", true, "meduza.io"), "192.168.10.0/24"),
+				overlapSet("first", true, "meduza.io"),
+				overlapSet("second", true, "meduza.io"),
+			},
+			expected: map[string][]string{
+				"meduza.io": {"vlan10", "first", "second"},
+			},
 		},
 	}
 

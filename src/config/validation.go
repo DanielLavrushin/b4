@@ -253,6 +253,9 @@ func (s *SetConfig) defaultEmptyModes() {
 
 func (c *Config) Validate() error {
 	v := &validator{}
+	for setIdx, set := range c.Sets {
+		normalizeSourceIPs(v, setIdx, set)
+	}
 	c.System.WebServer.IsEnabled = c.System.WebServer.Port > 0 && c.System.WebServer.Port <= 65535
 	c.releaseTelegramBridgeReservations()
 	c.sanitizeTrustedDNSServer()
@@ -318,7 +321,6 @@ func (c *Config) Validate() error {
 	c.System.IPHealth.RepeatBanTTLSec = clampBanSec(c.System.IPHealth.RepeatBanTTLSec, DefaultIPRepeatBanTTLSec, MaxIPRepeatBanTTLSec)
 
 	for setIdx, set := range c.Sets {
-		normalizeSourceIPs(v, setIdx, set)
 		set.Group = NormalizeSetGroup(set.Group)
 		set.defaultEmptyModes()
 		ws := &set.TCP.WSSize
@@ -712,7 +714,6 @@ func (c *Config) Validate() error {
 	}
 
 	for setIdx, set := range c.Sets {
-		normalizeSourceIPs(v, setIdx, set)
 		if set.Id == "" {
 			v.add(fmt.Sprintf("sets[%d].id", setIdx), "required", "each set must have a unique non-empty ID", nil)
 			return v.result()

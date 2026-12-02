@@ -2,7 +2,9 @@ package nfq
 
 import (
 	"net"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/sni"
@@ -18,7 +20,7 @@ func TestSourceIPPacketScopeAndSettledScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	matcher := sni.NewSuffixSet(cfg.Sets)
-	if (*ingressScope)(nil).filter().Keeps(&set) {
+	if sni.SetMatchesSource(&set, "", (*ingressScope)(nil).filter()) {
 		t.Fatal("an absent client scope admitted a source-filtered set")
 	}
 	if !matcher.ScopesSources() || matcher.ScopesBlockSets() {
@@ -36,6 +38,9 @@ func TestSourceIPPacketScopeAndSettledScope(t *testing.T) {
 		settled := scope.settled()
 		if settled.filter().Keeps(&set) != c.want {
 			t.Fatalf("settled scope lost %s", c.ip)
+		}
+		if settled.settled().filter().Keeps(&set) != c.want {
+			t.Fatalf("a scope settled twice lost %s", c.ip)
 		}
 		if len(scope.client) > 0 {
 			scope.client[0] ^= 0xff
@@ -73,4 +78,106 @@ func TestSourceIPsChooseDifferentStrategiesWithoutRegisteredDevices(t *testing.T
 	fourth := newSetOrderConn(setOrderGoogleAddr, 43004, 4000).from(setOrderOtherClient)
 	expectSetOrder(t, "reload removes first client", h.hello(t, third, "example.com"), "Plain", true)
 	expectSetOrder(t, "reload admits second client", h.hello(t, fourth, "example.com"), "Subnet", true)
+}
+
+func TestATelegramSetEscalatingToAnInterfaceScopedBlockSetKeepsTheRoutersOwnDial(t *testing.T) {
+	idx := scopeIfaces(t)
+	thisHost(t, scopeRouter)
+	telegram := newPassiveSet()
+	telegram.Id, telegram.Name = "tg", "Telegram"
+	telegram.Escalate.To = "blk"
+	block := newPassiveSet()
+	block.Id, block.Name = "blk", "Blk"
+	block.TCP.RSTProtection.Enabled = false
+	scopeToGuest(&block, config.BlockActionDrop)
+	w := newInjectingWorker(t, &block, &telegram)
+	w.getConfig().System.MTProto.UpstreamSet = "tg"
+	for _, c := range []struct {
+		name  string
+		local bool
+		in    uint32
+		want  string
+	}{
+		{"the router's own Telegram dial", true, 0, "tg"},
+		{"a Telegram connection from the LAN", false, idx["br0"], "tg"},
+		{"a Telegram connection from the guest network", false, idx["br-guest"], "blk"},
+	} {
+		pkt, ok := w.parseIPHeaders(ytimgHello())
+		if !ok {
+			t.Fatal("parse")
+		}
+		vc := &verdictCtx{localSocket: c.local, inDev: c.in, telegramSet: &telegram}
+		got := "no set"
+		if _, set := w.getMatcher().MatchSNIWithSourceTLS("i.ytimg.com", "", 0, 4, w.blockScope(vc, pkt, w.getMatcher())); set != nil {
+			got = set.Id
+		}
+		if got != c.want {
+			t.Errorf("%s picked %s, want %s: the block set is limited to br-guest, so only the guest network's connection reaches it", c.name, got, c.want)
+		}
+	}
+}
+
+func TestAnEscalationToASourceIPSetMovesOnlyTheClientsInsideIt(t *testing.T) {
+	from, to := config.NewSetConfig(), config.NewSetConfig()
+	from.Id, from.Name, from.Enabled = "from", "From", true
+	to.Id, to.Name, to.Enabled = "to", "To", true
+	to.Targets.SourceIPs = []string{"192.0.2.0/24"}
+	cfg := config.NewConfig()
+	cfg.Sets = []*config.SetConfig{&from, &to}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	ds := newDestState()
+	ds.SetEscalation("example.com", "to", escalateReasonRST, time.Minute)
+	for _, c := range []struct {
+		client string
+		want   bool
+	}{{"192.0.2.7", true}, {"198.51.100.7", false}} {
+		h := helloWatch{host: "example.com", setID: "from", client: net.ParseIP(c.client)}
+		if got := ds.escalatedAway(&cfg, h); got != c.want {
+			t.Errorf("client %s: escalated away %v, want %v", c.client, got, c.want)
+		}
+	}
+}
+
+func TestTUNWithoutSourceAttributionNamesTheSetsThatCannotMatchForwardedClients(t *testing.T) {
+	logs := captureLog(t)
+	subnet, phone, plain := config.NewSetConfig(), config.NewSetConfig(), config.NewSetConfig()
+	subnet.Id, subnet.Name, subnet.Enabled = "subnet", "Subnet", true
+	subnet.Targets.SourceIPs = []string{"192.0.2.0/24"}
+	phone.Id, phone.Name, phone.Enabled = "phone", "Phone", true
+	phone.Targets.SourceDevices = []string{"aa:bb:cc:00:00:01"}
+	plain.Id, plain.Name, plain.Enabled = "plain", "Plain", true
+	cfg := config.NewConfig()
+	cfg.Queue.Mode = "tun"
+	cfg.Sets = []*config.SetConfig{&subnet, &phone, &plain}
+	w := &Worker{}
+	w.cfg.Store(&cfg)
+	w.matcher.Store(buildMatcher(&cfg))
+	pool := &Pool{Workers: []*Worker{w}, state: &runtimeState{}}
+	attributed := cfg.Clone()
+	attributed.Sets[2].Name = "Attributed"
+	pool.UpdateConfig(attributed)
+	if strings.Contains(logs.String(), "without source attribution") {
+		t.Fatal("warned while source attribution was never found missing")
+	}
+	pool.tunSrcMissing.Store(true)
+	changed := cfg.Clone()
+	changed.Sets[2].Name = "Fallback"
+	pool.UpdateConfig(changed)
+	got := logs.String()
+	if !strings.Contains(got, "without source attribution") || !strings.Contains(got, "Subnet, Phone") || strings.Contains(got, "Fallback") {
+		t.Fatalf("want one warning naming Subnet and Phone only, got:\n%s", got)
+	}
+}
+
+func TestTheDomainOverlapWarningNamesSourceIPsAsATieBreaker(t *testing.T) {
+	logs := captureLog(t)
+	first, second := config.NewSetConfig(), config.NewSetConfig()
+	first.Name, first.Enabled, first.Targets.SNIDomains = "First", true, []string{"example.com"}
+	second.Name, second.Enabled, second.Targets.SNIDomains = "Second", true, []string{"example.com"}
+	logDomainOverlaps([]*config.SetConfig{&first, &second})
+	if !strings.Contains(logs.String(), "source devices or source IP addresses") {
+		t.Fatalf("the warning must name source IPs next to devices:\n%s", logs.String())
+	}
 }

@@ -26,7 +26,7 @@ func (s *SuffixSet) MatchIPWithSourceDetail(ip net.IP, srcMAC string, keep ...Se
 		candidates = append(candidates, e.(*ipRange).sets...)
 	}
 
-	matched, set := selectSetBySource(candidates, srcMAC, ipVersionOf(ip), joinFilters(keep))
+	matched, set := selectSetBySource(candidates, srcMAC, ipVersionOf(ip), s.keepFor(keep))
 	if !matched {
 		return false, nil, -1
 	}

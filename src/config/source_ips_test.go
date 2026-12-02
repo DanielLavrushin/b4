@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net"
 	"net/netip"
-	"slices"
 	"testing"
 )
 
@@ -22,7 +21,7 @@ func sourceIPConfig(t *testing.T, entries ...string) *Config {
 	return &cfg
 }
 
-func TestSourceIPMatchingAndExclusions(t *testing.T) {
+func TestSourceIPMatching(t *testing.T) {
 	cfg := sourceIPConfig(t, " 192.168.88.99/24 ", "10.10.10.20-10.10.10.50", "203.0.113.7", "2001:db8:88::/64", "2001:db8:99::a-2001:db8:99::f", "::ffff:198.51.100.0/120")
 	set := cfg.Sets[0]
 	for _, c := range []struct {
@@ -37,14 +36,6 @@ func TestSourceIPMatchingAndExclusions(t *testing.T) {
 	} {
 		if got := set.MatchesSourceIP(net.ParseIP(c.ip)); got != c.want {
 			t.Errorf("%q: matched %v, want %v", c.ip, got, c.want)
-		}
-		addr, err := netip.ParseAddr(c.ip)
-		if err != nil {
-			continue
-		}
-		excluded := slices.ContainsFunc(set.SourceIPExclusions(), func(p netip.Prefix) bool { return p.Contains(addr.Unmap()) })
-		if excluded == c.want {
-			t.Errorf("%q: source exclusion disagrees with matcher", c.ip)
 		}
 	}
 }
@@ -110,10 +101,9 @@ func TestSourceIPv6BoundsPreserveAddressFamily(t *testing.T) {
 		if !last.Is6() || !prefix.Contains(last) {
 			t.Fatalf("%s has last address %s in the wrong family", value, last)
 		}
-		cfg := sourceIPConfig(t, value)
-		for _, excluded := range cfg.Sets[0].SourceIPExclusions() {
-			if !excluded.IsValid() {
-				t.Fatalf("%s produced an invalid exclusion", value)
+		for _, outside := range sourceIPOutside(netip.MustParsePrefix("::/0"), []netip.Prefix{prefix}) {
+			if !outside.IsValid() || outside.Overlaps(prefix) {
+				t.Fatalf("%s produced an invalid outside prefix %s", value, outside)
 			}
 		}
 	}
@@ -141,5 +131,45 @@ func TestSourceIPMSSIntersectionAndDeviceExclusion(t *testing.T) {
 		if want := ip == "192.0.2.6" || ip == "192.0.2.8"; matches != want {
 			t.Errorf("MSS exclusion %s: %v", ip, matches)
 		}
+	}
+}
+
+func TestAFailedValidateStillCompilesTheSourceIPsOfEverySet(t *testing.T) {
+	broken := NewSetConfig()
+	broken.Id, broken.Name = "broken", "Broken"
+	broken.DNS.Enabled, broken.DNS.DoHURL = true, "http://resolver.example/dns-query"
+	scoped := NewSetConfig()
+	scoped.Id, scoped.Name = "scoped", "Scoped"
+	scoped.Targets.SourceIPs = []string{"192.0.2.0/24"}
+	cfg := NewConfig()
+	cfg.Sets = []*SetConfig{&broken, &scoped}
+	if cfg.Validate() == nil {
+		t.Fatal("setup: the plain DoH URL must fail validation")
+	}
+	if !scoped.MatchesSourceIP(net.ParseIP("192.0.2.7")) {
+		t.Fatal("a set after the one that failed lost its source IPs: it would match no client and its guards would refuse every address")
+	}
+}
+
+func TestBlankSourceIPEntriesAreNoSourceFilter(t *testing.T) {
+	set := NewSetConfig()
+	set.Targets.SourceIPs = []string{"", " "}
+	if set.HasSourceIPs() || set.HasSourceFilter() {
+		t.Fatal("blank entries restrict nothing, so the set has no source filter")
+	}
+}
+
+func TestOneBadSourceIPEntryGivesOneFieldError(t *testing.T) {
+	cfg := NewConfig()
+	set := NewSetConfig()
+	set.Id, set.Name = "source", "Source"
+	set.Targets.SourceIPs = []string{"192.0.2.0/99"}
+	cfg.Sets = []*SetConfig{&set}
+	var ve *ValidationError
+	if !errors.As(cfg.Validate(), &ve) {
+		t.Fatal("an invalid source IP must fail validation")
+	}
+	if len(ve.Fields) != 1 || ve.Fields[0].Code != "invalid_source_ip" {
+		t.Fatalf("fields %+v, want the one invalid_source_ip error", ve.Fields)
 	}
 }

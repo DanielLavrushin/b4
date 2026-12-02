@@ -15,7 +15,6 @@ var (
 	scopeIfaceTTL     = 5 * time.Second
 	scopeIfaceByIndex = net.InterfaceByIndex
 	scopeIfaceNames   sync.Map
-	unknownSourceIP   = sni.SourceIPFilter(nil)
 )
 
 type scopeIfaceEntry struct {
@@ -51,8 +50,8 @@ func (sc *ingressScope) admits(set *config.SetConfig) bool {
 }
 
 func (sc *ingressScope) filter() sni.SetFilter {
-	if sc == nil {
-		return unknownSourceIP
+	if sc == nil || sc.matcher != nil && !sc.matcher.ScopesSources() {
+		return nil
 	}
 	return sc.admits
 }
@@ -62,7 +61,7 @@ func (sc *ingressScope) learns(host string) bool {
 }
 
 func (sc *ingressScope) learnsTLS(host string, tlsVersion uint16, ipVersion uint8) bool {
-	return sc == nil || !sc.matcher.ScopedBlockSetWins(host, sc.mac, tlsVersion, ipVersion, sni.SourceIPFilter(sc.client))
+	return sc == nil || !sc.matcher.ScopesBlockSets() || !sc.matcher.ScopedBlockSetWins(host, sc.mac, tlsVersion, ipVersion, sc.matcher.ClientIPFilter(sc.client))
 }
 
 func (sc *ingressScope) orSnapshot(matcher *sni.SuffixSet) *ingressScope {
@@ -77,7 +76,11 @@ func (sc *ingressScope) settled() *ingressScope {
 		return nil
 	}
 	sc.resolve()
-	return &ingressScope{resolved: true, router: sc.router, name: sc.name, client: append(net.IP(nil), sc.client...), mac: sc.mac}
+	var client net.IP
+	if sc.matcher == nil || sc.matcher.ScopesSourceIPs() {
+		client = append(client, sc.client...)
+	}
+	return &ingressScope{resolved: true, router: sc.router, name: sc.name, client: client, mac: sc.mac}
 }
 
 func scopeFrom(from []*ingressScope) *ingressScope {

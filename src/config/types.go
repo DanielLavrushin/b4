@@ -559,9 +559,8 @@ type TargetsConfig struct {
 	GeoSiteCategories    []string `json:"geosite_categories"`
 	GeoIpCategories      []string `json:"geoip_categories"`
 	ASNs                 []string `json:"asns"`
-	SourceIPs            []string `json:"source_ips"`
+	SourceIPs            []string `json:"source_ips" mcp:"deny"`
 	sourceIPPrefixes     []netip.Prefix
-	sourceIPExclusions   []netip.Prefix
 	SourceDevices        []string `json:"source_devices"`
 	SourceDevicesExclude bool     `json:"source_devices_exclude"`
 	DomainOnly           bool     `json:"domain_only"`

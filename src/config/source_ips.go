@@ -67,11 +67,11 @@ func sourcePrefixLast(prefix netip.Prefix) netip.Addr {
 }
 
 func (set *SetConfig) HasSourceIPs() bool {
-	return set != nil && anyNonBlank(set.Targets.SourceIPs)
+	return set != nil && len(set.Targets.SourceIPs) > 0 && anyNonBlank(set.Targets.SourceIPs)
 }
 
 func (set *SetConfig) HasSourceFilter() bool {
-	return set != nil && (len(set.Targets.SourceDevices) > 0 || set.HasSourceIPs())
+	return set != nil && (len(set.Targets.SourceDevices) > 0 || len(set.Targets.SourceIPs) > 0 && set.HasSourceIPs())
 }
 
 func (set *SetConfig) MatchesSourceIP(ip net.IP) bool {
@@ -93,10 +93,6 @@ func (set *SetConfig) MatchesSourceIP(ip net.IP) bool {
 
 func (set *SetConfig) SourceIPPrefixes() []netip.Prefix {
 	return set.Targets.sourceIPPrefixes
-}
-
-func (set *SetConfig) SourceIPExclusions() []netip.Prefix {
-	return set.Targets.sourceIPExclusions
 }
 
 func sourceIPOutside(network netip.Prefix, allowed []netip.Prefix) []netip.Prefix {
@@ -191,10 +187,4 @@ func normalizeSourceIPs(v *validator, index int, set *SetConfig) {
 		}
 	}
 	set.Targets.sourceIPPrefixes = prefixes
-	set.Targets.sourceIPExclusions = nil
-	if set.HasSourceIPs() {
-		for _, root := range []string{"0.0.0.0/0", "::/0"} {
-			set.Targets.sourceIPExclusions = append(set.Targets.sourceIPExclusions, sourceIPOutside(netip.MustParsePrefix(root), prefixes)...)
-		}
-	}
 }

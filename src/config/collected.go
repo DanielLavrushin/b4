@@ -124,7 +124,6 @@ func reuseCompanion(producer *SetConfig) *SetConfig {
 		ASNs:                 t.ASNs,
 		SourceIPs:            t.SourceIPs,
 		sourceIPPrefixes:     t.sourceIPPrefixes,
-		sourceIPExclusions:   t.sourceIPExclusions,
 		SourceDevices:        t.SourceDevices,
 		SourceDevicesExclude: t.SourceDevicesExclude,
 		IPPriority:           t.IPPriority,

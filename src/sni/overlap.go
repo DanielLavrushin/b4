@@ -11,6 +11,7 @@ type DomainOverlap struct {
 
 func FindDomainOverlaps(sets []*config.SetConfig) []DomainOverlap {
 	owners := make(map[string][]string)
+	unscoped := make(map[string]int)
 	var order []string
 
 	for _, set := range sets {
@@ -28,12 +29,15 @@ func FindDomainOverlaps(sets []*config.SetConfig) []DomainOverlap {
 				order = append(order, canonical)
 			}
 			owners[canonical] = append(owners[canonical], set.Name)
+			if !set.HasSourceFilter() {
+				unscoped[canonical]++
+			}
 		}
 	}
 
 	var overlaps []DomainOverlap
 	for _, entry := range order {
-		if names := owners[entry]; len(names) > 1 {
+		if names := owners[entry]; len(names) > 1 && unscoped[entry] > 1 {
 			overlaps = append(overlaps, DomainOverlap{Entry: entry, SetNames: names})
 		}
 	}

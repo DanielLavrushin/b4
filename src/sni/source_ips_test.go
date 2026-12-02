@@ -1,6 +1,7 @@
 package sni
 
 import (
+	"fmt"
 	"net"
 	"testing"
 
@@ -126,5 +127,161 @@ func TestSourceIPPortSelectorsPreserveListOrder(t *testing.T) {
 			m, set = ss.MatchUDPPort(51820, "", keep)
 			wantSet(t, "UDP "+ip, m, set, want)
 		}
+	}
+}
+
+func TestALookupWithoutAClientPassesOverSourceIPSetsAndKeepsDeviceSets(t *testing.T) {
+	host, dst, private, learned := "www.example.com", net.ParseIP("203.0.113.7"), net.ParseIP("10.9.0.5"), net.ParseIP("203.0.113.99")
+	listed := func(id string) *config.SetConfig {
+		s := nameSet(id, "example.com")
+		s.Targets.IpsToMatch = []string{"203.0.113.0/24"}
+		return s
+	}
+	ports := func(id string) *config.SetConfig {
+		s := idSet(id)
+		s.TCP.DPortFilter, s.UDP.DPortFilter = "443", "51820"
+		return s
+	}
+	stun := func(id string) *config.SetConfig {
+		s := idSet(id)
+		s.UDP.DPortFilter, s.UDP.FilterL7 = "3478", []string{config.UDPL7STUN}
+		return s
+	}
+	privateOnScoped := func(id string) *config.SetConfig {
+		s := idSet(id)
+		if id == "scoped" {
+			s.Targets.IpsToMatch = []string{"10.9.0.0/24"}
+		}
+		return s
+	}
+	lookups := []struct {
+		name   string
+		shape  func(string) *config.SetConfig
+		want   string
+		raw    bool
+		lookup func(ss *SuffixSet, scoped *config.SetConfig) (bool, *config.SetConfig)
+	}{
+		{"MatchSNI", listed, "plain", true, func(ss *SuffixSet, _ *config.SetConfig) (bool, *config.SetConfig) {
+			return ss.MatchSNI(host)
+		}},
+		{"MatchIP", listed, "plain", true, func(ss *SuffixSet, _ *config.SetConfig) (bool, *config.SetConfig) {
+			return ss.MatchIP(dst)
+		}},
+		{"MatchSNIWithSource", listed, "plain", false, func(ss *SuffixSet, _ *config.SetConfig) (bool, *config.SetConfig) {
+			return ss.MatchSNIWithSource(host, "")
+		}},
+		{"MatchSNIWithSourceTLS", listed, "plain", false, func(ss *SuffixSet, _ *config.SetConfig) (bool, *config.SetConfig) {
+			return ss.MatchSNIWithSourceTLS(host, "", 0x0304, 4)
+		}},
+		{"MatchSNIForUnknownDevice", listed, "plain", false, func(ss *SuffixSet, _ *config.SetConfig) (bool, *config.SetConfig) {
+			return ss.MatchSNIForUnknownDevice(host)
+		}},
+		{"MatchIPWithSource", listed, "plain", false, func(ss *SuffixSet, _ *config.SetConfig) (bool, *config.SetConfig) {
+			return ss.MatchIPWithSource(dst, "")
+		}},
+		{"MatchIPWithSourceDetail", listed, "plain", false, func(ss *SuffixSet, _ *config.SetConfig) (bool, *config.SetConfig) {
+			m, set, _ := ss.MatchIPWithSourceDetail(dst, "")
+			return m, set
+		}},
+		{"MatchLearnedIPWithSource", listed, "plain", false, func(ss *SuffixSet, scoped *config.SetConfig) (bool, *config.SetConfig) {
+			ss.LearnIPToDomain(learned, "example.com", scoped)
+			m, set, _ := ss.MatchLearnedIPWithSource(learned, "")
+			return m, set
+		}},
+		{"SetMatchesSource", listed, "", false, func(_ *SuffixSet, scoped *config.SetConfig) (bool, *config.SetConfig) {
+			return SetMatchesSource(scoped, ""), scoped
+		}},
+		{"MatchTCPPort", ports, "plain", false, func(ss *SuffixSet, _ *config.SetConfig) (bool, *config.SetConfig) {
+			return ss.MatchTCPPort(443, "")
+		}},
+		{"MatchUDPPort", ports, "plain", false, func(ss *SuffixSet, _ *config.SetConfig) (bool, *config.SetConfig) {
+			return ss.MatchUDPPort(51820, "")
+		}},
+		{"MatchUDPL7", stun, "plain", false, func(ss *SuffixSet, _ *config.SetConfig) (bool, *config.SetConfig) {
+			return ss.MatchUDPL7(3478, "", config.UDPL7STUN, 4)
+		}},
+		{"UDPL7Owner", stun, "", false, func(ss *SuffixSet, scoped *config.SetConfig) (bool, *config.SetConfig) {
+			owner := ss.UDPL7Owner(scoped.Id, 3478, "", 4)
+			return owner != nil, owner
+		}},
+		{"ListsPrivateTCPTarget", privateOnScoped, "", false, func(ss *SuffixSet, scoped *config.SetConfig) (bool, *config.SetConfig) {
+			return ss.ListsPrivateTCPTarget(private, "", 443), scoped
+		}},
+	}
+	scopes := []struct {
+		name  string
+		scope func(*config.SetConfig)
+	}{
+		{"source IPs", func(s *config.SetConfig) { s.Targets.SourceIPs = []string{"192.0.2.0/24"} }},
+		{"source devices", func(s *config.SetConfig) { s.Targets.SourceDevices = []string{priorityMAC} }},
+	}
+	for _, sc := range scopes {
+		for _, l := range lookups {
+			for _, scopedFirst := range []bool{true, false} {
+				plain, scoped := l.shape("plain"), l.shape("scoped")
+				sc.scope(scoped)
+				sets := []*config.SetConfig{plain, scoped}
+				if scopedFirst {
+					sets = []*config.SetConfig{scoped, plain}
+				}
+				want := l.want
+				if l.raw && sc.name == "source devices" {
+					want = sets[0].Id
+				}
+				matched, set := l.lookup(sourceMatcher(t, sets...), scoped)
+				wantSet(t, fmt.Sprintf("%s with a set limited to %s, scoped set first=%t", l.name, sc.name, scopedFirst), matched, set, want)
+			}
+		}
+	}
+}
+
+func TestTheClientFilterKeepsAPrivateTargetForClientsInsideASourceIPSet(t *testing.T) {
+	scoped := idSet("scoped")
+	scoped.Targets.IpsToMatch = []string{"10.9.0.0/24"}
+	scoped.Targets.SourceIPs = []string{"192.0.2.0/24"}
+	ss := sourceMatcher(t, scoped)
+	private := net.ParseIP("10.9.0.5")
+	if !ss.ListsPrivateTCPTarget(private, "", 443, ss.ClientIPFilter(net.ParseIP("192.0.2.7"))) {
+		t.Error("a client inside the source IP set lost the private target its set lists")
+	}
+	if ss.ListsPrivateTCPTarget(private, "", 443, ss.ClientIPFilter(net.ParseIP("198.51.100.7"))) {
+		t.Error("a client outside the source IP set was given the set's private target")
+	}
+	if sourceMatcher(t, idSet("plain")).ClientIPFilter(net.ParseIP("192.0.2.7")) != nil {
+		t.Error("a matcher without source IP sets needs no client filter")
+	}
+}
+
+func TestMatchSNIWithoutAClientFallsBackPastSourceIPSetsToTheParentDomainAndRegexes(t *testing.T) {
+	scoped := nameSet("scoped", "www.example.com")
+	scoped.Targets.SourceIPs = []string{"192.0.2.0/24"}
+	parent := nameSet("parent", "example.com")
+	pattern := nameSet("pattern", "regexp:^cdn[0-9]+\\.example\\.net$")
+	scopedPattern := nameSet("scopedPattern", "regexp:^cdn[0-9]+\\.example\\.net$")
+	scopedPattern.Targets.SourceIPs = []string{"192.0.2.0/24"}
+	ss := sourceMatcher(t, scoped, parent, scopedPattern, pattern)
+	m, set := ss.MatchSNI("www.example.com")
+	wantSet(t, "a name listed only by a source IP set", m, set, "parent")
+	m, set = ss.MatchSNI("cdn7.example.net")
+	wantSet(t, "a regex listed first by a source IP set", m, set, "pattern")
+	ss = sourceMatcher(t, scoped)
+	m, set = ss.MatchSNI("www.example.com")
+	wantSet(t, "a name only a source IP set lists", m, set, "")
+}
+
+func TestLearnedAddressesOfANameOnlyASourceIPSetListsSurviveAConfigApply(t *testing.T) {
+	scoped := nameSet("scoped", "example.com")
+	scoped.Targets.SourceIPs = []string{"192.0.2.0/24"}
+	old := sourceMatcher(t, scoped)
+	learned := net.ParseIP("203.0.113.99")
+	old.LearnIPToDomain(learned, "example.com", scoped)
+	fresh := sourceMatcher(t, scoped)
+	fresh.TransferLearnedIPs(old)
+	m, set, _ := fresh.MatchLearnedIPWithSource(learned, "", SourceIPFilter(net.ParseIP("192.0.2.1")))
+	wantSet(t, "a client inside the source IP set after the apply", m, set, "scoped")
+	m, set, domain := fresh.MatchLearnedIP(learned)
+	wantSet(t, "the learned entry keeps naming the set that learned it", m, set, "scoped")
+	if domain != "example.com" {
+		t.Fatalf("learned domain %q", domain)
 	}
 }
