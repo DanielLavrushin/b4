@@ -4,6 +4,10 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- A set with **Fake SNI Packets** and no fragmentation sent, about once in 256 connections, a second fake in the middle of a connection's first message when that message was split in two. [#658](https://github.com/DanielLavrushin/b4/issues/658)
+
 ### Security
 
 - Hosts on the internet could get b4's answers for its sets' domains and, where the router's firewall let them in, as reported on KeeneticOS and seen on OpenWrt 21.02 with its default settings and on OpenWrt 23.05 with a port forward, resolve any name through the router while **Intercept DNS over TCP** was on. Hosts on the provider's own network count as local until the LAN interfaces are selected in **Trusted DNS interfaces** under **Settings, Core, DNS**; where b4 runs behind another router, as in a MikroTik container, the sets' DNS options do not apply to clients on other subnets, and their DNS over TCP connections are closed, until the interface they arrive on is selected there. ([#725](https://github.com/DanielLavrushin/b4/pull/725), thanks [@ddark008](https://github.com/ddark008); [#724](https://github.com/DanielLavrushin/b4/issues/724))

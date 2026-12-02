@@ -941,7 +941,8 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 			clearMatch()
 		}
 
-		if (matchedLearned || (matchedConn && !takeOver)) && !matchedSNI && !(len(payload) >= 1 && payload[0] == 0x16) {
+		startsRecord := len(payload) >= 1 && payload[0] == TLSHandshakeType && !w.tlsCache.ContinuesHello(connKey, binary.BigEndian.Uint32(tcp[4:8]))
+		if (matchedLearned || (matchedConn && !takeOver)) && !matchedSNI && !startsRecord {
 			if set != nil && !fragmentsOrDesyncs(set) {
 				clearMatch()
 			}
@@ -952,7 +953,7 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 			clearMatch()
 			matchedHint = false
 			hintHost = ""
-			if learnedSet, learnedDomain := learnedMatchAfterHintDrop(matcher, pkt.dst, pkt.srcMac, dport, tlsVersion, payload, keep); learnedSet != nil {
+			if learnedSet, learnedDomain := learnedMatchAfterHintDrop(matcher, pkt.dst, pkt.srcMac, dport, tlsVersion, startsRecord, keep); learnedSet != nil {
 				log.Tracef("host hint for %s dropped, learned address match took over: %s (set: %s)", pkt.dstStr, learnedDomain, learnedSet.Name)
 				matched = true
 				set = learnedSet

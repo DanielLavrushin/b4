@@ -1,12 +1,15 @@
 package nfq
 
 import (
+	"fmt"
+	"net"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/engine"
+	"github.com/daniellavrushin/b4/sni"
 	"github.com/daniellavrushin/b4/sock"
 )
 
@@ -50,8 +53,36 @@ func whileParked(t *testing.T, order *orderLog, want ...string) {
 }
 
 func TestEveryPathSendsASplitClientHelloInSequenceOrder(t *testing.T) {
-	hello := helloWithEarlySNI("i.ytimg.com")
-	seg1, seg2 := hello[:earlyCut], hello[earlyCut:]
+	for _, first := range []byte{0xAB, TLSHandshakeType} {
+		t.Run(fmt.Sprintf("segment 2 starts with %#x", first), func(t *testing.T) {
+			hello := helloWithEarlySNI("i.ytimg.com")
+			hello[earlyCut] = first
+			sendsASplitClientHelloInSequenceOrder(t, hello[:earlyCut], hello[earlyCut:])
+		})
+	}
+}
+
+func TestTheSegmentThatDropsAHintGetsNoFakeOfItsOwnWhateverItsFirstByte(t *testing.T) {
+	for _, first := range []byte{0xAB, TLSHandshakeType} {
+		t.Run(fmt.Sprintf("segment 2 starts with %#x", first), func(t *testing.T) {
+			set := newFakingSet(false)
+			w, sent := orderedWorker(t, &set)
+			fake := sock.GetPayload(&set.Faking)
+			w.matcher.Load().(*sni.SuffixSet).LearnIPToDomain(net.ParseIP("1.2.3.4"), "i.ytimg.com", &set)
+			w.storeHostHint("10.0.0.1", "1.2.3.4", &set, "i.ytimg.com", "dns", 0, 0)
+			hello := helloWithLateSNI("other.example.com")
+			hello[earlyCut] = first
+
+			w.ProcessPacket(makeV4TCPPacket(hello[:earlyCut], splitSeq))
+			w.ProcessPacket(makeV4TCPPacket(hello[earlyCut:], splitSeq+earlyCut))
+			if got := fakeHelloSeqs(sent(), fake); !slices.Equal(got, []uint32{splitSeq}) {
+				t.Fatalf("fake hellos at %v, want one at %d: the name in segment 2 matches no set, so the learned address must not fake segment 2", got, splitSeq)
+			}
+		})
+	}
+}
+
+func sendsASplitClientHelloInSequenceOrder(t *testing.T, seg1, seg2 []byte) {
 	cases := []struct {
 		name   string
 		set    func() config.SetConfig
