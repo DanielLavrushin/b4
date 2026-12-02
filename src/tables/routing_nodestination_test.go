@@ -195,6 +195,23 @@ func TestAReuseSetThatNoSetFeedsStillWarns(t *testing.T) {
 	}
 }
 
+func TestAnAIProxySetStillWarnsWhenItsTargetsDoNotResolve(t *testing.T) {
+	buf := captureTablesLog(t)
+	set := config.NewSetConfig()
+	set.Id, set.Name, set.Enabled = "nodest-ai-asn", "AI proxy ASN", true
+	set.Routing.Enabled, set.Routing.Mode = true, config.RoutingModeProxy
+	set.Routing.Upstream.Host, set.Routing.Upstream.Port = "127.0.0.1", 7890
+	set.Targets.ASNs = []string{"15169"}
+	cfg := config.NewConfig()
+	cfg.Sets = []*config.SetConfig{&set}
+	cfg.System.AI.UpstreamSet = set.Id
+	t.Cleanup(func() { routeForgetNoDestinationWarning(set.Id) })
+	routeWarnNoDestination(&cfg, &set)
+	if !strings.Contains(buf.String(), "resolve to no domain or address yet") {
+		t.Fatalf("an AI set whose ASN has not resolved gave no warning:\n%s", buf.String())
+	}
+}
+
 func TestATargetlessProxySetWarnsUnlessTheAIAssistantUsesIt(t *testing.T) {
 	buf := captureTablesLog(t)
 	set := config.NewSetConfig()
