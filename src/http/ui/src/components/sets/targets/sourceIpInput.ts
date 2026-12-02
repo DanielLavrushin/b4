@@ -1,7 +1,13 @@
 import * as ipaddr from "ipaddr.js";
 import { isIpTarget } from "./catchall";
 
+const BYTE_ORDER_MARK = String.fromCharCode(0xfeff);
+
+export const splitSourceIpInput = (value: string): string[] =>
+  value.replace(/\s*-\s*/g, "-").split(/[\s,|]+/).filter(Boolean);
+
 export const isSourceIp = (raw: string): boolean => {
+  if (raw.includes(BYTE_ORDER_MARK)) return false;
   const value = raw.trim();
   if (!value.includes("-")) {
     if (!isIpTarget(value)) return false;

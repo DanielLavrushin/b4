@@ -2,7 +2,7 @@ import { Box } from "@mui/material";
 import { IpIcon } from "@b4.icons";
 import { useTranslation } from "react-i18next";
 import { ManualEntryPanel } from "./ManualEntryPanel";
-import { isSourceIp } from "./sourceIpInput";
+import { isSourceIp, splitSourceIpInput } from "./sourceIpInput";
 
 interface SourceIpsProps {
   items: string[];
@@ -18,7 +18,7 @@ export const SourceIps = ({ items, onChange }: SourceIpsProps) => {
         title={t("sets.targets.sourceIpsTitle")}
         description={t("sets.targets.sourceIpsDesc")}
         info={t("sets.targets.sourceIpsInfo")}
-        learnMore="sets/targets"
+        learnMore="sets/targets#source-ips"
         aiTopic="targets.source_ips"
         inputLabel={t("sets.targets.sourceIpsTitle")}
         inputHelper={t("sets.targets.sourceIpsHelper")}
@@ -26,6 +26,7 @@ export const SourceIps = ({ items, onChange }: SourceIpsProps) => {
         activeTitle={t("sets.targets.sourceIpsActive")}
         emptyMessage={t("sets.targets.sourceIpsEmpty")}
         items={items}
+        split={splitSourceIpInput}
         validate={(entry) => isSourceIp(entry) ? null : t("errors.invalid_source_ip", { value: entry })}
         onItemsChange={onChange}
       />

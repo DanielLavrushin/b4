@@ -105,6 +105,9 @@ export const TrafficRouting = ({
 
   const hasDestination = hasTargets(config);
   const sourceDeviceCount = config.targets.source_devices?.length ?? 0;
+  const hasSourceIps = (config.targets.source_ips ?? []).some(
+    (entry) => entry.trim() !== "",
+  );
   const selectsL7 = (config.udp.filter_l7?.length ?? 0) > 0;
   const blocksByProtocol = isBlock && selectsL7;
   const portRouting = udpPortRouting(config);
@@ -135,8 +138,8 @@ export const TrafficRouting = ({
   const egressIsTunnel = tunnelIfaces.includes(routing.egress_interface);
   const sourceScoped =
     (routing.source_interfaces?.length ?? 0) > 0 ||
-    ((config.targets.source_ips ?? []).some((entry) => entry.trim() !== "") ||
-      (!config.targets.source_devices_exclude && sourceDeviceCount > 0));
+    hasSourceIps ||
+    (!config.targets.source_devices_exclude && sourceDeviceCount > 0);
   const routerTrafficLoops =
     isInterface && egressIsTunnel && routerTraffic === "include" && !sourceScoped;
   const routerTrafficHeldBack =
@@ -211,7 +214,9 @@ export const TrafficRouting = ({
       <B4FieldMessage key="no-destination">
         {sourceDeviceCount > 0
           ? t("sets.routing.noDestinationWithDevices")
-          : t("sets.routing.noDestination")}
+          : hasSourceIps
+            ? t("sets.routing.noDestinationWithSourceIps")
+            : t("sets.routing.noDestination")}
         {isProxy && ` ${t("sets.routing.noDestinationPortHint")}`}
       </B4FieldMessage>
     ),

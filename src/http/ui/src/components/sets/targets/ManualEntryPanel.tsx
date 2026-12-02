@@ -27,6 +27,7 @@ interface ManualEntryPanelProps {
   warning?: string;
   notice?: string;
   normalize?: (raw: string) => string[];
+  split?: (value: string) => string[];
   validate?: (entry: string) => string | null;
   highlight?: (item: string) => boolean;
   getItemLabel?: (item: string) => ReactNode;
@@ -50,6 +51,7 @@ export const ManualEntryPanel = ({
   warning,
   notice,
   normalize,
+  split = (value) => value.split(/[\s,|]+/).filter(Boolean),
   validate,
   highlight,
   getItemLabel,
@@ -75,7 +77,7 @@ export const ManualEntryPanel = ({
     const next = [...items];
     const rejected: string[] = [];
     let problem = "";
-    for (const raw of value.split(/[\s,|]+/).filter(Boolean)) {
+    for (const raw of split(value)) {
       const expanded = normalize ? normalize(raw) : [raw.trim()];
       const error = validate
         ? expanded.map(validate).find((message) => message)
