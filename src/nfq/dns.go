@@ -430,6 +430,7 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 	if dport == 53 {
 		if ingress := scopeIfaceName(vc.inDev); !servesDNSClient(w.getConfig(), pkt.src, ingress, vc.routerOriginated()) {
 			log.Tracef("DNS query from %s on %q: b4 does not serve this client, passing the query on unchanged", pkt.srcStr, ingress)
+			noteRefusedDNSQuery(pkt, sport, payload)
 			return vc.accept()
 		}
 		clientPort := sport
@@ -594,7 +595,7 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 			if vc.ifaceFiltered {
 				return vc.accept()
 			}
-			if cfg := w.getConfig(); !servesDNSClient(cfg, clientIP, dnsAnswerEgress(cfg, clientIP), false) {
+			if cfg := w.getConfig(); answersRefusedDNSQuery(ipVersion, dport, payload) || !servesDNSClient(cfg, clientIP, dnsAnswerEgress(cfg, clientIP), false) {
 				log.Tracef("DNS answer to %s: b4 does not serve this client, passing the answer on unchanged", pkt.dstStr)
 				return vc.accept()
 			}

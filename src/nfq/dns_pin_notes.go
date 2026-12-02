@@ -24,43 +24,56 @@ type dnsPinNote struct {
 	expires time.Time
 }
 
+type dnsNoteStore struct {
+	mu    sync.Mutex
+	notes map[dnsPinNoteKey]dnsPinNote
+	swept time.Time
+}
+
 var (
-	dnsPinNotesMu    sync.Mutex
-	dnsPinNotes      = map[dnsPinNoteKey]dnsPinNote{}
-	dnsPinNotesSwept time.Time
+	dnsPinNotes       = &dnsNoteStore{notes: map[dnsPinNoteKey]dnsPinNote{}}
+	dnsRefusedQueries = &dnsNoteStore{notes: map[dnsPinNoteKey]dnsPinNote{}}
 )
 
-func noteDNSPinSet(key dnsPinNoteKey, setID string) {
+func (s *dnsNoteStore) put(key dnsPinNoteKey, setID string) {
 	now := time.Now()
-	dnsPinNotesMu.Lock()
-	defer dnsPinNotesMu.Unlock()
-	if len(dnsPinNotes) >= dnsPinNoteMax {
-		if now.Sub(dnsPinNotesSwept) < dnsPinNoteSweepGap {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.notes) >= dnsPinNoteMax {
+		if now.Sub(s.swept) < dnsPinNoteSweepGap {
 			return
 		}
-		dnsPinNotesSwept = now
-		for k, n := range dnsPinNotes {
+		s.swept = now
+		for k, n := range s.notes {
 			if now.After(n.expires) {
-				delete(dnsPinNotes, k)
+				delete(s.notes, k)
 			}
 		}
-		if len(dnsPinNotes) >= dnsPinNoteMax {
+		if len(s.notes) >= dnsPinNoteMax {
 			return
 		}
 	}
-	dnsPinNotes[key] = dnsPinNote{setID: setID, expires: now.Add(dnsPinNoteTTL)}
+	s.notes[key] = dnsPinNote{setID: setID, expires: now.Add(dnsPinNoteTTL)}
 }
 
-func takeDNSPinSet(key dnsPinNoteKey) (string, bool) {
-	dnsPinNotesMu.Lock()
-	defer dnsPinNotesMu.Unlock()
-	n, ok := dnsPinNotes[key]
+func (s *dnsNoteStore) take(key dnsPinNoteKey) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, ok := s.notes[key]
 	if !ok {
 		return "", false
 	}
-	delete(dnsPinNotes, key)
+	delete(s.notes, key)
 	if time.Now().After(n.expires) {
 		return "", false
 	}
 	return n.setID, true
+}
+
+func noteDNSPinSet(key dnsPinNoteKey, setID string) {
+	dnsPinNotes.put(key, setID)
+}
+
+func takeDNSPinSet(key dnsPinNoteKey) (string, bool) {
+	return dnsPinNotes.take(key)
 }

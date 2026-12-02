@@ -395,6 +395,28 @@ func TestAFailedDNSAnswerToAClientBeyondTheDefaultRouteGoesOnUnchanged(t *testin
 	expectAnswerEscalated(t, w, sent, failedAnswerVerdicts(t, w, idx["br0"], rigDevice, rigRouter))
 }
 
+func masqueradedAnswerVerdicts(t *testing.T, w *Worker, in, wan uint32, client string) []int {
+	t.Helper()
+	pre := uint8(nfHookPreRouting)
+	var verdicts []int
+	for _, txid := range []uint16{0x5151, 0x5152} {
+		query := dns.BuildQuery("youtube.com", txid, dnsTypeA)
+		queuedFrom(t, w, makeV4UDPPacket(query, net.ParseIP(client).To4(), net.ParseIP(rigOutside).To4(), 40000, 53), in, &pre, nil)
+		answer := dns.BuildServfailResponse(query)
+		verdicts = append(verdicts, queuedFrom(t, w, makeV4UDPPacket(answer, net.ParseIP(rigOutside).To4(), net.ParseIP(rigWAN).To4(), 53, 40000), wan, &pre, nil))
+	}
+	return verdicts
+}
+
+func TestWithATrustedListAMasqueradedAnswerToAnUnlistedInterfaceGoesOnUnchanged(t *testing.T) {
+	clearDNSPinNotes(t)
+	w, sent, idx := trustAnswerRig(t, "br0")
+	expectAnswersUntouched(t, w, sent, masqueradedAnswerVerdicts(t, w, idx["br-guest"], idx["eth9"], trustGuest),
+		"the answer to an unlisted interface's query comes back addressed to the router's WAN address before the NAT is undone, and must not be taken for the router's own")
+	w, sent, idx = trustAnswerRig(t, "br0")
+	expectAnswerEscalated(t, w, sent, masqueradedAnswerVerdicts(t, w, idx["br0"], idx["eth9"], rigDevice))
+}
+
 func TestWithATrustedListAFailedDNSAnswerToAnUnlistedInterfaceGoesOnUnchanged(t *testing.T) {
 	w, sent, idx := trustAnswerRig(t, "br0")
 	expectAnswersUntouched(t, w, sent, failedAnswerVerdicts(t, w, idx["br-guest"], trustGuest, trustGuestGW),
