@@ -23,4 +23,4 @@ Main topics:
 - Detection: how TSPU recognises bypass attempts
 - Weak points: what b4's bypass strategies rely on
 
-Knowing how TSPU works helps when choosing and tuning bypass strategies. It is not needed for everyday use of b4: [Discovery](../discovery.md) finds a working configuration automatically.
+Knowing how TSPU works helps when choosing and tuning bypass strategies. It is not needed for everyday use of b4: [Discovery](../discovery.md) searches for a strategy automatically.

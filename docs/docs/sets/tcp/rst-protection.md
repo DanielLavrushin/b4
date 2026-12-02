@@ -17,6 +17,6 @@ b4 drops a reset when, for example:
 - it is not the first reset on the same connection;
 - its TTL differs from the TTL of the server's replies by more than **TTL Tolerance**, a sign that it came from another point in the network.
 
-A tolerance of 3 fits most networks. When b4 drops resets that the server really sent, a larger value is the fix. Each dropped reset appears in the [logs](../../logs.md) with its reason.
+When b4 drops resets that the server really sent, a larger value is the fix. Each dropped reset appears in the [logs](../../logs.md) with its reason.
 
 The protection pairs with [Escalation](../escalation.md): it keeps the current page working while b4 detects a block, and the **Escalation** tab suggests turning it on.

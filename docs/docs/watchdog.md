@@ -83,7 +83,7 @@ The **Watchdog** card of [Settings > Discovery](./settings/discovery.md#watchdog
 
 ## Older per-domain list
 
-**Older domain list** holds domains checked one by one. It predates per-set watching and keeps working beside it. A domain is added in the field above the list or under **Settings > Discovery**. An entry is a domain, checked as `https://<domain>/`, or a full URL.
+**Older domain list** holds domains checked one by one. It works beside per-set watching. A domain is added in the field above the list or under **Settings > Discovery**. An entry is a domain, checked as `https://<domain>/`, or a full URL.
 
 After **Max Retries** failed checks, Discovery runs for the domain. A confirmed strategy goes into the first enabled set without routing that lists the domain, or a parent of it, in its domain list. Without such a set, a new set named `watchdog-<domain>` is created. A domain is never written into a set that routes or blocks traffic.
 
