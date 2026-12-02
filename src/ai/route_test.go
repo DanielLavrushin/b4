@@ -141,6 +141,8 @@ func TestAConnectionOpenedOnTheOldRouteIsNotReusedAfterTheRouteChanges(t *testin
 
 func TestAConnectionBusyDuringARouteChangeIsNotReusedOnTheNewRoute(t *testing.T) {
 	release := make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
 	var mu sync.Mutex
 	remotes := map[string]string{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -155,6 +157,7 @@ func TestAConnectionBusyDuringARouteChangeIsNotReusedOnTheNewRoute(t *testing.T)
 		_, _ = io.WriteString(w, "ok")
 	}))
 	defer srv.Close()
+	defer unblock()
 
 	cfg := aiSetConfig()
 	via := &fakeSetDialer{running: true, target: srv.Listener.Addr().String()}
@@ -167,7 +170,7 @@ func TestAConnectionBusyDuringARouteChangeIsNotReusedOnTheNewRoute(t *testing.T)
 	cfg.Sets[0].Routing.Upstream.Port = 7891
 	resp, err := m.httpc.Get("http://provider.example/during")
 	drain(t, resp, err)
-	close(release)
+	unblock()
 	drain(t, stream, nil)
 	resp, err = m.httpc.Get("http://provider.example/after")
 	drain(t, resp, err)
