@@ -345,11 +345,14 @@ func TestCleanupTakesBackOnlyTheRoutesB4Added(t *testing.T) {
 	}
 	for _, want := range []string{
 		"ip route del default dev wg0 table 137",
-		"ip -6 route del default dev wg0 table 137",
+		"ip -6 route del default dev wg0 metric 1024 table 137",
 		"ip route del blackhole default metric 4096 table 137",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing %q, so b4 leaves its own route behind: %s", want, joined)
 		}
+	}
+	if strings.Contains(joined, "ip -6 route del default dev wg0 table 137") {
+		t.Errorf("an IPv6 delete without a metric takes the lowest-metric default through the device, another service's when it sits below b4's 1024: %s", joined)
 	}
 }

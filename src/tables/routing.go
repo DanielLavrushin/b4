@@ -2300,7 +2300,11 @@ func routeDeleteOwnRoutes(iface, table string) {
 	for _, fam := range routeFamilyArgs(true, true) {
 		base := append([]string{"ip"}, fam.flag...)
 		if iface != "" {
-			args := append(append([]string{}, base...), "route", "del", "default", "dev", iface, "table", table)
+			args := append(append([]string{}, base...), "route", "del", "default", "dev", iface)
+			if len(fam.flag) > 0 {
+				args = append(args, "metric", routeIPv6DefaultMetric)
+			}
+			args = append(args, "table", table)
 			runLogged("routing: remove route "+fam.name, args...)
 		}
 		args := append(append([]string{}, base...), "route", "del", "blackhole", "default", "metric", routeKillSwitchMetric, "table", table)
