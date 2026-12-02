@@ -74,12 +74,16 @@ func TestTheSegmentThatDropsAHintGetsNoFakeOfItsOwnWhateverItsFirstByte(t *testi
 			hello[earlyCut] = first
 
 			w.ProcessPacket(makeV4TCPPacket(hello[:earlyCut], splitSeq))
-			w.ProcessPacket(makeV4TCPPacket(hello[earlyCut:], splitSeq+earlyCut))
+			v2 := w.ProcessPacket(makeV4TCPPacket(hello[earlyCut:], splitSeq+earlyCut))
 			pkts := sent()
 			if got := fakeHelloSeqs(pkts, fake); !slices.Equal(got, []uint32{splitSeq}) {
 				t.Fatalf("fake hellos at %v, want one at %d: the name in segment 2 matches no set, so the learned address must not fake segment 2", got, splitSeq)
 			}
-			coversOnce(t, realSegments(pkts, fake), splitSeq, hello)
+			delivered := realSegments(pkts, fake)
+			if v2 == engine.VerdictAccept {
+				delivered = append(delivered, sentSegment{seq: splitSeq + earlyCut, payload: hello[earlyCut:]})
+			}
+			coversOnce(t, delivered, splitSeq, hello)
 		})
 	}
 }
