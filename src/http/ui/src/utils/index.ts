@@ -24,3 +24,4 @@ export * from "./wssizeReuse";
 export * from "./firstByte";
 export * from "./setNotices";
 export * from "./capabilities";
+export * from "./setChoice";

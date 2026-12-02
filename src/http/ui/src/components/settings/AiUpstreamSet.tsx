@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { B4FieldMessage, B4Select } from "@b4.elements";
 import { B4Config, B4SetConfig } from "@models/config";
+import { missingSetChoice } from "@utils";
 
 const routesViaProxy = (set: B4SetConfig) =>
   !!set.routing?.enabled && set.routing.mode === "proxy";
@@ -41,6 +42,7 @@ export const AiUpstreamSet = ({
       label: t("settings.Ai.upstreamSetNone"),
       note: t("settings.Ai.upstreamSetNoneNote"),
     },
+    ...missingSetChoice(chosen, config.sets, t("settings.Ai.upstreamSetGone")),
     ...config.sets
       .filter((set) => set.id === chosen || routesViaProxy(set))
       .map((set) => ({

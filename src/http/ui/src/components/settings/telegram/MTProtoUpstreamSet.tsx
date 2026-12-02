@@ -5,6 +5,7 @@ import { B4FieldMessage, B4Select } from "@b4.elements";
 import { B4Config } from "@models/config";
 import { createDefaultSet } from "@models/defaults";
 import { SettingsPropHandlerType } from "@models/settings";
+import { missingSetChoice } from "@utils";
 import {
   carriesTelegram,
   telegramSetProblem,
@@ -30,6 +31,11 @@ export const MTProtoUpstreamSet = ({
       label: t("settings.MTProto.upstreamSetNone"),
       note: t("settings.MTProto.upstreamSetNoneNote"),
     },
+    ...missingSetChoice(
+      chosen,
+      config.sets,
+      t("settings.MTProto.upstreamSetGone"),
+    ),
     ...config.sets
       .filter((set) => set.id === chosen || carriesTelegram(set))
       .map((set) => ({
