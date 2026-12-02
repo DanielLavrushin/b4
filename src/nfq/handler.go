@@ -941,7 +941,7 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 			clearMatch()
 		}
 
-		startsRecord := len(payload) >= 1 && payload[0] == TLSHandshakeType && !w.tlsCache.ContinuesHello(connKey, binary.BigEndian.Uint32(tcp[4:8]))
+		startsRecord := opensHello(payload) || (len(payload) >= 1 && payload[0] == TLSHandshakeType && !w.tlsCache.ContinuesHello(connKey, binary.BigEndian.Uint32(tcp[4:8])))
 		if (matchedLearned || (matchedConn && !takeOver)) && !matchedSNI && !startsRecord {
 			if set != nil && !fragmentsOrDesyncs(set) {
 				clearMatch()

@@ -82,6 +82,51 @@ func TestTheSegmentThatDropsAHintGetsNoFakeOfItsOwnWhateverItsFirstByte(t *testi
 	}
 }
 
+func TestASecondClientHelloBehindAChangeCipherSpecKeepsTheLearnedAddressFake(t *testing.T) {
+	first := buildClientHello("other.example.com", 16, 0xAB)
+	second := behindChangeCipherSpec(buildClientHello("other.example.com", 48, 0xAC))
+	late := helloWithLateSNI("other.example.com")
+	flight := behindChangeCipherSpec(late)
+	cut := len(changeCipherSpecRecord) + earlyCut
+	const base = uint32(1000)
+	at := base + uint32(len(first))
+	type step struct {
+		payload []byte
+		seq     uint32
+		fakes   []uint32
+	}
+	for _, c := range []struct {
+		name  string
+		hint  bool
+		steps []step
+	}{
+		{"learned address", false, []step{{first, base, []uint32{base}}, {second, at, []uint32{at}}}},
+		{"after a dropped hint", true, []step{{first, base, []uint32{base}}, {second, at, []uint32{at}}}},
+		{"a resend from the record behind the change cipher spec", false, []step{
+			{first, base, []uint32{base}},
+			{flight[:cut], at, []uint32{at}},
+			{flight[cut:], at + uint32(cut), nil},
+			{late[:earlyCut], at + uint32(len(changeCipherSpecRecord)), []uint32{at + uint32(len(changeCipherSpecRecord))}},
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			set := newFakingSet(false)
+			w, sent := orderedWorker(t, &set)
+			fake := sock.GetPayload(&set.Faking)
+			w.matcher.Load().(*sni.SuffixSet).LearnIPToDomain(net.ParseIP("1.2.3.4"), "i.ytimg.com", &set)
+			if c.hint {
+				w.storeHostHint("10.0.0.1", "1.2.3.4", &set, "i.ytimg.com", "dns", 0, 0)
+			}
+			for i, s := range c.steps {
+				w.ProcessPacket(makeV4TCPPacket(s.payload, s.seq))
+				if got := fakeHelloSeqs(sent(), fake); !slices.Equal(got, s.fakes) {
+					t.Errorf("packet %d at %d: fake hellos at %v, want %v", i+1, s.seq, got, s.fakes)
+				}
+			}
+		})
+	}
+}
+
 func sendsASplitClientHelloInSequenceOrder(t *testing.T, seg1, seg2 []byte) {
 	cases := []struct {
 		name   string
