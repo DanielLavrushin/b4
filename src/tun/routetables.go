@@ -168,6 +168,10 @@ func isTunRuleMark(fw string) bool {
 	return false
 }
 
+func isQueueBypassRule(prio int, fw string, queueMark uint) bool {
+	return (prio == queueLocalPrio || prio == queueBypassPrio) && queueMark != 0 && markMatches(fw, queueMark)
+}
+
 func isLegacyTunRuleMark(fw string, queueMark uint) bool {
 	if queueMark != 0 && markMatches(fw, queueMark) {
 		return true
@@ -182,7 +186,7 @@ func isLegacyTunRuleMark(fw string, queueMark uint) bool {
 
 func isTunRulePriority(prio int) bool {
 	switch prio {
-	case clientLocalPrio, clientBypassPrio, reinjectLocalPrio, bypassRulePrio:
+	case clientLocalPrio, clientBypassPrio, queueLocalPrio, queueBypassPrio, reinjectLocalPrio, bypassRulePrio:
 		return true
 	}
 	return prio >= capturePrioFloor && prio <= defaultCapturePrio
@@ -236,13 +240,13 @@ func isStaleTunRule(line string, owned map[string]bool, queueMark uint) bool {
 	}
 	if isLocalLookup(lookup) {
 		prio, ok := rulePriority(line)
-		return ok && (isLocalGuardPriority(prio) && markMatches(fw, engine.TunSteerMark) || isBypassGuardRule(prio, fw))
+		return ok && (isLocalGuardPriority(prio) && markMatches(fw, engine.TunSteerMark) || isBypassGuardRule(prio, fw, queueMark))
 	}
 	if owned[lookup] {
 		return isTunRuleMark(fw) || isLegacyTunRuleMark(fw, queueMark)
 	}
 	prio, ok := rulePriority(line)
-	if !ok || !isTunRulePriority(prio) || !isTunRuleMark(fw) {
+	if !ok || !isTunRulePriority(prio) || !(isTunRuleMark(fw) || isQueueBypassRule(prio, fw, queueMark)) {
 		return false
 	}
 	if lookup == "main" {

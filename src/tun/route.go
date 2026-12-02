@@ -20,6 +20,13 @@ func reinjectMarkMatch() string {
 	return fmt.Sprintf("0x%x/0x%x", engine.ReinjectMarkBit, engine.ReinjectMarkBit)
 }
 
+func (r *routeManager) queueMarkMatch() string {
+	if r.mark == 0 {
+		return ""
+	}
+	return fmt.Sprintf("0x%x/0x%x", r.mark, r.mark)
+}
+
 func clientMarkMatch() string {
 	return fmt.Sprintf("0x%x/0x%x", engine.ClientMark, engine.ClientMark)
 }
@@ -85,8 +92,9 @@ type routeManager struct {
 	reinjectLocalAdded bool
 	localGuardAdded    bool
 	localGuardWarned   bool
-	bypassGuardAdded   [2]bool
-	bypassGuardWarned  [2]bool
+	bypassGuardAdded   [3]bool
+	bypassGuardWarned  [3]bool
+	queueBypassAdded   bool
 	localNets          []string
 	localNetsWanted    []string
 	localRetries       int
@@ -460,6 +468,7 @@ func (r *routeManager) setupDefaultCapture(srcIP string) error {
 	}
 
 	r.ensureClientBypass()
+	r.ensureQueueBypass()
 
 	if err := r.replaceDefaultIntoTun(); err != nil {
 		return fmt.Errorf("ip route replace default: %w", err)
@@ -729,15 +738,23 @@ func (r *routeManager) ensureBypass() {
 }
 
 func (r *routeManager) clientMarkRuleArgs(action, table string) []string {
-	return []string{"ip", "rule", action, "fwmark", clientMarkMatch(), "lookup", table}
+	return markRuleArgs(action, clientMarkMatch(), table)
+}
+
+func markRuleArgs(action, mark, table string) []string {
+	return []string{"ip", "rule", action, "fwmark", mark, "lookup", table}
 }
 
 func (r *routeManager) clientBypassPresent(table string) bool {
+	return markRulePresent(clientMarkMatch(), table)
+}
+
+func markRulePresent(mark, table string) bool {
 	out, err := run("ip", "rule", "show")
 	if err != nil {
 		return false
 	}
-	bare := strings.SplitN(clientMarkMatch(), "/", 2)[0]
+	bare := strings.SplitN(mark, "/", 2)[0]
 	for _, line := range strings.Split(out, "\n") {
 		if !tables.RouteLookupMatchesTable(ruleFieldValue(line, "lookup"), table) {
 			continue
@@ -746,11 +763,49 @@ func (r *routeManager) clientBypassPresent(table string) bool {
 			continue
 		}
 		fw := ruleFieldValue(line, "fwmark")
-		if fw == clientMarkMatch() || fw == bare || strings.HasPrefix(fw, bare+"/") {
+		if fw == mark || fw == bare || strings.HasPrefix(fw, bare+"/") {
 			return true
 		}
 	}
 	return false
+}
+
+func (r *routeManager) ensureQueueBypass() {
+	mark := r.queueMarkMatch()
+	if mark == "" {
+		return
+	}
+	tableStr := strconv.Itoa(r.routeTable)
+	announce := !r.queueBypassAdded
+	if !markRulePresent(mark, "main") {
+		args := append(markRuleArgs("add", mark, "main"), "suppress_prefixlength", "0", "priority", strconv.Itoa(queueLocalPrio))
+		if _, err := run(args...); err != nil && announce {
+			log.Warnf("TUN: this iproute2 rejected the rule that lets b4's own connections with mark %s reach your own networks (%v), so they leave by %s instead; install full iproute2 for suppress_prefixlength support", mark, err, r.outIface)
+		}
+	}
+	if !markRulePresent(mark, tableStr) {
+		if _, err := run(append(markRuleArgs("add", mark, tableStr), "priority", strconv.Itoa(queueBypassPrio))...); err != nil {
+			log.Warnf("TUN: failed to add the rule that keeps b4's own connections with mark %s out of %s (%v), so they pass through b4's sets again", mark, r.tunName, err)
+			r.removeQueueBypass()
+			return
+		}
+	}
+	r.queueBypassAdded = true
+	if announce {
+		log.Infof("TUN: b4's own connections with mark %s resolve local destinations first and leave by %s otherwise (ip rule priority %d and %d)", mark, r.outIface, queueLocalPrio, queueBypassPrio)
+	}
+}
+
+func (r *routeManager) removeQueueBypass() {
+	mark := r.queueMarkMatch()
+	for _, table := range []string{"main", strconv.Itoa(r.routeTable)} {
+		for mark != "" {
+			if _, err := run(markRuleArgs("del", mark, table)...); err != nil {
+				break
+			}
+		}
+	}
+	r.queueBypassAdded = false
 }
 
 func (r *routeManager) ensureClientBypass() {
@@ -795,6 +850,7 @@ func (r *routeManager) removeClientBypass() {
 
 func (r *routeManager) ensureDefaultCapture() {
 	r.ensureClientBypass()
+	r.ensureQueueBypass()
 	out, _ := run("ip", "-4", "route", "show", "default")
 	if strings.Contains(out, "dev "+r.tunName) {
 		return
@@ -851,10 +907,13 @@ func (r *routeManager) teardown() {
 	if r.clientBypassAdded {
 		r.removeClientBypass()
 	}
+	if r.queueBypassAdded {
+		r.removeQueueBypass()
+	}
 	if r.reinjectLocalAdded {
 		r.removeReinjectLocalRule()
 	}
-	if r.bypassGuardAdded != [2]bool{} {
+	if r.bypassGuardAdded != [3]bool{} {
 		r.removeBypassGuards()
 	}
 	if r.resolvedCapture != "ports" && r.bypassTableClaimed {

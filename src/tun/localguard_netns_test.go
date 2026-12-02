@@ -195,7 +195,7 @@ func TestNetnsSteeredPacketsForThisDeviceStayLocal(t *testing.T) {
 func bypassRules(show string) []string {
 	var out []string
 	for _, line := range strings.Split(show, "\n") {
-		if strings.Contains(line, "fwmark 0x20000000/0x20000000") || strings.Contains(line, "fwmark 0x10000000/0x10000000") {
+		if strings.Contains(line, "fwmark 0x20000000/0x20000000") || strings.Contains(line, "fwmark 0x10000000/0x10000000") || strings.Contains(line, "fwmark 0x8000/0x8000") {
 			out = append(out, strings.TrimSpace(line))
 		}
 	}
@@ -220,10 +220,11 @@ func TestNetnsWholeDefaultPacketsForThisDeviceStayLocal(t *testing.T) {
 			netnsIP(t, "route", "replace", "default", "via", "192.0.2.254", "dev", "b4up0")
 			t.Cleanup(func() { exec.Command("ip", "route", "del", "default").Run() })
 
-			r := &routeManager{tunName: "b4cap0", outIface: "b4up0", outGateway: "192.0.2.254", routeTable: 97, quit: make(chan struct{})}
+			r := &routeManager{tunName: "b4cap0", outIface: "b4up0", outGateway: "192.0.2.254", routeTable: 97, mark: 0x8000, quit: make(chan struct{})}
 			torn := false
 			tearDown := func() {
 				r.removeClientBypass()
+				r.removeQueueBypass()
 				r.removeReinjectLocalRule()
 				r.removeBypassGuards()
 				r.delFwmarkRule(reinjectMarkMatch(), "97")
@@ -242,11 +243,15 @@ func TestNetnsWholeDefaultPacketsForThisDeviceStayLocal(t *testing.T) {
 			if !r.clientBypassOK.Load() {
 				t.Skip("this ip does not accept suppress_prefixlength")
 			}
+			r.ensureQueueBypass()
 			if err := r.replaceDefaultIntoTun(); err != nil {
 				t.Fatalf("replaceDefaultIntoTun: %v", err)
 			}
 
-			for _, mark := range []string{"0x20000000", "0x10000000"} {
+			if got := netnsRouteGet("198.51.100.7"); !strings.Contains(got, "dev b4cap0") {
+				t.Errorf("a packet with no mark is routed as %q, want it in the capture device b4cap0", got)
+			}
+			for _, mark := range []string{"0x20000000", "0x10000000", "0x8000", "0x14048000"} {
 				for _, dst := range []string{"192.0.2.1", "127.0.0.1"} {
 					if got := netnsRouteGet(dst, "mark", mark); !strings.HasPrefix(got, "local "+dst+" ") {
 						t.Errorf("a packet b4 sends with mark %s to this device's own address %s is routed as %q, want local delivery", mark, dst, got)
@@ -264,13 +269,13 @@ func TestNetnsWholeDefaultPacketsForThisDeviceStayLocal(t *testing.T) {
 					guards = append(guards, line)
 				}
 			}
-			if tc.guard && len(guards) != 2 {
+			if tc.guard && len(guards) != 3 {
 				t.Errorf("rules that look up the local table for b4's bypass marks: %q, want one for each mark", guards)
 			}
 			if !tc.guard && len(guards) != 0 {
 				t.Errorf("rules that look up the local table for b4's bypass marks: %q, the local table already comes first here, so b4 must add none", guards)
 			}
-			for _, g := range bypassGuards() {
+			for _, g := range r.bypassGuards() {
 				if tc.guard && !localGuardPresent(show, g.mark, g.before-1) {
 					t.Errorf("b4 does not recognise the guard it added for mark %s in this ip rule output, so every reconcile would try to add it again:\n%s", g.mark, show)
 				}

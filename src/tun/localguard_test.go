@@ -245,17 +245,19 @@ func TestTheCapturePriorityIgnoresB4sOwnRules(t *testing.T) {
 const (
 	clientGuardAdd   = "ip rule add fwmark 0x20000000/0x20000000 lookup local priority 87"
 	reinjectGuardAdd = "ip rule add fwmark 0x10000000/0x10000000 lookup local priority 98"
+	queueGuardAdd    = "ip rule add fwmark 0x8000/0x8000 lookup local priority 90"
 )
 
 func TestWholeDefaultCaptureAddsTheLocalGuardsBeforeItsBypassRules(t *testing.T) {
 	f := stubRules(t, rosRules)
-	r := &routeManager{tunName: "b4tun0", outIface: "eth0", routeTable: 97}
+	r := &routeManager{tunName: "b4tun0", outIface: "eth0", routeTable: 97, mark: 0x8000}
 	if err := r.setupDefaultCapture(""); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ guard, rules string }{
 		{clientGuardAdd, "ip rule add fwmark 0x20000000/0x20000000 lookup "},
 		{reinjectGuardAdd, "ip rule add fwmark 0x10000000/0x10000000 lookup "},
+		{queueGuardAdd, "ip rule add fwmark 0x8000/0x8000 lookup "},
 	} {
 		guard := f.index(c.guard)
 		if guard < 0 {
@@ -267,7 +269,7 @@ func TestWholeDefaultCaptureAddsTheLocalGuardsBeforeItsBypassRules(t *testing.T)
 			}
 		}
 	}
-	if r.bypassGuardAdded != [2]bool{true, true} {
+	if r.bypassGuardAdded != [3]bool{true, true, true} {
 		t.Error("the guards were added but not recorded, so teardown would leave them")
 	}
 }
@@ -304,7 +306,7 @@ func TestTeardownRemovesTheWholeDefaultLocalGuardsByTheirMarksOnly(t *testing.T)
 	stateFileCandidates = []string{filepath.Join(t.TempDir(), "b4-tun.state")}
 	t.Cleanup(func() { stateFileCandidates = saved })
 	f := stubRules(t, rosRules)
-	r := &routeManager{tunName: "b4tun0", resolvedCapture: "default", routeTable: 97, bypassGuardAdded: [2]bool{true, true}, skipTables: true}
+	r := &routeManager{tunName: "b4tun0", resolvedCapture: "default", routeTable: 97, bypassGuardAdded: [3]bool{true, true}, skipTables: true}
 	r.teardown()
 	for _, mark := range []string{"0x20000000/0x20000000", "0x10000000/0x10000000"} {
 		if f.index("ip rule del fwmark "+mark+" lookup local") < 0 {
@@ -316,7 +318,7 @@ func TestTeardownRemovesTheWholeDefaultLocalGuardsByTheirMarksOnly(t *testing.T)
 			t.Errorf("%q could delete the system's local rule", c)
 		}
 	}
-	if r.bypassGuardAdded != [2]bool{} {
+	if r.bypassGuardAdded != [3]bool{} {
 		t.Error("the guards are still recorded after teardown")
 	}
 }
@@ -344,7 +346,7 @@ func TestEachWholeDefaultLocalGuardWarnsOnceAboutItsOwnFailedAdd(t *testing.T) {
 			r := &routeManager{tunName: "b4tun0", outIface: "eth0", routeTable: 97}
 			r.ensureBypassGuards()
 			r.ensureBypassGuards()
-			for _, g := range bypassGuards() {
+			for _, g := range (&routeManager{}).bypassGuards() {
 				want := 0
 				if slices.Contains(c.failing, strings.Join(localLookupRuleArgs("add", g.mark, g.before-1), " ")) {
 					want = 1
