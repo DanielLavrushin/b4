@@ -140,7 +140,7 @@ IPTABLES[iptables]: KeeneticOS runs its raw table after conntrack (kernel 4.9-nd
 
 ### Трафик доходит до контейнера, но ничего не меняется {#mikrotik-no-effect}
 
-В b4 выключен NAT Masquerade, и ответы сервера идут мимо контейнера. Как его включить, описано в [шаге 8](../install/mikrotik.md#step-8-nat-masquerade).
+В b4 выключен NAT Masquerade, и ответы сервера идут мимо контейнера. Как его включить, описано в [шаге 8](../install/mikrotik.md#step-8-nat-masquerade). В схеме [Сохранение адресов клиентов](../install/mikrotik.md#without-masquerade) ответы в контейнер отправляет правило `mark-routing` для `b4_connections` на WAN, и оно должно быть включено.
 
 ### Дашборд сообщает, что движок NFQUEUE не запустился {#mikrotik-nfqueue}
 

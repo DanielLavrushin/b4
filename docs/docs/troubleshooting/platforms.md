@@ -140,7 +140,7 @@ The commands refer to the names of the [MikroTik setup](../install/mikrotik.md).
 
 ### Traffic reaches the container, but nothing changes {#mikrotik-no-effect}
 
-NAT Masquerade is off in b4, so the server's replies bypass the container. [Step 8](../install/mikrotik.md#step-8-nat-masquerade) turns it on.
+NAT Masquerade is off in b4, so the server's replies bypass the container. [Step 8](../install/mikrotik.md#step-8-nat-masquerade) turns it on. In the layout of [Keeping the clients' addresses](../install/mikrotik.md#without-masquerade), the `mark-routing` rule for `b4_connections` on the WAN sends the replies to the container, and it has to be on.
 
 ### The dashboard reports that the NFQUEUE engine did not start {#mikrotik-nfqueue}
 
