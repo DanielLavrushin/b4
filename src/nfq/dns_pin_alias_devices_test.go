@@ -14,10 +14,12 @@ const pinAliasDeviceMAC = "aa:bb:cc:dd:ee:01"
 func clearDNSPinNotes(t *testing.T) {
 	t.Helper()
 	reset := func() {
-		dnsPinNotesMu.Lock()
-		clear(dnsPinNotes)
-		dnsPinNotesSwept = time.Time{}
-		dnsPinNotesMu.Unlock()
+		for _, s := range []*dnsNoteStore{dnsPinNotes, dnsRefusedQueries} {
+			s.mu.Lock()
+			clear(s.notes)
+			s.swept = time.Time{}
+			s.mu.Unlock()
+		}
 	}
 	reset()
 	t.Cleanup(reset)
@@ -125,9 +127,9 @@ func TestPinNotesStopGrowingWhenFull(t *testing.T) {
 	for i := range dnsPinNoteMax + 10 {
 		noteDNSPinSet(dnsPinNoteKey{ver: IPv4, port: uint16(i), txid: uint16(i >> 16), qtype: 15, name: pinAliasName}, "instagram")
 	}
-	dnsPinNotesMu.Lock()
-	n := len(dnsPinNotes)
-	dnsPinNotesMu.Unlock()
+	dnsPinNotes.mu.Lock()
+	n := len(dnsPinNotes.notes)
+	dnsPinNotes.mu.Unlock()
 	if n != dnsPinNoteMax {
 		t.Fatalf("%d notes, want the cap of %d", n, dnsPinNoteMax)
 	}

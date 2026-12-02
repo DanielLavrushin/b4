@@ -49,6 +49,25 @@ func TestAnIPv6AnswerLosesItsECHKeyWhileIPv6SupportIsOff(t *testing.T) {
 	sent.none(t, 30*time.Millisecond, "b4 sent a packet of its own although it rewrote the answer in place")
 }
 
+func TestAnIPv6AnswerToAHostBeyondTheDefaultRouteKeepsItsECHKeyWhileIPv6SupportIsOff(t *testing.T) {
+	for _, c := range []struct {
+		routes  []string
+		rewrite bool
+		why     string
+	}{
+		{[]string{"0.0.0.0/0", "::/0", "192.168.1.0/24"}, false, "a host the router reaches only through its default route is not served, so its answer goes on unchanged"},
+		{[]string{"0.0.0.0/0", "::/0", "2001:db8::/64"}, true, "a client on a routed subnet is served and loses the key"},
+	} {
+		trustRoutes(t, c.routes...)
+		w := ipv6OffWorker(t, echTestSet("steamdb", true, "steamdb.info"))
+		q := newFakeModQueue()
+		w.dispatch(&verdictCtx{id: 1, q: q}, v6Answer(httpsAnswerWithECH("steamdb.info", dnsTypeHTTPS, "cloudflare-ech.com")))
+		if v := q.now(t); v.verdict != nfqueue.NfAccept || (v.packet != nil) != c.rewrite {
+			t.Fatalf("verdict %d carrying %d bytes for routes %v: %s", v.verdict, len(v.packet), c.routes, c.why)
+		}
+	}
+}
+
 func TestAnIPv6AnswerLosesTheKeyNamingACoverSet(t *testing.T) {
 	w := ipv6OffWorker(t, echTestSet("cloudflare-ech", true, "cloudflare-ech.com"))
 	q := newFakeModQueue()

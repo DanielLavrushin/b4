@@ -926,13 +926,14 @@ type DNSConfig struct {
 }
 
 type DNSSystemConfig struct {
-	TCPDisabled     bool `json:"tcp_disabled"`
-	TCPPort         int  `json:"tcp_port"`
-	QueryTimeoutSec int  `json:"query_timeout_sec"`
-	TCPIdleSec      int  `json:"tcp_idle_sec"`
-	TCPIOSec        int  `json:"tcp_io_sec"`
-	TCPDialSec      int  `json:"tcp_dial_sec"`
-	KeepIPv6Answers bool `json:"keep_ipv6_answers"`
+	TCPDisabled       bool     `json:"tcp_disabled"`
+	TCPPort           int      `json:"tcp_port"`
+	QueryTimeoutSec   int      `json:"query_timeout_sec"`
+	TCPIdleSec        int      `json:"tcp_idle_sec"`
+	TCPIOSec          int      `json:"tcp_io_sec"`
+	TCPDialSec        int      `json:"tcp_dial_sec"`
+	KeepIPv6Answers   bool     `json:"keep_ipv6_answers"`
+	TrustedInterfaces []string `json:"trusted_interfaces"`
 }
 
 type DuplicateConfig struct {

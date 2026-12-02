@@ -1,7 +1,7 @@
 ---
 sidebar_position: 50
 title: How b4 handles DNS
-description: What b4 intercepts and how, the steps of a matched query, copied requests on KeeneticOS and older kernels, and the log lines about them.
+description: What b4 intercepts and how, which clients it serves, the steps of a matched query, copied requests on KeeneticOS and older kernels, and the log lines about them.
 ---
 
 b4 intercepts DNS on port 53 and answers the names its sets target. The options and how to check them are in [DNS for sets](../dns.md). What follows is the mechanism behind them, for integrators and for debugging.
@@ -11,7 +11,7 @@ b4 intercepts DNS on port 53 and answers the names its sets target. The options 
 | Transport | How it reaches b4 | When |
 | --- | --- | --- |
 | UDP port 53 | Queue rules in `PREROUTING` and `OUTPUT`: requests (`dport 53`) from the raw table, ahead of conntrack (priority -300 on nftables), and replies (`sport 53`) from the mangle table. The exceptions are under [Requests and conntrack](#requests-and-conntrack) | Always, while b4 is running |
-| TCP port 53 | A `nat` `REDIRECT` to a local listener, **Listener port** 5453 by default. TCP to a link-local IPv6 address (`fe80::/10`) is left alone | While an enabled set has **Enable DNS Redirect** on with at least one resolver, or **Remove ECH keys from DNS answers** on, and **Intercept DNS over TCP** is on |
+| TCP port 53 | A `nat` `REDIRECT` to a local listener, **Listener port** 5453 by default. With interfaces selected in **Trusted DNS interfaces**, only TCP arriving on them and the router's own queries are redirected. TCP to a link-local IPv6 address (`fe80::/10`) is left alone | While an enabled set has **Enable DNS Redirect** on with at least one resolver, or **Remove ECH keys from DNS answers** on, and **Intercept DNS over TCP** is on |
 
 Both cover traffic forwarded from the network and the queries the router makes for itself. The queries b4 sends on a client's behalf, and its lookups through a set's resolver, carry the [queue mark](../guides/marks.md#the-queue-mark). The rules skip packets that carry it, so such a query never re-enters the queue. Lookups b4 makes through the router's own resolver carry no mark.
 
@@ -57,6 +57,21 @@ Where b4 takes the requests therefore depends on the firewall, the kernel and th
 | iptables on KeeneticOS, older kernel | Copied with NFLOG. Where NFLOG is missing, held in mangle with a warning |
 
 Wherever requests are held in mangle on an older kernel, the second of two simultaneous requests can be lost as described above.
+
+## Which clients b4 serves {#which-clients-b4-serves}
+
+b4 checks each DNS query, each DNS answer over UDP and each DNS over TCP connection against **Trusted DNS interfaces** before any set handling. It always serves the router's own queries, queries from one of the router's addresses and queries that arrive on loopback.
+
+| Trusted DNS interfaces | Clients b4 serves |
+| --- | --- |
+| None selected | Clients the main routing table reaches through a route of `/8` or longer for IPv4, or `/16` or longer for IPv6: connected subnets, static routes and routes from a routing daemon such as bird |
+| One or more selected | Clients whose queries arrive on a selected interface |
+
+With none selected, b4 does not serve a client the router reaches only through the default route, or through no route. Routes shorter than `/8` for IPv4, or `/16` for IPv6, count as default routes: the halves a VPN client installs in place of its default route, such as `0.0.0.0/1` and `128.0.0.0/1`, do not make internet hosts local. Unreachable, blackhole and prohibit routes do not count. b4 reads only the main table. A client the router reaches through another routing table, such as a Tailscale client, is not served either. Where b4 runs behind another router, as in a MikroTik container, the clients on subnets it reaches only through its default route are not served. Selecting the interface such clients arrive on serves them. When b4 cannot read the routes, or the table has no routes for the client's address family, it serves every client. Hosts on the provider's own subnet, and networks the provider routes to the router, count as local until the LAN interfaces are selected.
+
+With interfaces selected, b4 takes the interface of a UDP answer from the router's route to its client. Where b4 cannot tell the interface, it applies the routing table rule even with interfaces selected. This is the case for UDP queries that reach b4 through the TUN engine, for a UDP answer whose route b4 cannot look up, and for a redirected TCP connection to an address that several interfaces carry.
+
+A UDP query from a client b4 does not serve, and a UDP answer to one, go on unchanged: the query to the resolver it was sent to, the answer to the client, with no set handling and no ECH key removal. A redirected TCP connection from such a client is closed without an answer, and b4 opens no connection to a resolver for it. With interfaces selected, a connection to the listener port that b4 did not redirect is closed as well, unless it comes from the router. On an open connection b4 checks the client at every query, so after a change to the list the connection closes at its next query once its client no longer qualifies. A connection b4 passes through unchanged, such as a zone transfer, is not checked again. With interfaces selected, b4 redirects TCP port 53 only on them. The router's own queries over TCP are redirected either way.
 
 ## How a set handles a query {#how-a-set-handles-a-query}
 
@@ -171,7 +186,7 @@ A URL that names its server by IP address needs no lookup. A pin for the host na
 
 In a zone signed with DNSSEC, such as `steamdb.info` (`cloudflare-ech.com` is not signed), an HTTPS answer without its key no longer matches its signature. A resolver that validates DNSSEC rejects it as bogus and asks the zone's other servers. BIND answers the HTTPS query with SERVFAIL once none of them gives an answer that validates. The device then gets no key, and A and AAAA answers are not affected.
 
-When the resolver reaches one of the zone's servers on a path b4 does not process, it gets the original answer there and validates it. It then hands the key to every device that asks it, until the record expires. Such paths are DNS over TLS or HTTPS to an upstream, an interface left out of **Capture Interfaces**, and TCP while **Intercept DNS over TCP** is off. A resolver on the b4 host itself sends its answers to devices through b4 as well, and b4 removes the key from them after the resolver has validated them.
+When the resolver reaches one of the zone's servers on a path b4 does not process, it gets the original answer there and validates it. It then hands the key to every device that asks it, until the record expires. Such paths are DNS over TLS or HTTPS to an upstream, an interface left out of **Capture Interfaces**, TCP while **Intercept DNS over TCP** is off, and TCP from an interface left out of **Trusted DNS interfaces** while interfaces are selected there. A resolver on the b4 host itself sends its answers to devices through b4 as well, and b4 removes the key from them after the resolver has validated them.
 
 ## Lookups b4 makes itself {#lookups-b4-makes-itself}
 

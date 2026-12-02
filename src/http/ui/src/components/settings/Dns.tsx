@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Box, Typography } from "@mui/material";
+import { Box, FormHelperText, Typography } from "@mui/material";
 import { DnsIcon } from "@b4.icons";
 import {
   B4FormGroup,
@@ -7,6 +7,7 @@ import {
   B4NumberField,
   B4Section,
   B4Switch,
+  InterfaceChips,
 } from "@b4.elements";
 import { B4Config } from "@models/config";
 
@@ -25,12 +26,17 @@ const DEFAULTS = {
   tcp_idle_sec: 30,
   tcp_io_sec: 10,
   tcp_dial_sec: 5,
+  trusted_interfaces: [] as string[],
 };
 
 export const DnsSettings = ({ config, onChange }: DnsSettingsProps) => {
   const { t } = useTranslation();
   const dns = { ...DEFAULTS, ...(config.system.dns ?? {}) };
   const tcpOn = !dns.tcp_disabled;
+  const trustedInterfaces = dns.trusted_interfaces;
+  const availableTrustedInterfaces = (config.available_ifaces ?? []).filter(
+    (iface) => /^[A-Za-z0-9._-]{1,15}$/.test(iface) && iface !== "." && iface !== "..",
+  );
 
   return (
     <B4Section
@@ -48,6 +54,33 @@ export const DnsSettings = ({ config, onChange }: DnsSettingsProps) => {
           learnMore="dns#copied-requests"
         />
       </Box>
+
+      <B4FormGroup
+        label={t("settings.Dns.trustedInterfaces")}
+        aiTopic="system.dns.trusted_interfaces"
+        columns={1}
+      >
+        <Box>
+          <InterfaceChips
+            available={availableTrustedInterfaces}
+            selected={trustedInterfaces}
+            disabled={false}
+            onToggle={(iface) =>
+              onChange(
+                "system.dns.trusted_interfaces",
+                trustedInterfaces.includes(iface)
+                  ? trustedInterfaces.filter((name) => name !== iface)
+                  : [...trustedInterfaces, iface],
+              )
+            }
+            path="system.dns.trusted_interfaces"
+            details={config.iface_details}
+          />
+          <FormHelperText sx={{ color: "text.secondary", m: 0, mt: 0.75 }}>
+            {t("settings.Dns.trustedInterfacesHelp")}
+          </FormHelperText>
+        </Box>
+      </B4FormGroup>
 
       <B4FormGroup label={t("settings.Dns.tcpGroup")} columns={2}>
         <B4Switch
