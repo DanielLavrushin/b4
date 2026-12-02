@@ -202,6 +202,25 @@ func TestAHeldHelloThatDropsAHintGetsTheLearnedSetLikeAWholeOne(t *testing.T) {
 	}
 }
 
+func TestAHeldHelloKeepsAnAddressLearnedWhileItWaited(t *testing.T) {
+	staggerReplays(t, 0)
+	set := newFakingSet(false)
+	w, sent := orderedWorker(t, &set)
+	fake := sock.GetPayload(&set.Faking)
+	hello := helloWithLateSNI("other.example.com")
+	order := &orderLog{}
+	q := orderedVerdicts{order}
+
+	queueTo(w, q, 1, makeV4TCPPacket(hello[:earlyCut], splitSeq))
+	w.matcher.Load().(*sni.SuffixSet).LearnIPToDomain(net.ParseIP("1.2.3.4"), "i.ytimg.com", &set)
+	queueTo(w, q, 2, makeV4TCPPacket(hello[earlyCut:], splitSeq+earlyCut))
+	pkts := sent()
+	if got := fakeHelloSeqs(pkts, fake); !slices.Equal(got, []uint32{splitSeq, splitSeq + earlyCut}) {
+		t.Fatalf("fake hellos at %v, verdicts %v, want %d and %d: the held segment 1 leaves with segment 2, so the learned set fakes the hello as it would a whole one", got, order.list(), splitSeq, splitSeq+earlyCut)
+	}
+	coversOnce(t, realSegments(pkts, fake), splitSeq, hello)
+}
+
 func sendsASplitClientHelloInSequenceOrder(t *testing.T, seg1, seg2 []byte) {
 	cases := []struct {
 		name   string
