@@ -340,8 +340,8 @@ func routeInstallProxyRule(be routeBackend, cfg *config.Config, set *config.SetC
 	if st.table <= 0 {
 		return fmt.Errorf("no free routing table for transparent proxying")
 	}
-	if st.udpPorts != "" && len(sources) == 0 && !routeSetDeviceGate(cfg, set).isWhitelist() {
-		return fmt.Errorf("the set routes UDP by port, yet no source interface and no source device limits it; without one its rule would take replies and connections that come in from the uplink, so nothing is installed")
+	if st.udpPorts != "" && len(sources) == 0 && !routeSetDeviceGate(cfg, set).isWhitelist() && !set.HasSourceIPs() {
+		return fmt.Errorf("the set routes UDP by port, yet no source interface, no source device and no source IP address limits it; without one its rule would take replies and connections that come in from the uplink, so nothing is installed")
 	}
 	if be.name() == backendNFTables {
 		proxyNftPreflight()
@@ -383,6 +383,9 @@ func routeInstallProxyRule(be routeBackend, cfg *config.Config, set *config.SetC
 		if err := be.ensureIPSet(st.setV6, true); err != nil {
 			return err
 		}
+	}
+	if err := routePrepareSourceIPs(be, cfg, set); err != nil {
+		return err
 	}
 
 	appended = true
@@ -496,10 +499,10 @@ func routeInstallProxyRule(be routeBackend, cfg *config.Config, set *config.SetC
 	addProxyInputAccept(be, st.mark)
 
 	if sourceScoped {
-		log.Infof("Routing [%s]: set '%s' is limited to source devices or interfaces, so traffic the router itself originates keeps using the normal route", be.name(), set.Name)
+		log.Infof("Routing [%s]: set '%s' is limited to source IP addresses, devices or interfaces, so traffic the router itself originates keeps using the normal route", be.name(), set.Name)
 	}
 	if st.udpPorts != "" {
-		log.Infof("Routing [%s]: set '%s' has no destination target and routes by UDP port: the UDP its source devices or interfaces send to ports %s goes through the upstream whatever the address, %s",
+		log.Infof("Routing [%s]: set '%s' has no destination target and routes by UDP port: the UDP its source IP addresses, devices or interfaces send to ports %s goes through the upstream whatever the address, %s",
 			be.name(), set.Name, st.udpPorts, proxyUDPPortFamilies(cfg))
 	}
 

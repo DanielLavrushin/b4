@@ -1,7 +1,6 @@
 package tables
 
 import (
-	"net/netip"
 	"strings"
 	"testing"
 
@@ -25,35 +24,38 @@ func sourceRuleConfig(t *testing.T) (*config.Config, *config.SetConfig) {
 
 func TestSourceIPRoutingGuardsBothBackendsAndFamilies(t *testing.T) {
 	cfg, set := sourceRuleConfig(t)
+	stubBinaries(t, backendIPTables, backendIP6Tables, backendIPTablesLegacy, backendIP6TablesLegacy)
+	s4, s6 := routeBuildSourceSetNames(set.Id)
 	for _, backend := range []routeBackend{&routeIptBackend{}, &routeIptBackend{legacy: true}, &routeNftBackend{}} {
 		rules := captureRules(t, func() {
 			if err := routeSourceIPGuard(backend, cfg, set, "source_pre", "mangle"); err != nil {
 				t.Fatal(err)
 			}
 		})
-		for _, c := range []struct {
-			ip      string
-			blocked bool
-		}{{"192.0.2.1", false}, {"192.0.3.1", true}, {"2001:db8::1", false}, {"2001:db9::1", true}} {
-			addr := netip.MustParseAddr(c.ip)
-			blocked := false
-			for _, rule := range rules {
-				for _, arg := range rule {
-					if prefix, err := netip.ParsePrefix(arg); err == nil {
-						blocked = blocked || prefix.Contains(addr)
-					}
-				}
-				if !strings.Contains(strings.Join(rule, " "), "return") && !strings.Contains(strings.Join(rule, " "), "RETURN") {
-					t.Fatalf("guard is not a return: %v", rule)
-				}
+		want := []string{
+			"nft add rule inet " + routeNftTable + " source_pre ip saddr != @" + s4 + " return",
+			"nft add rule inet " + routeNftTable + " source_pre ip6 saddr != @" + s6 + " return",
+		}
+		if backend.name() != backendNFTables {
+			legacy := isLegacyIptBackend(backend)
+			want = []string{
+				iptCmdFor(false, legacy) + " -w -t mangle -A source_pre -m set ! --match-set " + s4 + " src -j RETURN",
+				iptCmdFor(true, legacy) + " -w -t mangle -A source_pre -m set ! --match-set " + s6 + " src -j RETURN",
 			}
-			if blocked != c.blocked {
-				t.Errorf("%s %s: blocked %v", backend.name(), c.ip, blocked)
-			}
+		}
+		var got []string
+		for _, rule := range rules {
+			got = append(got, strings.Join(rule, " "))
+		}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("%s emitted\n  %s\nwant\n  %s", backend.name(), strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 		}
 	}
 	before := buildRouteState(cfg, set)
 	set.Targets.SourceIPs = []string{"198.51.100.0/24"}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
 	after := buildRouteState(cfg, set)
 	if routeStateSameConfig(before, after) {
 		t.Fatal("source change skipped routing rebuild")
@@ -71,19 +73,6 @@ func TestSourceIPRoutingGuardFailureAndEmptySelector(t *testing.T) {
 	set.Targets.SourceIPs = nil
 	if err := routeSourceIPGuard(&routeNftBackend{}, cfg, set, "source_pre", "mangle"); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestSourceIPGuardListingsPreserveIPv6MappedPrefixes(t *testing.T) {
-	prefix := netip.MustParsePrefix("::ffff:0:0/96")
-	nft := routeNftSourceGuards("chain source_pre {\nip6 saddr ::ffff:0.0.0.0/96 return\n}")
-	ipt := routeIptSourceGuards(parseIptDump("Chain source_pre (1 references)\n0 0 RETURN all * * ::ffff:0.0.0.0/96 ::/0\n"))
-	if !nft["source_pre"][prefix] || !ipt["source_pre"][prefix] {
-		t.Fatal("an emitted IPv6 guard was interpreted as an IPv4 rule")
-	}
-	conditional := routeIptSourceGuards(parseIptDump("Chain source_pre (1 references)\n0 0 RETURN all -- * * 0.0.0.0/0 0.0.0.0/0 mark match 0x8000/0x8000\n"))
-	if conditional["source_pre"][netip.MustParsePrefix("0.0.0.0/0")] {
-		t.Fatal("a mark bypass was mistaken for a source guard")
 	}
 }
 

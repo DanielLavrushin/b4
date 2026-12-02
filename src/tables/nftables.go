@@ -833,12 +833,12 @@ func (n *NFTablesManager) ApplyMSSClamp() error {
 			return nil
 		}
 		emitIn := func(chain, family, addrFamily, setName string, src *config.DeviceMatch) error {
+			if len(e.ExcludedMACs) > 0 {
+				return nil
+			}
 			args := []string{"meta", "nfproto", family}
 			if src != nil {
 				args = append(args, nftReplyMatchArgs(*src)...)
-			}
-			for _, mac := range e.ExcludedMACs {
-				args = append(args, "ether", "daddr", "!=", mac)
 			}
 			if setName != "" {
 				args = append(args, addrFamily, "saddr", "@"+setName)

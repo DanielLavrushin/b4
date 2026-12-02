@@ -24,6 +24,9 @@ func routeEnsureBlockRule(be routeBackend, cfg *config.Config, set *config.SetCo
 			return err
 		}
 	}
+	if err := routePrepareSourceIPs(be, cfg, set); err != nil {
+		return err
+	}
 
 	gate := routeSetDeviceGate(cfg, set)
 	routeWarnDeviceGate(set.Name, gate)

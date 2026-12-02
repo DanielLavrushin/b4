@@ -42,7 +42,7 @@ func familyForgetGatewayWarnings() {
 func familyResetGlobals(t *testing.T) {
 	t.Helper()
 	engine, cache, auto, refreshed := routeEngine, routeRuleCache, routeIfaceAuto, routeRefreshedAt
-	collected := routeCollectedApplied
+	collected, sourceIPs := routeCollectedApplied, routeSourceIPApplied
 	routeCollectedConnmarkMu.Lock()
 	connmark := routeCollectedConnmarkProbed
 	routeCollectedConnmarkMu.Unlock()
@@ -64,7 +64,7 @@ func familyResetGlobals(t *testing.T) {
 		routeRuleCache = cache
 		routeIfaceAuto = auto
 		routeRefreshedAt = refreshed
-		routeCollectedApplied = collected
+		routeCollectedApplied, routeSourceIPApplied = collected, sourceIPs
 		routeForgetCollectedConnmark()
 		routeCollectedConnmarkMu.Lock()
 		routeCollectedConnmarkProbed = connmark
@@ -92,6 +92,7 @@ func familyResetGlobals(t *testing.T) {
 	routeIfaceAuto = make(map[string]routeState)
 	routeRefreshedAt = make(map[string]time.Time)
 	routeCollectedApplied = make(map[string]map[string][]string)
+	routeSourceIPApplied = make(map[string]map[string][]string)
 	routeForgetCollectedConnmark()
 	runLogged = func(op string, args ...string) bool { return true }
 	routeDelRuleLoop = func(ipv6 bool, mark, table string) {}

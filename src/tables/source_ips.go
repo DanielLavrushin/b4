@@ -2,34 +2,198 @@ package tables
 
 import (
 	"fmt"
-	"net/netip"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/log"
 )
 
-func routeSourceIPGuard(be routeBackend, cfg *config.Config, set *config.SetConfig, chain, table string) error {
+var routeSourceIPApplied = make(map[string]map[string][]string)
+
+type routeSourceGuard struct {
+	v6  bool
+	set string
+}
+
+func routeBuildSourceSetNames(setID string) (string, string) {
+	s := routeSanitizeSetID(setID)
+	return "b4r_" + s + "_s4", "b4r_" + s + "_s6"
+}
+
+func routeSourceIPKey(set *config.SetConfig) string {
+	if !set.HasSourceIPs() {
+		return ""
+	}
+	return fmt.Sprint(set.SourceIPPrefixes())
+}
+
+func routeSourceIPEntries(set *config.SetConfig, v6 bool) []string {
+	var entries []string
+	for _, prefix := range set.SourceIPPrefixes() {
+		if prefix.Addr().Is6() == v6 {
+			entries = append(entries, prefix.String())
+		}
+	}
+	return expandZeroPrefix(entries)
+}
+
+func routeSourceGuards(set *config.SetConfig, ipv4, ipv6 bool) []routeSourceGuard {
 	if !set.HasSourceIPs() {
 		return nil
 	}
-	prefixes := set.SourceIPExclusions()
-	if len(set.SourceIPPrefixes()) == 0 {
-		prefixes = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0")}
-	}
-	for _, prefix := range prefixes {
-		v6 := prefix.Addr().Is6()
-		if !cfg.IPFamilyEnabled(v6) {
+	s4, s6 := routeBuildSourceSetNames(set.Id)
+	var guards []routeSourceGuard
+	for _, g := range []struct {
+		guard   routeSourceGuard
+		enabled bool
+	}{{routeSourceGuard{false, s4}, ipv4}, {routeSourceGuard{true, s6}, ipv6}} {
+		if !g.enabled {
 			continue
 		}
+		if len(routeSourceIPEntries(set, g.guard.v6)) == 0 {
+			g.guard.set = ""
+		}
+		guards = append(guards, g.guard)
+	}
+	return guards
+}
+
+func (g routeSourceGuard) nftRule() string {
+	switch {
+	case g.set == "" && g.v6:
+		return "meta nfproto ipv6 return"
+	case g.set == "":
+		return "meta nfproto ipv4 return"
+	case g.v6:
+		return "ip6 saddr != @" + g.set + " return"
+	}
+	return "ip saddr != @" + g.set + " return"
+}
+
+func (g routeSourceGuard) iptArgs() []string {
+	if g.set == "" {
+		return []string{"-j", "RETURN"}
+	}
+	return []string{"-m", "set", "!", "--match-set", g.set, "src", "-j", "RETURN"}
+}
+
+func (g routeSourceGuard) iptListed(line string) bool {
+	fields := strings.Fields(line)
+	n := len(fields)
+	if n < 8 || fields[2] != "RETURN" {
+		return false
+	}
+	if g.set == "" {
+		return n <= 9 && (fields[3] == "all" || fields[3] == "0") && fields[n-4] == "*" && fields[n-3] == "*" &&
+			routeAnyAddress(fields[n-2]) && routeAnyAddress(fields[n-1])
+	}
+	for i := 3; i+3 < n; i++ {
+		if fields[i] == "!" && fields[i+1] == "match-set" && fields[i+2] == g.set && fields[i+3] == "src" {
+			return true
+		}
+	}
+	return false
+}
+
+func routeAnyAddress(field string) bool {
+	return field == "0.0.0.0/0" || field == "::/0"
+}
+
+func routePrepareSourceIPs(be routeBackend, cfg *config.Config, set *config.SetConfig) error {
+	applied := routeSourceIPApplied[set.Id]
+	if applied == nil {
+		applied = make(map[string][]string, 2)
+	}
+	defer func() {
+		if len(applied) == 0 {
+			delete(routeSourceIPApplied, set.Id)
+		} else {
+			routeSourceIPApplied[set.Id] = applied
+		}
+	}()
+	for _, guard := range routeSourceGuards(set, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled) {
+		if guard.set == "" {
+			continue
+		}
+		entries := routeSourceIPEntries(set, guard.v6)
+		if err := be.ensureIPSet(guard.set, guard.v6); err != nil {
+			return err
+		}
+		prev := applied[guard.set]
+		if err := routeFillSourceSet(be, guard.set, prev, entries); err != nil {
+			applied[guard.set] = append(slices.Clone(entries), routeEntriesGone(prev, entries)...)
+			return fmt.Errorf("load the source IP addresses of set %q into %s: %w", set.Name, guard.set, err)
+		}
+		applied[guard.set] = entries
+	}
+	return nil
+}
+
+func routeFillSourceSet(be routeBackend, name string, prev, entries []string) error {
+	if be.name() == backendNFTables && !slices.Equal(prev, entries) {
+		_, err := runNftStdin("flush set inet " + routeNftTable + " " + name + "\n" + routeNftElementScript("add", name, entries))
+		if err == nil {
+			return nil
+		}
+		log.Tracef("routing: replacing the elements of %s in one script failed (%s), flushing and refilling it", name, routeNftScriptError(err))
+		be.flushIPSet(name)
+	}
+	if failed := be.addElements(name, entries, 0); len(failed) > 0 {
+		return fmt.Errorf("%d of %d prefixes refused (%s)", len(failed), len(entries), strings.Join(failed, ", "))
+	}
+	gone := routeEntriesGone(prev, entries)
+	if be.name() == backendNFTables || len(gone) == 0 {
+		return nil
+	}
+	if stuck := be.delElements(name, gone); len(stuck) > 0 {
+		return fmt.Errorf("removed prefixes stayed in the set (%s)", strings.Join(stuck, ", "))
+	}
+	return nil
+}
+
+func routeRetireSourceIPSets(be routeBackend, cfg *config.Config, set *config.SetConfig) {
+	applied := routeSourceIPApplied[set.Id]
+	if len(applied) == 0 {
+		return
+	}
+	wanted := make(map[string]bool, 2)
+	for _, guard := range routeSourceGuards(set, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled) {
+		wanted[guard.set] = true
+	}
+	for _, name := range slices.Sorted(maps.Keys(applied)) {
+		if wanted[name] {
+			continue
+		}
+		be.flushIPSet(name)
+		be.destroyIPSet(name)
+		delete(applied, name)
+	}
+	if len(applied) == 0 {
+		delete(routeSourceIPApplied, set.Id)
+	}
+}
+
+func routeDropSourceIPSets(be routeBackend, setID string) {
+	for _, name := range slices.Sorted(maps.Keys(routeSourceIPApplied[setID])) {
+		be.flushIPSet(name)
+		be.destroyIPSet(name)
+	}
+	delete(routeSourceIPApplied, setID)
+}
+
+func routeSourceIPGuard(be routeBackend, cfg *config.Config, set *config.SetConfig, chain, table string) error {
+	for _, guard := range routeSourceGuards(set, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled) {
 		var args []string
 		if be.name() == backendNFTables {
-			family := "ip"
-			if v6 {
-				family = "ip6"
-			}
-			args = []string{"nft", "add", "rule", "inet", routeNftTable, chain, family, "saddr", prefix.String(), "return"}
+			args = append([]string{"nft", "add", "rule", "inet", routeNftTable, chain}, strings.Fields(guard.nftRule())...)
 		} else {
-			args = []string{iptCmdFor(v6, isLegacyIptBackend(be)), "-w", "-t", table, "-A", chain, "-s", prefix.String(), "-j", "RETURN"}
+			cmd := iptCmdFor(guard.v6, isLegacyIptBackend(be))
+			if !hasBinary(cmd) {
+				continue
+			}
+			args = append([]string{cmd, "-w", "-t", table, "-A", chain}, guard.iptArgs()...)
 		}
 		if !runLogged("routing: source IP guard "+chain, args...) {
 			return fmt.Errorf("install source IP restriction for set %q in %s", set.Name, chain)
@@ -48,18 +212,34 @@ func routeSourceGuardChains(st routeState, table string) []string {
 	return chains
 }
 
-func routeSourceGuardsPresent(cfg *config.Config, st routeState, table string, v6 *bool, observed map[string]map[netip.Prefix]bool) bool {
-	set := cfg.GetSetById(st.setID)
-	if !set.HasSourceIPs() {
+func routeNftChainRules(out string) map[string]map[string]bool {
+	rules := make(map[string]map[string]bool)
+	chain := ""
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(line, "chain "):
+			chain = strings.TrimSpace(strings.TrimSuffix(line[len("chain "):], "{"))
+			rules[chain] = make(map[string]bool)
+		case line == "}":
+			chain = ""
+		case chain != "":
+			rules[chain][line] = true
+		}
+	}
+	return rules
+}
+
+func routeNftSourceGuardsPresent(cfg *config.Config, st routeState, rules func() map[string]map[string]bool) bool {
+	guards := routeSourceGuards(st.set, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled)
+	if len(guards) == 0 {
 		return true
 	}
-	for _, chain := range routeSourceGuardChains(st, table) {
-		for _, prefix := range set.SourceIPExclusions() {
-			family := prefix.Addr().Is6()
-			if !cfg.IPFamilyEnabled(family) || v6 != nil && *v6 != family {
-				continue
-			}
-			if !observed[chain][prefix] {
+	listed := rules()
+	for _, chain := range routeSourceGuardChains(st, "") {
+		for _, guard := range guards {
+			if !listed[chain][guard.nftRule()] {
+				log.Tracef("Routing: chain %s lost its source IP guard %q", chain, guard.nftRule())
 				return false
 			}
 		}
@@ -67,66 +247,17 @@ func routeSourceGuardsPresent(cfg *config.Config, st routeState, table string, v
 	return true
 }
 
-func routeIptSourceGuards(chains map[string]iptChainInfo) map[string]map[netip.Prefix]bool {
-	observed := make(map[string]map[netip.Prefix]bool)
-	for name, chain := range chains {
-		for _, line := range chain.rules {
-			fields := strings.Fields(line)
-			if len(fields) < 8 || len(fields) > 9 || fields[2] != "RETURN" || fields[3] != "all" || fields[len(fields)-4] != "*" || fields[len(fields)-3] != "*" {
-				continue
-			}
-			prefix, err := parseSourceGuardPrefix(fields[len(fields)-2])
-			if err != nil {
-				continue
-			}
-			destination, err := parseSourceGuardPrefix(fields[len(fields)-1])
-			if err != nil || destination.Bits() != 0 {
-				continue
-			}
-			if observed[name] == nil {
-				observed[name] = make(map[netip.Prefix]bool)
-			}
-			observed[name][prefix] = true
-		}
-	}
-	return observed
-}
-
-func routeNftSourceGuards(out string) map[string]map[netip.Prefix]bool {
-	observed := make(map[string]map[netip.Prefix]bool)
-	chain := ""
-	for _, line := range strings.Split(out, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) >= 2 && fields[0] == "chain" {
-			chain = fields[1]
+func routeIptSourceGuardsPresent(cfg *config.Config, st routeState, table string, v6 bool, chains map[string]iptChainInfo) bool {
+	for _, guard := range routeSourceGuards(st.set, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled) {
+		if guard.v6 != v6 {
 			continue
 		}
-		if strings.TrimSpace(line) == "}" {
-			chain = ""
+		for _, chain := range routeSourceGuardChains(st, table) {
+			if !slices.ContainsFunc(chains[chain].rules, guard.iptListed) {
+				log.Tracef("Routing: chain %s lost its source IP guard on %v", chain, guard.iptArgs())
+				return false
+			}
 		}
-		if chain == "" || len(fields) < 4 || fields[1] != "saddr" || fields[3] != "return" {
-			continue
-		}
-		prefix, err := parseSourceGuardPrefix(fields[2])
-		if err != nil {
-			continue
-		}
-		if observed[chain] == nil {
-			observed[chain] = make(map[netip.Prefix]bool)
-		}
-		observed[chain][prefix] = true
 	}
-	return observed
-}
-
-func parseSourceGuardPrefix(raw string) (netip.Prefix, error) {
-	if strings.Contains(raw, "/") {
-		prefix, err := netip.ParsePrefix(raw)
-		return prefix.Masked(), err
-	}
-	addr, err := netip.ParseAddr(raw)
-	if err != nil {
-		return netip.Prefix{}, err
-	}
-	return netip.PrefixFrom(addr, addr.BitLen()), nil
+	return true
 }

@@ -12,7 +12,7 @@ import (
 )
 
 func TestNetnsSourceIPGuardsSelectOriginalClients(t *testing.T) {
-	netnsRequireNft(t)
+	netnsRequire(t)
 	netnsRun(t, "ip", "link", "set", "lo", "up")
 	for _, key := range []string{"net.ipv6.conf.all.disable_ipv6=0", "net.ipv6.conf.lo.disable_ipv6=0"} {
 		netnsRun(t, "sysctl", "-w", key)
@@ -28,10 +28,13 @@ func TestNetnsSourceIPGuardsSelectOriginalClients(t *testing.T) {
 	}
 	for _, backend := range []routeBackend{&routeNftBackend{}, &routeIptBackend{}, &routeIptBackend{legacy: true}} {
 		t.Run(backend.name(), func(t *testing.T) {
+			if backend.name() == backendNFTables && !hasBinary("nft") {
+				t.Skip("nft is not installed")
+			}
 			if backend.name() == backendIPTablesLegacy {
 				setDSCPLegacyLock(t)
 			}
-			for _, deviceMode := range []string{"none", "include", "exclude", "ipv4-only"} {
+			for _, deviceMode := range []string{"none", "include", "exclude", "ipv4-only", "several-prefixes"} {
 				t.Run(deviceMode, func(t *testing.T) { sourceIPDatagrams(t, backend, clients, deviceMode) })
 			}
 		})
@@ -41,12 +44,16 @@ func TestNetnsSourceIPGuardsSelectOriginalClients(t *testing.T) {
 func sourceIPDatagrams(t *testing.T, backend routeBackend, clients []string, deviceMode string) {
 	t.Helper()
 	cfg, set := sourceRuleConfig(t)
-	if deviceMode == "ipv4-only" {
+	switch deviceMode {
+	case "ipv4-only":
 		set.Targets.SourceIPs = set.Targets.SourceIPs[:1]
-		if err := cfg.Validate(); err != nil {
-			t.Fatal(err)
-		}
+	case "several-prefixes":
+		set.Targets.SourceIPs = []string{"203.0.113.0/24", "192.0.2.0/24", "2001:db8:1::/64", "2001:db8::/64"}
 	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { routeDropSourceIPSets(backend, set.Id) })
 	if deviceMode == "include" || deviceMode == "exclude" {
 		set.Targets.SourceDevices = []string{"02:00:00:00:00:01"}
 		set.Targets.SourceDevicesExclude = deviceMode == "exclude"
@@ -79,6 +86,9 @@ func sourceIPDatagrams(t *testing.T, backend routeBackend, clients []string, dev
 			})
 			iptEmitGatedJump(cmd, "mangle", "OUTPUT", chain, false, gate)
 		}
+	}
+	if err := routePrepareSourceIPs(backend, cfg, set); err != nil {
+		t.Fatal(err)
 	}
 	if err := routeSourceIPGuard(backend, cfg, set, chain, "mangle"); err != nil {
 		t.Fatal(err)
@@ -142,9 +152,13 @@ func sourceIPDatagrams(t *testing.T, backend routeBackend, clients []string, dev
 		if !strings.Contains(out, "counter packets 1 ") {
 			t.Fatalf("no source-selected packet counted:\n%s", out)
 		}
-		st := routeState{setID: set.Id, mode: config.RoutingModeBlock, chainPre: chain}
-		if !routeSourceGuardsPresent(cfg, st, "", nil, routeNftSourceGuards(out)) {
-			t.Fatal("monitor does not recognize emitted source guards")
+		table, err := routeNftListRouteTable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		st := routeState{setID: set.Id, mode: config.RoutingModeBlock, chainPre: chain, set: set}
+		if !routeNftSourceGuardsPresent(cfg, st, func() map[string]map[string]bool { return routeNftChainRules(table) }) {
+			t.Fatalf("monitor does not recognize emitted source guards:\n%s", table)
 		}
 	} else {
 		for _, v6 := range []bool{false, true} {
@@ -152,8 +166,8 @@ func sourceIPDatagrams(t *testing.T, backend routeBackend, clients []string, dev
 				continue
 			}
 			out := netnsRun(t, iptCmdFor(v6, isLegacyIptBackend(backend)), "-w", "-t", "mangle", "-L", chain, "-n", "-v", "-x")
-			st := routeState{setID: set.Id, mode: config.RoutingModeBlock, chainPre: chain}
-			if !routeSourceGuardsPresent(cfg, st, "filter", &v6, routeIptSourceGuards(parseIptDump(out))) {
+			st := routeState{setID: set.Id, mode: config.RoutingModeBlock, chainPre: chain, set: set}
+			if !routeIptSourceGuardsPresent(cfg, st, "filter", v6, parseIptDump(out)) {
 				t.Fatalf("monitor does not recognize %s source guards:\n%s", fmt.Sprint(v6), out)
 			}
 		}
