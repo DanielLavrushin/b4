@@ -97,6 +97,7 @@ import {
 } from "@design";
 import { configApi } from "@api/settings";
 import { formatSetTemplate, setTemplateFromSet } from "@models/setTemplate";
+import { useLastTarget } from "@hooks/useLastTarget";
 import { useSets } from "@hooks/useSets";
 import { useHubGroupVote, useHubGroups, useHubStatus } from "@hooks/useHub";
 import { HubGroup, HubVoteKind } from "@models/hub";
@@ -408,7 +409,11 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
     open: false,
     setId: null,
   });
-  const [batchDeleteDialog, setBatchDeleteDialog] = useState(false);
+  const [batchDelete, setBatchDelete] = useState<{
+    ids: string[];
+    group?: string;
+  } | null>(null);
+  const shownBatchDelete = useLastTarget(batchDelete);
   const [importToolOpen, setImportToolOpen] = useState(false);
   const [groupDialog, setGroupDialog] = useState<GroupDialogState | null>(
     null,
@@ -987,10 +992,10 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
   };
 
   const handleBatchDelete = () => {
-    if (selectedIds.size === 0) return;
-    const ids = Array.from(selectedIds).filter((id) => !isTempId(id));
+    if (!batchDelete) return;
+    const ids = batchDelete.ids.filter((id) => !isTempId(id));
     const count = ids.length;
-    setBatchDeleteDialog(false);
+    setBatchDelete(null);
     handleExitSelectionMode();
     if (count === 0) return;
     const idSet = new Set(ids);
@@ -1108,6 +1113,15 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
                   "",
                   t("sets.groups.ungrouped", { group: block.group }),
                 )
+              }
+              onDelete={
+                block.all.some((s) => isTempId(s.id))
+                  ? undefined
+                  : () =>
+                      setBatchDelete({
+                        ids: block.all.map((s) => s.id),
+                        group: block.group,
+                      })
               }
             />
           )
@@ -1375,7 +1389,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
                     color="error"
                     startIcon={<ClearIcon />}
                     disabled={selectedIds.size === 0}
-                    onClick={() => setBatchDeleteDialog(true)}
+                    onClick={() => setBatchDelete({ ids: [...selectedIds] })}
                   >
                     {t("sets.manager.deleteCount")} ({selectedIds.size})
                   </Button>
@@ -1646,32 +1660,40 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
       </B4Dialog>
 
       <B4Dialog
-        open={batchDeleteDialog}
-        title={`${t("sets.batchDeleteDialog.title")} (${selectedIds.size})`}
+        open={batchDelete !== null}
+        title={
+          shownBatchDelete?.group
+            ? t("sets.groups.deleteTitle", { group: shownBatchDelete.group })
+            : `${t("sets.batchDeleteDialog.title")} (${shownBatchDelete?.ids.length ?? 0})`
+        }
         subtitle={t("sets.batchDeleteDialog.subtitle")}
         icon={<WarningIcon />}
-        onClose={() => setBatchDeleteDialog(false)}
+        onClose={() => setBatchDelete(null)}
         actions={
           <>
-            <Button onClick={() => setBatchDeleteDialog(false)}>
+            <Button onClick={() => setBatchDelete(null)}>
               {t("core.cancel")}
             </Button>
             <Box sx={{ flex: 1 }} />
             <Button onClick={handleBatchDelete} variant="contained">
-              {t("core.delete")} ({selectedIds.size})
+              {t("core.delete")} ({shownBatchDelete?.ids.length ?? 0})
             </Button>
           </>
         }
       >
         <Typography sx={{ mb: 1 }}>
-          {t("sets.batchDeleteDialog.confirm")}
+          {shownBatchDelete?.group
+            ? t("sets.groups.deleteConfirm", {
+                count: shownBatchDelete.ids.length,
+              })
+            : t("sets.batchDeleteDialog.confirm")}
         </Typography>
         <Box
           component="ul"
           sx={{ m: 0, pl: 2, maxHeight: 200, overflow: "auto" }}
         >
           {sets
-            .filter((s) => selectedIds.has(s.id))
+            .filter((s) => shownBatchDelete?.ids.includes(s.id))
             .map((s) => (
               <li key={s.id}>
                 <Typography variant="body2">
