@@ -4,6 +4,10 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Added
+
+- The **Group actions** menu of a set group has **Delete group**, which deletes the group with all its sets after a confirmation.
+
 ### Fixed
 
 - In TUN mode on kernels without `/proc/net/nf_conntrack`, as on Ubuntu or in the MikroTik container, b4 could not tell the router's devices apart: a set that answers DNS left their queries unanswered, connections a set blocked hung instead of failing at once, and logs showed the router's address. [#523](https://github.com/DanielLavrushin/b4/issues/523)
