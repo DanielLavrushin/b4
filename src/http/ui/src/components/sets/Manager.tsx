@@ -410,7 +410,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
     setId: null,
   });
   const [batchDelete, setBatchDelete] = useState<{
-    ids: string[];
+    sets: B4SetConfig[];
     group?: string;
   } | null>(null);
   const shownBatchDelete = useLastTarget(batchDelete);
@@ -992,7 +992,9 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
 
   const handleBatchDelete = () => {
     if (!batchDelete) return;
-    const ids = batchDelete.ids.filter((id) => !isTempId(id));
+    const ids = batchDelete.sets
+      .map((s) => s.id)
+      .filter((id) => !isTempId(id));
     const count = ids.length;
     setBatchDelete(null);
     handleExitSelectionMode();
@@ -1117,10 +1119,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
                 block.all.some((s) => isTempId(s.id))
                   ? undefined
                   : () =>
-                      setBatchDelete({
-                        ids: block.all.map((s) => s.id),
-                        group: block.group,
-                      })
+                      setBatchDelete({ sets: block.all, group: block.group })
               }
             />
           )
@@ -1388,7 +1387,11 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
                     color="error"
                     startIcon={<ClearIcon />}
                     disabled={selectedIds.size === 0}
-                    onClick={() => setBatchDelete({ ids: [...selectedIds] })}
+                    onClick={() =>
+                      setBatchDelete({
+                        sets: sets.filter((s) => selectedIds.has(s.id)),
+                      })
+                    }
                   >
                     {t("sets.manager.deleteCount")} ({selectedIds.size})
                   </Button>
@@ -1663,7 +1666,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
         title={
           shownBatchDelete?.group
             ? t("sets.groups.deleteTitle", { group: shownBatchDelete.group })
-            : `${t("sets.batchDeleteDialog.title")} (${shownBatchDelete?.ids.length ?? 0})`
+            : `${t("sets.batchDeleteDialog.title")} (${shownBatchDelete?.sets.length ?? 0})`
         }
         subtitle={t("sets.batchDeleteDialog.subtitle")}
         icon={<WarningIcon />}
@@ -1675,7 +1678,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
             </Button>
             <Box sx={{ flex: 1 }} />
             <Button onClick={handleBatchDelete} variant="contained">
-              {t("core.delete")} ({shownBatchDelete?.ids.length ?? 0})
+              {t("core.delete")} ({shownBatchDelete?.sets.length ?? 0})
             </Button>
           </>
         }
@@ -1683,7 +1686,7 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
         <Typography sx={{ mb: 1 }}>
           {shownBatchDelete?.group
             ? t("sets.groups.deleteConfirm", {
-                count: shownBatchDelete.ids.length,
+                count: shownBatchDelete.sets.length,
               })
             : t("sets.batchDeleteDialog.confirm")}
         </Typography>
@@ -1691,15 +1694,13 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
           component="ul"
           sx={{ m: 0, pl: 2, maxHeight: 200, overflow: "auto" }}
         >
-          {sets
-            .filter((s) => shownBatchDelete?.ids.includes(s.id))
-            .map((s) => (
-              <li key={s.id}>
-                <Typography variant="body2">
-                  <strong>{s.name}</strong>
-                </Typography>
-              </li>
-            ))}
+          {shownBatchDelete?.sets.map((s) => (
+            <li key={s.id}>
+              <Typography variant="body2">
+                <strong>{s.name}</strong>
+              </Typography>
+            </li>
+          ))}
         </Box>
       </B4Dialog>
 

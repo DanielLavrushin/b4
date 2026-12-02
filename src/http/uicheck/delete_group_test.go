@@ -8,11 +8,13 @@ import (
 var (
 	groupMenuDeleteRe  = regexp.MustCompile(`(?s)<MenuItem\s+onClick=\{\(\) => run\(onDelete\)\}.*?t\("sets\.groups\.delete"\)`)
 	groupHeaderTagRe   = regexp.MustCompile(`(?s)<SetGroupHeader\b.*?/>`)
-	groupDeleteAllRe   = regexp.MustCompile(`(?s)onDelete=\{.*?setBatchDelete\(\{\s*ids: block\.all\.map\(\(s\) => s\.id\),\s*group: block\.group,`)
+	groupDeleteAllRe   = regexp.MustCompile(`(?s)onDelete=\{.*?setBatchDelete\(\{\s*sets: block\.all,\s*group: block\.group\s*\}\)`)
 	groupDeleteGuardRe = regexp.MustCompile(`(?s)onDelete=\{\s*block\.all\.some\(\(s\) => isTempId\(s\.id\)\)\s*\?\s*undefined`)
 	batchDeleteKeptRe  = regexp.MustCompile(`const shownBatchDelete = useLastTarget\(batchDelete\);`)
 	collapsedPruneRe   = regexp.MustCompile(`(?s)useEffect\(\(\) => \{.*?settledCollapsed\(`)
 	emptyListSkipRe    = regexp.MustCompile(`serverData\.length === 0\)\s*return`)
+	batchDeleteListRe  = regexp.MustCompile(`(?s)<B4Dialog\s+open=\{batchDelete !== null\}.*?</B4Dialog>`)
+	keptListRe         = regexp.MustCompile(`\{shownBatchDelete\?\.sets\.map\(`)
 )
 
 func TestTheGroupMenuDeletesTheGroupWithAllItsSets(t *testing.T) {
@@ -48,5 +50,16 @@ func TestDeletingTheLastSetsForgetsTheirCollapsedGroup(t *testing.T) {
 	}
 	if emptyListSkipRe.MatchString(effect) {
 		t.Error("the collapsed group names are not pruned when no sets are left, so a deleted group's name stays collapsed in the browser")
+	}
+}
+
+func TestTheBatchDeleteDialogKeepsItsListWhileItFadesOut(t *testing.T) {
+	manager := readUI(t, "components/sets/Manager.tsx")
+	dialog := batchDeleteListRe.FindString(manager)
+	if dialog == "" {
+		t.Fatal("no batch delete dialog opens on batchDelete")
+	}
+	if !keptListRe.MatchString(dialog) {
+		t.Error("the batch delete dialog lists the sets from the live list, which drops them the moment the delete is confirmed, so the list empties while the dialog fades out")
 	}
 }
