@@ -265,6 +265,9 @@ func (c *Config) Validate() error {
 			v.addf("system.dns.trusted_interfaces", "invalid_dns_trusted_interface", map[string]any{"name": name}, "invalid trusted DNS interface %q", name)
 		}
 	}
+	if !c.System.DNS.TCPDisabled && c.DNSTCPListenPort() == 53 && len(c.DNSTrustedInterfaces()) > 0 {
+		v.add("system.dns.tcp_port", "dns_tcp_port_53_trusted", "the DNS over TCP listener port cannot be 53 while trusted DNS interfaces are selected", nil)
+	}
 	c.checkPortCollisions(v)
 	if v.hasErrors() {
 		return v.result()

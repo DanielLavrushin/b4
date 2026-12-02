@@ -42,6 +42,29 @@ func TestDNSTrustedInterfacesValidationTakesOnlyExactKernelNames(t *testing.T) {
 	}
 }
 
+func TestDNSListenerPort53IsRefusedOnlyWithTrustedInterfaces(t *testing.T) {
+	cfg := NewConfig()
+	cfg.System.DNS.TCPPort = 53
+	cfg.System.DNS.TrustedInterfaces = []string{"br0"}
+	if findField(mustValidationErr(t, cfg.Validate()), "system.dns.tcp_port", "dns_tcp_port_53_trusted") == nil {
+		t.Fatal("a listener on port 53 with trusted interfaces was accepted: every redirected connection would look direct and be closed")
+	}
+	for _, c := range []struct {
+		why    string
+		change func(*Config)
+	}{
+		{"an existing config with port 53 and no list must keep starting", func(c *Config) { c.System.DNS.TrustedInterfaces = nil }},
+		{"port 53 is irrelevant while DNS over TCP interception is off", func(c *Config) { c.System.DNS.TCPDisabled = true }},
+		{"the default listener port is fine with a list", func(c *Config) { c.System.DNS.TCPPort = DefaultDNSTCPPort }},
+	} {
+		next := cfg.Clone()
+		c.change(next)
+		if err := next.Validate(); err != nil {
+			t.Fatalf("%s: %v", c.why, err)
+		}
+	}
+}
+
 func TestDNSTrustedInterfacesGetterDropsDuplicatesAndInvalidNames(t *testing.T) {
 	cfg := NewConfig()
 	cfg.System.DNS.TrustedInterfaces = []string{"br0", "wan+", "lan.20", "br0", "wan*"}

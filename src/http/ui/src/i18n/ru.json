@@ -4692,6 +4692,7 @@
   },
   "errors": {
     "invalid_dns_trusted_interface": "Недопустимое имя доверенного интерфейса DNS: {{name}}",
+    "dns_tcp_port_53_trusted": "Порт слушателя не может быть 53, пока выбраны доверенные интерфейсы DNS",
     "port_in_use": "Порт {{port}} уже используется в {{conflict}}",
     "port_in_use_system": "Порт {{port}} на {{bind}} уже занят",
     "out_of_range": "Значение вне допустимого диапазона",

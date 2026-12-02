@@ -4532,6 +4532,7 @@
   },
   "errors": {
     "invalid_dns_trusted_interface": "Invalid trusted DNS interface name: {{name}}",
+    "dns_tcp_port_53_trusted": "The listener port cannot be 53 while Trusted DNS interfaces are selected",
     "port_in_use": "Port {{port}} is already used by {{conflict}}",
     "port_in_use_system": "Port {{port}} on {{bind}} is already in use",
     "out_of_range": "Value is out of allowed range",
