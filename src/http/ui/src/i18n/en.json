@@ -742,7 +742,7 @@
       "upstreamSet": "Route through a set",
       "upstreamSetNone": "No set",
       "upstreamSetNoneNote": "Requests go out like the router's other connections",
-      "upstreamSetNoneHelp": "Requests to the provider go out like the router's other connections: a routing set that takes the router's own traffic to the provider's address handles them.",
+      "upstreamSetNoneHelp": "Without a set, requests to the provider go out like the router's other connections.",
       "upstreamSetHelp": "The assistant's requests to the provider go through this set's proxy. The set needs no targets.",
       "upstreamSetOff": "Disabled",
       "upstreamSetNotProxy": "Not routed through a proxy",
