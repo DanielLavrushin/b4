@@ -166,6 +166,36 @@ func TestTheMiddleSegmentOfAHelloSplitInThreeGetsNoFakeOfItsOwn(t *testing.T) {
 	}
 }
 
+func TestAHeldHelloThatDropsAHintGetsTheLearnedSetLikeAWholeOne(t *testing.T) {
+	staggerReplays(t, 0)
+	for _, first := range []byte{0xAB, TLSHandshakeType} {
+		t.Run(fmt.Sprintf("segment 2 starts with %#x", first), func(t *testing.T) {
+			hint := newPassiveSet()
+			hint.Id, hint.Name = "hinted", "Hinted"
+			hint.Targets.DomainOnly = false
+			hint.Targets.DomainsToMatch = []string{"hinted.example"}
+			learned := newFakingSet(false)
+			learned.Id, learned.Name = "learned", "Learned"
+			w, sent := orderedWorker(t, &hint, &learned)
+			fake := sock.GetPayload(&learned.Faking)
+			w.matcher.Load().(*sni.SuffixSet).LearnIPToDomain(net.ParseIP("1.2.3.4"), "i.ytimg.com", &learned)
+			w.storeHostHint("10.0.0.1", "1.2.3.4", &hint, "hinted.example", "dns", 0, 0)
+			hello := helloWithLateSNI("other.example.com")
+			hello[earlyCut] = first
+			order := &orderLog{}
+			q := orderedVerdicts{order}
+
+			queueTo(w, q, 1, makeV4TCPPacket(hello[:earlyCut], splitSeq))
+			queueTo(w, q, 2, makeV4TCPPacket(hello[earlyCut:], splitSeq+earlyCut))
+			pkts := sent()
+			if got := fakeHelloSeqs(pkts, fake); !slices.Equal(got, []uint32{splitSeq, splitSeq + earlyCut}) {
+				t.Fatalf("fake hellos at %v, verdicts %v, want %d and %d: segment 1 was held and leaves with segment 2, so the learned set fakes them as it fakes any held hello", got, order.list(), splitSeq, splitSeq+earlyCut)
+			}
+			coversOnce(t, realSegments(pkts, fake), splitSeq, hello)
+		})
+	}
+}
+
 func sendsASplitClientHelloInSequenceOrder(t *testing.T, seg1, seg2 []byte) {
 	cases := []struct {
 		name   string
