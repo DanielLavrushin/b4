@@ -158,3 +158,25 @@ func TestSourceIPSaveValidatesBeforePublishingOrWriting(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDiscoverySuggestsTheSameURLsForASetLimitedBySourceIPs(t *testing.T) {
+	detector := map[bool]int{}
+	for _, sources := range [][]string{nil, {"192.168.10.0/24"}} {
+		yt := namedSet("yt", "YouTube", true, "youtube.com", "googlevideo.com")
+		yt.Targets.SourceIPs = sources
+		_, mux := discoveryAPI(t, yt)
+		var resp DiscoverySuggestResponse
+		decodeInto(t, suggest(t, mux, "yt"), &resp)
+		for _, u := range resp.URLs {
+			if u.Source == suggestSourceDetector {
+				detector[sources != nil]++
+			}
+			if u.OwnerSetId != "yt" {
+				t.Errorf("source_ips %v: %s is owned by %q, want yt", sources, u.Host, u.OwnerSetId)
+			}
+		}
+	}
+	if detector[false] == 0 || detector[true] != detector[false] {
+		t.Errorf("detector suggestions: %d without source IPs, %d with them", detector[false], detector[true])
+	}
+}

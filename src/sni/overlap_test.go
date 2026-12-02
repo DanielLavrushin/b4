@@ -76,14 +76,33 @@ func TestFindDomainOverlaps(t *testing.T) {
 			expected: map[string][]string{},
 		},
 		{
-			name: "sets separated by source IPs and devices around one fallback do not overlap",
+			name: "sets separated by source IPs around one fallback do not overlap",
 			sets: []*config.SetConfig{
 				fromSources(overlapSet("vlan10", true, "meduza.io"), "192.168.10.0/24"),
-				fromSources(overlapSet("vlan20", true, "meduza.io"), "192.168.20.0/24"),
-				onDevices(overlapSet("phone", true, "meduza.io"), priorityMAC),
+				fromSources(overlapSet("vlan20", true, "meduza.io"), "192.168.20.0/24", "10.0.0.5-10.0.0.9"),
 				overlapSet("fallback", true, "meduza.io"),
 			},
 			expected: map[string][]string{},
+		},
+		{
+			name: "a device set and a fallback overlap as before",
+			sets: []*config.SetConfig{
+				onDevices(overlapSet("phone", true, "meduza.io"), priorityMAC),
+				overlapSet("fallback", true, "meduza.io"),
+			},
+			expected: map[string][]string{
+				"meduza.io": {"phone", "fallback"},
+			},
+		},
+		{
+			name: "source IP sets with nested ranges overlap",
+			sets: []*config.SetConfig{
+				fromSources(overlapSet("lan-wide", true, "meduza.io"), "192.168.0.0/16"),
+				fromSources(overlapSet("lan-narrow", true, "meduza.io"), "192.168.10.0/24"),
+			},
+			expected: map[string][]string{
+				"meduza.io": {"lan-wide", "lan-narrow"},
+			},
 		},
 		{
 			name: "two sets without a source filter still overlap next to a scoped one",

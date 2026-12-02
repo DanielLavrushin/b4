@@ -225,7 +225,7 @@ func TestALookupWithoutAClientPassesOverSourceIPSetsAndKeepsDeviceSets(t *testin
 					sets = []*config.SetConfig{scoped, plain}
 				}
 				want := l.want
-				if l.raw && sc.name == "source devices" {
+				if l.raw {
 					want = sets[0].Id
 				}
 				matched, set := l.lookup(sourceMatcher(t, sets...), scoped)
@@ -252,21 +252,15 @@ func TestTheClientFilterKeepsAPrivateTargetForClientsInsideASourceIPSet(t *testi
 	}
 }
 
-func TestMatchSNIWithoutAClientFallsBackPastSourceIPSetsToTheParentDomainAndRegexes(t *testing.T) {
+func TestOwnerViewsNameASourceIPSetForItsOwnDomainLikeADeviceSet(t *testing.T) {
 	scoped := nameSet("scoped", "www.example.com")
 	scoped.Targets.SourceIPs = []string{"192.0.2.0/24"}
-	parent := nameSet("parent", "example.com")
-	pattern := nameSet("pattern", "regexp:^cdn[0-9]+\\.example\\.net$")
-	scopedPattern := nameSet("scopedPattern", "regexp:^cdn[0-9]+\\.example\\.net$")
-	scopedPattern.Targets.SourceIPs = []string{"192.0.2.0/24"}
-	ss := sourceMatcher(t, scoped, parent, scopedPattern, pattern)
-	m, set := ss.MatchSNI("www.example.com")
-	wantSet(t, "a name listed only by a source IP set", m, set, "parent")
-	m, set = ss.MatchSNI("cdn7.example.net")
-	wantSet(t, "a regex listed first by a source IP set", m, set, "pattern")
-	ss = sourceMatcher(t, scoped)
-	m, set = ss.MatchSNI("www.example.com")
-	wantSet(t, "a name only a source IP set lists", m, set, "")
+	m, set := sourceMatcher(t, scoped).MatchSNI("www.example.com")
+	wantSet(t, "the only set listing a name, limited by source IPs", m, set, "scoped")
+	device := nameSet("device", "www.example.com")
+	device.Targets.SourceDevices = []string{priorityMAC}
+	m, set = sourceMatcher(t, device).MatchSNI("www.example.com")
+	wantSet(t, "the only set listing a name, limited by devices", m, set, "device")
 }
 
 func TestLearnedAddressesOfANameOnlyASourceIPSetListsSurviveAConfigApply(t *testing.T) {

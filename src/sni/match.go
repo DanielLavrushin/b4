@@ -480,38 +480,7 @@ func (s *SuffixSet) MatchTCPPort(dport uint16, srcMAC string, keep ...SetFilter)
 }
 
 func (s *SuffixSet) MatchSNI(host string) (bool, *config.SetConfig) {
-	matched, set := s.matchName(host)
-	if matched && set.HasSourceIPs() {
-		return s.matchNameWithoutSourceIPs(NormalizeDomain(host))
-	}
-	return matched, set
-}
-
-func (s *SuffixSet) matchNameWithoutSourceIPs(host string) (bool, *config.SetConfig) {
-	for name := host; ; {
-		var only [1]*config.SetConfig
-		sets, ok := s.multiSets[name]
-		if set, listed := s.sets[name]; listed && !ok {
-			only[0] = set
-			sets = only[:]
-		}
-		for _, set := range sets {
-			if !set.HasSourceIPs() {
-				return true, set
-			}
-		}
-		idx := strings.IndexByte(name, '.')
-		if idx == -1 {
-			break
-		}
-		name = name[idx+1:]
-	}
-	for _, rws := range s.regexes {
-		if !rws.set.HasSourceIPs() && rws.regex.MatchString(host) {
-			return true, rws.set
-		}
-	}
-	return false, nil
+	return s.matchName(host)
 }
 
 func (s *SuffixSet) matchName(host string) (bool, *config.SetConfig) {
@@ -569,16 +538,9 @@ func (s *SuffixSet) MatchIP(ip net.IP) (bool, *config.SetConfig) {
 		sortEntriesBySpecificity(entries)
 	}
 
-	for _, e := range entries {
-		for _, set := range e.(*ipRange).sets {
-			if !set.HasSourceIPs() {
-				s.cacheIPResult(ipStr, true, set)
-				return true, set
-			}
-		}
-	}
-	s.cacheIPResult(ipStr, false, nil)
-	return false, nil
+	matchedSet := entries[0].(*ipRange).sets[0]
+	s.cacheIPResult(ipStr, true, matchedSet)
+	return true, matchedSet
 }
 
 func (s *SuffixSet) cacheIPResult(ipStr string, matched bool, set *config.SetConfig) {
