@@ -354,7 +354,7 @@ func (c *Config) IsTelegramUpstreamSet(set *SetConfig) bool {
 }
 
 func (c *Config) AIUpstreamSet() *SetConfig {
-	if c == nil || c.System.AI.UpstreamSet == "" {
+	if c == nil || !c.System.AI.Enabled || c.System.AI.UpstreamSet == "" {
 		return nil
 	}
 	set := c.GetSetById(c.System.AI.UpstreamSet)

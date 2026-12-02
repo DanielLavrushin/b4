@@ -51,7 +51,7 @@ func aiSetConfig() *config.Config {
 	set.Routing.Enabled, set.Routing.Mode = true, config.RoutingModeProxy
 	set.Routing.Upstream.Host, set.Routing.Upstream.Port = "127.0.0.1", 7890
 	cfg.Sets = []*config.SetConfig{&set}
-	cfg.System.AI.UpstreamSet = "ai"
+	cfg.System.AI.Enabled, cfg.System.AI.UpstreamSet = true, "ai"
 	return &cfg
 }
 
@@ -232,6 +232,7 @@ func TestWithoutAUsableSetTheAssistantDialsAsBefore(t *testing.T) {
 		warned  bool
 	}{
 		{"no set chosen", "provider.example", true, func(c *config.Config) { c.System.AI.UpstreamSet = "" }, false},
+		{"the assistant is off", "provider.example", true, func(c *config.Config) { c.System.AI.Enabled = false }, false},
 		{"the chosen set no longer exists", "provider.example", true, func(c *config.Config) { c.System.AI.UpstreamSet = "gone" }, true},
 		{"the chosen set is disabled", "provider.example", true, func(c *config.Config) { c.Sets[0].Enabled = false }, true},
 		{"an interface set", "provider.example", true, func(c *config.Config) {

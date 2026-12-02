@@ -95,10 +95,15 @@ func TestATargetlessProxySetGetsAListenerAsTheAISet(t *testing.T) {
 	proxy.Routing.Upstream.Host, proxy.Routing.Upstream.Port = "127.0.0.1", 7890
 	cfg.Sets = []*config.SetConfig{&proxy}
 
-	cfg.System.AI.UpstreamSet = proxy.Id
+	cfg.System.AI.Enabled, cfg.System.AI.UpstreamSet = true, proxy.Id
 	if !wantsListener(&cfg, &proxy) {
 		t.Fatal("chosen for the AI assistant, a proxy set with no targets needs a listener for the assistant's requests")
 	}
+	cfg.System.AI.Enabled = false
+	if wantsListener(&cfg, &proxy) {
+		t.Fatal("with the assistant off, its target-less set carries nothing and needs no listener")
+	}
+	cfg.System.AI.Enabled = true
 	proxy.Enabled = false
 	if wantsListener(&cfg, &proxy) {
 		t.Fatal("a disabled set gets no listener, even as the AI assistant's set")

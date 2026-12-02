@@ -112,7 +112,7 @@ func (m *Manager) route() (SetDialer, string, string) {
 		return nil, "", ""
 	}
 	cfg := r.config()
-	if cfg == nil || cfg.System.AI.UpstreamSet == "" {
+	if cfg == nil || !cfg.System.AI.Enabled || cfg.System.AI.UpstreamSet == "" {
 		m.noteRoute("")
 		return nil, "", ""
 	}
