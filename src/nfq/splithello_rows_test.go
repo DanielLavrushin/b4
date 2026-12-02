@@ -127,6 +127,45 @@ func TestASecondClientHelloBehindAChangeCipherSpecKeepsTheLearnedAddressFake(t *
 	}
 }
 
+func TestTheMiddleSegmentOfAHelloSplitInThreeGetsNoFakeOfItsOwn(t *testing.T) {
+	const cut1, cut2 = 300, 600
+	type piece struct{ from, to int }
+	for _, c := range []struct {
+		name   string
+		first  byte
+		pieces []piece
+		fakes  []uint32
+	}{
+		{"segment 2 starts with 0xab", 0xAB, []piece{{0, cut1}, {cut1, cut2}, {cut2, -1}}, []uint32{0, cut2}},
+		{"segment 2 starts with 0x16", TLSHandshakeType, []piece{{0, cut1}, {cut1, cut2}, {cut2, -1}}, []uint32{0, cut2}},
+		{"segment 2 starts with 0x16 and is sent again", TLSHandshakeType, []piece{{0, cut1}, {cut1, cut2}, {cut1, cut2}, {cut2, -1}}, []uint32{0, cut2}},
+		{"segments 1 and 2 sent again as one from the record start", 0xAB, []piece{{0, cut1}, {0, cut2}}, []uint32{0, 0}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			set := newFakingSet(false)
+			w, sent := orderedWorker(t, &set)
+			fake := sock.GetPayload(&set.Faking)
+			w.matcher.Load().(*sni.SuffixSet).LearnIPToDomain(net.ParseIP("1.2.3.4"), "i.ytimg.com", &set)
+			hello := helloWithLateSNI("i.ytimg.com")
+			hello[cut1] = c.first
+			var got []uint32
+			for _, p := range c.pieces {
+				to := p.to
+				if to < 0 {
+					to = len(hello)
+				}
+				w.ProcessPacket(makeV4TCPPacket(hello[p.from:to], splitSeq+uint32(p.from)))
+				for _, seq := range fakeHelloSeqs(sent(), fake) {
+					got = append(got, seq-splitSeq)
+				}
+			}
+			if !slices.Equal(got, c.fakes) {
+				t.Fatalf("fake hellos at offsets %v, want %v", got, c.fakes)
+			}
+		})
+	}
+}
+
 func sendsASplitClientHelloInSequenceOrder(t *testing.T, seg1, seg2 []byte) {
 	cases := []struct {
 		name   string

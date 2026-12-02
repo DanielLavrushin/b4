@@ -842,6 +842,7 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 			helloSeq++
 		}
 		helloRecord := payload
+		continued := false
 
 		host, tlsVersion, _ = sni.ParseTLSClientHelloSNI(payload)
 		if host == "" {
@@ -863,7 +864,7 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 		if host == "" {
 			taken := matched && (vc.telegramSet != nil || vc.warmFlow || foreignEgress || !leavesTCPHelloAlone(set))
 			fed := w.pendingHello.FeedHold(connKey, helloSeq, payload, w.helloHoldCandidate(vc, pkt, matcher, connKey, tcp, payload, dport, taken))
-			vc.held, vc.own = fed.claimed, fed.held
+			vc.held, vc.own, continued = fed.claimed, fed.held, fed.inside
 			if fed.ok {
 				if joinedHost, joinedTLS, _ := sni.ParseTLSClientHelloSNI(fed.joined); joinedHost != "" {
 					host = joinedHost
@@ -941,7 +942,7 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 			clearMatch()
 		}
 
-		startsRecord := opensHello(payload) || (len(payload) >= 1 && payload[0] == TLSHandshakeType && !w.tlsCache.ContinuesHello(connKey, binary.BigEndian.Uint32(tcp[4:8])))
+		startsRecord := opensHello(payload) || (len(payload) >= 1 && payload[0] == TLSHandshakeType && !continued && !w.tlsCache.ContinuesHello(connKey, binary.BigEndian.Uint32(tcp[4:8])))
 		if (matchedLearned || (matchedConn && !takeOver)) && !matchedSNI && !startsRecord {
 			if set != nil && !fragmentsOrDesyncs(set) {
 				clearMatch()
