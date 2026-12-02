@@ -142,6 +142,8 @@ The commands refer to the names of the [MikroTik setup](../install/mikrotik.md).
 
 NAT Masquerade is off in b4, so the server's replies bypass the container. [Step 8](../install/mikrotik.md#step-8-nat-masquerade) turns it on.
 
+In the layout of [Keeping the clients' addresses](../install/mikrotik.md#without-masquerade), masquerade stays off. The replies return through the second raw rule and the second and third mangle rules of that section, which have to be on. An accept rule for `bridge-docker` above them hides the container's packets from them.
+
 ### The dashboard reports that the NFQUEUE engine did not start {#mikrotik-nfqueue}
 
 The error on the dashboard card names the cause. `Extension NFQUEUE revision 0 not supported, missing kernel module?` means that the kernel RouterOS runs the container on has no NFQUEUE support. **Switch to TUN** on the same card selects the TUN engine, which needs no queue modules, and restarts b4. See [Packet engine](../settings/core.md#packet-engine). Discovery and the watchdog work under TUN with the limits in [Under the TUN engine](../discovery.md#tun).
