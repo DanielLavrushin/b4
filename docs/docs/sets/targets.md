@@ -75,7 +75,7 @@ A large network expands into thousands of prefixes, which costs memory on a smal
 
 ## Source IPs / networks {#source-ips}
 
-The **Sources** sub-tab also limits the set by the client's source address. It tells apart clients behind another router, as long as that router does not replace their addresses with its own.
+The **Sources** sub-tab also limits the set by the client's source address. It tells apart clients behind another router, as long as that router does not replace their addresses with its own. For b4 in a MikroTik container, [Keeping the clients' addresses](../install/mikrotik.md#without-masquerade) shows such a layout.
 
 | Field | What it does | Default |
 | --- | --- | --- |
