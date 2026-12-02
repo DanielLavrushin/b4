@@ -6,7 +6,7 @@ description: Setting up a Cloudflare Worker as a relay to Telegram's data centre
 
 A Cloudflare Worker is a small relay that runs on a free Cloudflare account under a `*.workers.dev` name. b4 reaches every Telegram data centre through it. It is the route to add when media, stickers or reactions do not load: data centres 1, 3 and 5 have no WebSocket edge of their own, and where the CF proxy pool is unreachable too, a Worker is their only WebSocket route.
 
-Cloudflare can end a Worker's connection in the middle of a session. b4 therefore tries a Worker last among the WebSocket routes and sets aside one that goes quiet. A Worker is a fallback, not the main route.
+Cloudflare can end a Worker's connection in the middle of a session. b4 therefore tries a Worker last among the WebSocket routes and sets aside one that goes quiet.
 
 This Worker is not the one under [Update mirrors](../advanced/update-mirrors.md), which stands in for GitHub for b4's own downloads and runs a different script.
 

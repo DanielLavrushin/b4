@@ -48,7 +48,7 @@ Carried:
 - the targets: domains, addresses, geosite and geoip category names, ASNs, the TLS and IP version filters;
 - the DNS redirect, with its first resolver when that is a DoH URL without a personal path, a query or a login, and pins for the set's own domains;
 - the MSS clamp;
-- block mode, since a block set carries nothing private.
+- block mode.
 
 Left out:
 

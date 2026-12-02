@@ -4,8 +4,6 @@ title: Troubleshooting
 description: Where each problem is solved, and the checks for a site that does not open.
 ---
 
-The table names the page where each problem is solved. A site that does not open is covered [on this page](#a-site-does-not-open).
-
 | Symptom | Where it is solved |
 | --- | --- |
 | A site does not open, or stopped opening | [A site does not open](#a-site-does-not-open) |
@@ -49,7 +47,7 @@ In Chrome, Edge and other Chromium browsers:
 
 A full restart of the browser has the same effect, in Firefox as well. On Windows, `ipconfig /flushdns` also clears the system's DNS cache.
 
-An address typed without `https://` has one more trap. Chrome tries HTTPS first and falls back to plain HTTP when HTTPS fails, for example while the site is blocked. After that it keeps choosing HTTP for the site for some time, and the address bar can suggest the `http://` address. The strategies Discovery finds are tested over HTTPS, so over plain HTTP a blocked site usually stays blocked. Typing the address with `https://` opens the site over HTTPS. Shift+Delete (Shift+Fn+Delete on a Mac) removes the `http://` suggestion from the address bar.
+Chrome tries HTTPS first for an address typed without `https://`. It falls back to plain HTTP when HTTPS fails, for example while the site is blocked. After that it keeps choosing HTTP for the site for some time, and the address bar can suggest the `http://` address. The strategies Discovery finds are tested over HTTPS, so over plain HTTP a blocked site usually stays blocked. Typing the address with `https://` opens the site over HTTPS. Shift+Delete (Shift+Fn+Delete on a Mac) removes the `http://` suggestion from the address bar.
 
 ### 4. DNS {#dns}
 

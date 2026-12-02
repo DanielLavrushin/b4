@@ -4,7 +4,7 @@ title: Finding a community set
 description: Searching the Community catalogue for a site and judging a set or a group of sets by its score.
 ---
 
-Other b4 users may already have published a set that opens a blocked site. The search on the **Community** page finds the sets that cover a domain, and the score shows how they do on networks near this one.
+The search on the **Community** page finds the sets that cover a domain, and the score shows how they do on networks near this one.
 
 ## Requirements
 

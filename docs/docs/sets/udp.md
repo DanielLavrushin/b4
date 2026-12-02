@@ -12,7 +12,7 @@ The **UDP** tab decides which UDP traffic the set matches, QUIC above all, and w
 | --- | --- | --- |
 | **Block QUIC (force TCP)** | Answers QUIC to the set's targets and to addresses learned for its domains with ICMP port unreachable. It sets **QUIC Matching** to **By SNI or matched destination** and **Action Mode** to **Reject**. | Off |
 
-QUIC carries HTTP/3 for YouTube, Google, Discord and other sites. Its packets are encrypted end to end, so b4 cannot desync the handshake the way it does with TLS over TCP: only decoys and a fragmented Initial packet are left, and both are weak. When a provider silently drops UDP to port 443, a video stalls without an error, and nothing tells the browser to stop trying QUIC. Browsers also remember that a host offered HTTP/3 and keep trying QUIC with it. A refusal from the router makes the browser switch to TCP at once.
+QUIC carries HTTP/3 for YouTube, Google, Discord and other sites. b4 cannot desync its handshake the way it does with TLS over TCP: only decoys and a fragmented Initial packet are left, and both are weak. When a provider silently drops UDP to port 443, a video stalls without an error, and nothing tells the browser to stop trying QUIC. Browsers also remember that a host offered HTTP/3 and keep trying QUIC with it. A refusal from the router makes the browser switch to TCP at once.
 
 On a set sent through an [Upstream SOCKS5 proxy](./routing.md#upstream-socks5-proxy) with **Route UDP through upstream** on, the switch refuses only the set's QUIC, and the rest of its UDP goes through the proxy. The other settings on this tab do not apply to UDP that goes through the proxy.
 

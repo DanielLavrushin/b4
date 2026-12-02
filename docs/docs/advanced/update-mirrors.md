@@ -14,7 +14,7 @@ b4 tries GitHub first, then each mirror in **Update mirrors**, then the mirrors 
 
 **Update mirrors** under **Settings > System > Service** takes a comma-separated list of mirror addresses. They are tried before the built-in mirrors, and b4 passes them to the installer, so an update from the web interface uses them too. Only `https` addresses are accepted. An entry with a query string or a fragment is ignored.
 
-A mirror that works on one network can be blocked on another, because each provider blocks on its own. A list of several mirrors is tried in order.
+A mirror that works on one network can be blocked on another. A list of several mirrors is tried in order.
 
 :::warning A mirror serves the binary that becomes b4
 b4 checks every download against the SHA256 published next to it, but the checksum comes from the same host as the archive. A host that serves both can serve a matching pair. Only mirrors under one's own control, or trusted ones, belong in this field.

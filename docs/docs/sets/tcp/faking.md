@@ -4,7 +4,7 @@ title: Faking
 description: The Faking sub-tab of a set's TCP tab, with fake packets, desync, window and incoming manipulation, and ClientHello mutation.
 ---
 
-The **Faking** sub-tab sends fake packets that DPI reads and the server discards, and it can change the real ClientHello. Each technique is a separate panel. [Discovery](../../discovery.md) picks the fake settings, the TTL included, for the strategies it finds, and manual changes are for tuning. Fake payloads are generated and uploaded under [Settings > Payloads](../../settings/payloads.md).
+The **Faking** sub-tab sends fake packets that DPI reads and the server discards, and it can change the real ClientHello. [Discovery](../../discovery.md) picks the fake settings, the TTL included, for the strategies it finds, and manual changes are for tuning. Fake payloads are generated and uploaded under [Settings > Payloads](../../settings/payloads.md).
 
 ## Fake SNI Packets
 

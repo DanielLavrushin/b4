@@ -4,7 +4,7 @@ title: Keeping sets working
 description: Let the watchdog search for a new strategy when a set stops working, and fall back to a backup set.
 ---
 
-A strategy that works today can stop working later. The [watchdog](../watchdog.md) checks a set's pages on a schedule. When they keep failing, it heals the set: it searches for a new strategy with [Discovery](../discovery.md) and writes it into the set. [Escalation](../sets/escalation.md) adds a second safety net: it moves a site that keeps failing to a backup set for a while, then tries the original set again.
+The [watchdog](../watchdog.md) checks a set's pages on a schedule. When they keep failing, it heals the set: it searches for a new strategy with [Discovery](../discovery.md) and writes it into the set. [Escalation](../sets/escalation.md) adds a second safety net: it moves a site that keeps failing to a backup set for a while, then tries the original set again.
 
 ## Requirements
 

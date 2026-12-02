@@ -10,13 +10,13 @@ Installed on a router, b4 covers every device on the network, with no setup on t
 
 ## What b4 does
 
-- **Helps open blocked sites.** A set changes how the packets of chosen sites look to the provider's DPI. The site receives the same data. See [Unblocking a site](guides/unblock.md).
-- **Routes chosen sites through a VPN** or another interface. See [Routing sites through a VPN or another interface](guides/vpn.md).
-- **Sends chosen sites to a SOCKS5 proxy**, such as Xray or sing-box. See [Sending sites through a SOCKS5 proxy](guides/proxy.md).
-- **Blocks ads and unwanted sites** for the whole network. See [Blocking ads and sites](sets/blocking.md).
-- **Sends the DNS queries** of chosen domains to another resolver. See [DNS](dns.md).
-- **Carries Telegram** through its own proxy or bridge. See [Telegram](telegram/index.md).
-- **Limits any of this to chosen devices.** See [Applying b4 to selected devices](guides/devices.md).
+- Helps open blocked sites. A set changes how the packets of chosen sites look to the provider's DPI. The site receives the same data. See [Unblocking a site](guides/unblock.md).
+- Routes chosen sites through a VPN or another interface. See [Routing sites through a VPN or another interface](guides/vpn.md).
+- Sends chosen sites to a SOCKS5 proxy, such as Xray or sing-box. See [Sending sites through a SOCKS5 proxy](guides/proxy.md).
+- Blocks ads and unwanted sites for the whole network. See [Blocking ads and sites](sets/blocking.md).
+- Sends the DNS queries of chosen domains to another resolver. See [DNS](dns.md).
+- Carries Telegram through its own proxy or bridge. See [Telegram](telegram/index.md).
+- Limits any of this to chosen devices. See [Applying b4 to selected devices](guides/devices.md).
 
 ## What b4 does not do
 
