@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"slices"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/daniellavrushin/b4/ctnl"
 	"github.com/daniellavrushin/b4/log"
 )
 
@@ -21,6 +23,7 @@ const (
 	tunSrcUDPCacheTTL = 30 * time.Second
 	tunSrcNegativeTTL = 2 * time.Second
 	tunSrcCacheMax    = 4096
+	tunSrcFindTimeout = 200 * time.Millisecond
 )
 
 var openConntrack = func(path string) (io.ReadCloser, error) {
@@ -37,10 +40,23 @@ type tunSrcEntry struct {
 	isn     uint32
 }
 
+type conntrackFinder interface {
+	Find(t ctnl.Tuple, dir ctnl.Direction) (ctnl.Entry, bool, error)
+	Close()
+}
+
+var (
+	conntrackNetlinkAvailable = ctnl.Available
+	newConntrackFinder        = func(sockets int) conntrackFinder {
+		return ctnl.NewFinder(sockets, tunSrcFindTimeout)
+	}
+)
+
 type tunSrcResolver struct {
-	wanIP atomic.Value
-	path  string
-	own   localSockets
+	wanIP  atomic.Value
+	path   string
+	finder conntrackFinder
+	own    localSockets
 
 	mu    sync.Mutex
 	cache map[string]tunSrcEntry
@@ -100,6 +116,25 @@ func newTunSrcResolver(wanIP string) *tunSrcResolver {
 	}
 	r.wanIP.Store(wanIP)
 	return r
+}
+
+func (r *tunSrcResolver) pickConntrackSource(sockets int) error {
+	f, err := openConntrack(r.path)
+	if err == nil {
+		f.Close()
+		return nil
+	}
+	r.path = ""
+	if conntrackNetlinkAvailable() {
+		r.finder = newConntrackFinder(sockets)
+	}
+	return err
+}
+
+func (r *tunSrcResolver) close() {
+	if r.finder != nil {
+		r.finder.Close()
+	}
 }
 
 func (r *tunSrcResolver) setWAN(wanIP string) {
@@ -184,7 +219,7 @@ func (r *tunSrcResolver) attributePacket(seen tunSrcPacket, proto uint8, src net
 	dstStr := dst.String()
 	from := conntrackSource{addr: self, port: sport}
 	if !r.own.holds(seen.ttl, proto, src, sport, dst, dport) {
-		from = r.lookupConntrack(proto, self, sport, dstStr, dport)
+		from = r.lookupConntrack(proto, src, sport, dst, dport)
 	}
 	if from.addr == dstStr {
 		log.Tracef("TUN source: conntrack named the destination %s as the source of %s:%d, ignoring it", dstStr, dstStr, dport)
@@ -194,7 +229,7 @@ func (r *tunSrcResolver) attributePacket(seen tunSrcPacket, proto uint8, src net
 	ip, origin := originOf(from.addr, self)
 	ttl := tunSrcCacheTTL
 	switch {
-	case origin != tunSrcLAN:
+	case origin != tunSrcLAN && (r.path != "" || r.finder != nil):
 		ttl = tunSrcNegativeTTL
 	case proto == 17:
 		ttl = tunSrcUDPCacheTTL
@@ -251,7 +286,41 @@ func protoName(proto uint8) string {
 	}
 }
 
-func (r *tunSrcResolver) lookupConntrack(proto uint8, wan string, sport uint16, dst string, dport uint16) conntrackSource {
+func (r *tunSrcResolver) lookupConntrack(proto uint8, src net.IP, sport uint16, dst net.IP, dport uint16) conntrackSource {
+	switch {
+	case r.path != "":
+		return r.scanConntrack(proto, src.String(), sport, dst.String(), dport)
+	case r.finder != nil:
+		return r.findConntrack(proto, src, sport, dst, dport)
+	case proto == 17 && dport == 53 && r.own.holdsAnyTTL(proto, src, sport, dst, dport):
+		return conntrackSource{addr: src.String(), port: sport}
+	}
+	return conntrackSource{}
+}
+
+func (r *tunSrcResolver) findConntrack(proto uint8, src net.IP, sport uint16, dst net.IP, dport uint16) conntrackSource {
+	uplink, ok1 := netip.AddrFromSlice(src.To4())
+	server, ok2 := netip.AddrFromSlice(dst.To4())
+	if !ok1 || !ok2 {
+		return conntrackSource{}
+	}
+	reply, err := ctnl.NewTuple(proto, netip.AddrPortFrom(server, dport), netip.AddrPortFrom(uplink, sport))
+	if err != nil {
+		return conntrackSource{}
+	}
+	e, found, err := r.finder.Find(reply, ctnl.Reply)
+	if err != nil {
+		log.Tracef("TUN source: conntrack netlink lookup of %s failed: %v", reply, err)
+		return conntrackSource{}
+	}
+	if !found || e.Original.Destination() != reply.Source() {
+		return conntrackSource{}
+	}
+	orig := e.Original.Source()
+	return conntrackSource{addr: orig.Addr().String(), port: orig.Port()}
+}
+
+func (r *tunSrcResolver) scanConntrack(proto uint8, wan string, sport uint16, dst string, dport uint16) conntrackSource {
 	pname := protoName(proto)
 	if pname == "" {
 		return conntrackSource{}

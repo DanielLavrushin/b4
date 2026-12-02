@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net"
-	"os"
 	"reflect"
 	"strings"
 	"sync"
@@ -40,21 +39,24 @@ func NewWorkerWithQueue(cfg *config.Config, qnum uint16) *Worker {
 
 func (p *Pool) EnableTUNSourceResolver(wanIP string) {
 	if p.tunSrc == nil {
-		if f, err := os.Open(conntrackPath); err != nil {
-			log.Warnf("TUN: per-device source attribution unavailable (%s not readable: %v); device logging/filtering will show the uplink address in TUN mode", conntrackPath, err)
-			return
-		} else {
-			f.Close()
+		r := newTunSrcResolver(wanIP)
+		r.own = procLocalSockets()
+		procErr := r.pickConntrackSource(len(p.Workers))
+		p.tunSrc = r
+		switch {
+		case r.path != "":
+			log.Infof("TUN: source attribution enabled (recovering LAN source from %s; uplink %s)", conntrackPath, wanIP)
+		case r.finder != nil:
+			log.Infof("TUN: source attribution enabled (recovering LAN source from conntrack netlink, since %s is not readable; uplink %s)", conntrackPath, wanIP)
+		default:
+			log.Warnf("TUN: per-device source attribution unavailable (%s not readable: %v, and conntrack netlink is unavailable). For traffic this device forwards, logs and device filters show the uplink address, b4 sends no TCP resets or ICMP rejects to the device, so a connection a set blocks or rejects times out instead of failing at once, and a DNS query that a set would answer passes unchanged to the server the device asked, or is dropped when the set blocks or fails closed", conntrackPath, procErr)
 		}
-		p.tunSrc = newTunSrcResolver(wanIP)
-		p.tunSrc.own = procLocalSockets()
 	} else {
 		p.tunSrc.setWAN(wanIP)
 	}
 	for _, w := range p.Workers {
 		w.srcResolver = p.tunSrc
 	}
-	log.Infof("TUN: source attribution enabled (recovering LAN source from conntrack; uplink %s)", wanIP)
 }
 
 func (p *Pool) CarriesOwnTelegramFlow(packet []byte) bool {
@@ -395,6 +397,9 @@ func (p *Pool) Stop() {
 	}
 
 	p.stopFlowDropPersistence()
+	if p.tunSrc != nil {
+		p.tunSrc.close()
+	}
 }
 
 func (w *Worker) getConfig() *config.Config {

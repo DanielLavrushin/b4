@@ -57,6 +57,7 @@ type helloWatch struct {
 	ownPort              uint16
 	wire                 net.IP
 	tun                  bool
+	unattributed         bool
 	ver                  uint8
 	ihl                  int
 	hdr                  []byte
@@ -354,6 +355,7 @@ func (w *Worker) watchHelloSilence(cfg *config.Config, set *config.SetConfig, pk
 		deadline: opened.Add(timeout),
 
 		fakesCloseEntry: w.closingFakesMayHaveHit(cfg, set, host),
+		unattributed:    pkt.srcUnattributed,
 	}
 	if !h.collect && !h.consumer && !selfDialed && collectedConsumerEnabled(cfg) {
 		if _, ok := eligibleCollectedIP(h.dst); ok {
@@ -632,10 +634,6 @@ func (w *Worker) silentHelloGotAnswer(ip net.IP, port int) bool {
 }
 
 func (w *Worker) resetSilentHello(h helloWatch) {
-	if h.ver == IPv4 {
-		w.sendRSTToClientV4(h.hdr, h.ihl, h.client, h.ownPort, h.dst)
-	} else {
-		w.sendRSTToClientV6(h.hdr, h.client, h.dst)
-	}
+	w.resetWatchedClient(h)
 	log.LogConnection("TCP", h.sniSet, h.host, h.client.String(), h.cport, h.ipSet, h.dst.String(), h.port, h.mac, config.TLSVersionString(h.tls), "ipblock-ban")
 }

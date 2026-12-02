@@ -1109,7 +1109,6 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 		if matchedSNI || (matchedIP && !matchedLearned) {
 			if config.NormalizeBlockAction(set.Routing.BlockAction) != config.BlockActionDrop {
 				w.resetClient(pkt)
-				log.Tracef("BLACKHOLE: sent RST to %s:%d (set: %s)", pkt.dstStr, dport, set.Name)
 			}
 			if !cfg.Queue.IsDiscovery {
 				log.LogConnection("TCP", sniTarget, host, pkt.srcStr, sport, ipTarget, pkt.dstStr, dport, pkt.srcMac, config.TLSVersionString(tlsVersion), "block")
@@ -1653,9 +1652,9 @@ func (w *Worker) handleUDPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 	}
 }
 
-func (w *Worker) rejectDatagram(vc *verdictCtx, pkt *pktInfo, quicFlow bool) int {
-	if !vc.drop() {
-		return 0
+func (w *Worker) rejectToClient(pkt *pktInfo) {
+	if clientUnknown(pkt, "ICMP reject") {
+		return
 	}
 	if pkt.ver == IPv4 {
 		if icmp := sock.BuildICMPv4Reject(pkt.raw, pkt.src.To4(), pkt.clientPort(), pkt.dst.To4()); icmp != nil {
@@ -1666,6 +1665,13 @@ func (w *Worker) rejectDatagram(vc *verdictCtx, pkt *pktInfo, quicFlow bool) int
 			_ = w.clientSender().SendIPv6(icmp, pkt.src)
 		}
 	}
+}
+
+func (w *Worker) rejectDatagram(vc *verdictCtx, pkt *pktInfo, quicFlow bool) int {
+	if !vc.drop() {
+		return 0
+	}
+	w.rejectToClient(pkt)
 	if quicFlow {
 		vc.dropFlow()
 	}
@@ -1674,15 +1680,7 @@ func (w *Worker) rejectDatagram(vc *verdictCtx, pkt *pktInfo, quicFlow bool) int
 
 func (w *Worker) blockUDP(vc *verdictCtx, pkt *pktInfo, cfg *config.Config, set *config.SetConfig, sport, dport uint16, sniTarget, host, ipTarget, udpTLS string, quicFlow bool) int {
 	if config.NormalizeBlockAction(set.Routing.BlockAction) != config.BlockActionDrop {
-		if pkt.ver == IPv4 {
-			if icmp := sock.BuildICMPv4Reject(pkt.raw, pkt.src.To4(), pkt.clientPort(), pkt.dst.To4()); icmp != nil {
-				_ = w.clientSender().SendIPv4(icmp, pkt.src)
-			}
-		} else {
-			if icmp := sock.BuildICMPv6Reject(pkt.raw, pkt.src.To16(), pkt.dst.To16()); icmp != nil {
-				_ = w.clientSender().SendIPv6(icmp, pkt.src)
-			}
-		}
+		w.rejectToClient(pkt)
 	}
 	if !cfg.Queue.IsDiscovery {
 		log.LogConnection("UDP", sniTarget, host, pkt.srcStr, sport, ipTarget, pkt.dstStr, dport, pkt.srcMac, udpTLS, "block")

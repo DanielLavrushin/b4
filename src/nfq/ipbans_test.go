@@ -918,37 +918,48 @@ func quotedSources(sent [][]byte) []string {
 	return from
 }
 
-func TestATunRejectQuotesTheDeviceNotTheRouter(t *testing.T) {
+type tunRejectCase struct {
+	set    config.SetConfig
+	banned bool
+}
+
+func tunRejectCases() map[string]tunRejectCase {
 	block := newDomainOnlyQUICSet(config.ConfigOff)
 	block.Routing.Enabled = true
 	block.Routing.Mode = config.RoutingModeBlock
 	block.Routing.BlockAction = config.BlockActionReject
 
-	cases := map[string]struct {
-		set    config.SetConfig
-		banned bool
-	}{
+	return map[string]tunRejectCase{
 		"QUIC to a banned address": {set: banningQUICSet(), banned: true},
 		"udp.mode reject":          {set: newDomainOnlyQUICSet(config.UDPModeReject)},
 		"block action reject":      {set: block},
 	}
-	for name, c := range cases {
+}
+
+func tunRejectSent(t *testing.T, c tunRejectCase, into func(w *Worker)) [][]byte {
+	t.Helper()
+	w := newQUICFlowWorker(t, &c.set)
+	w.getConfig().Queue.Mode = "tun"
+	into(w)
+	w.bans = newTestIPBans(t, nil)
+	if c.banned {
+		banAddress(t, w.bans, "1.2.3.4", 443)
+	}
+	sent := captureInjected(t, w)
+
+	w.ProcessPacket(makeV4UDPPacket(bannedQUICInitial(t), net.ParseIP(tunTestWAN), quicServer, 44100, 443))
+	return sent()
+}
+
+func TestATunRejectQuotesTheDeviceNotTheRouter(t *testing.T) {
+	for name, c := range tunRejectCases() {
 		for snat, devicePort := range map[string]int{"port kept by SNAT": 44100, "port remapped by SNAT": 49874} {
 			t.Run(name+"/"+snat, func(t *testing.T) {
 				thisHost(t)
-				w := newQUICFlowWorker(t, &c.set)
-				w.getConfig().Queue.Mode = "tun"
-				w.srcResolver = newResolverWith(t, tunTestWAN, fmt.Sprintf(
-					"ipv4 2 udp 17 29 src=192.168.1.50 dst=1.2.3.4 sport=%d dport=443 [UNREPLIED] src=1.2.3.4 dst=%s sport=443 dport=44100 mark=0 use=1\n", devicePort, tunTestWAN))
-				w.bans = newTestIPBans(t, nil)
-				if c.banned {
-					banAddress(t, w.bans, "1.2.3.4", 443)
-				}
-				sent := captureInjected(t, w)
-
-				w.ProcessPacket(makeV4UDPPacket(bannedQUICInitial(t), net.ParseIP(tunTestWAN), quicServer, 44100, 443))
-
-				got := sent()
+				got := tunRejectSent(t, c, func(w *Worker) {
+					w.srcResolver = newResolverWith(t, tunTestWAN, fmt.Sprintf(
+						"ipv4 2 udp 17 29 src=192.168.1.50 dst=1.2.3.4 sport=%d dport=443 [UNREPLIED] src=1.2.3.4 dst=%s sport=443 dport=44100 mark=0 use=1\n", devicePort, tunTestWAN))
+				})
 				if to := portUnreachablesTo(got); !slices.Equal(to, []string{"192.168.1.50"}) {
 					t.Fatalf("the reject goes to the device behind the router, got port unreachables to %v", to)
 				}
