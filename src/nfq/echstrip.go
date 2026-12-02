@@ -107,6 +107,10 @@ func (w *Worker) handleECHOnlyPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.C
 
 	domain := replyDomain(payload)
 	client := append(net.IP(nil), pkt.dst...)
+	if !servesDNSClient(cfg, client, dnsAnswerEgress(cfg, client), false) {
+		log.Tracef("DNS answer to %s: b4 does not serve this client, passing the answer on unchanged", pkt.dstStr)
+		return vc.accept()
+	}
 	server := append(net.IP(nil), pkt.src...)
 	clientMac := w.getMacByIp(client.String())
 	unknownDevice := clientMac == ""
