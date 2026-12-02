@@ -101,6 +101,16 @@ func routeAnyAddress(field string) bool {
 	return field == "0.0.0.0/0" || field == "::/0"
 }
 
+func routeRestoreSourceIPs(be routeBackend, cfg *config.Config, previous routeState) {
+	if previous.set == nil {
+		return
+	}
+	if err := routePrepareSourceIPs(be, cfg, previous.set); err != nil {
+		log.Warnf("Routing: could not put back the source IP addresses of set '%s' after its rebuild failed: %v", previous.set.Name, err)
+	}
+	routeRetireSourceIPSets(be, cfg, previous.set)
+}
+
 func routePrepareSourceIPs(be routeBackend, cfg *config.Config, set *config.SetConfig) error {
 	applied := routeSourceIPApplied[set.Id]
 	if applied == nil {

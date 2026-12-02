@@ -180,3 +180,33 @@ func TestASourceIPSetDropsTheSourceSetOfAFamilyThatLostItsLastAddress(t *testing
 		t.Fatalf("a removed set kept its source set %s: %v", s4, ops)
 	}
 }
+
+func TestAFailedRebuildPutsTheOldSourceListBackIntoTheSourceSet(t *testing.T) {
+	be := sourceIPSyncRig(t)
+	logged := runLogged
+	refuseGuard := false
+	runLogged = func(op string, args ...string) bool {
+		if refuseGuard && strings.Contains(strings.Join(args, " "), "--match-set") {
+			return false
+		}
+		return logged(op, args...)
+	}
+	t.Cleanup(func() { runLogged = logged })
+	var removed []string
+	be.delElementsFn = func(name string, ips []string) {
+		if strings.HasSuffix(name, "_s4") {
+			removed = append(removed, ips...)
+		}
+	}
+	RoutingSyncConfig(sourceIPSyncConfig(t, "192.0.2.0/24"))
+	refuseGuard = true
+	RoutingSyncConfig(sourceIPSyncConfig(t, "192.0.2.0/24", "203.0.113.0/24"))
+	refuseGuard = false
+	s4, _ := sourceIPSetNames("vlans")
+	if got := routeSourceIPApplied["vlans"][s4]; !slices.Equal(got, []string{"192.0.2.0/24"}) {
+		t.Errorf("after a failed rebuild %s holds %v, want the old list under the old rules", s4, got)
+	}
+	if !slices.Contains(removed, "203.0.113.0/24") {
+		t.Errorf("the prefix of the failed rebuild stayed in %s: removed %v", s4, removed)
+	}
+}

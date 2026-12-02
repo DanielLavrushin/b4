@@ -337,6 +337,7 @@ func routeHandleDNS(cfg *config.Config, set *config.SetConfig, ips []net.IP, sta
 		if err != nil {
 			if hadPrevious {
 				routeRuleCache[set.Id] = previous
+				routeRestoreSourceIPs(be, cfg, previous)
 			}
 			routeNoteInstallFailed(set.Id)
 			log.Errorf("Routing: failed to ensure rule for set '%s': %v", set.Name, err)
@@ -1622,6 +1623,7 @@ func routingSyncConfigLocked(cfg *config.Config) {
 			if err != nil {
 				if hadPrevious {
 					routeRuleCache[set.Id] = previous
+					routeRestoreSourceIPs(be, cfg, previous)
 				}
 				failed = true
 				setErrs[set.Id] = RoutingSetError{ID: set.Id, Set: set.Name, Error: err.Error()}
