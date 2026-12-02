@@ -217,7 +217,12 @@ On the clients' own subnet, the machine hands the server's replies straight to t
 
 ## Keeping the clients' addresses {#without-masquerade}
 
-In this layout RouterOS sends the server's replies back through the container, and b4 needs no masquerade. Connections leave the container with the client's address, so the connection list, queues and firewall rules on RouterOS see each client. The layout replaces the two mangle rules of [Step 4](#step-4-traffic-marking) and the masquerade of [Step 8](#step-8-nat-masquerade).
+In this layout RouterOS sends the server's replies back through the container, and b4 needs no masquerade. Connections leave the container with the client's address, so the connection list, queues and firewall rules on RouterOS see each client. With the TUN [packet engine](../settings/core.md#packet-engine), the connections b4 handles leave the container with its own address instead.
+
+The layout takes the place of earlier rules, which are removed first:
+
+- the two mangle rules of [Step 4](#step-4-traffic-marking);
+- the accept rule for `bridge-docker` from [Routing chosen destinations](#routing-by-destination), if it was added. It hides the container's packets from the marking rules below.
 
 Destinations off the internet stay out of the container. The rules read them from a list, and other private or VPN subnets in use go into it too:
 
@@ -278,9 +283,12 @@ The rest of the setup:
 
 - The forward chain of the firewall lets untracked packets through. In the default configuration, the rule with `connection-state=established,related,untracked` does it.
 - The FastTrack limit from Step 4 and the masquerade of RouterOS on the WAN stay.
-- **NAT Masquerade** stays off in b4. The interface **B4** stays selected in **Trusted DNS interfaces**, as in Step 8.
+- **NAT Masquerade**, turned on in Step 8, is turned off in b4. The interface **B4** stays selected in **Trusted DNS interfaces**, as in Step 8.
+- `/ip settings rp-filter=strict` drops the packets the container sends back. `loose` and the default `no` let them through.
 
 While the container is stopped or unreachable, the clients in `b4users` have no internet. In the Step 4 layout, their traffic goes out past the container instead. The raw and mangle rules are turned on and off together: one group without the other breaks the clients' connections.
+
+The rules of [Routing a set's traffic by its DSCP value](#routing-by-dscp) match the container's address, so they work only with NAT Masquerade on.
 
 The rules were tested on RouterOS 7.25.1, for IPv4.
 
