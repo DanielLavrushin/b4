@@ -51,7 +51,7 @@ Grouping moves the sets to the place of the group's first set and keeps their or
 | Arrow | Collapses the group and expands it again. A collapsed group takes one cell that lists its sets, or one line in the [table view](#table-view). A set dragged next to a collapsed group stays outside it. Search and **Select** show every group expanded. The browser remembers which groups are collapsed. |
 | Switch | Turns every set of the group on or off. It is on while at least one set of the group is on. |
 | Community slot | Shown with the Community Hub on. A group linked to a group listed in the catalogue shows **Works** and **Broken** while it is unchanged and up to date. They rate the group as a whole, see [Rating a group](../community/feedback.md#groups). Other groups show the share icon, which opens **Share with other b4 users**. |
-| **Group actions** | **Rename** gives the group a new name. A name that another group already has merges the two groups. **Export group** opens [Export](#export) with all its sets. **Share**, with the Community Hub on, publishes the group as one entry, see [Publishing a group](../community/publishing.md#groups). **Ungroup** dissolves the group and leaves its sets in place. |
+| **Group actions** | **Rename** gives the group a new name. A name that another group already has merges the two groups. **Export group** opens [Export](#export) with all its sets. **Share**, with the Community Hub on, publishes the group as one entry, see [Publishing a group](../community/publishing.md#groups). **Ungroup** dissolves the group and leaves its sets in place. **Delete group** deletes the group together with all its sets, after a confirmation that lists them. |
 
 ## Set card {#set-card}
 

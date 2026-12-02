@@ -6,10 +6,12 @@ All notable changes to b4 are recorded in this file.
 
 ### Added
 
+- The **Group actions** menu of a set group has **Delete group**, which deletes the group with all its sets after a confirmation.
 - A set's **Source Devices** tab, renamed **Sources**, also takes **Source IPs / networks**: addresses, networks and ranges that tell apart clients behind another router without adding each one as a device. ([#735](https://github.com/DanielLavrushin/b4/pull/735), thanks [@tsorokin](https://github.com/tsorokin))
 
 ### Fixed
 
+- After b4 stopped uncleanly, a set pinned with `routing.fwmark` and `routing.table` to a table named in `/etc/iproute2/rt_tables` left its rule and routes behind until a reboot once it was turned off, removed or pinned elsewhere. [#635](https://github.com/DanielLavrushin/b4/issues/635)
 - b4's own connections to Telegram could be blocked by a block set limited to **Source Interfaces** when it was the escalation backup of the **Telegram set**.
 
 ### Security

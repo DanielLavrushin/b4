@@ -139,7 +139,7 @@ FastTrack обходит правила mangle, поэтому его огран
 2. Включите **NAT Masquerade** в разделе [Настройки > Основные > Файрвол](../settings/core.md#nat-masquerade). Интерфейс маскарада остаётся по умолчанию - все интерфейсы.
 3. Выберите интерфейс контейнера **B4**, veth из шага 2 с адресом 192.168.210.10, в поле **Доверенные интерфейсы DNS** в разделе [Настройки > Основные > DNS](../settings/core.md#dns).
 
-Без маскарада RouterOS отправляет ответы сервера прямо клиенту, минуя контейнер. Тогда TLS ClientHello соединения до b4 не доходит, и его стратегии не применяются. С маскарадом соединения выходят из контейнера с его адресом, 192.168.210.10, поэтому правила RouterOS после контейнера не различают клиентов.
+Без маскарада RouterOS отправляет ответы сервера прямо клиенту, минуя контейнер. Тогда TLS ClientHello соединения до b4 не доходит, и его стратегии не применяются. С маскарадом соединения выходят из контейнера с его адресом, 192.168.210.10, поэтому правила RouterOS после контейнера не различают клиентов. Схема из раздела [Сохранение адресов клиентов](#without-masquerade) возвращает ответы через контейнер и обходится без маскарада.
 
 До подсети клиентов контейнер доходит только по маршруту по умолчанию. Пока его интерфейс не выбран, b4 не обрабатывает DNS этих клиентов: DNS-настройки сетов к ним не применяются, а их соединения DNS поверх TCP закрываются.
 
@@ -214,6 +214,83 @@ b4 на отдельной машине с Linux требует той же сх
 - её интерфейс не входит в список интерфейсов LAN или выведен из-под правил тем же правилом accept с его именем вместо `bridge-docker`.
 
 В подсети клиентов машина отдаёт ответы сервера прямо клиентам, и RouterOS задерживает или обрывает их TCP-соединения.
+
+## Сохранение адресов клиентов {#without-masquerade}
+
+В этой схеме RouterOS возвращает ответы сервера через контейнер, и маскарад в b4 не нужен. Соединения выходят из контейнера с адресом клиента, поэтому список соединений, очереди и правила файрвола RouterOS видят каждого клиента. С [движком](../settings/core.md#packet-engine) TUN соединения, которые обрабатывает b4, выходят из контейнера с его собственным адресом.
+
+Схема заменяет прежние правила, и сначала они удаляются:
+
+- два правила mangle из [шага 4](#step-4-traffic-marking);
+- правило accept для `bridge-docker` из раздела [Маршрутизация выбранных адресов](#routing-by-destination), если его добавляли. Оно скрывает пакеты контейнера от правил маркировки ниже.
+
+Адреса вне интернета в контейнер не попадают. Правила берут их из списка, в который добавляются и другие используемые частные подсети и подсети VPN:
+
+```routeros
+/ip firewall address-list
+add list=bogon address=0.0.0.0/8
+add list=bogon address=10.0.0.0/8
+add list=bogon address=100.64.0.0/10
+add list=bogon address=127.0.0.0/8
+add list=bogon address=169.254.0.0/16
+add list=bogon address=172.16.0.0/12
+add list=bogon address=192.168.0.0/16
+add list=bogon address=198.18.0.0/15
+add list=bogon address=224.0.0.0/4
+add list=bogon address=240.0.0.0/4
+```
+
+RouterOS не отслеживает пакеты клиентов на пути в контейнер и ответы на пути из него:
+
+```routeros
+/ip firewall raw add chain=prerouting action=notrack \
+    in-interface-list=!WAN in-interface=!bridge-docker \
+    src-address-list=b4users dst-address-list=!bogon \
+    dst-address-type=!local
+
+/ip firewall raw add chain=prerouting action=notrack \
+    in-interface=bridge-docker dst-address-list=b4users \
+    src-address-list=!bogon
+```
+
+Первое правило маркировки отправляет трафик клиентов в контейнер. Второе маркирует соединения, которые выходят из контейнера, третье возвращает их ответы из WAN в контейнер:
+
+```routeros
+/ip firewall mangle add chain=prerouting action=mark-routing \
+    new-routing-mark=to_b4 passthrough=no \
+    in-interface-list=!WAN in-interface=!bridge-docker \
+    src-address-list=b4users dst-address-list=!bogon dst-address-type=!local
+
+/ip firewall mangle add chain=prerouting action=mark-connection \
+    new-connection-mark=b4_connections passthrough=yes connection-state=new \
+    connection-mark=no-mark in-interface=bridge-docker \
+    src-address-list=b4users dst-address-list=!bogon dst-address-type=!local
+
+/ip firewall mangle add chain=prerouting action=mark-routing \
+    new-routing-mark=to_b4 passthrough=no connection-mark=b4_connections \
+    in-interface-list=WAN
+```
+
+Клиенты из `b4users` могут находиться на любом интерфейсе, кроме WAN, в том числе в VLAN и VPN. Пакеты, которые контейнер отправляет обратно, по-прежнему несут адрес клиента, и `in-interface=!bridge-docker` не даёт им снова уйти в контейнер.
+
+Маршрут blackhole в `to_b4` отбрасывает трафик клиентов, пока контейнер недоступен. Без него RouterOS отправляет их пакеты в WAN без трансляции адресов:
+
+```routeros
+/ip route add blackhole routing-table=to_b4 distance=254
+```
+
+Остальная настройка:
+
+- Цепочка forward файрвола пропускает неотслеживаемые пакеты. В конфигурации по умолчанию это делает правило с `connection-state=established,related,untracked`.
+- Ограничение FastTrack из шага 4 и маскарад RouterOS на WAN остаются.
+- **NAT Masquerade**, включённый в шаге 8, в b4 выключается. Интерфейс **B4** остаётся выбранным в поле **Доверенные интерфейсы DNS**, как в шаге 8.
+- `/ip settings rp-filter=strict` отбрасывает пакеты, которые контейнер отправляет обратно. `loose` и значение по умолчанию `no` их пропускают.
+
+Пока контейнер остановлен или недоступен, у клиентов из `b4users` нет интернета. В схеме шага 4 их трафик в этом случае идёт мимо контейнера. Правила raw и mangle включаются и выключаются вместе: одна группа без другой ломает соединения клиентов.
+
+Правила из раздела [Маршрутизация трафика сета по значению DSCP](#routing-by-dscp) сверяются с адресом контейнера, поэтому работают только с включённым NAT Masquerade.
+
+Правила проверены на RouterOS 7.25.1, для IPv4.
 
 ## Маршрутизация трафика сета по значению DSCP {#routing-by-dscp}
 

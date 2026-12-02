@@ -175,11 +175,8 @@ func routeRuleIsOwn(line string) bool {
 	if prio == proxyRulePriority {
 		return true
 	}
-	table, err := strconv.Atoi(routeRuleField(line, "lookup"))
-	if err != nil {
-		return false
-	}
-	return prio == routePolicyRuleBase+table
+	table := prio - routePolicyRuleBase
+	return table > 0 && RouteLookupMatchesTable(routeRuleField(line, "lookup"), strconv.Itoa(table))
 }
 
 func routeIPFamilyArgs() [][]string {
