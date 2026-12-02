@@ -239,8 +239,9 @@ RouterOS не отслеживает пакеты клиентов на пути
 
 ```routeros
 /ip firewall raw add chain=prerouting action=notrack \
-    in-interface-list=LAN src-address-list=b4users \
-    dst-address-list=!bogon dst-address-type=!local
+    in-interface-list=!WAN in-interface=!bridge-docker \
+    src-address-list=b4users dst-address-list=!bogon \
+    dst-address-type=!local
 
 /ip firewall raw add chain=prerouting action=notrack \
     in-interface=bridge-docker dst-address-list=b4users \
@@ -251,7 +252,8 @@ RouterOS не отслеживает пакеты клиентов на пути
 
 ```routeros
 /ip firewall mangle add chain=prerouting action=mark-routing \
-    new-routing-mark=to_b4 passthrough=no in-interface-list=LAN \
+    new-routing-mark=to_b4 passthrough=no \
+    in-interface-list=!WAN in-interface=!bridge-docker \
     src-address-list=b4users dst-address-list=!bogon dst-address-type=!local
 
 /ip firewall mangle add chain=prerouting action=mark-connection \
@@ -263,6 +265,8 @@ RouterOS не отслеживает пакеты клиентов на пути
     new-routing-mark=to_b4 passthrough=no connection-mark=b4_connections \
     in-interface-list=WAN
 ```
+
+Клиенты из `b4users` могут находиться на любом интерфейсе, кроме WAN, в том числе в VLAN и VPN. Пакеты, которые контейнер отправляет обратно, по-прежнему несут адрес клиента, и `in-interface=!bridge-docker` не даёт им снова уйти в контейнер.
 
 Маршрут blackhole в `to_b4` отбрасывает трафик клиентов, пока контейнер недоступен. Без него RouterOS отправляет их пакеты в WAN без трансляции адресов:
 

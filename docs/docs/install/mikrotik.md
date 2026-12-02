@@ -239,8 +239,9 @@ RouterOS stops tracking the clients' packets on their way into the container and
 
 ```routeros
 /ip firewall raw add chain=prerouting action=notrack \
-    in-interface-list=LAN src-address-list=b4users \
-    dst-address-list=!bogon dst-address-type=!local
+    in-interface-list=!WAN in-interface=!bridge-docker \
+    src-address-list=b4users dst-address-list=!bogon \
+    dst-address-type=!local
 
 /ip firewall raw add chain=prerouting action=notrack \
     in-interface=bridge-docker dst-address-list=b4users \
@@ -251,7 +252,8 @@ The first marking rule sends the clients' traffic into the container. The second
 
 ```routeros
 /ip firewall mangle add chain=prerouting action=mark-routing \
-    new-routing-mark=to_b4 passthrough=no in-interface-list=LAN \
+    new-routing-mark=to_b4 passthrough=no \
+    in-interface-list=!WAN in-interface=!bridge-docker \
     src-address-list=b4users dst-address-list=!bogon dst-address-type=!local
 
 /ip firewall mangle add chain=prerouting action=mark-connection \
@@ -263,6 +265,8 @@ The first marking rule sends the clients' traffic into the container. The second
     new-routing-mark=to_b4 passthrough=no connection-mark=b4_connections \
     in-interface-list=WAN
 ```
+
+The clients in `b4users` can be on any interface but the WAN, VLANs and VPNs included. The packets the container sends back still carry the client's address, and `in-interface=!bridge-docker` keeps them from going into the container again.
 
 A blackhole route in `to_b4` drops the clients' traffic while the container is unreachable. Without it, RouterOS sends their packets to the WAN with untranslated addresses:
 
