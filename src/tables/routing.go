@@ -820,8 +820,9 @@ func routeCleanupForRebuild(be routeBackend, old, cur routeState) func() {
 		if old.mark != cur.mark && routeMarkShareCount(old.mark) == 0 {
 			routeDelRuleAllForms(old.mark, tableStr)
 		}
-		if old.table != cur.table && routeTableShareCount(old.table) == 0 {
-			routeDeleteOwnRoutes(old.iface, tableStr, old.ipv4, old.ipv6)
+		if old.table != cur.table {
+			v4, v6 := routeTableFamilyUsers(old.table)
+			routeDeleteOwnRoutes(old.iface, tableStr, old.ipv4 && v4 == 0, old.ipv6 && v6 == 0)
 		}
 	}
 }
@@ -2326,17 +2327,19 @@ func routeMarkShareCount(mark uint32) int {
 	return n
 }
 
-func routeTableShareCount(table int) int {
-	n := 0
+func routeTableFamilyUsers(table int) (v4, v6 int) {
 	for _, st := range routeRuleCache {
-		if config.RoutingUsesTProxy(st.mode) {
+		if config.RoutingUsesTProxy(st.mode) || st.table != table {
 			continue
 		}
-		if st.table == table {
-			n++
+		if st.ipv4 {
+			v4++
+		}
+		if st.ipv6 {
+			v6++
 		}
 	}
-	return n
+	return v4, v6
 }
 
 func routeCleanupRule(be routeBackend, st routeState, keepSets bool) {
@@ -2347,9 +2350,8 @@ func routeCleanupRule(be routeBackend, st routeState, keepSets bool) {
 		if routeMarkShareCount(st.mark) <= 1 {
 			routeDelRuleAllForms(st.mark, tableStr)
 		}
-		if routeTableShareCount(st.table) <= 1 {
-			routeDeleteOwnRoutes(st.iface, tableStr, st.ipv4, st.ipv6)
-		}
+		v4, v6 := routeTableFamilyUsers(st.table)
+		routeDeleteOwnRoutes(st.iface, tableStr, st.ipv4 && v4 <= 1, st.ipv6 && v6 <= 1)
 	}
 
 	be.deleteJumpRules("PREROUTING", st.chainPre, true)

@@ -315,19 +315,19 @@ func TestCleanupFlushesATableOnlyWhenNobodyElseUsesIt(t *testing.T) {
 	origCache := routeRuleCache
 	t.Cleanup(func() { routeRuleCache = origCache })
 
-	leaving := routeState{mode: config.RoutingModeInterface, mark: 0x1111, table: 120, iface: "wg0"}
-	pinned := routeState{mode: config.RoutingModeInterface, mark: 0x2222, table: 120, iface: "wg0"}
+	leaving := routeState{mode: config.RoutingModeInterface, mark: 0x1111, table: 120, iface: "wg0", ipv4: true}
+	pinned := routeState{mode: config.RoutingModeInterface, mark: 0x2222, table: 120, iface: "wg0", ipv4: true}
 
 	routeRuleCache = map[string]routeState{"a": leaving, "b": pinned}
 	if routeMarkShareCount(leaving.mark) != 1 {
 		t.Error("the ip rule is keyed on the mark, so only a set with the same mark keeps it alive")
 	}
-	if routeTableShareCount(leaving.table) != 2 {
+	if v4, _ := routeTableFamilyUsers(leaving.table); v4 != 2 {
 		t.Error("two sets pinned to one table both live in it, whatever marks they carry")
 	}
 
 	routeRuleCache = map[string]routeState{"a": leaving}
-	if routeTableShareCount(leaving.table) != 1 {
+	if v4, _ := routeTableFamilyUsers(leaving.table); v4 != 1 {
 		t.Error("with the last user gone the table can be flushed")
 	}
 }
@@ -379,7 +379,8 @@ func TestCleanupTakesBackOnlyTaggedDefaultsWhereB4Tags(t *testing.T) {
 	}
 }
 
-func TestCleanupLeavesTheFamilyTheSetNeverRoutedAlone(t *testing.T) {
+func captureRouteCleanup(t *testing.T) *[]string {
+	t.Helper()
 	familyResetGlobals(t)
 	stubBinaries(t, "ip")
 	prevRun, prevProto := run, routeIPSupportsProto
@@ -389,6 +390,11 @@ func TestCleanupLeavesTheFamilyTheSetNeverRoutedAlone(t *testing.T) {
 	routeDelRuleLoop = func(ipv6 bool, mark, table string) {}
 	var cmds []string
 	runLogged = func(op string, args ...string) bool { cmds = append(cmds, strings.Join(args, " ")); return true }
+	return &cmds
+}
+
+func TestCleanupLeavesTheFamilyTheSetNeverRoutedAlone(t *testing.T) {
+	cmds := captureRouteCleanup(t)
 
 	v4only := routeState{setID: "v4only", mode: config.RoutingModeInterface, mark: 0x1111, table: 137, iface: "wg0", ipv4: true}
 	retabled := v4only
@@ -399,11 +405,42 @@ func TestCleanupLeavesTheFamilyTheSetNeverRoutedAlone(t *testing.T) {
 	routeRuleCache = map[string]routeState{"v4only": v4only}
 	routeCleanupRule(&mockRouteBackend{}, v4only, false)
 
-	joined := strings.Join(cmds, "\n")
+	joined := strings.Join(*cmds, "\n")
 	if n := strings.Count(joined, "ip route del default dev wg0 table 137"); n != 2 {
 		t.Errorf("moving the set and removing it must each take back its IPv4 default, got %d: %s", n, joined)
 	}
 	if strings.Contains(joined, "ip -6 route") {
 		t.Errorf("with IPv6 off b4 adds no IPv6 route, so an IPv6 delete can only hit another service's default through the device: %s", joined)
+	}
+}
+
+func TestSwitchingIPv6OffTakesBackTheIPv6RoutesOfASharedTable(t *testing.T) {
+	cmds := captureRouteCleanup(t)
+	be := &mockRouteBackend{}
+	state := func(id string, v6 bool) routeState {
+		return routeState{setID: id, mode: config.RoutingModeInterface, mark: 0x1111, table: 137, iface: "wg0", ipv4: true, ipv6: v6}
+	}
+	const v6del = "ip -6 route del default dev wg0 metric 1024 table 137"
+	const v4del = "ip route del default dev wg0 table 137"
+
+	routeRuleCache = map[string]routeState{"a": state("a", true), "b": state("b", true)}
+	routeCleanupForRebuild(be, state("a", true), state("a", false))()
+	routeRuleCache["a"] = state("a", false)
+	if got := strings.Join(*cmds, "\n"); strings.Contains(got, v6del) {
+		t.Fatalf("set b still routes IPv6 through the table, so its IPv6 default must stay: %s", got)
+	}
+	routeCleanupForRebuild(be, state("b", true), state("b", false))()
+	routeRuleCache["b"] = state("b", false)
+	if got := strings.Join(*cmds, "\n"); strings.Count(got, v6del) != 1 || strings.Contains(got, v4del) {
+		t.Fatalf("once the last set stops routing IPv6, the table's IPv6 default goes and its IPv4 default stays: %s", got)
+	}
+
+	*cmds = nil
+	routeCleanupRule(be, state("a", false), false)
+	delete(routeRuleCache, "a")
+	routeCleanupRule(be, state("b", false), false)
+	delete(routeRuleCache, "b")
+	if got := strings.Join(*cmds, "\n"); strings.Count(got, v4del) != 1 || strings.Contains(got, "ip -6 route") {
+		t.Errorf("removing both sets takes back the IPv4 default once, with the last of them: %s", got)
 	}
 }
