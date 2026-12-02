@@ -125,7 +125,7 @@ func (m *Manager) route() (SetDialer, string, string) {
 	default:
 		m.noteRoute("")
 		up := set.Routing.Upstream
-		return r.via, set.Id, fmt.Sprintf("%s|%s|%d|%t", set.Id, up.Host, up.Port, up.UseDomain)
+		return r.via, set.Id, fmt.Sprintf("%s|%s|%d|%t|%t|%s|%s", set.Id, up.Host, up.Port, up.UseDomain, up.FailOpen, up.Username, up.Password)
 	}
 	return nil, "", ""
 }

@@ -122,6 +122,21 @@ func TestAConnectionOpenedOnTheOldRouteIsNotReusedAfterTheRouteChanges(t *testin
 	if n := len(via.dialed()); n != 2 {
 		t.Fatalf("set dials %d after the set's upstream changed, want a new dial instead of the connection opened through the old upstream", n)
 	}
+	for _, change := range []struct {
+		name  string
+		apply func(*config.UpstreamProxyConfig)
+	}{
+		{"fall back to direct turned on", func(u *config.UpstreamProxyConfig) { u.FailOpen = true }},
+		{"fall back to direct turned off", func(u *config.UpstreamProxyConfig) { u.FailOpen = false }},
+		{"another proxy account", func(u *config.UpstreamProxyConfig) { u.Username, u.Password = "user", "secret" }},
+	} {
+		before := len(via.dialed())
+		change.apply(&cfg.Sets[0].Routing.Upstream)
+		get()
+		if n := len(via.dialed()); n != before+1 {
+			t.Fatalf("%s: set dials %d, want a new dial instead of a connection opened under the old setting", change.name, n)
+		}
+	}
 }
 
 func TestAConnectionBusyDuringARouteChangeIsNotReusedOnTheNewRoute(t *testing.T) {
