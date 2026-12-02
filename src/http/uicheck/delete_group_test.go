@@ -11,6 +11,8 @@ var (
 	groupDeleteAllRe   = regexp.MustCompile(`(?s)onDelete=\{.*?setBatchDelete\(\{\s*ids: block\.all\.map\(\(s\) => s\.id\),\s*group: block\.group,`)
 	groupDeleteGuardRe = regexp.MustCompile(`(?s)onDelete=\{\s*block\.all\.some\(\(s\) => isTempId\(s\.id\)\)\s*\?\s*undefined`)
 	batchDeleteKeptRe  = regexp.MustCompile(`const shownBatchDelete = useLastTarget\(batchDelete\);`)
+	collapsedPruneRe   = regexp.MustCompile(`(?s)useEffect\(\(\) => \{.*?settledCollapsed\(`)
+	emptyListSkipRe    = regexp.MustCompile(`serverData\.length === 0\)\s*return`)
 )
 
 func TestTheGroupMenuDeletesTheGroupWithAllItsSets(t *testing.T) {
@@ -36,4 +38,15 @@ func TestTheGroupMenuDeletesTheGroupWithAllItsSets(t *testing.T) {
 		"sets.groups.deleteTitle",
 		"sets.groups.deleteConfirm",
 	})
+}
+
+func TestDeletingTheLastSetsForgetsTheirCollapsedGroup(t *testing.T) {
+	manager := readUI(t, "components/sets/Manager.tsx")
+	effect := collapsedPruneRe.FindString(manager)
+	if effect == "" {
+		t.Fatal("no effect prunes the collapsed group names against the sets from the server")
+	}
+	if emptyListSkipRe.MatchString(effect) {
+		t.Error("the collapsed group names are not pruned when no sets are left, so a deleted group's name stays collapsed in the browser")
+	}
 }

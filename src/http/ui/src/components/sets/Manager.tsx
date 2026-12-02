@@ -447,7 +447,6 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
   }, [serverData]);
 
   useEffect(() => {
-    if (serverData.length === 0) return;
     const saved = serverData.map((s) => ("set" in s ? s.set : s)) as B4SetConfig[];
     const renamed = renamedRef.current ?? undefined;
     const landed = saved.find((s) => s.id === renamed?.id)?.group ?? "";
