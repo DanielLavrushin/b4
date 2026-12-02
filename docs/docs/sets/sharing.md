@@ -82,7 +82,7 @@ The import runs on the router. **Import** on the **Sets** page lists every chang
 - A pin for a domain the set does not target, or for a private address, is dropped. The remaining pins are listed, to be checked on the **DNS & Routing** tab.
 - A DNS redirect to a DoH resolver outside the known public list is dropped, and so is a resolver whose address holds a personal path, a query or a login. A DNS redirect left with no resolver is reported.
 
-Settings a shared set leaves out are removed even when the JSON was edited by hand to include them. A shared set loaded into an existing set in the editor keeps that set's own DSCP value, and turns its **IP priority**, **Use collected IPs** and **Reuse WSSIZE connection** switches off. A DSCP value that was not applied to the set before the import is switched off, and the notes say so.
+Settings a shared set leaves out are removed even when the JSON was edited by hand to include them. A shared set loaded into an existing set in the editor keeps that set's own DSCP value and source IP addresses, and turns its **IP priority**, **Use collected IPs** and **Reuse WSSIZE connection** switches off. A DSCP value that was not applied to the set before the import is switched off, and the notes say so.
 
 ## Checking the result
 

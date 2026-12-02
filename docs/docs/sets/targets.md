@@ -39,7 +39,7 @@ The **Bypass IPs** sub-tab holds addresses, GeoIP categories and ASNs.
 | **Manual Bypass IPs** | Addresses and CIDR ranges, such as `192.168.1.100` or `10.0.0.0/8`, entered the same way as domains. Other text, such as an AS number, is refused. | Empty |
 | **Bypass GeoIP Categories** | Address ranges from the GeoIP database, by country or by network. Needs the database loaded under **Settings > Geodat Settings**. | Empty |
 
-**IP priority** suits servers that carry only this set's sites, such as the Google Global Cache nodes in a provider's own network. Shared CDN ranges and large networks carry many sites, and the switch is best left off there. With the Google network `AS15169` as a target, for example, the set would also keep `youtube.com` and every other Google service from the sets below it. Sets that rank above this one still take connections by name. A set limited to source devices ranks above every set without them. Among sets of the same kind, the one higher in the list ranks first. **IP priority** does not apply to a connection that matches the set only through **Match any IP address**. [IP priority](../internals/matching.md#ip-priority) describes the exact rules.
+**IP priority** suits servers that carry only this set's sites, such as the Google Global Cache nodes in a provider's own network. Shared CDN ranges and large networks carry many sites, and the switch is best left off there. With the Google network `AS15169` as a target, for example, the set would also keep `youtube.com` and every other Google service from the sets below it. Sets that rank above this one still take connections by name. A set limited to source devices or source addresses ranks above every set without such a limit. Among sets of the same kind, the one higher in the list ranks first. **IP priority** does not apply to a connection that matches the set only through **Match any IP address**. [IP priority](../internals/matching.md#ip-priority) describes the exact rules.
 
 ### Collected IPs {#collected-ips}
 
@@ -67,7 +67,7 @@ The **Networks (ASN)** panel on **Bypass IPs** holds the set's ASN targets. An A
 
 When a lookup fails, the error is shown, and **Add anyway, resolve later** still adds the ASN. b4 retries in the background. Until a fetch succeeds, the ASN adds no addresses to the set, and the set's card shows **N ASN unresolved**. Private and reserved numbers are refused, since no public network announces them.
 
-For routing, where two sets of the same kind cover the same addresses, the set higher in the list wins, and sets limited to selected devices or source interfaces come before the others. A set with ASN targets and no domains cannot be kept working by the [watchdog](../watchdog.md), which identifies a set's sites by their names. [How sets match traffic](../internals/matching.md#asn-targets) describes where the prefixes come from and how they are refreshed.
+For routing, where two sets of the same kind cover the same addresses, the set higher in the list wins, and sets limited to selected devices, source addresses or source interfaces come before the others. A set with ASN targets and no domains cannot be kept working by the [watchdog](../watchdog.md), which identifies a set's sites by their names. [How sets match traffic](../internals/matching.md#asn-targets) describes where the prefixes come from and how they are refreshed.
 
 :::warning Large and shared networks
 A large network expands into thousands of prefixes, which costs memory on a small router. The panel warns above 2,000 prefixes or 16,777,216 IPv4 addresses. A cloud, hosting or CDN network such as AWS, Google Cloud, Cloudflare, Akamai or Hetzner carries many unrelated services. Its ASN also catches every other site hosted there, public DNS resolvers such as `8.8.8.8` and `1.1.1.1` included. A domain target, or a narrower set placed above, keeps the set to the service meant.
@@ -75,37 +75,31 @@ A large network expands into thousands of prefixes, which costs memory on a smal
 
 ## Source IPs / networks {#source-ips}
 
-The **Sources** sub-tab limits a set to clients by their original source address. Registration in the device table is unnecessary.
+The **Sources** sub-tab also limits the set by the client's source address. It tells apart clients behind another router, as long as that router does not replace their addresses with its own.
 
 | Field | What it does | Default |
 | --- | --- | --- |
-| **Source IPs / networks** | Accepts individual IPv4 or IPv6 addresses, CIDRs such as `192.168.88.0/24` and `2001:db8::/64`, and inclusive ranges such as `10.10.10.20-10.10.10.50`. | Empty: any source IP |
+| **Source IPs / networks** | Addresses, networks such as `192.168.88.0/24` and ranges such as `10.10.10.20-10.10.10.50`. A client matches when its address is in any entry. IPv6 entries need **Enable IPv6 Support** under [Settings > Core](../settings/core.md#protocols). | Empty: every source |
 
-An address needs to match one entry. When source devices are also selected, both filters must match. **All devices except selected** still excludes those devices inside the allowed networks.
-
-The source restriction also applies to matches by destination IP, learned addresses, DNS and port filters. It does not select destinations itself. **Match any IP address** under **Bypass IPs** selects all destinations from the allowed sources. IPv6 traffic requires IPv6 support under **Settings > Core**.
-
-Source-filtered sets use the same domain and address priority tier as device-filtered sets. Between overlapping source networks, the existing set order decides; a smaller source subnet has no extra priority. The most-specific destination domain still determines the domain candidates.
-
-Forwarded packets must retain their original source addresses. The global device filter can restrict traffic before per-set matching. Source-IP restrictions stay in full configuration backups and are omitted from portable set exports. The watchdog cannot check a set on behalf of its source clients, and per-set DSCP stamping is unavailable for these sets.
+With devices also selected, a client has to pass both lists. A client the router reaches only through its default route gets the set's [DNS options](../dns.md) once the interface it arrives on is selected in **Trusted DNS interfaces** under [Settings > Core > DNS](../settings/core.md#dns). The set's exported JSON leaves the list out. [Source IP addresses](../internals/matching.md#source-ip-eligibility) gives the priority rules and the limits of the **TUN interface** engine.
 
 ## Source devices {#source-devices}
 
 The device table on **Sources** limits the set to traffic from selected devices. [Applying b4 to selected devices](../guides/devices.md) shows the setup.
 
-![The Source Devices sub-tab with two devices selected, one of them offline](/img/targets/20261023183500.png)
+![The device table with two devices selected, one of them offline](/img/targets/20261023183500.png)
 
 | Field | What it does | Default |
 | --- | --- | --- |
 | Device table | The devices with their MAC address, IP address and name. **offline** marks a device not on the network now. The set applies to the traffic of the selected ones. | None selected |
 | **All devices except selected** | Applies the set to every device except the selected ones. | Off |
 
-With no device selected, the device filter adds no restriction; a configured source-IP filter still applies. A set limited to devices takes priority over a set without devices that has the same domain entry or covers the same address.
+With no device selected, devices do not limit the set, and only the source addresses above can. A set limited to devices takes priority over a set without devices that has the same domain entry or covers the same address.
 
 A device that has left the network for good is removed from this set by clearing its checkbox, or from every set by [forgetting it](../settings/core.md#device-table) under **Settings > Core > Devices**.
 
 Devices found in the router's ARP table are matched by their MAC address. A device added by hand has no MAC address on the network, so it is matched by the IP address entered for it. Such a device needs a fixed or reserved address, and it cannot be matched when a router between it and b4 replaces its source address. Without a working ARP table, the tab says so, and filtering by source device does not work.
 
-:::warning Source devices do not select traffic on their own
-Source devices decide whose traffic the set applies to, not which traffic. A routing set whose only target is a source device routes nothing. To route everything from a device, **Match any IP address** is turned on in the **Bypass IPs** sub-tab. A set in **Upstream SOCKS5 proxy** mode can also route the device's [UDP by port](./routing.md#udp-by-port). Traffic the router itself sends never comes from a source device, so such a set leaves it alone.
+:::warning Sources do not select traffic on their own
+Source devices and source addresses decide whose traffic the set applies to, not which traffic. A routing set whose only targets are sources routes nothing. To route everything from a device or a network, **Match any IP address** is turned on in the **Bypass IPs** sub-tab. A set in **Upstream SOCKS5 proxy** mode can also route their [UDP by port](./routing.md#udp-by-port). A routing set limited to source addresses, or to source devices by an include list, leaves the router's own traffic alone.
 :::

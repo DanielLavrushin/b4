@@ -54,7 +54,7 @@ Discovery addresses describe the local network and stay on the router. A set sha
 | The set is enabled | The switch stays on, and the set is not checked until it is enabled. |
 | The set has Discovery addresses | The switch stays on, and nothing is checked until an address is added. |
 | The set routes no traffic | The switch turns off when the set is saved. |
-| The set is not limited to specific devices by an include list | The switch turns off when the set is saved. The router's own check carries no device MAC and never matches such a set. |
+| The set is not limited to specific devices by an include list or to source IP addresses | The switch turns off when the set is saved. The router's own check carries no device MAC and no client address and never matches such a set. |
 | The set targets domains or GeoSite categories | The switch stays on, but the set is not checked. A set of only IP addresses, GeoIP categories or ASNs cannot be checked by name. |
 
 A caption under the switch names the condition that fails. Under the [TUN engine](../discovery.md#tun), a caption also notes a set with its own DSCP value: the watchdog checks such a set but cannot heal it.

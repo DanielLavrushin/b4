@@ -51,7 +51,7 @@ A set without sites can send UDP through the proxy by destination port alone, fo
 2. On the **UDP** tab, enter the ports in **Port Filter**, such as `50000-50100`.
 3. Open **DNS & Routing**, then **Traffic Routing**, and fill in the proxy as in steps 3 to 6 of [Setup](#setup).
 4. Turn on **Route UDP through upstream**.
-5. Select the LAN bridge in **Source Interfaces**, or add the devices under **Targets > Source Devices**.
+5. Select the LAN bridge in **Source Interfaces**, or add the devices or their addresses under **Targets > Sources**.
 6. Click **Create Set**.
 
 The **Traffic Routing** sub-tab then names the ports the set routes. UDP the set takes ends with `[proxy]` on the **Logs** page:
@@ -83,4 +83,4 @@ Typical causes: the proxy is not running, it listens on another port, or the add
 - **UDP or QUIC does not work.** With **Route UDP through upstream** on and a proxy without UDP support, the set's UDP is dropped, and the log names the set. Tor's SOCKS port has no UDP support either. Off, b4 refuses the set's QUIC, and browsers use TCP through the proxy.
 - **Video is slow through the proxy.** With **Route UDP through upstream** on, QUIC goes through the proxy too, and a proxy that carries UDP slowly, such as one behind a TCP-only VPN, slows video down. **Block QUIC (force TCP)** on the set's [UDP](../sets/udp.md#blocking-quic) tab makes browsers use TCP. The set's other UDP, such as WebRTC, still goes through the proxy. With the option off, QUIC is refused as well, but the set's other UDP leaves directly, and WebRTC can show the router's public address.
 - **Some connections bypass the proxy over IPv6.** While **Enable IPv6 Support** is off, b4 handles only IPv4, and the dashboard shows **IPv6 traffic skips all sets**.
-- **The proxy runs on another device and the set covers its server.** b4 recognises the proxy's own connections on the router by its process. On another device it recognises them only for a set that targets `0.0.0.0/0` or `::/0` or routes UDP by port, or while a connection to the same destination is relayed through the proxy. Excluding that device under **Targets > Source Devices** keeps its traffic out of the set.
+- **The proxy runs on another device and the set covers its server.** b4 recognises the proxy's own connections on the router by its process. On another device it recognises them only for a set that targets `0.0.0.0/0` or `::/0` or routes UDP by port, or while a connection to the same destination is relayed through the proxy. Excluding that device under **Targets > Sources** keeps its traffic out of the set.

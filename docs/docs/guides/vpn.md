@@ -24,7 +24,7 @@ A set in **Network interface** mode sends the traffic of its sites through an in
 
 The fields are described under [Network interface](../sets/routing.md#output-interface).
 
-To send everything a device sends through the VPN, select the device under **Targets > Source Devices** and turn on **Match any IP address** under **Targets > Bypass IPs**.
+To send everything a device sends through the VPN, select the device under **Targets > Sources** and turn on **Match any IP address** under **Targets > Bypass IPs**.
 
 ## Checking the result
 

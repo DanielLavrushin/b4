@@ -119,7 +119,7 @@ The sample shows some of the sections and some of their keys. A real file holds 
 
 Each set is one object in the `sets` array, carrying its whole configuration. Its keys follow the tabs of the set editor:
 
-- `targets` - domains, IPs, GeoSite and GeoIP categories, ASNs, source devices
+- `targets` - domains, IPs, GeoSite and GeoIP categories, ASNs, source devices, source IP addresses
 - `tcp` - general TCP settings, the real TCP window, desync, window, incoming, RST protection
 - `fragmentation` - the fragmentation method and its parameters
 - `faking` - SNI faking, SYN fakes, mutation
@@ -130,7 +130,7 @@ Each set is one object in the `sets` array, carrying its whole configuration. It
 - `discovery` - the set's Discovery addresses and its watchdog switch
 - `escalate` - which set to escalate to when this one stops working
 
-The **Import/Export** tab of the set editor shows a set as JSON and takes a pasted one back. The exported JSON leaves out values equal to the defaults and the settings of switched-off features. It also leaves out the set's id, source devices, `targets.ip_priority`, watchdog switch and escalation settings, and, when the set has source devices, its `dscp`. A JSON imported into a set keeps that set's own `targets.ip_priority`.
+The **Import/Export** tab of the set editor shows a set as JSON and takes a pasted one back. The exported JSON leaves out values equal to the defaults and the settings of switched-off features. It also leaves out the set's id, source devices, `targets.source_ips`, `targets.ip_priority`, watchdog switch and escalation settings, and, when the set has source devices or source IP addresses, its `dscp`. A JSON imported into a set keeps that set's own `targets.ip_priority` and `targets.source_ips`.
 
 ### A set's `dscp` {#set-dscp}
 
@@ -405,7 +405,7 @@ A file whose `version` is higher than the running binary understands is loaded a
 
 ## Per-set source IP selectors {#source-ip-selectors}
 
-The optional `targets.source_ips` array accepts IP addresses, CIDRs and inclusive start-end ranges. Omitted, null and empty arrays mean any source. Entries use OR; source devices and other filters use AND with this restriction. Invalid entries reject loading or saving the configuration. Selectors are compiled during validation. No configuration migration is required.
+The optional `targets.source_ips` array accepts IP addresses, CIDRs and inclusive start-end ranges. Omitted, null and empty arrays mean any source. Entries use OR; source devices and other filters use AND with this restriction. Invalid entries reject loading or saving the configuration.
 
 ```json
 {"targets":{"source_ips":["192.168.88.0/24","10.10.10.20-10.10.10.50","2001:db8::/64"]}}

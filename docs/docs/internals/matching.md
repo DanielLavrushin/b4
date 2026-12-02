@@ -75,18 +75,18 @@ Several sets can target the same domain or address. b4 then picks the most speci
 
 **Domains.** A domain entry covers the name and its subdomains, and the most specific entry wins: `www.example.com` in one set before `example.com` in another. Literal entries come before `regexp:` entries, so a `regexp:.*` catch-all takes only the names that no other set lists. Among the sets that list the same entry, b4 takes the first of:
 
-1. a set limited to source devices that include the sender, with fitting TLS and IP version filters;
-2. a set without source devices, with fitting version filters;
+1. a set limited to source devices or [source addresses](#source-ip-eligibility) that include the sender, with fitting TLS and IP version filters;
+2. a set without either limit, with fitting version filters;
 3. the same two again, with the version filters ignored.
 
-**Addresses.** Among the sets whose IP addresses, GeoIP categories or ASN prefixes cover the destination, a set limited to source devices that include the sender comes first, then the longest prefix. The list order breaks ties between prefixes of the same length. In both cases, a set with **All devices except selected** on counts as limited to every device that is not selected.
+**Addresses.** Among the sets whose IP addresses, GeoIP categories or ASN prefixes cover the destination, a set limited to source devices or source addresses that include the sender comes first, then the longest prefix. The list order breaks ties between prefixes of the same length. In both cases, a set with **All devices except selected** on counts as limited to every device that is not selected.
 
 [Routing](../sets/routing.md) chooses differently, because firewall rules decide it, see [How routing sets work](./routing.md):
 
 | Path | Which set takes the connection |
 | --- | --- |
 | DPI bypass | By the rules above |
-| Routing | Prefix length plays no part. Sets limited to selected devices or source interfaces are evaluated before the others, and among sets of the same kind the one higher in the list claims the connection |
+| Routing | Prefix length plays no part. Sets limited to selected devices, source addresses or source interfaces are evaluated before the others, and among sets of the same kind the one higher in the list claims the connection |
 
 A routing set for one service therefore keeps its traffic away from a routing set over a whole network only when it sits above it in the list.
 
@@ -100,7 +100,7 @@ A set with **Domain-only matching** on neither learns addresses nor uses DNS ans
 
 ## IP priority {#ip-priority}
 
-**IP priority** is a switch on the [Bypass IPs](../sets/targets.md#ip-addresses) sub-tab. It keeps a connection to one of the set's addresses with the set, even when a set lower in the list matches the connection by name. A match by name here is the server name in a ClientHello, the name in a QUIC Initial, or an address learned from an earlier connection's server name. The set's addresses are its IP addresses, GeoIP categories and ASN prefixes, and the collected IPs while **Use collected IPs** is on. The switch applies on save, without a restart.
+**IP priority** is a switch on the [Bypass IPs](../sets/targets.md#ip-addresses) sub-tab. It keeps a connection to one of the set's addresses with the set, even when a set lower in the list matches the connection by name. A match by name here is the server name in a ClientHello, the name in a QUIC Initial, or an address learned from an earlier connection's server name. The set's addresses are its IP addresses, GeoIP categories and ASN prefixes, and the collected IPs while **Use collected IPs** is on. The switch applies on save, without a restart. In this section, a set limited to [source IP addresses](#source-ip-eligibility) counts as limited to source devices.
 
 ### When the set holds a connection
 
@@ -205,6 +205,16 @@ No size limit is enforced. A large network expands into thousands of prefixes. E
 
 A connection that started with one set's rewrite keeps it up to the stop, also when step 5 moves the connection to another set or step 6 drops the match. The set's **TLS Version Filter** plays no part in the rewrite. [Real TCP window rewriting](./wssize.md) describes the packets and the limits.
 
-## Source IP eligibility {#source-ip-eligibility}
+## Source IP addresses {#source-ip-eligibility}
 
-A nonempty source-IP list is an additional eligibility condition for every match. Its entries use OR; device restrictions and other conditions use AND. A source-IP-filtered set has the same domain/address priority tier as a device-filtered set described above. Source prefix length does not break ties. Port-only selection retains list order. A source mismatch is never relaxed by TLS/IP-version fallback. Learned addresses and cached connection decisions remain subject to the client scope. When a more-specific configured domain rejects the source, matching does not retry its parent suffix; an eligible regex may still match.
+A set with [source IP addresses](../sets/targets.md#source-ips) takes a packet only when its source address falls in one of the entries. b4 compares the address the packet carries when it reaches b4, so a router or NAT in between that replaces the client's address hides the client. [Device Filtering](../settings/core.md#device-filtering) still decides first which devices get DPI bypass at all.
+
+- **Devices.** The addresses and the set's source devices both have to admit the client. With **All devices except selected** on, the selected devices stay out even inside the listed networks.
+- **Priority.** The set ranks with sets limited to source devices, as in [Choosing between sets](#choosing-between-sets). A narrower network gives no priority over a wider one in another set; the list order decides between them. A set chosen by its port alone goes by the list order, without that rank.
+- **Version filters.** When the address does not fit, the fallback that ignores the TLS and IP version filters does not take the set either.
+- **Learned addresses.** Addresses learned from DNS answers and names, and the per-connection decisions b4 keeps, apply only to clients inside the list.
+- **No client address.** A lookup that has none never picks such a set: a watchdog check, or the built-in SOCKS5 server choosing a proxy set. The web interface still names it as the set a domain or address belongs to, as it does for a set limited to devices.
+- **The router's own traffic.** A routing set with source addresses never routes, proxies or blocks traffic the router sends, as a set with source interfaces does not. For DPI bypass, b4 compares the source address of the router's own connections like any other.
+- **Domain overlap warning.** The log warns about a domain listed in several enabled sets only when at least two of them have neither source devices nor source addresses.
+
+Under the **TUN interface** engine, forwarded packets reach b4 with the router's own address. b4 recovers the client's IPv4 address from `/proc/net/nf_conntrack`; IPv6 clients and a kernel without that file leave the client unknown. Without the file, the log names every enabled set limited to source addresses or source devices, since none of them matches a forwarded client. The firewall rules of a routing set with source addresses are listed under [Source IP addresses](../guides/marks.md#source-ip-guards).

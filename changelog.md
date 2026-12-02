@@ -6,7 +6,11 @@ All notable changes to b4 are recorded in this file.
 
 ### Added
 
-- **Sources** in a set accepts IPv4/IPv6 source addresses, CIDRs and ranges, so forwarded clients can use different strategies without registering each device. Source networks combine with existing device filters and apply on save.
+- A set's **Source Devices** tab, renamed **Sources**, also takes **Source IPs / networks**: addresses, networks and ranges that tell apart clients behind another router without adding each one as a device. ([#735](https://github.com/DanielLavrushin/b4/pull/735), thanks [@tsorokin](https://github.com/tsorokin))
+
+### Fixed
+
+- b4's own connections to Telegram could be blocked by a block set limited to **Source Interfaces** when it was the escalation backup of the **Telegram set**.
 
 ### Security
 
