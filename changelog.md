@@ -6,7 +6,7 @@ All notable changes to b4 are recorded in this file.
 
 ### Fixed
 
-- A set routed to an interface, with `routing.fwmark` and `routing.table` set by hand, could delete another service's IPv6 default route in that table when the set was turned off or b4 stopped, and leave its own route behind. [#634](https://github.com/DanielLavrushin/b4/issues/634)
+- A set routed to an interface, with `routing.fwmark` and `routing.table` set by hand, could delete another service's default route in that table when the set was turned off or b4 stopped. [#634](https://github.com/DanielLavrushin/b4/issues/634)
 
 ### Security
 

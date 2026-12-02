@@ -334,9 +334,10 @@ func TestCleanupFlushesATableOnlyWhenNobodyElseUsesIt(t *testing.T) {
 
 func TestCleanupTakesBackOnlyTheRoutesB4Added(t *testing.T) {
 	var cmds []string
-	prev := runLogged
+	prev, prevProto := runLogged, routeIPSupportsProto
 	runLogged = func(op string, args ...string) bool { cmds = append(cmds, strings.Join(args, " ")); return true }
-	t.Cleanup(func() { runLogged = prev })
+	routeIPSupportsProto = func() bool { return false }
+	t.Cleanup(func() { runLogged, routeIPSupportsProto = prev, prevProto })
 
 	routeDeleteOwnRoutes("wg0", "137", true, true)
 
@@ -355,6 +356,26 @@ func TestCleanupTakesBackOnlyTheRoutesB4Added(t *testing.T) {
 	}
 	if strings.Contains(joined, "ip -6 route del default dev wg0 table 137") {
 		t.Errorf("an IPv6 delete without a metric takes the lowest-metric default through the device, another service's when it sits below b4's 1024: %s", joined)
+	}
+}
+
+func TestCleanupTakesBackOnlyTaggedDefaultsWhereB4Tags(t *testing.T) {
+	var cmds []string
+	prev, prevProto := runLogged, routeIPSupportsProto
+	runLogged = func(op string, args ...string) bool { cmds = append(cmds, strings.Join(args, " ")); return true }
+	routeIPSupportsProto = func() bool { return true }
+	t.Cleanup(func() { runLogged, routeIPSupportsProto = prev, prevProto })
+
+	routeDeleteOwnRoutes("wg0", "137", true, true)
+
+	joined := strings.Join(cmds, "\n")
+	for _, want := range []string{
+		"ip route del default dev wg0 proto " + routeProtoID + " table 137",
+		"ip -6 route del default dev wg0 metric 1024 proto " + routeProtoID + " table 137",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q: once b4's own default is gone, a delete without proto takes another service's default through the device at any metric: %s", want, joined)
+		}
 	}
 }
 

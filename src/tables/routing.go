@@ -2304,6 +2304,7 @@ func routeDeleteOwnRoutes(iface, table string, ipv4, ipv6 bool) {
 			if len(fam.flag) > 0 {
 				args = append(args, "metric", routeIPv6DefaultMetric)
 			}
+			args = append(args, routeProtoArgs()...)
 			args = append(args, "table", table)
 			runLogged("routing: remove route "+fam.name, args...)
 		}
