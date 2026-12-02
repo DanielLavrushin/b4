@@ -195,6 +195,19 @@ func TestTheDirectPathNeverDialsThroughTheSet(t *testing.T) {
 	}
 }
 
+func TestLocalNetworkNamesNeverGoThroughTheSet(t *testing.T) {
+	for _, host := range []string{"localhost", "ollama", "pc.lan", "nas.local", "foo.localhost", "box.internal", "router.home.arpa", "PC.LAN.", "fe80::1%br0", "127.0.0.1", "10.0.0.5", "::1"} {
+		if !localHost(host) {
+			t.Errorf("%s must count as local", host)
+		}
+	}
+	for _, host := range []string{"generativelanguage.googleapis.com", "api.openai.com", "local.example.com", "8.8.8.8", "2001:db8::1"} {
+		if localHost(host) {
+			t.Errorf("%s must not count as local", host)
+		}
+	}
+}
+
 func TestWithoutAUsableSetTheAssistantDialsAsBefore(t *testing.T) {
 	for _, c := range []struct {
 		name    string
