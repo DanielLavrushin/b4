@@ -6,7 +6,7 @@ All notable changes to b4 are recorded in this file.
 
 ### Fixed
 
-- A set with **Fake SNI Packets** and no fragmentation sent, about once in 256 connections, a second fake in the middle of a connection's first message when that message was split in two. [#658](https://github.com/DanielLavrushin/b4/issues/658)
+- A set with **Fake SNI Packets** and neither fragmentation nor **Desync Mode** sometimes sent an extra fake inside a connection's first message when it was split, or no fake when the message was split or sent a second time. [#658](https://github.com/DanielLavrushin/b4/issues/658)
 
 ### Security
 
