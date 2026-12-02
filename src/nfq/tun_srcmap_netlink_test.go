@@ -13,6 +13,7 @@ import (
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/ctnl"
+	"github.com/daniellavrushin/b4/dns"
 	"github.com/daniellavrushin/b4/engine"
 )
 
@@ -475,6 +476,32 @@ func TestATunDNSQueryOfAnUnknownDevice(t *testing.T) {
 			w.wg.Wait()
 			sent.none(t, 50*time.Millisecond, "b4 answered a device it cannot address, and the answer reaches only the router")
 		})
+	}
+}
+
+func TestATunQueryOfAnUnknownDeviceForAStrictSetsDoHHostPassesOn(t *testing.T) {
+	thisHost(t)
+	forbidConntrackFile(t)
+	prevServers, prevNetworks := systemNameservers, ownNetworks
+	t.Cleanup(func() { systemNameservers, ownNetworks = prevServers, prevNetworks })
+	systemNameservers = func() []string { return []string{"127.0.0.53"} }
+	ownNetworks = func() ([]net.Addr, error) {
+		return []net.Addr{
+			&net.IPNet{IP: net.ParseIP("127.0.0.1"), Mask: net.CIDRMask(8, 32)},
+			&net.IPNet{IP: net.ParseIP(tunTestWAN), Mask: net.CIDRMask(24, 32)},
+		}, nil
+	}
+	set := strictSet(listed(dohByName("all", "", "dns.example"), "https://dns.example/dns-query", "1.1.1.1"))
+	cfg := config.NewConfig()
+	cfg.Sets = []*config.SetConfig{set}
+	cfg.System.DNS.QueryTimeoutSec = 1
+	t.Cleanup(stopDNSRouteCleanup)
+	w := newTestWorker(t, &cfg)
+	w.srcResolver = newSourcelessResolver()
+
+	query := makeV4UDPPacket(dns.BuildQuery("dns.example", 0x7171, 1), net.ParseIP(tunTestWAN), net.ParseIP("8.8.8.8"), tunDNSWirePort, 53)
+	if v := w.ProcessPacket(query); v != engine.VerdictAccept {
+		t.Fatalf("got verdict %v: a strict set lets its own DoH host leave in plain DNS, so the query of a device b4 cannot answer passes on", v)
 	}
 }
 

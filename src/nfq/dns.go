@@ -238,12 +238,12 @@ func dnsBadTarget(set *config.SetConfig) bool {
 	return set.DNS.TargetDNS != "" || set.DNS.DoHURL != ""
 }
 
-func (w *Worker) failsClosed(cfg *config.Config, set *config.SetConfig, domain string, query []byte, srcMac string, asked, client net.IP, keep sni.SetFilter) bool {
+func (w *Worker) failsClosed(cfg *config.Config, set *config.SetConfig, domain string, query []byte, srcMac string, client net.IP, keep sni.SetFilter) bool {
 	if !set.DNS.Strict {
 		return false
 	}
 	servers := redirectServers(cfg, set)
-	return len(servers) > 0 && !queryFromTarget(servers, client) && len(w.serversToAsk(cfg, set, servers, domain, query, srcMac, asked, keep)) > 0
+	return len(servers) > 0 && !queryFromTarget(servers, client) && !w.resolversNeed(cfg, set, domain, query, srcMac, keep)
 }
 
 func queryFromTarget(servers []dns.Server, client net.IP) bool {
@@ -478,7 +478,7 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 
 				if !addressable {
 					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionNoClient)
-					if w.failsClosed(cfg, set, domain, payload, srcMac, originalDst, clientIP, keep) {
+					if w.failsClosed(cfg, set, domain, payload, srcMac, clientIP, keep) {
 						vc.dropUnanswered()
 						return 0
 					}
