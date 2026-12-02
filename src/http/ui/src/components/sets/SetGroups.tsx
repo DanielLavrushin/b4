@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   ButtonBase,
+  Divider,
   IconButton,
   ListItemIcon,
   ListItemText,
@@ -18,6 +19,7 @@ import { useTranslation } from "react-i18next";
 
 import {
   CategoryIcon,
+  ClearIcon,
   CloseIcon,
   DownloadIcon,
   DragIcon,
@@ -67,6 +69,7 @@ interface SetGroupHeaderProps {
     onVote: (kind: HubVoteKind) => void;
   };
   onUngroup: () => void;
+  onDelete?: () => void;
 }
 
 export const SetGroupHeader = ({
@@ -86,6 +89,7 @@ export const SetGroupHeader = ({
   onShare,
   vote,
   onUngroup,
+  onDelete,
 }: SetGroupHeaderProps) => {
   const { t } = useTranslation();
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
@@ -231,6 +235,18 @@ export const SetGroupHeader = ({
           </ListItemIcon>
           <ListItemText>{t("sets.groups.ungroup")}</ListItemText>
         </MenuItem>
+        {onDelete && <Divider />}
+        {onDelete && (
+          <MenuItem
+            onClick={() => run(onDelete)}
+            sx={{ color: colors.secondary }}
+          >
+            <ListItemIcon>
+              <ClearIcon fontSize="small" sx={{ color: colors.secondary }} />
+            </ListItemIcon>
+            <ListItemText>{t("sets.groups.delete")}</ListItemText>
+          </MenuItem>
+        )}
       </Menu>
     </>
   );
