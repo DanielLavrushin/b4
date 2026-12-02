@@ -135,6 +135,36 @@ func TestSweepRemovesOrphanedOwnRulesAndLeavesForeignOnes(t *testing.T) {
 	f.mustNotTouch(t, "flush", "tun0", "eth1", "lookup 200", "table 200")
 }
 
+func TestSweepClearsAPinnedSetsRoutesFromTheProxyTableItShares(t *testing.T) {
+	table := proxyLocalDeliveryTable
+	proxyMark := fmt.Sprintf("0x%x/0x%x", 0x237a0, routeSetMarkMask)
+	pinnedMark := fmt.Sprintf("0x%x/0x%x", 0x1f4, routeSetMarkMask)
+	f := &sweepFixture{
+		rules: strings.Join([]string{
+			"0:\tfrom all lookup local",
+			fmt.Sprintf("%d:\tfrom all fwmark %s lookup %d", proxyRulePriority, proxyMark, table),
+			fmt.Sprintf("%d:\tfrom all fwmark %s lookup %d", routePolicyRuleBase+table, pinnedMark, table),
+			"32766:\tfrom all lookup main",
+		}, "\n"),
+		tables: map[string]string{
+			fmt.Sprintf("%d", table): strings.Join([]string{
+				"local default dev lo scope host",
+				"default dev wg0 proto 155 scope link",
+				"blackhole default proto 155 metric " + routeKillSwitchMetric,
+			}, "\n"),
+		},
+	}
+	f.install(t, true)
+
+	routeSweepOwnRules()
+
+	f.mustRunOnce(t,
+		fmt.Sprintf("ip route del local 0.0.0.0/0 dev lo table %d", table),
+		fmt.Sprintf("ip route del default dev wg0 proto 155 table %d", table),
+		fmt.Sprintf("ip route del blackhole default metric %s proto 155 table %d", routeKillSwitchMetric, table),
+	)
+}
+
 func TestSweepWithoutRouteProtocolsLeavesDefaultRoutesAlone(t *testing.T) {
 	table := 137
 	ownMark := fmt.Sprintf("0x%x/0x%x", 0x1234, routeSetMarkMask)

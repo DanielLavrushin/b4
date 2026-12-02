@@ -55,8 +55,9 @@ func routeSweepOwnRules() {
 			if !proxy {
 				table = strconv.Itoa(prio - routePolicyRuleBase)
 			}
-			if _, done := tablesSeen[table]; !done {
-				tablesSeen[table] = struct{}{}
+			seen := strconv.FormatBool(proxy) + " " + table
+			if _, done := tablesSeen[seen]; !done {
+				tablesSeen[seen] = struct{}{}
 				n, _ := strconv.Atoi(table)
 				_, named := routeTableName(n)
 				shared := named || len(routeRuleRefsIn(targets, n)) > 0
