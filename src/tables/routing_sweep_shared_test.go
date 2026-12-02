@@ -88,34 +88,23 @@ func TestTheSweepJudgesATableSharedInEachAddressFamilyOnItsOwn(t *testing.T) {
 	}
 }
 
-func TestTheSweepRemovesB4sRuleAndRoutesFromATableNamedInRtTables(t *testing.T) {
+func TestTheSweepRemovesB4sRuleFromANamedTableAndLeavesItsUntaggedDefault(t *testing.T) {
 	deleted := sweepSharedTableDeletes(t, "vpn", false, false)
 
 	want := []string{
 		fmt.Sprintf("rule del ipv6=false fwmark 0x1234/0x%x lookup %d", routeSetMarkMask, sweepSharedTable),
 		fmt.Sprintf("rule del ipv6=true fwmark 0x1234/0x%x lookup %d", routeSetMarkMask, sweepSharedTable),
-		fmt.Sprintf("ip route del default dev ovpn9 table %d", sweepSharedTable),
 		fmt.Sprintf("ip route del blackhole default metric %s table %d", routeKillSwitchMetric, sweepSharedTable),
-		fmt.Sprintf("ip -6 route del default dev ovpn9 metric 1024 table %d", sweepSharedTable),
 	}
 	for _, cmd := range want {
 		if !slices.Contains(deleted, cmd) {
-			t.Errorf("ip rule show prints table %d by its rt_tables name, as \"lookup vpn\", and b4's rule into it carries b4's mask and priority %d; the startup sweep must still recognise it as b4's own and remove it with its routes, or they stay until a reboot. %q never ran; deletes run:\n%s",
+			t.Errorf("ip rule show prints table %d by its rt_tables name, as \"lookup vpn\", and b4's rule into it carries b4's mask and priority %d; the startup sweep must still recognise it as b4's own and remove it with b4's kill switch blackhole, or a newer rule for the same mark loses to it until a reboot. %q never ran; deletes run:\n%s",
 				sweepSharedTable, routePolicyRuleBase+sweepSharedTable, cmd, strings.Join(deleted, "\n"))
 		}
 	}
-}
-
-func TestTheSweepLeavesAnUntaggedDefaultInANamedTableAnotherServicesRuleAlsoPointsAt(t *testing.T) {
-	deleted := sweepSharedTableDeletes(t, "vpn", true, true)
-
 	for _, cmd := range deleted {
 		if strings.Contains(cmd, " del default ") {
-			t.Errorf("table %d is named vpn and another service's rule also looks it up, so its untagged default may be that service's; the sweep must read the table as shared through its name and keep it, but ran: %s", sweepSharedTable, cmd)
+			t.Errorf("b4 never picks a table rt_tables names and tags its own default, so an untagged default in table %d belongs to whatever named it, such as a VPN client the firmware fills that table for, even while no other rule looks it up; the sweep deleted it: %s", sweepSharedTable, cmd)
 		}
-	}
-	blackhole := fmt.Sprintf("ip route del blackhole default metric %s table %d", routeKillSwitchMetric, sweepSharedTable)
-	if !slices.Contains(deleted, blackhole) {
-		t.Errorf("b4's kill switch blackhole must still be swept from a named shared table; deletes run:\n%s", strings.Join(deleted, "\n"))
 	}
 }

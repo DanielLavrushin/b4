@@ -58,7 +58,8 @@ func routeSweepOwnRules() {
 			if _, done := tablesSeen[table]; !done {
 				tablesSeen[table] = struct{}{}
 				n, _ := strconv.Atoi(table)
-				shared := len(routeRuleRefsIn(targets, n)) > 0
+				_, named := routeTableName(n)
+				shared := named || len(routeRuleRefsIn(targets, n)) > 0
 				routeSweepOwnRoutes(fam, proxy, shared, table)
 			}
 			rule := mark + " " + table

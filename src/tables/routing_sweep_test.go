@@ -23,6 +23,7 @@ func (f *sweepFixture) install(t *testing.T, protoSupported bool) {
 		routeIPSupportsProto = origProto
 	})
 	routeIPSupportsProto = func() bool { return protoSupported }
+	stubRtTableNames(t, map[int]string{})
 	run = func(args ...string) (string, error) {
 		joined := strings.Join(args, " ")
 		f.executed = append(f.executed, joined)
