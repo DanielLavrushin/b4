@@ -211,12 +211,12 @@ func TestTheDirectPathNeverDialsThroughTheSet(t *testing.T) {
 }
 
 func TestLocalNetworkNamesNeverGoThroughTheSet(t *testing.T) {
-	for _, host := range []string{"localhost", "ollama", "pc.lan", "nas.local", "foo.localhost", "box.internal", "router.home.arpa", "PC.LAN.", "fe80::1%br0", "127.0.0.1", "10.0.0.5", "::1"} {
+	for _, host := range []string{"localhost", "ollama", "pc.lan", "nas.local", "foo.localhost", "box.internal", "router.home.arpa", "PC.LAN.", "fe80::1%br0", "127.0.0.1", "10.0.0.5", "::1", "100.101.102.103", "100.64.0.1", "100.127.255.254"} {
 		if !localHost(host) {
 			t.Errorf("%s must count as local", host)
 		}
 	}
-	for _, host := range []string{"generativelanguage.googleapis.com", "api.openai.com", "local.example.com", "8.8.8.8", "2001:db8::1"} {
+	for _, host := range []string{"generativelanguage.googleapis.com", "api.openai.com", "local.example.com", "8.8.8.8", "2001:db8::1", "100.63.255.255", "100.128.0.1"} {
 		if localHost(host) {
 			t.Errorf("%s must not count as local", host)
 		}

@@ -156,7 +156,10 @@ func (m *Manager) noteRoute(problem string) {
 	}
 }
 
-var localSuffixes = []string{".localhost", ".local", ".lan", ".internal", ".home.arpa"}
+var (
+	localSuffixes = []string{".localhost", ".local", ".lan", ".internal", ".home.arpa"}
+	sharedSpace   = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
+)
 
 func localHost(host string) bool {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
@@ -164,7 +167,7 @@ func localHost(host string) bool {
 		host = host[:zone]
 	}
 	if ip := net.ParseIP(host); ip != nil {
-		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()
+		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || sharedSpace.Contains(ip)
 	}
 	if !strings.Contains(host, ".") {
 		return true
