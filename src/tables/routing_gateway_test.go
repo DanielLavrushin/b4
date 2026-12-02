@@ -244,7 +244,7 @@ func TestASetGatewayBecomesTheNextHopOfItsDefaultRoute(t *testing.T) {
 
 func TestOwnRoutesTakeBackTheDefaultAndTheKillSwitch(t *testing.T) {
 	cmds := captureRoutes(t, "", false)
-	routeDeleteOwnRoutes("mihomo", "132")
+	routeDeleteOwnRoutes("mihomo", "132", true, true)
 	got := joined(*cmds)
 	if !strings.Contains(got, "ip route del default dev mihomo table 132") {
 		t.Errorf("the IPv4 default route must be removed, got:\n%s", got)

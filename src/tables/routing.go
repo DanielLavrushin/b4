@@ -821,7 +821,7 @@ func routeCleanupForRebuild(be routeBackend, old, cur routeState) func() {
 			routeDelRuleAllForms(old.mark, tableStr)
 		}
 		if old.table != cur.table && routeTableShareCount(old.table) == 0 {
-			routeDeleteOwnRoutes(old.iface, tableStr)
+			routeDeleteOwnRoutes(old.iface, tableStr, old.ipv4, old.ipv6)
 		}
 	}
 }
@@ -2293,11 +2293,11 @@ func routeHashlimitName(chain string, v6 bool) string {
 	return fmt.Sprintf("b4rl%08x", h.Sum32())
 }
 
-func routeDeleteOwnRoutes(iface, table string) {
+func routeDeleteOwnRoutes(iface, table string, ipv4, ipv6 bool) {
 	if routeTableArgUnset(table) {
 		return
 	}
-	for _, fam := range routeFamilyArgs(true, true) {
+	for _, fam := range routeFamilyArgs(ipv4, ipv6) {
 		base := append([]string{"ip"}, fam.flag...)
 		if iface != "" {
 			args := append(append([]string{}, base...), "route", "del", "default", "dev", iface)
@@ -2347,7 +2347,7 @@ func routeCleanupRule(be routeBackend, st routeState, keepSets bool) {
 			routeDelRuleAllForms(st.mark, tableStr)
 		}
 		if routeTableShareCount(st.table) <= 1 {
-			routeDeleteOwnRoutes(st.iface, tableStr)
+			routeDeleteOwnRoutes(st.iface, tableStr, st.ipv4, st.ipv6)
 		}
 	}
 

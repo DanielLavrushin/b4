@@ -1,6 +1,7 @@
 package tables
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -337,7 +338,7 @@ func TestCleanupTakesBackOnlyTheRoutesB4Added(t *testing.T) {
 	runLogged = func(op string, args ...string) bool { cmds = append(cmds, strings.Join(args, " ")); return true }
 	t.Cleanup(func() { runLogged = prev })
 
-	routeDeleteOwnRoutes("wg0", "137")
+	routeDeleteOwnRoutes("wg0", "137", true, true)
 
 	joined := strings.Join(cmds, "\n")
 	if strings.Contains(joined, "route flush table") {
@@ -354,5 +355,34 @@ func TestCleanupTakesBackOnlyTheRoutesB4Added(t *testing.T) {
 	}
 	if strings.Contains(joined, "ip -6 route del default dev wg0 table 137") {
 		t.Errorf("an IPv6 delete without a metric takes the lowest-metric default through the device, another service's when it sits below b4's 1024: %s", joined)
+	}
+}
+
+func TestCleanupLeavesTheFamilyTheSetNeverRoutedAlone(t *testing.T) {
+	familyResetGlobals(t)
+	stubBinaries(t, "ip")
+	prevRun, prevProto := run, routeIPSupportsProto
+	t.Cleanup(func() { run, routeIPSupportsProto = prevRun, prevProto })
+	run = func(args ...string) (string, error) { return "", errors.New("stubbed") }
+	routeIPSupportsProto = func() bool { return false }
+	routeDelRuleLoop = func(ipv6 bool, mark, table string) {}
+	var cmds []string
+	runLogged = func(op string, args ...string) bool { cmds = append(cmds, strings.Join(args, " ")); return true }
+
+	v4only := routeState{setID: "v4only", mode: config.RoutingModeInterface, mark: 0x1111, table: 137, iface: "wg0", ipv4: true}
+	retabled := v4only
+	retabled.table = 138
+
+	routeRuleCache = map[string]routeState{}
+	routeCleanupForRebuild(&mockRouteBackend{}, v4only, retabled)()
+	routeRuleCache = map[string]routeState{"v4only": v4only}
+	routeCleanupRule(&mockRouteBackend{}, v4only, false)
+
+	joined := strings.Join(cmds, "\n")
+	if n := strings.Count(joined, "ip route del default dev wg0 table 137"); n != 2 {
+		t.Errorf("moving the set and removing it must each take back its IPv4 default, got %d: %s", n, joined)
+	}
+	if strings.Contains(joined, "ip -6 route") {
+		t.Errorf("with IPv6 off b4 adds no IPv6 route, so an IPv6 delete can only hit another service's default through the device: %s", joined)
 	}
 }
