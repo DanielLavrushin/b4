@@ -13,8 +13,7 @@ of them, out of its packet processing.
 Services that route by policy or proxy transparently use the same 32 bits: Xray and XKeen,
 sing-box and mihomo, XrayUI, podkop, Tailscale, WireGuard, mwan3. When two of them use the
 same bit, one can take the other's packets for its own, and a service that writes the whole
-mark erases the bits the others put there. The sections below list the bits b4 writes and
-reads, the routing rules that go with them, and the values some other router services use.
+mark erases the bits the others put there.
 
 ## Reading a mark
 

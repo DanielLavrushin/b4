@@ -24,6 +24,86 @@ func TestDNSDefaultsWhenSectionAbsent(t *testing.T) {
 	}
 }
 
+func TestDNSTrustedInterfacesValidationTakesOnlyExactKernelNames(t *testing.T) {
+	for _, name := range []string{"eth+", "eth*", ".", "..", "", "sixteen-chars-xx", "br lan"} {
+		t.Run(name, func(t *testing.T) {
+			cfg := NewConfig()
+			cfg.System.DNS.TrustedInterfaces = []string{name}
+			err := mustValidationErr(t, cfg.Validate())
+			if findField(err, "system.dns.trusted_interfaces", "invalid_dns_trusted_interface") == nil {
+				t.Fatalf("missing invalid interface error: %+v", err)
+			}
+		})
+	}
+	cfg := NewConfig()
+	cfg.System.DNS.TrustedInterfaces = []string{"br-lan", "lan.20", "fifteen-chars-x"}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("exact interface names were refused: %v", err)
+	}
+}
+
+func TestDNSListenerPort53IsRefusedOnlyWithTrustedInterfaces(t *testing.T) {
+	cfg := NewConfig()
+	cfg.System.DNS.TCPPort = 53
+	cfg.System.DNS.TrustedInterfaces = []string{"br0"}
+	if findField(mustValidationErr(t, cfg.Validate()), "system.dns.tcp_port", "dns_tcp_port_53_trusted") == nil {
+		t.Fatal("a listener on port 53 with trusted interfaces was accepted: every redirected connection would look direct and be closed")
+	}
+	for _, c := range []struct {
+		why    string
+		change func(*Config)
+	}{
+		{"an existing config with port 53 and no list must keep starting", func(c *Config) { c.System.DNS.TrustedInterfaces = nil }},
+		{"port 53 is irrelevant while DNS over TCP interception is off", func(c *Config) { c.System.DNS.TCPDisabled = true }},
+		{"the default listener port is fine with a list", func(c *Config) { c.System.DNS.TCPPort = DefaultDNSTCPPort }},
+	} {
+		next := cfg.Clone()
+		c.change(next)
+		if err := next.Validate(); err != nil {
+			t.Fatalf("%s: %v", c.why, err)
+		}
+	}
+}
+
+func TestDNSTrustedInterfacesGetterDropsDuplicatesAndInvalidNames(t *testing.T) {
+	cfg := NewConfig()
+	cfg.System.DNS.TrustedInterfaces = []string{"br0", "wan+", "lan.20", "br0", "wan*"}
+	if got, want := cfg.DNSTrustedInterfaces(), []string{"br0", "lan.20"}; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("DNSTrustedInterfaces() = %v, want %v", got, want)
+	}
+	def := NewConfig()
+	if got := def.DNSTrustedInterfaces(); len(got) != 0 {
+		t.Fatalf("the default config trusts %v, want no interface", got)
+	}
+}
+
+func TestDNSTrustedInterfacesReadAsAnEmptyListAndStayOutOfTheFile(t *testing.T) {
+	cfg := NewConfig()
+	full, err := json.Marshal(cfg.System.DNS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(full), `"trusted_interfaces":[]`) {
+		t.Fatalf("the full config carries %s, want an empty list the UI can read", full)
+	}
+	sparse, err := MarshalSparse(&cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(sparse), "trusted_interfaces") {
+		t.Fatalf("the config file stores the default trusted interfaces: %s", sparse)
+	}
+
+	var put Config
+	if err := put.DecodeWithSetDefaults([]byte(`{"system":{"dns":{"tcp_port":5453}}}`)); err != nil {
+		t.Fatal(err)
+	}
+	_ = put.Validate()
+	if put.System.DNS.TrustedInterfaces == nil {
+		t.Fatal("a saved config without the key reads back as null, which the UI cannot list")
+	}
+}
+
 func TestDNSExplicitDisableIsHonoured(t *testing.T) {
 	cfg := NewConfig()
 	if err := json.Unmarshal([]byte(`{"system":{"dns":{"tcp_disabled":true}}}`), &cfg); err != nil {

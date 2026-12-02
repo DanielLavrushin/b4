@@ -37,7 +37,7 @@ flowchart TD
 ```
 
 1. **b4's capture filter.** For forwarded traffic, **Capture Interfaces** under **Settings > Core > Packet Engine** compares the interface a packet leaves by. Once anything routes into the tunnel, that is `xray0`, so a list naming the uplink excludes everything the tunnel carries. See [Which interface is which](./interfaces.md).
-2. **b4's marking.** A set with routing on marks the packets to its addresses. This is the part the web interface shows.
+2. **b4's marking.** A set with routing on marks the packets to its addresses. The web interface shows only this layer.
 3. **The `ip rule` list.** The kernel walks the rules from the lowest priority number up and stops at the first one that gives a route. b4's rule has priority `10000 + table number`. XrayUI in TUN mode adds one at priority 51 for the whole local subnet:
 
    ```text

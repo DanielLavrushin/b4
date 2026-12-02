@@ -4,8 +4,6 @@ title: Troubleshooting
 description: Where each problem is solved, and the checks for a site that does not open.
 ---
 
-The table names the page where each problem is solved. A site that does not open is covered [on this page](#a-site-does-not-open).
-
 | Symptom | Where it is solved |
 | --- | --- |
 | A site does not open, or stopped opening | [A site does not open](#a-site-does-not-open) |
@@ -49,13 +47,13 @@ In Chrome, Edge and other Chromium browsers:
 
 A full restart of the browser has the same effect, in Firefox as well. On Windows, `ipconfig /flushdns` also clears the system's DNS cache.
 
-An address typed without `https://` has one more trap. Chrome tries HTTPS first and falls back to plain HTTP when HTTPS fails, for example while the site is blocked. After that it keeps choosing HTTP for the site for some time, and the address bar can suggest the `http://` address. The strategies Discovery finds are tested over HTTPS, so over plain HTTP a blocked site usually stays blocked. Typing the address with `https://` opens the site over HTTPS. Shift+Delete (Shift+Fn+Delete on a Mac) removes the `http://` suggestion from the address bar.
+Chrome tries HTTPS first for an address typed without `https://`. It falls back to plain HTTP when HTTPS fails, for example while the site is blocked. After that it keeps choosing HTTP for the site for some time, and the address bar can suggest the `http://` address. The strategies Discovery finds are tested over HTTPS, so over plain HTTP a blocked site usually stays blocked. Typing the address with `https://` opens the site over HTTPS. Shift+Delete (Shift+Fn+Delete on a Mac) removes the `http://` suggestion from the address bar.
 
 ### 4. DNS {#dns}
 
-b4 sees the DNS queries that devices send to port 53. A device with encrypted DNS, such as secure DNS in the browser or Android Private DNS, bypasses b4. The DNS options of the sets then do not apply to it: another resolver, pinned addresses, the [IPv4 fallback](../dns.md#the-ipv4-fallback). Turning encrypted DNS off on the device fixes it, see [What b4 sees](../dns.md#what-b4-intercepts).
+b4 sees the DNS queries that devices send to port 53. A device with encrypted DNS, such as secure DNS in the browser or Android Private DNS, bypasses b4. The DNS options of the sets then do not apply to it: another resolver, pinned addresses, the [IPv4 fallback](../dns.md#the-ipv4-fallback). Turning encrypted DNS off on the device fixes it, see [What b4 sees](../dns.md#what-b4-intercepts). The sets' DNS options do not apply either to a device b4 does not serve, such as one on an interface left out while others are selected in **Trusted DNS interfaces**, see [Which clients b4 serves](../internals/dns.md#which-clients-b4-serves).
 
-`flags:dns` in the filter of the **Traffic** page shows the lookups of the sets' domains and what b4 did with each, see [Checking the result](../dns.md#reading-the-result). A device whose lookups never show there uses encrypted DNS.
+`flags:dns` in the filter of the **Traffic** page shows the lookups of the sets' domains and what b4 did with each, see [Checking the result](../dns.md#reading-the-result). A device whose lookups never show there uses encrypted DNS, or b4 does not serve it.
 
 When the provider's DNS answers the site with wrong addresses, a set can send its domains to another resolver, see [Sending a set's domains to another resolver](../dns.md#resolver-types). The [DPI Detector](../detector.md) shows whether DNS answers are forged. A device keeps an answer it already has until the answer expires.
 

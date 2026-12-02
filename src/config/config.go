@@ -319,11 +319,12 @@ var DefaultConfig = Config{
 		},
 
 		DNS: DNSSystemConfig{
-			TCPPort:         DefaultDNSTCPPort,
-			QueryTimeoutSec: DefaultDNSQueryTimeoutSec,
-			TCPIdleSec:      DefaultDNSTCPIdleSec,
-			TCPIOSec:        DefaultDNSTCPIOSec,
-			TCPDialSec:      DefaultDNSTCPDialSec,
+			TCPPort:           DefaultDNSTCPPort,
+			QueryTimeoutSec:   DefaultDNSQueryTimeoutSec,
+			TCPIdleSec:        DefaultDNSTCPIdleSec,
+			TCPIOSec:          DefaultDNSTCPIOSec,
+			TCPDialSec:        DefaultDNSTCPDialSec,
+			TrustedInterfaces: []string{},
 		},
 
 		IPHealth: IPHealthConfig{

@@ -1355,6 +1355,13 @@ func (ipt *IPTablesManager) Apply() error {
 		}
 	}
 	result := m.Apply()
+	if trusted := ipt.cfg.DNSTrustedInterfaces(); len(trusted) > 0 {
+		for _, chain := range m.Chains {
+			if chain.Name == dnsTCPChainName && iptDNSTCPIngressInstalled(chain.IPT, trusted) {
+				ipt.pruneDNSTCPIngress(chain.IPT, trusted)
+			}
+		}
+	}
 	noteQueueRulesApplied(m.DirectionExact, result == nil)
 	if result == nil {
 		for _, s := range m.IPSets {

@@ -25,6 +25,7 @@ func TestFirewallRefreshNeededFlipsOnEveryRefreshedSetting(t *testing.T) {
 		{"tcp conn bytes", func(c *Config) { c.Queue.TCPConnBytesLimit += 3 }},
 		{"udp conn bytes", func(c *Config) { c.Queue.UDPConnBytesLimit += 3 }},
 		{"dns tcp disabled", func(c *Config) { c.System.DNS.TCPDisabled = !c.System.DNS.TCPDisabled }},
+		{"dns trusted interfaces", func(c *Config) { c.System.DNS.TrustedInterfaces = []string{"br-lan"} }},
 		{"dns tcp intercept", func(c *Config) { c.Sets[0].DNS.Enabled = true; c.Sets[0].DNS.DoHURL = "https://dns.example/dns-query" }},
 		{"mark", func(c *Config) { c.Queue.Mark = c.Queue.Mark << 1 }},
 		{"ipv4", func(c *Config) { c.Queue.IPv4Enabled = !c.Queue.IPv4Enabled }},

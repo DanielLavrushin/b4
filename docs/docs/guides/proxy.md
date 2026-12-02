@@ -74,7 +74,7 @@ While the proxy does not answer, every connection to the set's addresses hangs a
 - as **upstream down** next to the set in the dashboard's **Sets** panel;
 - in the log, at most once a minute, and once more when the proxy answers again.
 
-The cause is on the proxy's side: it is not running, it listens on another port, or the address on the set is wrong.
+Typical causes: the proxy is not running, it listens on another port, or the address on the set is wrong.
 
 ## When it does not work
 

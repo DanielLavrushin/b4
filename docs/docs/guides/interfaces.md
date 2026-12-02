@@ -18,7 +18,7 @@ An interface that is down stays in these lists while it has an address, and is m
 
 ## Capture Interfaces
 
-The field is described under [Capture Interfaces](../settings/core.md#network-interfaces). For forwarded traffic the engine compares the interface a packet **leaves** by, because its capture rules run after the kernel has chosen the route. Only the reply direction and DNS are matched on the interface they arrive on.
+The field is described under [Capture Interfaces](../settings/core.md#network-interfaces). For forwarded traffic the engine compares the interface a packet leaves by, because its capture rules run after the kernel has chosen the route. Only the reply direction and DNS are matched on the interface they arrive on.
 
 The leaving interface comes from the routing table. A VPN client, a policy route or a transparent proxy that moves the default route changes it without touching this list, and a selection made before that stops matching. While the selection matches nothing, b4 inspects nothing and no set applies.
 

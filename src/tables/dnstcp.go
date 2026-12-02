@@ -102,12 +102,74 @@ func dnsTCPRedirectSpec(port int) []string {
 	return []string{"-p", "tcp", "--dport", "53", "-j", "REDIRECT", "--to-ports", fmt.Sprintf("%d", port)}
 }
 
-func dnsTCPRulesPresent(ipt string, port int, markAccept string) bool {
+func dnsTCPRulesPresent(ipt string, cfg *config.Config) bool {
 	im := &IPTablesManager{}
-	return im.existsRule(ipt, "nat", "PREROUTING", dnsTCPJumpSpec()) &&
+	return iptDNSTCPIngressPresent(ipt, cfg.DNSTrustedInterfaces()) &&
 		im.existsRule(ipt, "nat", "OUTPUT", dnsTCPJumpSpec()) &&
-		im.existsRule(ipt, "nat", dnsTCPChainName, iptMarkReturn(markAccept)) &&
-		im.existsRule(ipt, "nat", dnsTCPChainName, dnsTCPRedirectSpec(port))
+		im.existsRule(ipt, "nat", dnsTCPChainName, iptMarkReturn(dnsTCPMarkAccept(cfg))) &&
+		im.existsRule(ipt, "nat", dnsTCPChainName, dnsTCPRedirectSpec(cfg.DNSTCPListenPort()))
+}
+
+func iptDNSTCPIngressPresent(ipt string, interfaces []string) bool {
+	return iptDNSTCPIngressInstalled(ipt, interfaces) &&
+		(len(interfaces) == 0 || !(&IPTablesManager{}).existsRule(ipt, "nat", "PREROUTING", dnsTCPJumpSpec()))
+}
+
+func iptDNSTCPIngressInstalled(ipt string, interfaces []string) bool {
+	im := &IPTablesManager{}
+	for _, spec := range iptDNSTCPIngressSpecs(interfaces) {
+		if !im.existsRule(ipt, "nat", "PREROUTING", spec) {
+			return false
+		}
+	}
+	return true
+}
+
+func iptDNSTCPIngressSpecs(interfaces []string) [][]string {
+	if len(interfaces) == 0 {
+		return [][]string{dnsTCPJumpSpec()}
+	}
+	specs := make([][]string, 0, len(interfaces))
+	for _, iface := range interfaces {
+		specs = append(specs, iptDNSTCPIngressSpec(iface))
+	}
+	return specs
+}
+
+func iptDNSTCPIngressIfaces(ipt string) ([]string, error) {
+	out, err := run(ipt, "-w", "-t", "nat", "-L", "PREROUTING", "-v", "-n")
+	if err != nil {
+		return nil, err
+	}
+	var interfaces []string
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Fields(line)
+		n := len(fields)
+		if n >= 10 && fields[2] == dnsTCPChainName && fields[n-2] == "tcp" && fields[n-1] == "dpt:53" {
+			if iface := fields[n-6]; !slices.Contains(interfaces, iface) {
+				interfaces = append(interfaces, iface)
+			}
+		}
+	}
+	return interfaces, nil
+}
+
+func (im *IPTablesManager) pruneDNSTCPIngress(ipt string, keep []string) {
+	im.delAll(ipt, "nat", "PREROUTING", dnsTCPJumpSpec())
+	existing, err := iptDNSTCPIngressIfaces(ipt)
+	if err != nil {
+		log.Warnf("IPTABLES[%s]: could not list nat PREROUTING to remove the DNS-over-TCP jumps of interfaces no longer trusted: %v", ipt, err)
+		return
+	}
+	for _, iface := range existing {
+		if iface != "*" && !slices.Contains(keep, iface) {
+			im.delAll(ipt, "nat", "PREROUTING", iptDNSTCPIngressSpec(iface))
+		}
+	}
+}
+
+func iptDNSTCPIngressSpec(iface string) []string {
+	return append([]string{"-i", iface}, dnsTCPJumpSpec()...)
 }
 
 func dnsTCPLinkLocalReturnSpec() []string {
@@ -120,9 +182,11 @@ func (manager *IPTablesManager) buildDNSTCPManifest(ipt string) ([]Chain, []Rule
 		{manager: manager, IPT: ipt, Table: "nat", Chain: dnsTCPChainName, Action: "I", Spec: iptMarkReturn(dnsTCPMarkAccept(manager.cfg))},
 		{manager: manager, IPT: ipt, Table: "nat", Chain: dnsTCPChainName, Action: "A",
 			Spec: dnsTCPRedirectSpec(manager.cfg.DNSTCPListenPort())},
-		{manager: manager, IPT: ipt, Table: "nat", Chain: "PREROUTING", Action: "I", Spec: dnsTCPJumpSpec()},
-		{manager: manager, IPT: ipt, Table: "nat", Chain: "OUTPUT", Action: "I", Spec: dnsTCPJumpSpec()},
 	}
+	for _, spec := range iptDNSTCPIngressSpecs(manager.cfg.DNSTrustedInterfaces()) {
+		rules = append(rules, Rule{manager: manager, IPT: ipt, Table: "nat", Chain: "PREROUTING", Action: "I", Spec: spec})
+	}
+	rules = append(rules, Rule{manager: manager, IPT: ipt, Table: "nat", Chain: "OUTPUT", Action: "I", Spec: dnsTCPJumpSpec()})
 	if strings.HasPrefix(ipt, "ip6") {
 		rules = append(rules, Rule{manager: manager, IPT: ipt, Table: "nat", Chain: dnsTCPChainName, Action: "I", Spec: dnsTCPLinkLocalReturnSpec()})
 	}
@@ -133,6 +197,11 @@ func (im *IPTablesManager) teardownDNSTCPChain(ipt string) {
 	im.delAll(ipt, "nat", "PREROUTING", dnsTCPJumpSpec())
 	im.delAll(ipt, "nat", "OUTPUT", dnsTCPJumpSpec())
 	if im.existsChain(ipt, "nat", dnsTCPChainName) {
+		for _, iface := range im.cfg.DNSTrustedInterfaces() {
+			im.delAll(ipt, "nat", "PREROUTING", iptDNSTCPIngressSpec(iface))
+		}
+		iptDeleteMatchingJumps(ipt, "nat", "PREROUTING", "DNS over TCP: delete jump PREROUTING->"+dnsTCPChainName,
+			func(target string) bool { return target == dnsTCPChainName })
 		_, _ = run(ipt, "-w", "-t", "nat", "-F", dnsTCPChainName)
 		_, _ = run(ipt, "-w", "-t", "nat", "-X", dnsTCPChainName)
 	}
@@ -181,7 +250,7 @@ func (n *NFTablesManager) dnsTCPFamilyIntact(v6 bool, mark uint, port int) bool 
 	family, table := nftDNSTCPTable(v6)
 	for _, chain := range []string{nftDNSTCPPreChain, nftDNSTCPOutChain} {
 		out, err := n.runNft("list", "chain", family, table, chain)
-		if err != nil || !nftDNSTCPChainIntact(out, mark, port) {
+		if err != nil || !nftDNSTCPChainIntact(out, mark, n.nftDNSTCPRedirects(chain, port)) {
 			return false
 		}
 	}
@@ -201,25 +270,38 @@ func nftDNSTCPRedirectRule(port int) []string {
 	return []string{"tcp", "dport", "53", "redirect", "to", fmt.Sprintf(":%d", port)}
 }
 
-func nftDNSTCPChainIntact(listing string, mark uint, port int) bool {
-	ret, redirect := -1, -1
-	want := nftDNSTCPRedirectRule(port)
-	for i, line := range strings.Split(listing, "\n") {
-		f := strings.Fields(line)
-		switch {
-		case ret < 0 && nftMarkReturns(f, mark):
-			ret = i
-		case redirect < 0 && slices.Equal(f, want):
-			redirect = i
+func (n *NFTablesManager) nftDNSTCPRedirects(chain string, port int) [][]string {
+	interfaces := n.cfg.DNSTrustedInterfaces()
+	if chain == nftDNSTCPOutChain || len(interfaces) == 0 {
+		return [][]string{nftDNSTCPRedirectRule(port)}
+	}
+	var redirects [][]string
+	for _, iface := range interfaces {
+		redirects = append(redirects, append([]string{"iifname", strconv.Quote(iface)}, nftDNSTCPRedirectRule(port)...))
+	}
+	return redirects
+}
+
+func nftDNSTCPChainIntact(listing string, mark uint, redirects [][]string) bool {
+	seenReturn := false
+	for _, line := range strings.Split(listing, "\n") {
+		fields := strings.Fields(line)
+		if nftMarkReturns(fields, mark) {
+			seenReturn = true
+		}
+		if slices.Contains(fields, "redirect") {
+			if !seenReturn || len(redirects) == 0 || !slices.Equal(fields, redirects[0]) {
+				return false
+			}
+			redirects = redirects[1:]
 		}
 	}
-	return ret >= 0 && redirect > ret
+	return seenReturn && len(redirects) == 0
 }
 
 func (n *NFTablesManager) applyDNSTCPFamily(v6 bool) error {
 	family, table := nftDNSTCPTable(v6)
 	mark := fmt.Sprintf("0x%x", n.cfg.MainInjectedMark())
-	redirect := nftDNSTCPRedirectRule(n.cfg.DNSTCPListenPort())
 
 	if _, err := n.runNft("add", "table", family, table); err != nil {
 		return fmt.Errorf("failed to create nftables dns nat table (%s): %w", family, err)
@@ -246,8 +328,10 @@ func (n *NFTablesManager) applyDNSTCPFamily(v6 bool) error {
 				return fmt.Errorf("failed to add dns tcp link-local bypass rule (%s): %w", family, err)
 			}
 		}
-		if _, err := n.runNft(append([]string{"add", "rule", family, table, chain}, redirect...)...); err != nil {
-			return fmt.Errorf("failed to add dns tcp redirect rule (%s): %w", family, err)
+		for _, redirect := range n.nftDNSTCPRedirects(chain, n.cfg.DNSTCPListenPort()) {
+			if _, err := n.runNft(append([]string{"add", "rule", family, table, chain}, redirect...)...); err != nil {
+				return fmt.Errorf("failed to add dns tcp redirect rule (%s): %w", family, err)
+			}
 		}
 	}
 	return nil

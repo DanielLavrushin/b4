@@ -14,7 +14,7 @@ The **Splitting** sub-tab decides how b4 splits the first data packet of a conne
 | --- | --- | --- |
 | **Method** | The splitting method, see the table below. The settings of the chosen method appear under it. | **Combo** |
 | **Reverse Fragment Order** | Sends the second fragment first. | On |
-| **Strategy Randomization Pool** | Methods that b4 picks from at random for each new connection, so that connections differ. An empty pool uses **Method**. | Empty |
+| **Strategy Randomization Pool** | Methods that b4 picks from at random for each new connection. An empty pool uses **Method**. | Empty |
 
 | Method | What it does |
 | --- | --- |

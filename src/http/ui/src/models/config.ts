@@ -428,6 +428,7 @@ export interface DnsSystemConfig {
   tcp_io_sec: number;
   tcp_dial_sec: number;
   keep_ipv6_answers: boolean;
+  trusted_interfaces: string[];
 }
 
 export type SetTemplate = Record<string, unknown>;

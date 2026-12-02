@@ -85,7 +85,7 @@ Several sets can target the same domain or address. b4 then picks the most speci
 
 | Path | Which set takes the connection |
 | --- | --- |
-| DPI bypass | As in the table above |
+| DPI bypass | By the rules above |
 | Routing | Prefix length plays no part. Sets limited to selected devices or source interfaces are evaluated before the others, and among sets of the same kind the one higher in the list claims the connection |
 
 A routing set for one service therefore keeps its traffic away from a routing set over a whole network only when it sits above it in the list.

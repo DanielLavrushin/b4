@@ -137,8 +137,11 @@ The devices that go through b4 are added to the `b4users` list:
 
 1. Open the web interface at `http://192.168.210.10:7000`.
 2. Turn on **NAT Masquerade** under [Settings > Core > Firewall](../settings/core.md#nat-masquerade). The masquerade interface stays at its default, all interfaces.
+3. Select the container's interface **B4**, the veth from Step 2 with the address 192.168.210.10, in **Trusted DNS interfaces** under [Settings > Core > DNS](../settings/core.md#dns).
 
 Without masquerade, RouterOS sends the server's replies straight to the client, past the container. b4 then never gets the TLS ClientHello of a connection, and its strategies do not run. With masquerade, the connections leave the container from its address, 192.168.210.10, so rules after the container on RouterOS cannot tell the clients apart.
+
+The container reaches the clients' subnet only through its default route. Without the interface selected, b4 does not handle their DNS: the sets' DNS options do not apply to them, and their DNS over TCP connections are closed.
 
 ## Web interface
 
@@ -207,6 +210,7 @@ b4 on a separate Linux machine needs the same layout:
 - a subnet of its own, on its own RouterOS port, VLAN or bridge, with RouterOS as its default gateway;
 - the route in `to_b4` pointing at the machine;
 - NAT Masquerade on in b4, as in Step 8;
+- its interface towards RouterOS selected in **Trusted DNS interfaces** in b4, as in Step 8;
 - its interface out of the LAN interface list, or exempted by the same accept rule with its name in place of `bridge-docker`.
 
 On the clients' own subnet, the machine hands the server's replies straight to the clients, and RouterOS stalls or breaks their TCP connections.

@@ -53,7 +53,7 @@ The list appears only when something needs action, errors first. The link on eac
 | **No packets reached b4 in the last N min** | While devices are in use, this means their traffic is not reaching b4, and no set applies. The link opens the packet engine settings. [No packets reached b4](troubleshooting/traffic.md#no-packets) lists the causes and fixes. |
 | **SOCKS5 server did not start**, **MTProto server did not start**, **Web server error** | That part of b4 did not start. The second line shows the error, for example a port that another program already uses. |
 | **Web server TLS is not usable, serving plain HTTP instead** | The certificate or key under **Settings > System > Web Server** cannot be used, so the web interface runs over plain HTTP. The second line shows the error. |
-| **Some set targets could not be loaded** | Some set targets were not loaded. The second line shows the error, and the link opens **Sets**. |
+| **Some set targets could not be loaded** | The second line shows the error, and the link opens **Sets**. |
 | **b4 was updated on disk; restart to run it** | **Restart** runs the new version. |
 | **b4 skipped the bypass for N packets**, **b4's packet queue overflowed** | b4 could not keep up with the traffic for a moment, and some connections got no bypass. |
 | **The router's connection table is N% full** | The router is close to its limit of open connections, and new connections may fail. The limit belongs to the router, not to b4. |
