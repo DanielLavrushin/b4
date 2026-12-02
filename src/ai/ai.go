@@ -83,7 +83,6 @@ type Manager struct {
 
 	routing   atomic.Pointer[routing]
 	routeMu   sync.Mutex
-	routeKey  string
 	routeNote string
 }
 
@@ -204,16 +203,7 @@ func (m *Manager) newHTTPClient(timeoutSec int) *http.Client {
 	if timeoutSec <= 0 {
 		timeoutSec = 120
 	}
-	tr := &http.Transport{
-		Proxy:                 m.proxy,
-		DialContext:           m.dial,
-		MaxIdleConns:          100,
-		IdleConnTimeout:       90 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ExpectContinueTimeout: 1 * time.Second,
-		ResponseHeaderTimeout: time.Duration(timeoutSec) * time.Second,
-	}
-	return &http.Client{Transport: tr}
+	return &http.Client{Transport: newRoutedTransport(m, time.Duration(timeoutSec)*time.Second)}
 }
 
 func defaultIfEmpty(v, def string) string {

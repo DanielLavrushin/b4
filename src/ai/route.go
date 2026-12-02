@@ -2,12 +2,14 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
@@ -15,6 +17,8 @@ import (
 )
 
 const dialTimeout = 10 * time.Second
+
+var errSetNotRunning = errors.New("ai: the proxy of the set chosen for the AI assistant did not take the connection")
 
 type SetDialer interface {
 	CanDialViaSet(setID string) bool
@@ -30,77 +34,126 @@ func (m *Manager) SetRouting(via SetDialer, cfg func() *config.Config) {
 	m.routing.Store(&routing{via: via, config: cfg})
 }
 
-func (m *Manager) setFor(host string) (SetDialer, string) {
-	via, setID := m.route()
-	if via == nil || localHost(host) {
-		return nil, ""
-	}
-	return via, setID
+type routedTransport struct {
+	m      *Manager
+	header time.Duration
+	direct *http.Transport
+
+	mu     sync.Mutex
+	key    string
+	viaSet *http.Transport
 }
 
-func (m *Manager) route() (SetDialer, string) {
+func newRoutedTransport(m *Manager, header time.Duration) *routedTransport {
+	direct := (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext
+	return &routedTransport{m: m, header: header, direct: newTransport(http.ProxyFromEnvironment, direct, header)}
+}
+
+func newTransport(proxy func(*http.Request) (*url.URL, error), dial func(context.Context, string, string) (net.Conn, error), header time.Duration) *http.Transport {
+	return &http.Transport{
+		Proxy:                 proxy,
+		DialContext:           dial,
+		MaxIdleConns:          100,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		ResponseHeaderTimeout: header,
+	}
+}
+
+func (t *routedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return t.pick(req.URL.Hostname()).RoundTrip(req)
+}
+
+func (t *routedTransport) pick(host string) *http.Transport {
+	if localHost(host) {
+		return t.direct
+	}
+	via, setID, key := t.m.route()
+	if via == nil {
+		return t.direct
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.viaSet == nil || key != t.key {
+		if t.viaSet != nil {
+			t.viaSet.CloseIdleConnections()
+		}
+		t.key, t.viaSet = key, newTransport(nil, setDial(via, setID), t.header)
+	}
+	return t.viaSet
+}
+
+func setDial(via SetDialer, setID string) func(context.Context, string, string) (net.Conn, error) {
+	return func(ctx context.Context, _, addr string) (net.Conn, error) {
+		host, portText, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		port, err := strconv.Atoi(portText)
+		if err != nil {
+			return nil, err
+		}
+		by := time.Now().Add(dialTimeout)
+		if d, ok := ctx.Deadline(); ok && d.Before(by) {
+			by = d
+		}
+		conn, handled, err := via.DialViaSetBy(setID, host, port, by)
+		if !handled {
+			return nil, fmt.Errorf("%w: %s", errSetNotRunning, addr)
+		}
+		return conn, err
+	}
+}
+
+func (m *Manager) route() (SetDialer, string, string) {
 	r := m.routing.Load()
 	if r == nil || r.via == nil || r.config == nil {
-		return nil, ""
+		return nil, "", ""
 	}
 	cfg := r.config()
 	if cfg == nil || cfg.System.AI.UpstreamSet == "" {
-		m.noteRoute("", "")
-		return nil, ""
+		m.noteRoute("")
+		return nil, "", ""
 	}
 	set := cfg.AIUpstreamSet()
 	switch {
 	case set == nil:
-		m.noteRoute("", "the set chosen for the AI assistant (id "+cfg.System.AI.UpstreamSet+") is missing, disabled or not routed through a proxy")
+		m.noteRoute(aiSetProblem(cfg))
 	case !r.via.CanDialViaSet(set.Id):
-		m.noteRoute("", "the proxy of the set "+set.Name+" chosen for the AI assistant is not running")
+		m.noteRoute("the proxy of the set " + set.Name + " chosen for the AI assistant is not running")
 	default:
+		m.noteRoute("")
 		up := set.Routing.Upstream
-		m.noteRoute(fmt.Sprintf("%s|%s|%d|%t", set.Id, up.Host, up.Port, up.UseDomain), "")
-		return r.via, set.Id
+		return r.via, set.Id, fmt.Sprintf("%s|%s|%d|%t", set.Id, up.Host, up.Port, up.UseDomain)
 	}
-	return nil, ""
+	return nil, "", ""
 }
 
-func (m *Manager) noteRoute(key, problem string) {
-	m.routeMu.Lock()
-	moved := key != m.routeKey
-	warn := problem != "" && problem != m.routeNote
-	m.routeKey, m.routeNote = key, problem
-	m.routeMu.Unlock()
-	if moved {
-		m.mu.RLock()
-		httpc := m.httpc
-		m.mu.RUnlock()
-		httpc.CloseIdleConnections()
+func aiSetProblem(cfg *config.Config) string {
+	id := cfg.System.AI.UpstreamSet
+	set := cfg.GetSetById(id)
+	switch {
+	case set == nil:
+		return "the set chosen for the AI assistant (id " + id + ") no longer exists"
+	case !set.Enabled:
+		return "the set " + set.Name + " chosen for the AI assistant is disabled"
+	case !set.Routing.Enabled || set.RoutingModeOrDefault() != config.RoutingModeProxy:
+		return "the set " + set.Name + " chosen for the AI assistant is not routed through a proxy"
 	}
-	if warn {
+	return "the set " + set.Name + " chosen for the AI assistant has no upstream port"
+}
+
+func (m *Manager) noteRoute(problem string) {
+	m.routeMu.Lock()
+	defer m.routeMu.Unlock()
+	if problem == m.routeNote {
+		return
+	}
+	m.routeNote = problem
+	if problem != "" {
 		log.Warnf("AI: %s, so its requests go out as they would without a set", problem)
 	}
-}
-
-func (m *Manager) proxy(req *http.Request) (*url.URL, error) {
-	if via, _ := m.setFor(req.URL.Hostname()); via != nil {
-		return nil, nil
-	}
-	return http.ProxyFromEnvironment(req)
-}
-
-func (m *Manager) dial(ctx context.Context, network, addr string) (net.Conn, error) {
-	host, portText, err := net.SplitHostPort(addr)
-	if err == nil {
-		if via, setID := m.setFor(host); via != nil {
-			port, _ := strconv.Atoi(portText)
-			by := time.Now().Add(dialTimeout)
-			if d, ok := ctx.Deadline(); ok && d.Before(by) {
-				by = d
-			}
-			if conn, handled, err := via.DialViaSetBy(setID, host, port, by); handled {
-				return conn, err
-			}
-		}
-	}
-	return (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext(ctx, network, addr)
 }
 
 func localHost(host string) bool {

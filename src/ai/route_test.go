@@ -1,6 +1,8 @@
 package ai
 
 import (
+	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -16,6 +18,7 @@ import (
 
 type fakeSetDialer struct {
 	running bool
+	refuse  bool
 	target  string
 
 	mu    sync.Mutex
@@ -28,6 +31,9 @@ func (f *fakeSetDialer) DialViaSetBy(setID, host string, port int, _ time.Time) 
 	f.mu.Lock()
 	f.dials = append(f.dials, setID+" "+net.JoinHostPort(host, strconv.Itoa(port)))
 	f.mu.Unlock()
+	if f.refuse {
+		return nil, false, nil
+	}
 	conn, err := net.Dial("tcp", f.target)
 	return conn, true, err
 }
@@ -49,22 +55,35 @@ func aiSetConfig() *config.Config {
 	return &cfg
 }
 
+func routedManager(t *testing.T, cfg *config.Config, via SetDialer) (*Manager, *routedTransport) {
+	t.Helper()
+	m := NewManager(cfg.System.AI, filepath.Join(t.TempDir(), "config.json"))
+	m.SetRouting(via, func() *config.Config { return cfg })
+	return m, m.httpc.Transport.(*routedTransport)
+}
+
+func drain(t *testing.T, resp *http.Response, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+}
+
 func TestTheAssistantsRequestsGoThroughTheChosenProxySetByName(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "via "+r.Host)
 	}))
 	defer srv.Close()
 
-	cfg := aiSetConfig()
 	via := &fakeSetDialer{running: true, target: srv.Listener.Addr().String()}
-	m := NewManager(cfg.System.AI, filepath.Join(t.TempDir(), "config.json"))
-	m.SetRouting(via, func() *config.Config { return cfg })
+	m, rt := routedManager(t, aiSetConfig(), via)
 
-	req, _ := http.NewRequest(http.MethodGet, "http://provider.example:8080/v1/models", nil)
-	if u, err := m.proxy(req); u != nil || err != nil {
-		t.Fatalf("with a usable set the environment proxy must not apply, got %v, %v", u, err)
+	if tr := rt.pick("provider.example"); tr == rt.direct || tr.Proxy != nil {
+		t.Fatal("with a usable set the request must take the set's transport, with no environment proxy")
 	}
-	resp, err := m.httpc.Do(req)
+	resp, err := m.httpc.Get("http://provider.example:8080/v1/models")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,16 +105,11 @@ func TestAConnectionOpenedOnTheOldRouteIsNotReusedAfterTheRouteChanges(t *testin
 
 	cfg := aiSetConfig()
 	via := &fakeSetDialer{running: true, target: srv.Listener.Addr().String()}
-	m := NewManager(cfg.System.AI, filepath.Join(t.TempDir(), "config.json"))
-	m.SetRouting(via, func() *config.Config { return cfg })
+	m, _ := routedManager(t, cfg, via)
 	get := func() {
 		t.Helper()
 		resp, err := m.httpc.Get("http://provider.example/v1/models")
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _ = io.Copy(io.Discard, resp.Body)
-		_ = resp.Body.Close()
+		drain(t, resp, err)
 	}
 
 	get()
@@ -107,6 +121,77 @@ func TestAConnectionOpenedOnTheOldRouteIsNotReusedAfterTheRouteChanges(t *testin
 	get()
 	if n := len(via.dialed()); n != 2 {
 		t.Fatalf("set dials %d after the set's upstream changed, want a new dial instead of the connection opened through the old upstream", n)
+	}
+}
+
+func TestAConnectionBusyDuringARouteChangeIsNotReusedOnTheNewRoute(t *testing.T) {
+	release := make(chan struct{})
+	var mu sync.Mutex
+	remotes := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		remotes[r.URL.Path] = r.RemoteAddr
+		mu.Unlock()
+		if r.URL.Path == "/stream" {
+			w.WriteHeader(http.StatusOK)
+			w.(http.Flusher).Flush()
+			<-release
+		}
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer srv.Close()
+
+	cfg := aiSetConfig()
+	via := &fakeSetDialer{running: true, target: srv.Listener.Addr().String()}
+	m, _ := routedManager(t, cfg, via)
+
+	stream, err := m.httpc.Get("http://provider.example/stream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Sets[0].Routing.Upstream.Port = 7891
+	resp, err := m.httpc.Get("http://provider.example/during")
+	drain(t, resp, err)
+	close(release)
+	drain(t, stream, nil)
+	resp, err = m.httpc.Get("http://provider.example/after")
+	drain(t, resp, err)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if remotes["/after"] == remotes["/stream"] {
+		t.Fatalf("a request on the new route reused the connection a stream had opened on the old one (%s)", remotes["/after"])
+	}
+}
+
+func TestARequestFailsWhenTheChosenSetDoesNotTakeItsDial(t *testing.T) {
+	via := &fakeSetDialer{running: true, refuse: true}
+	m, _ := routedManager(t, aiSetConfig(), via)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://provider.invalid/v1/models", nil)
+	_, err := m.httpc.Do(req)
+	if !errors.Is(err, errSetNotRunning) {
+		t.Fatalf("got %v, want the set's refusal rather than a dial the set never saw", err)
+	}
+	if n := len(via.dialed()); n != 1 {
+		t.Fatalf("set dials %d, want 1", n)
+	}
+}
+
+func TestTheDirectPathNeverDialsThroughTheSet(t *testing.T) {
+	via := &fakeSetDialer{running: true, refuse: true}
+	_, rt := routedManager(t, aiSetConfig(), via)
+
+	if rt.pick("192.168.1.20") != rt.direct {
+		t.Fatal("an endpoint in the local network must take the direct transport")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_, _ = rt.direct.DialContext(ctx, "tcp", "proxy.invalid:3128")
+	if n := len(via.dialed()); n != 0 {
+		t.Fatalf("the direct transport, which also dials an environment proxy, went through the set %d times", n)
 	}
 }
 
@@ -124,18 +209,19 @@ func TestWithoutAUsableSetTheAssistantDialsAsBefore(t *testing.T) {
 		{"an interface set", "provider.example", true, func(c *config.Config) {
 			c.Sets[0].Routing.Mode, c.Sets[0].Routing.EgressInterface = config.RoutingModeInterface, "wg0"
 		}, true},
+		{"no upstream port", "provider.example", true, func(c *config.Config) { c.Sets[0].Routing.Upstream.Port = 0 }, true},
 		{"its proxy listener is not running", "provider.example", false, func(*config.Config) {}, true},
 		{"a local endpoint on the router", "127.0.0.1", true, func(*config.Config) {}, false},
 		{"localhost", "localhost", true, func(*config.Config) {}, false},
 		{"an endpoint in the local network", "192.168.1.20", true, func(*config.Config) {}, false},
+		{"a local endpoint with a set that no longer exists", "127.0.0.1", true, func(c *config.Config) { c.System.AI.UpstreamSet = "gone" }, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cfg := aiSetConfig()
 			c.change(cfg)
-			m := NewManager(cfg.System.AI, filepath.Join(t.TempDir(), "config.json"))
-			m.SetRouting(&fakeSetDialer{running: c.running}, func() *config.Config { return cfg })
-			if via, setID := m.setFor(c.host); via != nil || setID != "" {
-				t.Fatalf("routed through set %q, want the dial b4 makes without a set", setID)
+			m, rt := routedManager(t, cfg, &fakeSetDialer{running: c.running})
+			if rt.pick(c.host) != rt.direct {
+				t.Fatal("routed through the set, want the dial b4 makes without a set")
 			}
 			if got := m.routeNote != ""; got != c.warned {
 				t.Fatalf("warned %v (%q), want %v", got, m.routeNote, c.warned)
