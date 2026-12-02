@@ -248,6 +248,7 @@ func TestRouteRuleIsOwn(t *testing.T) {
 }
 
 func TestRouteRuleIsOwnDemandsB4sExactSignature(t *testing.T) {
+	stubRtTableNames(t, map[int]string{})
 	own := []string{
 		"3:\tfrom all fwmark 0x237a0/0x27fff lookup 252",
 		"10137:\tfrom all fwmark 0x1f4/0x27fff lookup 137",
@@ -284,6 +285,25 @@ func TestAnUnmaskedRuleIsNeverReadAsB4s(t *testing.T) {
 				"alike, so a rule without one belongs to another program. Reading it as b4's own drops it from "+
 				"the list of foreign references to that table, and b4 then takes a table something else is "+
 				"already using: %q", line)
+		}
+	}
+}
+
+func TestRouteRuleIsOwnReadsATableByItsRtTablesName(t *testing.T) {
+	stubRtTableNames(t, map[int]string{0: "unspec", 100: "wan0", 137: "vpn"})
+
+	if line := "10137:\tfrom all fwmark 0x1234/0x27fff lookup vpn"; !routeRuleIsOwn(line) {
+		t.Errorf("iproute2 prints table 137 as vpn once rt_tables names it, and this is the rule b4 installs into it: %q", line)
+	}
+	for _, line := range []string{
+		"10200:\tfrom all fwmark 0x1234/0x27fff lookup vpn",
+		"10137:\tfrom all fwmark 0x1234/0x27fff lookup wan0",
+		"10137:\tfrom all fwmark 0x1234/0x27fff lookup other",
+		"10137:\tfrom all fwmark 0x1234/0x3f00 lookup vpn",
+		"10000:\tfrom all fwmark 0x1234/0x27fff lookup unspec",
+	} {
+		if routeRuleIsOwn(line) {
+			t.Errorf("b4's rule into a table carries the 0x%x mask at priority %d plus that table's number, which is above 0 and has this name, so this one is not b4's: %q", routeSetMarkMask, routePolicyRuleBase, line)
 		}
 	}
 }

@@ -8,6 +8,10 @@ All notable changes to b4 are recorded in this file.
 
 - The **Group actions** menu of a set group has **Delete group**, which deletes the group with all its sets after a confirmation.
 
+### Fixed
+
+- After b4 stopped uncleanly, a set pinned with `routing.fwmark` and `routing.table` to a table named in `/etc/iproute2/rt_tables` left its rule and routes behind until a reboot once it was turned off, removed or pinned elsewhere. [#635](https://github.com/DanielLavrushin/b4/issues/635)
+
 ### Security
 
 - Hosts on the internet could get b4's answers for its sets' domains and, where the router's firewall let them in, as reported on KeeneticOS and seen on OpenWrt 21.02 with its default settings and on OpenWrt 23.05 with a port forward, resolve any name through the router while **Intercept DNS over TCP** was on. Hosts on the provider's own network count as local until the LAN interfaces are selected in **Trusted DNS interfaces** under **Settings, Core, DNS**; where b4 runs behind another router, as in a MikroTik container, the sets' DNS options do not apply to clients on other subnets, and their DNS over TCP connections are closed, until the interface they arrive on is selected there. ([#725](https://github.com/DanielLavrushin/b4/pull/725), thanks [@ddark008](https://github.com/ddark008); [#724](https://github.com/DanielLavrushin/b4/issues/724))
