@@ -67,10 +67,10 @@ A run does not start while the TUN engine is not running or has no uplink addres
 
 A run for a set tests at most five addresses as one group and ends with one verdict for the set.
 
-- **The set's own strategy goes first.** Right after the fetch without bypass, every address is fetched through the set's current TCP, fragmentation and fake packet settings, tested alone.
-- **Confirmation is joint.** While **Stop at the first strategy that works for every address** is on, a strategy that loaded every address is rebuilt as the set would carry it, and each address is fetched three times through it in one configuration. When every fetch passes, the search stops there. After three strategies have failed this confirmation, the run no longer stops early. With the option off, the run completes and then confirms up to three strategies the same way. The first to pass decides the verdict.
-- **A missing DNS part counts.** When the set's strategy loads every address only with a DNS redirect or a pin the set lacks, the verdict is **one strategy covers every address**, so applying it writes that DNS part into the set.
-- **The set's DSCP value goes along.** The probes of a set with its own [DSCP value](./dscp.md#discovery) carry it, so the router in front of b4 routes them as the set's traffic.
+- The set's own strategy goes first. Right after the fetch without bypass, every address is fetched through the set's current TCP, fragmentation and fake packet settings, tested alone.
+- Confirmation is joint. While **Stop at the first strategy that works for every address** is on, a strategy that loaded every address is rebuilt as the set would carry it, and each address is fetched three times through it in one configuration. When every fetch passes, the search stops there. After three strategies have failed this confirmation, the run no longer stops early. With the option off, the run completes and then confirms up to three strategies the same way. The first to pass decides the verdict.
+- A missing DNS part counts. When the set's strategy loads every address only with a DNS redirect or a pin the set lacks, the verdict is **one strategy covers every address**, so applying it writes that DNS part into the set.
+- The set's DSCP value goes along. The probes of a set with its own [DSCP value](./dscp.md#discovery) carry it, so the router in front of b4 routes them as the set's traffic.
 
 A name the set pins is tested through the set's pins, unless the name is given under **Pinned addresses**. When none of them accepts a connection and the DNS check is on, the name is checked as if it had no pins. Applying the result keeps the set's pins unless the run found other addresses for that name.
 

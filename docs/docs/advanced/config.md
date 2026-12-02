@@ -183,7 +183,7 @@ While `dns.enabled` is `true`, b4 also drops an entry that repeats the first res
 
 ## Settings and their configuration paths {#settings-and-their-configuration-paths}
 
-The tables list the fields of the web interface with the path that stores each one. Paths under the set editor are relative to one set object in the `sets` array, so `dns.strict` is `sets[].dns.strict`.
+Paths under the set editor are relative to one set object in the `sets` array, so `dns.strict` is `sets[].dns.strict`.
 
 ### Settings > Core {#paths-core}
 
@@ -375,8 +375,6 @@ The AI API key is not part of this file. b4 keeps it in `ai_secrets.json`.
 | The layout saved by **Customize** | `ui.dashboard` |
 
 ### Settings without a field {#settings-without-a-field}
-
-These settings exist only in the file.
 
 | Path | What it does | Default |
 | --- | --- | --- |

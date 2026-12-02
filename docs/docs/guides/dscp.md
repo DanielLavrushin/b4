@@ -46,11 +46,11 @@ Every device on the path sees the value until something resets it, and some act 
 
 The router in front of b4 has to:
 
-1. **Decide on the first packet of a connection and keep the decision**, with a connection mark. Routing each packet by its own field moves a connection to another route when the value appears in the middle of it, and behind NAT that breaks the connection. With flow offloading on b4's host, such as an nftables flowtable, `FLOWOFFLOAD` or hardware NAT, only the first packets of a connection carry the value.
-2. **Compare the whole field.** nftables `ip dscp` and RouterOS `dscp=` compare all six bits. The `tos` selector of `ip rule` compares only some of them for IPv4: to it, `7`, `15`, `31` and `63` look the same.
-3. **Reset the field on the internet uplink and on the tunnel**, so the provider and the far end of the tunnel do not see it. A reset in the forwarding path misses the packets that FastTrack, an nftables flowtable or hardware NAT carries past it.
-4. **Accept the value only from b4**, by its address or MAC address. Devices whose traffic passes through b4 are kept out only by **Set DSCP** on b4.
-5. **Let in the replies of the second route.** Strict reverse-path filtering, Linux `rp_filter` `1` or RouterOS `rp-filter=strict`, drops them.
+1. Decide on the first packet of a connection and keep the decision, with a connection mark. Routing each packet by its own field moves a connection to another route when the value appears in the middle of it, and behind NAT that breaks the connection. With flow offloading on b4's host, such as an nftables flowtable, `FLOWOFFLOAD` or hardware NAT, only the first packets of a connection carry the value.
+2. Compare the whole field. nftables `ip dscp` and RouterOS `dscp=` compare all six bits. The `tos` selector of `ip rule` compares only some of them for IPv4: to it, `7`, `15`, `31` and `63` look the same.
+3. Reset the field on the internet uplink and on the tunnel, so the provider and the far end of the tunnel do not see it. A reset in the forwarding path misses the packets that FastTrack, an nftables flowtable or hardware NAT carries past it.
+4. Accept the value only from b4, by its address or MAC address. Devices whose traffic passes through b4 are kept out only by **Set DSCP** on b4.
+5. Let in the replies of the second route. Strict reverse-path filtering, Linux `rp_filter` `1` or RouterOS `rp-filter=strict`, drops them.
 
 While b4 is stopped, restarting or running without its packet engine, new connections carry no value and take the main route. A router that uses the **Set DSCP** value to keep b4's traffic out of a route leading to b4 sends that traffic back to b4 meanwhile; a match on the interface or the MAC address does not depend on b4 running.
 

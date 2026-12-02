@@ -4,7 +4,7 @@ title: Key concepts
 description: The terms the web interface and the documentation use, each with a link to its page.
 ---
 
-The terms below appear throughout the web interface. Each section links to the page that covers it in full.
+The terms below appear throughout the web interface.
 
 ## Set {#set}
 
