@@ -632,7 +632,7 @@ func routeSetIsSourceScoped(set *config.SetConfig) bool {
 var routeNoDestinationWarned sync.Map
 
 func routeWarnNoDestination(cfg *config.Config, set *config.SetConfig) {
-	if cfg.ReuseAwaitsCollectedIPs(set) {
+	if cfg.ReuseAwaitsCollectedIPs(set) || cfg.IsAIUpstreamSet(set) {
 		routeForgetNoDestinationWarning(set.Id)
 		return
 	}

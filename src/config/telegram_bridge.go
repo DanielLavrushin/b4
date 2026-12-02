@@ -224,6 +224,9 @@ func (c *Config) releaseTelegramBridgeReservations() {
 		if c.System.MTProto.UpstreamSet == set.Id {
 			c.System.MTProto.UpstreamSet = newID
 		}
+		if c.System.AI.UpstreamSet == set.Id {
+			c.System.AI.UpstreamSet = newID
+		}
 		log.Warnf("Set '%s' carried %s, it was given the id %s", set.Name, reserved, newID)
 		set.Id = newID
 	}

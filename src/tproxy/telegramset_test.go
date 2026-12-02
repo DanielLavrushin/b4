@@ -87,6 +87,24 @@ func TestATargetlessProxySetGetsAListenerOnlyAsTheTelegramSet(t *testing.T) {
 	}
 }
 
+func TestATargetlessProxySetGetsAListenerAsTheAISet(t *testing.T) {
+	cfg := config.NewConfig()
+	proxy := config.NewSetConfig()
+	proxy.Id, proxy.Enabled = "ai", true
+	proxy.Routing.Enabled, proxy.Routing.Mode = true, config.RoutingModeProxy
+	proxy.Routing.Upstream.Host, proxy.Routing.Upstream.Port = "127.0.0.1", 7890
+	cfg.Sets = []*config.SetConfig{&proxy}
+
+	cfg.System.AI.UpstreamSet = proxy.Id
+	if !wantsListener(&cfg, &proxy) {
+		t.Fatal("chosen for the AI assistant, a proxy set with no targets needs a listener for the assistant's requests")
+	}
+	proxy.Enabled = false
+	if wantsListener(&cfg, &proxy) {
+		t.Fatal("a disabled set gets no listener, even as the AI assistant's set")
+	}
+}
+
 type handleCounter struct {
 	calls atomic.Int32
 }

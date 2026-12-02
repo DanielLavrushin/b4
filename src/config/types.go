@@ -614,6 +614,7 @@ type AIConfig struct {
 	MaxTokens   int     `json:"max_tokens"`
 	Temperature float64 `json:"temperature"`
 	TimeoutSec  int     `json:"timeout_sec"`
+	UpstreamSet string  `json:"upstream_set"`
 }
 
 type MTProtoConfig struct {

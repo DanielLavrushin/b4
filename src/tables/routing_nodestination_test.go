@@ -194,3 +194,26 @@ func TestAReuseSetThatNoSetFeedsStillWarns(t *testing.T) {
 		t.Fatalf("addresses a set collects for its own reuse go to that set only, so the consumer must warn again, got %d warnings:\n%s", n, buf.String())
 	}
 }
+
+func TestATargetlessProxySetWarnsUnlessTheAIAssistantUsesIt(t *testing.T) {
+	buf := captureTablesLog(t)
+	set := config.NewSetConfig()
+	set.Id, set.Name, set.Enabled = "nodest-ai", "AI proxy", true
+	set.Routing.Enabled, set.Routing.Mode = true, config.RoutingModeProxy
+	set.Routing.Upstream.Host, set.Routing.Upstream.Port = "127.0.0.1", 7890
+	cfg := config.NewConfig()
+	cfg.Sets = []*config.SetConfig{&set}
+	t.Cleanup(func() { routeForgetNoDestinationWarning(set.Id) })
+
+	routeWarnNoDestination(&cfg, &set)
+	if n := strings.Count(buf.String(), "'AI proxy'"); n != 1 {
+		t.Fatalf("a proxy set with no targets that nothing uses must warn, got %d warnings:\n%s", n, buf.String())
+	}
+
+	routeForgetNoDestinationWarning(set.Id)
+	cfg.System.AI.UpstreamSet = set.Id
+	routeWarnNoDestination(&cfg, &set)
+	if n := strings.Count(buf.String(), "'AI proxy'"); n != 1 {
+		t.Fatalf("chosen for the AI assistant, the set needs no targets and must not warn, got %d warnings:\n%s", n, buf.String())
+	}
+}
