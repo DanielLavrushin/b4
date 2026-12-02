@@ -2810,10 +2810,13 @@ func routeReinstallForInterface(cfg *config.Config, iface string, stopped func()
 func routeReplaceDefaultRoute(iface, src, gw, table string, ipv6 bool) {
 	family := "v4"
 	ipCmd := []string{"ip"}
+	tail := routeProtoArgs()
 	if ipv6 {
 		family = "v6"
 		ipCmd = append(ipCmd, "-6")
+		tail = append([]string{"metric", routeIPv6DefaultMetric}, tail...)
 	}
+	tail = append(tail, "table", table)
 
 	viaArgs := func(gw string) []string {
 		args := append([]string{}, ipCmd...)
@@ -2821,8 +2824,7 @@ func routeReplaceDefaultRoute(iface, src, gw, table string, ipv6 bool) {
 		if src != "" {
 			args = append(args, "src", src)
 		}
-		args = append(args, routeProtoArgs()...)
-		return append(args, "table", table)
+		return append(args, tail...)
 	}
 
 	if gw != "" && runLogged("routing: add ip route "+family+" (via set gateway)", viaArgs(gw)...) {
@@ -2839,8 +2841,7 @@ func routeReplaceDefaultRoute(iface, src, gw, table string, ipv6 bool) {
 	if src != "" {
 		args = append(args, "src", src)
 	}
-	args = append(args, routeProtoArgs()...)
-	args = append(args, "table", table)
+	args = append(args, tail...)
 	runLogged("routing: add ip route "+family+" (direct)", args...)
 }
 

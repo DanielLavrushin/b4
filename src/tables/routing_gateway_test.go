@@ -257,6 +257,27 @@ func TestOwnRoutesTakeBackTheDefaultAndTheKillSwitch(t *testing.T) {
 	}
 }
 
+func TestTheIPv6DefaultIsRemovedAtTheMetricItWasAddedWith(t *testing.T) {
+	for _, gw := range []string{"", "2001:db8::1"} {
+		cmds := captureRoutes(t, "", false)
+		routeReplaceDefaultRoute("mihomo", "", gw, "132", true)
+		routeDeleteOwnRoutes("mihomo", "132", false, true)
+		want := "metric " + routeIPv6DefaultMetric + " table 132"
+		var add, del string
+		for _, cmd := range *cmds {
+			switch {
+			case strings.HasPrefix(cmd, "ip -6 route replace default"):
+				add = cmd
+			case strings.HasPrefix(cmd, "ip -6 route del default dev"):
+				del = cmd
+			}
+		}
+		if !strings.HasSuffix(add, want) || !strings.HasSuffix(del, want) {
+			t.Errorf("gateway %q: the cleanup finds b4's IPv6 default only at the metric the install gave it, got add %q, del %q", gw, add, del)
+		}
+	}
+}
+
 func TestASetGatewayWinsOverTheOneFoundOnTheInterface(t *testing.T) {
 	cmds := captureRoutes(t, "default via 192.0.2.1 dev eth1 proto static\n", false)
 	routeReplaceDefaultRoute("eth1", "", "192.0.2.254", "140", false)
