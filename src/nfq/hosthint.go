@@ -417,12 +417,12 @@ func (w *Worker) lookupHostHint(cfg *config.Config, clientIP, destIP, srcMac str
 	return set, hint.host, hint.tlsVersion, hint.ipVersion
 }
 
-func learnedMatchAfterHintDrop(matcher *sni.SuffixSet, dst net.IP, srcMac string, dport, tlsVersion uint16, startsRecord bool, keep sni.SetFilter) (*config.SetConfig, string) {
+func learnedMatchAfterHintDrop(matcher *sni.SuffixSet, dst net.IP, srcMac string, dport, tlsVersion uint16, ownsHello bool, keep sni.SetFilter) (*config.SetConfig, string) {
 	mLearned, learnedSet, learnedDomain := matcher.MatchLearnedIPWithSource(dst, srcMac, keep)
 	if !mLearned || !learnedSet.MatchesTCPDPort(dport) || !learnedSet.MatchesTLSVersion(tlsVersion) {
 		return nil, ""
 	}
-	if !startsRecord && learnedSet.Fragmentation.Strategy == config.ConfigNone && len(learnedSet.Fragmentation.StrategyPool) == 0 && learnedSet.TCP.Desync.Mode == config.ConfigOff {
+	if !ownsHello && !fragmentsOrDesyncs(learnedSet) {
 		return nil, ""
 	}
 	return learnedSet, learnedDomain
