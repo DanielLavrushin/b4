@@ -51,6 +51,51 @@ func TestSourceIPPacketScopeAndSettledScope(t *testing.T) {
 	}
 }
 
+func TestTheTUNUplinkAddressNeverStandsInForAnUnattributedClient(t *testing.T) {
+	cfg := config.NewConfig()
+	cfg.Queue.Mode = "tun"
+	set := config.NewSetConfig()
+	set.Id, set.Name = "lan", "LAN"
+	set.Targets.SourceIPs = []string{"192.0.2.0/24"}
+	set.Targets.IpsToMatch = []string{"10.9.0.0/24"}
+	cfg.Sets = []*config.SetConfig{&set}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	matcher := buildMatcher(&cfg)
+	w := &Worker{}
+	w.cfg.Store(&cfg)
+	w.matcher.Store(matcher)
+	uplink := net.ParseIP("192.0.2.1").To4()
+	private := net.ParseIP("10.9.0.5")
+	for _, c := range []struct {
+		name     string
+		resolver bool
+		miss     bool
+		want     bool
+	}{
+		{"without conntrack attribution", false, false, false},
+		{"after an attribution miss", true, true, false},
+		{"with an attributed client address", true, false, true},
+	} {
+		w.srcResolver = nil
+		if c.resolver {
+			w.srcResolver = &tunSrcResolver{}
+		}
+		pkt := &pktInfo{src: uplink, ver: IPv4, proto: 6, srcUnattributed: c.miss}
+		scope := w.packetScope(&verdictCtx{}, pkt, matcher)
+		if got := scope.admits(&set); got != c.want {
+			t.Errorf("%s: the scope admitted the source IP set: %v, want %v", c.name, got, c.want)
+		}
+		if got := scope.settled().admits(&set); got != c.want {
+			t.Errorf("%s: the settled scope admitted the source IP set: %v, want %v", c.name, got, c.want)
+		}
+		if got := matcher.ListsPrivateTCPTarget(private, "", 443, matcher.ClientIPFilter(scope.sourceClient())); got != c.want {
+			t.Errorf("%s: the private target of the source IP set was listed: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 func TestSourceIPsChooseDifferentStrategiesWithoutRegisteredDevices(t *testing.T) {
 	plain := newSetOrderNameSet("plain", "Plain", 2, 3, "example.com")
 	scoped := newSetOrderNameSet("subnet", "Subnet", 3, 5, "example.com")

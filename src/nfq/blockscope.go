@@ -38,8 +38,15 @@ func newIngressScope(matcher *sni.SuffixSet, client net.IP, mac string, dev uint
 	return &ingressScope{matcher: matcher, client: client, mac: mac, dev: dev, router: router, resolved: router}
 }
 
+func (sc *ingressScope) sourceClient() net.IP {
+	if sc == nil || sc.unattributed || sc.uplink {
+		return nil
+	}
+	return sc.client
+}
+
 func (sc *ingressScope) admits(set *config.SetConfig) bool {
-	if set != nil && !set.MatchesSourceIP(sc.client) {
+	if set != nil && !set.MatchesSourceIP(sc.sourceClient()) {
 		return false
 	}
 	if set == nil || !set.BlockRoutingScoped() {
@@ -61,7 +68,7 @@ func (sc *ingressScope) learns(host string) bool {
 }
 
 func (sc *ingressScope) learnsTLS(host string, tlsVersion uint16, ipVersion uint8) bool {
-	return sc == nil || !sc.matcher.ScopesBlockSets() || !sc.matcher.ScopedBlockSetWins(host, sc.mac, tlsVersion, ipVersion, sc.matcher.ClientIPFilter(sc.client))
+	return sc == nil || !sc.matcher.ScopesBlockSets() || !sc.matcher.ScopedBlockSetWins(host, sc.mac, tlsVersion, ipVersion, sc.matcher.ClientIPFilter(sc.sourceClient()))
 }
 
 func (sc *ingressScope) orSnapshot(matcher *sni.SuffixSet) *ingressScope {
@@ -78,7 +85,7 @@ func (sc *ingressScope) settled() *ingressScope {
 	sc.resolve()
 	var client net.IP
 	if sc.matcher == nil || sc.matcher.ScopesSourceIPs() {
-		client = append(client, sc.client...)
+		client = append(client, sc.sourceClient()...)
 	}
 	return &ingressScope{resolved: true, router: sc.router, name: sc.name, client: client, mac: sc.mac}
 }
