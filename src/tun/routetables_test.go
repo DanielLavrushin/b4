@@ -237,3 +237,12 @@ func TestPlanTunRuleSweepRemovesTheQueueMarkRulesOfAnEarlierMark(t *testing.T) {
 		t.Fatalf("after queue.mark changed, the rules left by a killed run with the earlier mark must still be swept, and a foreign rule at 92 kept; deletes:\n%s", joinDels(dels))
 	}
 }
+
+func TestPlanTunRuleSweepRemovesTheQueueMarkRuleOnAConfiguredTable(t *testing.T) {
+	out := "91:\tfrom all fwmark 0x8000/0x2ffff lookup main suppress_prefixlength 0\n92:\tfrom all fwmark 0x8000/0x2ffff lookup 200\n"
+	dels, flush := planTunRuleSweep(out, ownedTunTables(200), 0x8000)
+	want := "ip rule del priority 91 fwmark 0x8000/0x2ffff lookup main\nip rule del priority 92 fwmark 0x8000/0x2ffff lookup 200"
+	if got := joinDels(dels); got != want || strings.Join(flush, ",") != "200" {
+		t.Fatalf("a crashed run's queue-mark rule on queue.tun.route_table must be swept with its table, or the next start finds the table looked up by a rule it does not know; deletes:\n%s\nflush %v", got, flush)
+	}
+}

@@ -255,10 +255,10 @@ func isStaleTunRule(line string, owned map[string]bool, queueMark uint) bool {
 		prio, ok := rulePriority(line)
 		return ok && (isLocalGuardPriority(prio) && markMatches(fw, engine.TunSteerMark) || isBypassGuardRule(prio, fw))
 	}
-	if owned[lookup] {
-		return isTunRuleMark(fw) || isLegacyTunRuleMark(fw, queueMark)
-	}
 	prio, ok := rulePriority(line)
+	if owned[lookup] {
+		return isTunRuleMark(fw) || isLegacyTunRuleMark(fw, queueMark) || ok && isQueueBypassRule(prio, fw)
+	}
 	if !ok || !isTunRulePriority(prio) || !(isTunRuleMark(fw) || isQueueBypassRule(prio, fw)) {
 		return false
 	}
