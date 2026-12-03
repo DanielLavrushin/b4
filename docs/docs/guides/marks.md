@@ -110,7 +110,7 @@ packet processing and through every set that carries the router's own traffic.
 | QUIC refusal of a proxy set with **Route UDP through upstream** off or **Block QUIC (force TCP)** on, for forwarded packets (`b4r_*_q`) and the router's own (`b4r_*_qo`) | Its mark has every bit of the queue mark, or bit `0x40000`; in `b4r_*_q` also when it comes from a device outside the set's source devices |
 | Block sets | They test no mark, only the destination and, when the set has them, its source interfaces and source devices. A set with **Use collected IPs** lets a packet to a collected address pass when its connection is not new |
 | TUN capture (`B4_TUN`) | Its mark has every bit of the queue mark or bit `0x20000000`, matches `0x240000/0x8efd8000`, has `0x24bab` as its bits under `0x27fff`, or is exactly Discovery's flow mark, or its injected mark with or without `0x10000000`, when that mark lacks a bit of the queue mark; on iptables also when its destination is in a routing set other than a block set, unless its mark is `0x4040000` under `0x8efd8000`. b4's own connections with `0x40000` or `0x4040000` are captured like any other, and those of the **Telegram set** also when a routing set holds their destination. A packet to a network in which the router has an IPv4 address of its own is left alone as well, unless it is UDP DNS or a TCP reset the chain captures; while b4 captures only the router's own connections, such a packet is always left alone, except a UDP DNS query to the uplink gateway |
-| TUN on the whole default route | Only packets with bit `0x10000000`, and with bit `0x20000000` when `ip` accepts `suppress_prefixlength`, leave by b4's rules; every other packet that follows the default route enters `b4tun0`. During a Discovery run, packets whose mark is exactly the flow or injected mark follow Discovery's rules at priorities 80-83 instead, see [Discovery](#discovery-tun) |
+| TUN on the whole default route | Only packets with bit `0x10000000`, and, when `ip` accepts `suppress_prefixlength`, packets with bit `0x20000000` and packets whose bits under `0x2ffff` equal the queue mark (`0x8000/0x2ffff` by default), leave by b4's rules; every other packet that follows the default route enters `b4tun0`. During a Discovery run, packets whose mark is exactly the flow or injected mark follow Discovery's rules at priorities 80-83 instead, see [Discovery](#discovery-tun) |
 | **NAT Masquerade** (`b4_masq`, `B4_MASQ`) | Its mark has bit `0x20000000`. On iptables that `RETURN` sits at the top of nat `POSTROUTING`, so such a packet skips every later rule there, other services' included |
 | **Set DSCP** and the sets' own DSCP values (`B4_DSCP`, `inet b4_dscp`) | Its mark has bit `0x20000000`, it leaves through `lo`, or it travels in the reply direction of its connection. On iptables the jump to `B4_DSCP` sits at the top of mangle `POSTROUTING`; on nftables `inet b4_dscp` runs in postrouting at priority 150. The sets' values are written in the same chain or table, after the **Set DSCP** value, by rules that choose the value by the destination address alone |
 | DNS over TCP redirect | Its mark has every bit of the queue mark |
@@ -150,7 +150,8 @@ its probes; in TUN mode they carry the injected mark with `0x10000000` added, an
 the probes `0x20000000` alone. The DNS queries b4 sends for clients and for its sets carry
 the queue mark too; its lookups through the router's own resolver carry no mark. Every rule
 below tests all bits of the queue mark at once, so the bits b4 adds on the same packet do not
-hide it. The rule that writes the connection mark for the router's own packets also wants bits
+hide it. The rules of TUN on the whole default route also test the bits under `0x27fff`, so
+there the mark of a set routed through an interface hides it on purpose. The rule that writes the connection mark for the router's own packets also wants bits
 `0x2000000` and `0x20000000` clear, so neither a packet b4 sends toward a device nor one it
 sends into a device's connection marks that connection as one of b4's own. A second rule
 writes bit `0x2000000` for the latter, see
@@ -655,10 +656,12 @@ carry no mark, and a service that exempts b4 by its marks still sees them as ord
 router traffic.
 
 In TUN mode, when the default route itself points at `b4tun0`, the router's own packets with
-the queue mark, `0x40000`, `0x240000` or `0x4040000` enter `b4tun0` like any other whenever
-they follow the default route. b4 reads them there without their mark, so neither the queue
-mark nor `0x240000` takes them out of packet processing; in TUN mode they do so only with
-port capture, where `B4_TUN` returns such packets. The connections of a **Telegram set**
+`0x40000`, `0x240000` or `0x4040000` enter `b4tun0` like any other whenever they follow the
+default route. b4 reads them there without their mark, so `0x240000` does not take them out
+of packet processing; in TUN mode it does so only with port capture, where `B4_TUN` returns
+such packets. Packets with the queue mark leave by rules 91 and 92 instead, except those that
+a set routed through an interface marked, which follow that set's rule, and except where `ip`
+refuses `suppress_prefixlength`, where they enter `b4tun0` too. The connections of a **Telegram set**
 without routing get that set there as well, by the local port and destination b4 recorded
 for them; see [TUN mode](#tun-mode). During a Discovery run, packets with exactly
 the flow or injected mark take rules of their own instead, see [Discovery](#discovery-tun).
