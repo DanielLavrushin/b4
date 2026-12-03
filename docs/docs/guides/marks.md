@@ -323,7 +323,7 @@ Sets that agree on all four share both.
 | Table | `100`-`249`, skipping tables named in `rt_tables`, looked up by another service's rule, or holding routes b4 did not add |
 | Rule | `ip rule add fwmark <mark>/0x27fff lookup <table> priority <10000 + table>`, for IPv4, and for IPv6 when **Enable IPv6 Support** is on |
 | Table contents | A default route through the interface, via the set's [gateway](../internals/routing.md#gateway) in the gateway's address family when b4 can use it, plus `blackhole default metric 4096` with the [kill switch](../sets/routing.md#kill-switch) |
-| Pinned values | `routing.fwmark` and `routing.table` in the configuration file or through the API, used only when both are set, the mark lies within `0x27fff`, is not `0x24bab`, does not contain every bit of the queue mark and does not equal the bits under `0x27fff` of the queue mark or of either Discovery mark |
+| Pinned values | `routing.fwmark` and `routing.table` in the configuration file or through the API, used only when both are set, the mark lies within `0x27fff`, is not `0x24bab`, does not contain every bit of the queue mark and does not equal the bits under `0x27fff` of the queue mark or of either Discovery mark, and the table is not the one transparent proxying uses; the proxy table picker also skips a table an enabled set pins |
 
 The set marks the first packet of each connection to its destinations and saves the mark in
 the connection mark, with bit `0x40000000` as b4's claim. Later packets of that connection
