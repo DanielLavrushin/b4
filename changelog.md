@@ -12,6 +12,7 @@ All notable changes to b4 are recorded in this file.
 
 - After b4 stopped uncleanly, a set pinned with `routing.fwmark` and `routing.table` to a table named in `/etc/iproute2/rt_tables` left its rule and routes behind until a reboot once it was turned off, removed or pinned elsewhere. [#635](https://github.com/DanielLavrushin/b4/issues/635)
 - A set with **Fake SNI Packets** and neither fragmentation nor **Desync Mode** sometimes sent an extra fake inside a connection's first message when it was split, or no fake when the message was split or sent a second time. [#658](https://github.com/DanielLavrushin/b4/issues/658)
+- A set with `routing.table` pinned to 253, 254 or 255, the kernel's default, main and local tables, got its default route installed there and deleted on cleanup, which sent the router's own traffic through the set's interface and then left the router without an uplink route. b4 now ignores these three values, as it does for `queue.tun.route_table`, and assigns a free table. [#745](https://github.com/DanielLavrushin/b4/issues/745)
 
 ### Security
 

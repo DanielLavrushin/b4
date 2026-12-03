@@ -193,6 +193,13 @@ func warnEgressGatewayFamilies(c *Config, set *SetConfig) {
 	}
 }
 
+// IsReservedRouteTable reports whether t is one of the kernel's own routing
+// tables (253 default, 254 main, 255 local). b4 never installs or deletes
+// routes in them.
+func IsReservedRouteTable(t int) bool {
+	return t >= 253 && t <= 255
+}
+
 type sharedTableGatewayClash struct {
 	names string
 	table int
@@ -373,6 +380,10 @@ func (c *Config) Validate() error {
 			ibd.HealTTLSec = DefaultIPBlockHealTTLSec
 		}
 		if set.Routing.Table < 0 {
+			set.Routing.Table = 0
+		}
+		if IsReservedRouteTable(set.Routing.Table) {
+			log.Warnf("Set '%s': routing.table %d is the kernel's default, main or local table, so b4 assigns a free routing table instead; 253, 254 and 255 are reserved", set.Name, set.Routing.Table)
 			set.Routing.Table = 0
 		}
 		if set.Routing.IPTTLSeconds <= 0 {
@@ -610,7 +621,7 @@ func (c *Config) Validate() error {
 				m, uint(engine.TunSteerMark), uint(engine.ClientMark), uint(engine.ReinjectMarkBit))
 			return v.result()
 		}
-		if t := c.Queue.TUN.RouteTable; t < 0 || (t >= 253 && t <= 255) || int64(t) > math.MaxUint32 {
+		if t := c.Queue.TUN.RouteTable; t < 0 || IsReservedRouteTable(t) || int64(t) > math.MaxUint32 {
 			log.Warnf("queue.tun.route_table %d is reserved or out of range, so TUN picks a free routing table instead; 253, 254 and 255 are the kernel's default, main and local tables", t)
 			c.Queue.TUN.RouteTable = 0
 		}
