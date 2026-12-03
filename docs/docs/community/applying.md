@@ -43,7 +43,7 @@ A set that has other targets keeps handling them. A set whose every target is al
 
 **Close** keeps the sets as they are. **Undo** deletes the applied set and enables the sets disabled in this window again.
 
-A set limited to [source devices](../sets/targets.md#source-devices) keeps the traffic of its devices and is not listed. A set that another enabled set uses as its [escalation](../sets/escalation.md) backup stays in use. A set that [routes](../sets/routing.md) its addresses, clamps their MSS or writes a [DSCP value](../sets/routing.md#dscp) stays in use as well: these work by address. The window offers no action for such sets.
+A set limited to [source devices](../sets/targets.md#source-devices) or [source IP addresses](../sets/targets.md#source-ips) keeps the traffic of its clients and is not listed. A set that another enabled set uses as its [escalation](../sets/escalation.md) backup stays in use. A set that [routes](../sets/routing.md) its addresses, clamps their MSS or writes a [DSCP value](../sets/routing.md#dscp) stays in use as well: these work by address. The window offers no action for such sets.
 
 ## Applied and edited {#applied-and-edited}
 
@@ -57,7 +57,7 @@ Targets, port filters, pins, the name, routing and device filters are not part o
 
 When the author publishes a new version, the card of an applied set shows **Update to version N**. An edited set on the newest version shows **Reapply**. Both replace the local set with the published version, after a confirmation.
 
-The set keeps its place in the list, its enabled state, its [Discovery addresses](../sets/discovery.md), the watchdog switch, its own [DSCP value](../sets/routing.md#dscp) and its [escalation](../sets/escalation.md) backup. Every other setting comes from the published version, and local edits are lost. The [IP priority](../sets/targets.md#ip-addresses) switch is turned off.
+The set keeps its place in the list, its enabled state, its [Discovery addresses](../sets/discovery.md), the watchdog switch, its own [DSCP value](../sets/routing.md#dscp) and its [escalation](../sets/escalation.md) backup. Every other setting comes from the published version, and local edits are lost. The [IP priority](../sets/targets.md#ip-addresses) switch is turned off. A published set carries no source devices or source IP addresses, so a set limited by them loses that limit after the update.
 
 :::warning
 Routing to a proxy or an interface and device filters are not part of a publication. **Update to version N** and **Reapply** return them to their defaults, so the set has to be routed again afterwards.

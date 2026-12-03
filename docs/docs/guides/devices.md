@@ -4,7 +4,7 @@ title: Applying b4 to selected devices
 description: Give DPI bypass only to some devices, exclude devices from it, or limit one set to some devices.
 ---
 
-By default b4 handles the traffic of every device on the network. Device filtering under **Settings > Core > Devices** decides which devices get DPI bypass at all. The **Source Devices** of a set limit that one set to some devices.
+By default b4 handles the traffic of every device on the network. Device filtering under **Settings > Core > Devices** decides which devices get DPI bypass at all. The source devices of a set limit that one set to some devices.
 
 ## Requirements
 
@@ -30,7 +30,7 @@ The fields are described under [Devices](../settings/core.md#device-filtering).
 
 ## Applying one set to some devices
 
-1. Open the set, then **Targets > Source Devices**.
+1. Open the set, then **Targets > Sources**.
 2. Select the devices.
 3. To apply the set to every device except the selected ones, turn on **All devices except selected**.
 4. Save the set.

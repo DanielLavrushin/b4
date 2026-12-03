@@ -71,6 +71,7 @@ type routeState struct {
 	sourcesKey  string
 	sources     []string
 	deviceKey   string
+	sourceIPKey string
 	blockAction string
 	quicReject  bool
 	srcScoped   bool
@@ -323,6 +324,7 @@ func routeHandleDNS(cfg *config.Config, set *config.SetConfig, ips []net.IP, sta
 
 	if _, ok := routeRuleCache[set.Id]; !ok {
 		routeProbeCollectedConnmark(be, map[string]*config.SetConfig{set.Id: set})
+		sourcesBefore := routeSourceIPSnapshot(set.Id)
 		err := routePrepareCollected(be, cfg, set, cur)
 		if err == nil {
 			if config.RoutingIsBlock(cur.mode) {
@@ -334,7 +336,11 @@ func routeHandleDNS(cfg *config.Config, set *config.SetConfig, ips []net.IP, sta
 			}
 		}
 		if err != nil {
+			restored := routeRestoreSourceIPs(be, set.Id, sourcesBefore)
 			if hadPrevious {
+				if !restored {
+					previous.sourceIPKey += routeSourceIPUnrestored
+				}
 				routeRuleCache[set.Id] = previous
 			}
 			routeNoteInstallFailed(set.Id)
@@ -346,6 +352,7 @@ func routeHandleDNS(cfg *config.Config, set *config.SetConfig, ips []net.IP, sta
 		routeNoteSetRecovered(set.Id)
 		routeHurrySyncRetry()
 		retireOld()
+		routeRetireSourceIPSets(be, cfg, set)
 		routeRestoreStaticEntries(be, set, cur)
 		switch cur.mode {
 		case config.RoutingModeMTProtoWS:
@@ -650,17 +657,18 @@ func buildRouteState(cfg *config.Config, set *config.SetConfig) routeState {
 	chainPre, chainOut, chainSNAT := routeBuildChainNames(set.Id)
 
 	st := routeState{
-		collected:  set.Targets.UseCollectedIPs,
-		setID:      set.Id,
-		domainOnly: set.Targets.DomainOnly,
-		mode:       mode,
-		sourcesKey: sourcesKey,
-		sources:    sources,
-		deviceKey:  routeSetDeviceGate(cfg, set).key(),
-		srcScoped:  routeSetIsSourceScoped(set),
-		ipv4:       cfg.Queue.IPv4Enabled,
-		ipv6:       cfg.Queue.IPv6Enabled,
-		setV4:      setV4, setV6: setV6,
+		collected:   set.Targets.UseCollectedIPs,
+		setID:       set.Id,
+		domainOnly:  set.Targets.DomainOnly,
+		mode:        mode,
+		sourcesKey:  sourcesKey,
+		sources:     sources,
+		deviceKey:   routeSetDeviceGate(cfg, set).key(),
+		sourceIPKey: routeSourceIPKey(set),
+		srcScoped:   routeSetIsSourceScoped(set),
+		ipv4:        cfg.Queue.IPv4Enabled,
+		ipv6:        cfg.Queue.IPv6Enabled,
+		setV4:       setV4, setV6: setV6,
 		chainPre: chainPre, chainOut: chainOut, chainSNAT: chainSNAT,
 		chainQUIC: routeBuildQUICChainName(set.Id),
 		chainQOut: routeBuildQUICOutChainName(set.Id),
@@ -720,6 +728,7 @@ func routeStateSameConfig(a, b routeState) bool {
 		a.reuseV6 == b.reuseV6 &&
 		a.sourcesKey == b.sourcesKey &&
 		a.deviceKey == b.deviceKey &&
+		a.sourceIPKey == b.sourceIPKey &&
 		a.srcScoped == b.srcScoped &&
 		a.routerOut == b.routerOut &&
 		a.killSwitch == b.killSwitch &&
@@ -753,6 +762,7 @@ func routeDropSets(be routeBackend, st routeState, keepSets bool) {
 		routeDropCollectedSet(be, name, true)
 	}
 	delete(routeCollectedApplied, st.setID)
+	routeDropSourceIPSets(be, st.setID)
 	if st.ipv4 || be.hasIPSet(st.setV4) {
 		be.flushIPSet(st.setV4)
 		be.destroyIPSet(st.setV4)
@@ -986,6 +996,7 @@ func RoutingClearAll() {
 	routeOwnedAddrs = make(map[string]bool)
 	routeStaticApplied = make(map[string]routeStaticEntries)
 	routeCollectedApplied = make(map[string]map[string][]string)
+	routeSourceIPApplied = make(map[string]map[string][]string)
 	routeForgetCollectedConnmark()
 	routeEgressLoopWarned = sync.Map{}
 	routeGatewayWarned = sync.Map{}
@@ -1114,8 +1125,18 @@ func routeNftRulesPresent(cfg *config.Config) bool {
 	}
 
 	present, bypass := parseNftRouteChains(out)
+	var rules map[string]map[string]bool
+	listedRules := func() map[string]map[string]bool {
+		if rules == nil {
+			rules = routeNftChainRules(out)
+		}
+		return rules
+	}
 
 	for _, st := range routeRuleCache {
+		if !routeNftSourceGuardsPresent(cfg, st, listedRules) {
+			return false
+		}
 		for _, c := range routeStateChains(st) {
 			if !present[c.chain] {
 				return false
@@ -1218,6 +1239,11 @@ func routeIptRulesPresent(be *routeIptBackend, cfg *config.Config) bool {
 				return false
 			}
 			chains := parseIptDump(out)
+			for _, st := range routeRuleCache {
+				if !routeIptSourceGuardsPresent(cfg, st, table, v6, chains) {
+					return false
+				}
+			}
 			if !v6 && table == "mangle" {
 				routeCheckCTMarkFromDump(chains)
 			}
@@ -1589,6 +1615,7 @@ func routingSyncConfigLocked(cfg *config.Config) {
 		}
 
 		if _, ok := routeRuleCache[set.Id]; !ok {
+			sourcesBefore := routeSourceIPSnapshot(set.Id)
 			err := routePrepareCollected(be, cfg, set, cur)
 			if err == nil {
 				if config.RoutingIsBlock(cur.mode) {
@@ -1600,7 +1627,11 @@ func routingSyncConfigLocked(cfg *config.Config) {
 				}
 			}
 			if err != nil {
+				restored := routeRestoreSourceIPs(be, set.Id, sourcesBefore)
 				if hadPrevious {
+					if !restored {
+						previous.sourceIPKey += routeSourceIPUnrestored
+					}
 					routeRuleCache[set.Id] = previous
 				}
 				failed = true
@@ -1616,6 +1647,7 @@ func routingSyncConfigLocked(cfg *config.Config) {
 			routeRuleCache[set.Id] = cur
 			routeWarnRefusedWSReuseTProxy(set, cur)
 			retireOld()
+			routeRetireSourceIPSets(be, cfg, set)
 			newRoutingSets = append(newRoutingSets, set)
 		} else if err := routePrepareCollected(be, cfg, set, cur); err != nil {
 			failed = true
@@ -1830,6 +1862,9 @@ func routeEnsureRule(be routeBackend, cfg *config.Config, set *config.SetConfig,
 			return err
 		}
 	}
+	if err := routePrepareSourceIPs(be, cfg, set); err != nil {
+		return err
+	}
 
 	appended = true
 	gate := routeSetDeviceGate(cfg, set)
@@ -1837,6 +1872,9 @@ func routeEnsureRule(be routeBackend, cfg *config.Config, set *config.SetConfig,
 	routeSelfDialBypass(be, cfg, st.chainPre)
 	be.addClaimedBypassRule(st.chainPre, 0)
 
+	if err := routeSourceIPGuard(be, cfg, set, st.chainPre, "mangle"); err != nil {
+		return err
+	}
 	routeAddBlacklistGate(be, "mangle", st.chainPre, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled, gate)
 	if !routeAddEgressGuard(be, cfg, st) && len(sources) == 0 {
 		return fmt.Errorf("the guard on traffic arriving from %s did not install, and without it every packet %s hands back for a destination in this set is marked again and sent straight back to it", st.iface, st.iface)
@@ -1858,7 +1896,9 @@ func routeEnsureRule(be routeBackend, cfg *config.Config, set *config.SetConfig,
 	if err := routeCollectedGuard(be, cfg, set, st, st.chainOut); err != nil {
 		return err
 	}
-	routeAddOutChainRules(be, cfg, st, gate)
+	if err := routeAddOutChainRules(be, cfg, set, st, gate); err != nil {
+		return err
+	}
 	routeEnsureChainJumps(be, st, gate)
 
 	routeWarnEgressLoopRisk(set, st)
@@ -1969,7 +2009,7 @@ func routeAddMarkRules(be routeBackend, chain string, v6 bool, setName string, m
 	}
 }
 
-func routeAddOutChainRules(be routeBackend, cfg *config.Config, st routeState, gate routeDeviceGate) {
+func routeAddOutChainRules(be routeBackend, cfg *config.Config, set *config.SetConfig, st routeState, gate routeDeviceGate) error {
 	queueMark := routeQueueBypassMark(cfg)
 	var injectSources []config.DeviceMatch
 	if !st.routerOut {
@@ -1977,6 +2017,9 @@ func routeAddOutChainRules(be routeBackend, cfg *config.Config, st routeState, g
 	}
 	if routeGuardNarrowed(st) {
 		be.addRedirectDrop(st.chainOut, st.iface)
+	}
+	if err := routeSourceIPGuard(be, cfg, set, st.chainOut, "mangle"); err != nil {
+		return err
 	}
 	be.addBypassRule(st.chainOut, SelfDialMark)
 	be.addClaimedBypassRule(st.chainOut, 0)
@@ -1990,7 +2033,7 @@ func routeAddOutChainRules(be routeBackend, cfg *config.Config, st routeState, g
 	routeSelfDialBypass(be, cfg, st.chainOut)
 
 	if st.srcScoped || !st.routerOut {
-		return
+		return nil
 	}
 
 	if routeEgressCanRedial(st.iface) {
@@ -2015,6 +2058,7 @@ func routeAddOutChainRules(be routeBackend, cfg *config.Config, st routeState, g
 		routeAddMarkRules(be, st.chainOut, true, st.setV6, st.mark, nil, true)
 		routeAddMarkFallbackRules(be, st.chainOut, true, st.setV6, st.mark, nil)
 	}
+	return nil
 }
 
 func routeEgressCanRedial(iface string) bool {
@@ -2028,7 +2072,7 @@ func routeEgressCanRedial(iface string) bool {
 func routeSetScopeRank(cfg *config.Config, set *config.SetConfig) int {
 	gate := routeSetDeviceGate(cfg, set)
 	switch {
-	case gate.isWhitelist():
+	case gate.isWhitelist(), set.HasSourceIPs():
 		return 0
 	case len(routeNormalizedSources(set.Routing.SourceInterfaces)) > 0:
 		return 1

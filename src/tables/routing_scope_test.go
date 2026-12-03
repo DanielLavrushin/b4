@@ -59,7 +59,7 @@ func TestScopedSetKeepsInjectedRulesButNotRouterOriginatedOnes(t *testing.T) {
 	scopedState := st
 	scopedState.srcScoped = true
 	scoped := &mockRouteBackend{}
-	routeAddOutChainRules(scoped, &cfg, scopedState, routeDeviceGate{})
+	routeAddOutChainRules(scoped, &cfg, nil, scopedState, routeDeviceGate{})
 
 	if len(scoped.injected) == 0 {
 		t.Error("a source-scoped set must still re-mark the packets b4 injects for it, or its fakes leave by the router's normal uplink")
@@ -73,7 +73,7 @@ func TestScopedSetKeepsInjectedRulesButNotRouterOriginatedOnes(t *testing.T) {
 	openState := st
 	openState.routerOut = true
 	open := &mockRouteBackend{}
-	routeAddOutChainRules(open, &cfg, openState, routeDeviceGate{})
+	routeAddOutChainRules(open, &cfg, nil, openState, routeDeviceGate{})
 
 	found := false
 	for _, op := range open.chainOps[st.chainOut] {
@@ -279,7 +279,7 @@ func TestOutChainRefusesAPacketAnotherSetAlreadyClaimed(t *testing.T) {
 	st := routeState{mark: 0x1b1d, chainOut: "b4r_x_out", setV4: "b4r_x_v4", setV6: "b4r_x_v6", routerOut: true}
 
 	be := &mockRouteBackend{}
-	routeAddOutChainRules(be, &cfg, st, routeDeviceGate{})
+	routeAddOutChainRules(be, &cfg, nil, st, routeDeviceGate{})
 
 	ops := be.chainOps[st.chainOut]
 	claimed := indexOfPrefix(ops, "claimed-bypass ")

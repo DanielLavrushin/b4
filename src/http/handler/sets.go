@@ -901,6 +901,9 @@ func (api *API) initializeSetDefaults(set *config.SetConfig) {
 	if set.Targets.ASNs == nil {
 		set.Targets.ASNs = []string{}
 	}
+	if set.Targets.SourceIPs == nil {
+		set.Targets.SourceIPs = []string{}
+	}
 	if set.Targets.SourceDevices == nil {
 		set.Targets.SourceDevices = []string{}
 	}

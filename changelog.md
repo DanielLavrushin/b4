@@ -7,6 +7,7 @@ All notable changes to b4 are recorded in this file.
 ### Added
 
 - The **Group actions** menu of a set group has **Delete group**, which deletes the group with all its sets after a confirmation.
+- A set's **Source Devices** tab, renamed **Sources**, also takes **Source IPs / networks**: addresses, networks and ranges that tell apart clients behind another router without adding each one as a device. ([#735](https://github.com/DanielLavrushin/b4/pull/735), thanks [@tsorokin](https://github.com/tsorokin))
 
 ### Fixed
 

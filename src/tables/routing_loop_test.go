@@ -57,7 +57,7 @@ func TestRouterTrafficGuardOnlyGuardsWhatItMarks(t *testing.T) {
 	cfg := config.NewConfig()
 
 	open := &mockRouteBackend{}
-	routeAddOutChainRules(open, &cfg, loopTestState("xray0", true), routeDeviceGate{})
+	routeAddOutChainRules(open, &cfg, nil, loopTestState("xray0", true), routeDeviceGate{})
 	ops := strings.Join(open.chainOps["b4r_x_out"], "|")
 	if !strings.Contains(ops, "router-traffic-guard") {
 		t.Errorf("a set that marks the router's own traffic must cap the rate, or a loop through it is unbounded: %s", ops)
@@ -69,7 +69,7 @@ func TestRouterTrafficGuardOnlyGuardsWhatItMarks(t *testing.T) {
 	}
 
 	quiet := &mockRouteBackend{}
-	routeAddOutChainRules(quiet, &cfg, loopTestState("xray0", false), routeDeviceGate{})
+	routeAddOutChainRules(quiet, &cfg, nil, loopTestState("xray0", false), routeDeviceGate{})
 	for _, op := range quiet.chainOps["b4r_x_out"] {
 		if op == "router-traffic-guard" {
 			t.Error("with no marking of router traffic there is nothing to rate-limit and no rule to spend")
@@ -88,7 +88,7 @@ func TestRouterTrafficGuardIsScopedToTheSetAndToTunnels(t *testing.T) {
 	cfg := config.NewConfig()
 
 	plain := &mockRouteBackend{}
-	routeAddOutChainRules(plain, &cfg, loopTestState("eth1", true), routeDeviceGate{})
+	routeAddOutChainRules(plain, &cfg, nil, loopTestState("eth1", true), routeDeviceGate{})
 	if indexOfOp(plain.chainOps["b4r_x_out"], "router-traffic-guard") >= 0 {
 		t.Error("a kernel interface cannot answer a connection by opening its own, so a cap there only drops the router's connections onto the wrong route")
 	}
@@ -97,13 +97,13 @@ func TestRouterTrafficGuardIsScopedToTheSetAndToTunnels(t *testing.T) {
 	}
 
 	absent := &mockRouteBackend{}
-	routeAddOutChainRules(absent, &cfg, loopTestState("notyet0", true), routeDeviceGate{})
+	routeAddOutChainRules(absent, &cfg, nil, loopTestState("notyet0", true), routeDeviceGate{})
 	if indexOfOp(absent.chainOps["b4r_x_out"], "router-traffic-guard") < 0 {
 		t.Error("an interface b4 has never seen may come back as a tunnel, and the rules are not rebuilt for that, so the cap has to go in while the kind is unknown")
 	}
 
 	tunnel := &mockRouteBackend{}
-	routeAddOutChainRules(tunnel, &cfg, loopTestState("xray0", true), routeDeviceGate{})
+	routeAddOutChainRules(tunnel, &cfg, nil, loopTestState("xray0", true), routeDeviceGate{})
 	if len(tunnel.guards) == 0 {
 		t.Fatal("no guard emitted for a userspace tunnel")
 	}

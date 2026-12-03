@@ -29,7 +29,7 @@ Each name becomes an `iifname` qualifier (`-i` on iptables) on the set's marking
 - A WAN interface here never matches traffic from the local network. A LAN client's traffic arrives on the bridge, `br0` on most consumer routers, not on the uplink.
 - Traffic the router originates arrives on no interface, so a set with a source interface does not route, proxy or block the router's own connections. See [Router's own traffic](../sets/routing.md#routers-own-traffic).
 
-Source devices listed under **Targets > Source Devices** have the same effect, unless the list is an exclude list. No selection is the usual choice; a name here belongs to a set meant to cover one segment.
+Source devices and source IP addresses under **Targets > Sources** have the same effect, unless the devices form an exclude list. No selection is the usual choice; a name here belongs to a set meant to cover one segment.
 
 ## Output Interface
 

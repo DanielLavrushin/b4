@@ -107,7 +107,7 @@ export const ImportExportSettings = ({
   const [capturesReady, setCapturesReady] = useState(false);
   const { showSuccess, showError } = useSnackbar();
   const { captures, loadCaptures } = useCaptures();
-  const hasSourceDevices = (config.targets.source_devices ?? []).length > 0;
+  const hasSourceDevices = (config.targets.source_devices ?? []).length > 0 || (config.targets.source_ips ?? []).length > 0;
   const deferredJson = useDeferredValue(jsonValue);
   const jsonParse = useMemo(() => {
     if (!deferredJson.trim()) return { ok: false as const, error: "" };
@@ -214,6 +214,7 @@ export const ImportExportSettings = ({
       const local = keepLocalDscp(config, deviceFilter);
       const parsed = {
         ...result.set,
+        targets: { ...result.set.targets, source_ips: config.targets.source_ips ?? [] },
         id: config.id,
         group: config.group,
         enabled: config.enabled,
@@ -287,6 +288,7 @@ export const ImportExportSettings = ({
       parsed.targets = {
         ...parsed.targets,
         ip_priority: config.targets.ip_priority ?? false,
+        source_ips: config.targets.source_ips ?? [],
       };
       if (config.revision) parsed.revision = config.revision;
       else delete parsed.revision;

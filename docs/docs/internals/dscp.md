@@ -39,6 +39,7 @@ The `Per-set DSCP` group of **System Info** names a refused set's reason with th
 | **Upstream SOCKS5 proxy** mode: the traffic leaves as b4's own connections to the proxy | `routing_proxy` |
 | **Telegram over WebSocket (built-in)** mode: shared WebSocket connections | `routing_mtproto_ws` |
 | **Block (blackhole)** mode: the packets never leave | `routing_block` |
+| [Source IP addresses](../sets/targets.md#source-ips) listed | `source_ips` |
 | Source devices listed, included or excluded: the stage that writes the value cannot see the device | `source_devices` |
 | Routing limited to **Source Interfaces**: that stage cannot see the arriving interface | `source_interfaces` |
 | [Device Filtering](../settings/core.md#device-filtering) with a device selected, for every set | `device_filter` |
