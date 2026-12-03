@@ -274,6 +274,7 @@ func (m *Manager) newListener(cfg *config.Config, set *config.SetConfig, bypassM
 	l := &Listener{
 		SetID:   set.Id,
 		SetName: set.Name,
+		seq:     listenerSeq.Add(1),
 		Port:    PortFor(effectiveMark(cfg, set)),
 		Upstream: socks5.ClientConfig{
 			Host:       host,
@@ -351,10 +352,12 @@ func (m *Manager) CanDialViaSet(setID string) bool {
 	return false
 }
 
+var listenerSeq atomic.Uint64
+
 func (m *Manager) ListenerID(setID string) (string, bool) {
 	for _, l := range m.running() {
 		if l.SetID == setID && !l.MTProtoWS {
-			return fmt.Sprintf("%s@%p", setID, l), true
+			return fmt.Sprintf("%s#%d", setID, l.seq), true
 		}
 	}
 	return "", false

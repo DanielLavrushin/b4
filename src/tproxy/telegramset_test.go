@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"runtime"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -294,10 +295,16 @@ func TestTheTelegramSetsListenerCheckNeverWaitsForTheManagersLock(t *testing.T) 
 }
 
 func TestTheListenerIDChangesOnlyWhenTheSetsListenerIsReplaced(t *testing.T) {
+	cfg := config.NewConfig()
+	set := config.NewSetConfig()
+	set.Id, set.Name, set.Enabled = "ai", "AI proxy", true
+	set.Routing.Enabled, set.Routing.Mode = true, config.RoutingModeProxy
+	set.Routing.Upstream.Host, set.Routing.Upstream.Port = "127.0.0.1", 7890
 	m := NewManager(nil)
 	defer m.Stop()
+	fresh := func() *Listener { return m.newListener(&cfg, &set, 0) }
 	m.mu.Lock()
-	m.listeners["ai"] = &Listener{SetID: "ai"}
+	m.listeners["ai"] = fresh()
 	m.listeners[config.TelegramBridgeSetID] = &Listener{SetID: config.TelegramBridgeSetID, MTProtoWS: true}
 	m.publishLocked()
 
@@ -321,7 +328,7 @@ func TestTheListenerIDChangesOnlyWhenTheSetsListenerIsReplaced(t *testing.T) {
 		m.mu.Unlock()
 		t.Fatal("the listener id waited for the manager's lock, which a config sync holds")
 	}
-	m.listeners["ai"] = &Listener{SetID: "ai"}
+	m.listeners["ai"] = fresh()
 	m.publishLocked()
 	m.mu.Unlock()
 
@@ -331,7 +338,24 @@ func TestTheListenerIDChangesOnlyWhenTheSetsListenerIsReplaced(t *testing.T) {
 	if a.bridge || a.missing {
 		t.Fatalf("listener id given for the Telegram over WebSocket listener %v or a set without a listener %v", a.bridge, a.missing)
 	}
-	if replaced, ok := m.ListenerID("ai"); !ok || replaced == a.first {
+	replaced, ok := m.ListenerID("ai")
+	if !ok || replaced == a.first {
 		t.Fatalf("listener id %q after the listener was replaced, want a new one", replaced)
+	}
+
+	for round := 0; round < 5; round++ {
+		before, _ := m.ListenerID("ai")
+		m.mu.Lock()
+		delete(m.listeners, "ai")
+		m.publishLocked()
+		m.mu.Unlock()
+		runtime.GC()
+		m.mu.Lock()
+		m.listeners["ai"] = fresh()
+		m.publishLocked()
+		m.mu.Unlock()
+		if after, _ := m.ListenerID("ai"); after == before {
+			t.Fatalf("a set turned off and on again got its old listener id %q back once the old listener was freed", after)
+		}
 	}
 }

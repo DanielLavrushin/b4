@@ -101,6 +101,7 @@ type Listener struct {
 	guard      *loopGuard
 	loopWarn   sync.Once
 	ownDials   atomic.Bool
+	seq        uint64
 	ownWarn    sync.Once
 	relayMu    sync.Mutex
 	relays     map[string]int
