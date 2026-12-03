@@ -130,10 +130,10 @@ func (r *routeManager) bypassGuards() [3]bypassGuard {
 	}
 }
 
-func isBypassGuardRule(prio int, fw string, queueMark uint) bool {
+func isBypassGuardRule(prio int, fw string) bool {
 	return (prio == clientLocalPrio-1 && markMatches(fw, engine.ClientMark)) ||
 		(prio == reinjectLocalPrio-1 && markMatches(fw, engine.ReinjectMarkBit)) ||
-		(prio == queueLocalPrio-1 && queueMark != 0 && fw == queueMarkSpec(queueMark))
+		(prio == queueLocalPrio-1 && isQueueBypassShape(fw))
 }
 
 func (r *routeManager) ensureBypassGuards() {

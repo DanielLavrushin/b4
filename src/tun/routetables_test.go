@@ -222,3 +222,18 @@ func TestRoutingErrorHints(t *testing.T) {
 		t.Errorf("unrelated failures must pass through without a busybox hint, got %q", got)
 	}
 }
+
+func TestPlanTunRuleSweepRemovesTheQueueMarkRulesOfAnEarlierMark(t *testing.T) {
+	earlier := &routeManager{mark: 0x8000}
+	out := strings.Join([]string{
+		"90:\tfrom all fwmark " + earlier.queueMarkMatch() + " lookup local",
+		"91:\tfrom all fwmark " + earlier.queueMarkMatch() + " lookup main suppress_prefixlength 0",
+		"92:\tfrom all fwmark " + earlier.queueMarkMatch() + " lookup 97",
+		"92:\tfrom all fwmark 0x5/0x5 lookup 97",
+		"32766:\tfrom all lookup main",
+	}, "\n")
+	dels, _ := planTunRuleSweep(out, ownedTunTables(0), 0x10000)
+	if len(dels) != 3 {
+		t.Fatalf("after queue.mark changed, the rules left by a killed run with the earlier mark must still be swept, and a foreign rule at 92 kept; deletes:\n%s", joinDels(dels))
+	}
+}

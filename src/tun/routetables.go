@@ -168,8 +168,21 @@ func isTunRuleMark(fw string) bool {
 	return false
 }
 
-func isQueueBypassRule(prio int, fw string, queueMark uint) bool {
-	return (prio == queueLocalPrio || prio == queueBypassPrio) && queueMark != 0 && fw == queueMarkSpec(queueMark)
+func isQueueBypassShape(fw string) bool {
+	value, mask, ok := strings.Cut(fw, "/")
+	if !ok {
+		return false
+	}
+	v, err := strconv.ParseUint(value, 0, 32)
+	if err != nil || v == 0 {
+		return false
+	}
+	m, err := strconv.ParseUint(mask, 0, 32)
+	return err == nil && uint32(m) == uint32(v)|config.PerSetRouteMarkBits
+}
+
+func isQueueBypassRule(prio int, fw string) bool {
+	return (prio == queueLocalPrio || prio == queueBypassPrio) && isQueueBypassShape(fw)
 }
 
 func isLegacyTunRuleMark(fw string, queueMark uint) bool {
@@ -240,13 +253,13 @@ func isStaleTunRule(line string, owned map[string]bool, queueMark uint) bool {
 	}
 	if isLocalLookup(lookup) {
 		prio, ok := rulePriority(line)
-		return ok && (isLocalGuardPriority(prio) && markMatches(fw, engine.TunSteerMark) || isBypassGuardRule(prio, fw, queueMark))
+		return ok && (isLocalGuardPriority(prio) && markMatches(fw, engine.TunSteerMark) || isBypassGuardRule(prio, fw))
 	}
 	if owned[lookup] {
 		return isTunRuleMark(fw) || isLegacyTunRuleMark(fw, queueMark)
 	}
 	prio, ok := rulePriority(line)
-	if !ok || !isTunRulePriority(prio) || !(isTunRuleMark(fw) || isQueueBypassRule(prio, fw, queueMark)) {
+	if !ok || !isTunRulePriority(prio) || !(isTunRuleMark(fw) || isQueueBypassRule(prio, fw)) {
 		return false
 	}
 	if lookup == "main" {
