@@ -96,6 +96,35 @@ func TestTheTUNUplinkAddressNeverStandsInForAnUnattributedClient(t *testing.T) {
 	}
 }
 
+func TestAnUnrelatedSourceIPSetKeepsDeviceSetsOutOfTheUnknownDeviceECHLookup(t *testing.T) {
+	cfg := config.NewConfig()
+	allButTV, vlan := config.NewSetConfig(), config.NewSetConfig()
+	allButTV.Id, allButTV.Name, allButTV.Enabled = "all-but-tv", "AllButTV", true
+	allButTV.Targets.SNIDomains = []string{"example.com"}
+	allButTV.Targets.DomainsToMatch = allButTV.Targets.SNIDomains
+	allButTV.Targets.SourceDevices, allButTV.Targets.SourceDevicesExclude = []string{"AA:BB:CC:00:00:02"}, true
+	vlan.Id, vlan.Name, vlan.Enabled = "vlan", "VLAN", true
+	vlan.Targets.SNIDomains = []string{"example.org"}
+	vlan.Targets.DomainsToMatch = vlan.Targets.SNIDomains
+	vlan.Targets.SourceIPs = []string{"10.99.0.0/24"}
+	cfg.Sets = []*config.SetConfig{&allButTV, &vlan}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	matcher := buildMatcher(&cfg)
+	w := &Worker{}
+	w.cfg.Store(&cfg)
+	w.matcher.Store(matcher)
+	outside := clientScopeIn(matcher, net.ParseIP("192.168.1.50").To4(), "")
+	if set := w.echMatchSet("www.example.com", "", true, outside); set != nil {
+		t.Errorf("a client of unknown device got the device-exclusion set %q", set.Name)
+	}
+	inside := clientScopeIn(matcher, net.ParseIP("10.99.0.7").To4(), "")
+	if set := w.echMatchSet("www.example.org", "", true, inside); set == nil || set.Id != "vlan" {
+		t.Errorf("a client inside the source IP set lost it on the unknown-device path: %v", set)
+	}
+}
+
 func TestSourceIPsChooseDifferentStrategiesWithoutRegisteredDevices(t *testing.T) {
 	plain := newSetOrderNameSet("plain", "Plain", 2, 3, "example.com")
 	scoped := newSetOrderNameSet("subnet", "Subnet", 3, 5, "example.com")
