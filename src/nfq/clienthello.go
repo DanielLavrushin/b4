@@ -44,6 +44,7 @@ type feedResult struct {
 	prefix  int
 	start   uint32
 	ok      bool
+	inside  bool
 	claimed *helloHold
 	held    *helloHold
 }
@@ -182,6 +183,7 @@ func (c *pendingHelloCache) feedLocked(connKey string, seq uint32, payload []byt
 		res.held = c.storeLocked(connKey, seq, payload, hold)
 		return res, released
 	}
+	res.inside = seq != entry.startSeq
 	res.claimed = c.claimLocked(entry)
 	if joined == nil {
 		return res, released
