@@ -292,3 +292,46 @@ func TestTheTelegramSetsListenerCheckNeverWaitsForTheManagersLock(t *testing.T) 
 		t.Fatal("the Telegram set's listener check waited for the manager's lock, which a config sync or Stop holds, so a Telegram dial could wait past its deadline")
 	}
 }
+
+func TestTheListenerIDChangesOnlyWhenTheSetsListenerIsReplaced(t *testing.T) {
+	m := NewManager(nil)
+	defer m.Stop()
+	m.mu.Lock()
+	m.listeners["ai"] = &Listener{SetID: "ai"}
+	m.listeners[config.TelegramBridgeSetID] = &Listener{SetID: config.TelegramBridgeSetID, MTProtoWS: true}
+	m.publishLocked()
+
+	type answer struct {
+		first, again string
+		bridge       bool
+		missing      bool
+	}
+	got := make(chan answer, 1)
+	go func() {
+		first, _ := m.ListenerID("ai")
+		again, _ := m.ListenerID("ai")
+		_, bridge := m.ListenerID(config.TelegramBridgeSetID)
+		_, missing := m.ListenerID("gone")
+		got <- answer{first, again, bridge, missing}
+	}()
+	var a answer
+	select {
+	case a = <-got:
+	case <-time.After(time.Second):
+		m.mu.Unlock()
+		t.Fatal("the listener id waited for the manager's lock, which a config sync holds")
+	}
+	m.listeners["ai"] = &Listener{SetID: "ai"}
+	m.publishLocked()
+	m.mu.Unlock()
+
+	if a.first == "" || a.first != a.again {
+		t.Fatalf("listener id %q then %q, want one stable id for one listener", a.first, a.again)
+	}
+	if a.bridge || a.missing {
+		t.Fatalf("listener id given for the Telegram over WebSocket listener %v or a set without a listener %v", a.bridge, a.missing)
+	}
+	if replaced, ok := m.ListenerID("ai"); !ok || replaced == a.first {
+		t.Fatalf("listener id %q after the listener was replaced, want a new one", replaced)
+	}
+}

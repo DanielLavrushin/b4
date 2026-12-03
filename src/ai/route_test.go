@@ -21,15 +21,28 @@ type fakeSetDialer struct {
 	refuse  bool
 	target  string
 
-	mu    sync.Mutex
-	dials []string
+	mu         sync.Mutex
+	generation int
+	dials      []string
+	dialedOn   []int
 }
 
-func (f *fakeSetDialer) CanDialViaSet(string) bool { return f.running }
+func (f *fakeSetDialer) ListenerID(setID string) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return setID + "#" + strconv.Itoa(f.generation), f.running
+}
+
+func (f *fakeSetDialer) restart() {
+	f.mu.Lock()
+	f.generation++
+	f.mu.Unlock()
+}
 
 func (f *fakeSetDialer) DialViaSetBy(setID, host string, port int, _ time.Time) (net.Conn, bool, error) {
 	f.mu.Lock()
 	f.dials = append(f.dials, setID+" "+net.JoinHostPort(host, strconv.Itoa(port)))
+	f.dialedOn = append(f.dialedOn, f.generation)
 	f.mu.Unlock()
 	if f.refuse {
 		return nil, false, nil
@@ -42,6 +55,12 @@ func (f *fakeSetDialer) dialed() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.dials...)
+}
+
+func (f *fakeSetDialer) lastDialOn() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.dialedOn[len(f.dialedOn)-1]
 }
 
 func aiSetConfig() *config.Config {
@@ -97,45 +116,69 @@ func TestTheAssistantsRequestsGoThroughTheChosenProxySetByName(t *testing.T) {
 	}
 }
 
-func TestAConnectionOpenedOnTheOldRouteIsNotReusedAfterTheRouteChanges(t *testing.T) {
+func setRouteRig(t *testing.T) (*config.Config, *fakeSetDialer, *routedTransport, func()) {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "through the set")
 	}))
-	defer srv.Close()
-
+	t.Cleanup(srv.Close)
 	cfg := aiSetConfig()
 	via := &fakeSetDialer{running: true, target: srv.Listener.Addr().String()}
-	m, _ := routedManager(t, cfg, via)
+	m, rt := routedManager(t, cfg, via)
 	get := func() {
 		t.Helper()
 		resp, err := m.httpc.Get("http://provider.example/v1/models")
 		drain(t, resp, err)
 	}
+	return cfg, via, rt, get
+}
+
+func TestAConnectionIsNotReusedOnceTheSetsListenerIsReplaced(t *testing.T) {
+	cfg, via, _, get := setRouteRig(t)
 
 	get()
 	get()
 	if n := len(via.dialed()); n != 1 {
-		t.Fatalf("set dials %d, want one: an unchanged route reuses its connection", n)
+		t.Fatalf("set dials %d, want one: an unchanged listener reuses its connection", n)
 	}
-	cfg.Sets[0].Routing.Upstream.Port = 7891
+	cfg.Sets[0].Targets.SNIDomains = []string{"example.com"}
 	get()
-	if n := len(via.dialed()); n != 2 {
-		t.Fatalf("set dials %d after the set's upstream changed, want a new dial instead of the connection opened through the old upstream", n)
+	if n := len(via.dialed()); n != 1 {
+		t.Fatalf("set dials %d after a change that keeps the listener, want the connection reused", n)
 	}
-	for _, change := range []struct {
-		name  string
-		apply func(*config.UpstreamProxyConfig)
-	}{
-		{"fall back to direct turned on", func(u *config.UpstreamProxyConfig) { u.FailOpen = true }},
-		{"fall back to direct turned off", func(u *config.UpstreamProxyConfig) { u.FailOpen = false }},
-		{"another proxy account", func(u *config.UpstreamProxyConfig) { u.Username, u.Password = "user", "secret" }},
-	} {
-		before := len(via.dialed())
-		change.apply(&cfg.Sets[0].Routing.Upstream)
-		get()
-		if n := len(via.dialed()); n != before+1 {
-			t.Fatalf("%s: set dials %d, want a new dial instead of a connection opened under the old setting", change.name, n)
-		}
+	via.restart()
+	get()
+	if n := len(via.dialed()); n != 2 || via.lastDialOn() != 1 {
+		t.Fatalf("set dials %d, last through listener %d, want a new dial through the replacement listener", n, via.lastDialOn())
+	}
+}
+
+func TestADialDuringASaveDoesNotTieTheOldListenerToTheNewRoute(t *testing.T) {
+	cfg, via, _, get := setRouteRig(t)
+
+	get()
+	cfg.Sets[0].Routing.Upstream.Port, cfg.Sets[0].Routing.Upstream.Username = 7891, "new-account"
+	get()
+	via.restart()
+	get()
+	if via.lastDialOn() != 1 {
+		t.Fatalf("after the listener for the new upstream started, the request still used a connection dialled through the old listener %d", via.lastDialOn())
+	}
+}
+
+func TestReenablingTheSetDoesNotReuseTheStoppedListenersConnections(t *testing.T) {
+	cfg, via, rt, get := setRouteRig(t)
+
+	get()
+	cfg.Sets[0].Enabled, via.running = false, false
+	if rt.pick("provider.example") != rt.direct {
+		t.Fatal("a disabled set must fall back to the direct transport")
+	}
+	cfg.Sets[0].Enabled, via.running = true, true
+	via.restart()
+	get()
+	if n := len(via.dialed()); n != 2 || via.lastDialOn() != 1 {
+		t.Fatalf("set dials %d, last through listener %d, want a new dial through the listener started when the set came back", n, via.lastDialOn())
 	}
 }
 
@@ -167,7 +210,7 @@ func TestAConnectionBusyDuringARouteChangeIsNotReusedOnTheNewRoute(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Sets[0].Routing.Upstream.Port = 7891
+	via.restart()
 	resp, err := m.httpc.Get("http://provider.example/during")
 	drain(t, resp, err)
 	unblock()

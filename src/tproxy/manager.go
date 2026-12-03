@@ -351,6 +351,15 @@ func (m *Manager) CanDialViaSet(setID string) bool {
 	return false
 }
 
+func (m *Manager) ListenerID(setID string) (string, bool) {
+	for _, l := range m.running() {
+		if l.SetID == setID && !l.MTProtoWS {
+			return fmt.Sprintf("%s@%p", setID, l), true
+		}
+	}
+	return "", false
+}
+
 func (m *Manager) DialViaSet(setID, host string, port int) (net.Conn, bool, error) {
 	return m.DialViaSetBy(setID, host, port, time.Time{})
 }

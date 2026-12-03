@@ -21,7 +21,7 @@ const dialTimeout = 10 * time.Second
 var errSetNotRunning = errors.New("ai: the proxy of the set chosen for the AI assistant did not take the connection")
 
 type SetDialer interface {
-	CanDialViaSet(setID string) bool
+	ListenerID(setID string) (string, bool)
 	DialViaSetBy(setID, host string, port int, by time.Time) (net.Conn, bool, error)
 }
 
@@ -117,17 +117,17 @@ func (m *Manager) route() (SetDialer, string, string) {
 		return nil, "", ""
 	}
 	set := cfg.AIUpstreamSet()
-	switch {
-	case set == nil:
+	if set == nil {
 		m.noteRoute(aiSetProblem(cfg))
-	case !r.via.CanDialViaSet(set.Id):
-		m.noteRoute("the proxy of the set " + set.Name + " chosen for the AI assistant is not running")
-	default:
-		m.noteRoute("")
-		up := set.Routing.Upstream
-		return r.via, set.Id, fmt.Sprintf("%s|%s|%d|%t|%t|%s|%s", set.Id, up.Host, up.Port, up.UseDomain, up.FailOpen, up.Username, up.Password)
+		return nil, "", ""
 	}
-	return nil, "", ""
+	listener, running := r.via.ListenerID(set.Id)
+	if !running {
+		m.noteRoute("the proxy of the set " + set.Name + " chosen for the AI assistant is not running")
+		return nil, "", ""
+	}
+	m.noteRoute("")
+	return r.via, set.Id, listener
 }
 
 func aiSetProblem(cfg *config.Config) string {
