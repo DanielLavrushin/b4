@@ -415,3 +415,13 @@ func TestWholeDefaultAddsTheQueueMarksUplinkRuleOnlyWithItsMainRule(t *testing.T
 		t.Fatalf("the refused rule was reported %d times over two reconciles, want once; log:\n%s", n, buf.String())
 	}
 }
+
+func TestReconcileRestoresTheReinjectRuleBesideTheQueueMarksRule(t *testing.T) {
+	r := &routeManager{tunName: "b4tun0", resolvedCapture: "default", outIface: "eth0", routeTable: 97, mark: 0x8000}
+	show := stockRules + "92:\tfrom all fwmark " + r.queueMarkMatch() + " lookup 97\n"
+	f := stubRules(t, show)
+	r.ensureBypass()
+	if f.index("ip rule add fwmark 0x10000000/0x10000000 lookup 97 priority 100") < 0 {
+		t.Fatalf("the reinject rule at 100 is missing and the queue mark's rule at 92 must not stand in for it; calls:\n%s", strings.Join(f.calls, "\n"))
+	}
+}

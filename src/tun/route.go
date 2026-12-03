@@ -722,7 +722,7 @@ func (r *routeManager) ensureBypass() {
 	r.ensureReinjectLocalRule()
 	markStr := reinjectMarkMatch()
 	tableStr := fmt.Sprintf("%d", r.routeTable)
-	if !r.ownsBypassTable(markStr, tableStr) {
+	if !markRulePresent(markStr, tableStr) {
 		if _, err := run("ip", "rule", "add", "fwmark", markStr, "lookup", tableStr, "priority", strconv.Itoa(bypassRulePrio)); err != nil {
 			log.Warnf("TUN: reconcile failed to restore fwmark rule: %v", err)
 		} else {
