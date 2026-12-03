@@ -306,9 +306,9 @@ func TestTeardownRemovesTheWholeDefaultLocalGuardsByTheirMarksOnly(t *testing.T)
 	stateFileCandidates = []string{filepath.Join(t.TempDir(), "b4-tun.state")}
 	t.Cleanup(func() { stateFileCandidates = saved })
 	f := stubRules(t, rosRules)
-	r := &routeManager{tunName: "b4tun0", resolvedCapture: "default", routeTable: 97, bypassGuardAdded: [3]bool{true, true}, skipTables: true}
+	r := &routeManager{tunName: "b4tun0", resolvedCapture: "default", routeTable: 97, mark: 0x8000, bypassGuardAdded: [3]bool{true, true, true}, skipTables: true}
 	r.teardown()
-	for _, mark := range []string{"0x20000000/0x20000000", "0x10000000/0x10000000"} {
+	for _, mark := range []string{"0x20000000/0x20000000", "0x10000000/0x10000000", r.queueMarkMatch()} {
 		if f.index("ip rule del fwmark "+mark+" lookup local") < 0 {
 			t.Errorf("teardown left the guard for mark %s; calls: %q", mark, f.calls)
 		}
@@ -336,17 +336,17 @@ func TestEachWholeDefaultLocalGuardWarnsOnceAboutItsOwnFailedAdd(t *testing.T) {
 		name    string
 		failing []string
 	}{
-		{"both adds fail", []string{clientGuardAdd, reinjectGuardAdd}},
+		{"every add fails", []string{clientGuardAdd, reinjectGuardAdd, queueGuardAdd}},
 		{"only the client-direction add fails", []string{clientGuardAdd}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			buf := recordTUNLog(t)
 			f := stubRules(t, rosRules)
 			f.fail = func(cmd string) bool { return slices.Contains(c.failing, cmd) }
-			r := &routeManager{tunName: "b4tun0", outIface: "eth0", routeTable: 97}
+			r := &routeManager{tunName: "b4tun0", outIface: "eth0", routeTable: 97, mark: 0x8000}
 			r.ensureBypassGuards()
 			r.ensureBypassGuards()
-			for _, g := range (&routeManager{}).bypassGuards() {
+			for _, g := range r.bypassGuards() {
 				want := 0
 				if slices.Contains(c.failing, strings.Join(localLookupRuleArgs("add", g.mark, g.before-1), " ")) {
 					want = 1
