@@ -95,6 +95,18 @@ func TestFindDomainOverlaps(t *testing.T) {
 			},
 		},
 		{
+			name: "a device set and a source IP set on the same entry overlap in either order",
+			sets: []*config.SetConfig{
+				fromSources(overlapSet("vlan10", true, "meduza.io", "rutracker.org"), "192.168.10.0/24"),
+				onDevices(overlapSet("phone", true, "meduza.io", "rutracker.org"), priorityMAC),
+				fromSources(overlapSet("vlan20", true, "rutracker.org"), "192.168.20.0/24"),
+			},
+			expected: map[string][]string{
+				"meduza.io":     {"vlan10", "phone"},
+				"rutracker.org": {"vlan10", "phone", "vlan20"},
+			},
+		},
+		{
 			name: "source IP sets with nested ranges overlap",
 			sets: []*config.SetConfig{
 				fromSources(overlapSet("lan-wide", true, "meduza.io"), "192.168.0.0/16"),

@@ -15,6 +15,7 @@ func FindDomainOverlaps(sets []*config.SetConfig) []DomainOverlap {
 	owners := make(map[string][]string)
 	unscoped := make(map[string]int)
 	ranges := make(map[string][][]netip.Prefix)
+	devices := make(map[string]bool)
 	clash := make(map[string]bool)
 	var order []string
 
@@ -23,6 +24,7 @@ func FindDomainOverlaps(sets []*config.SetConfig) []DomainOverlap {
 			continue
 		}
 		scoped := set.HasSourceIPs()
+		onDevices := len(set.Targets.SourceDevices) > 0 && !set.Targets.SourceDevicesExclude
 		var mine []netip.Prefix
 		if scoped {
 			mine = sourcePrefixes(set)
@@ -40,8 +42,13 @@ func FindDomainOverlaps(sets []*config.SetConfig) []DomainOverlap {
 			owners[canonical] = append(owners[canonical], set.Name)
 			if !scoped {
 				unscoped[canonical]++
+				if onDevices {
+					devices[canonical] = true
+					clash[canonical] = clash[canonical] || len(ranges[canonical]) > 0
+				}
 				continue
 			}
+			clash[canonical] = clash[canonical] || devices[canonical]
 			for _, other := range ranges[canonical] {
 				if prefixesOverlap(mine, other) {
 					clash[canonical] = true

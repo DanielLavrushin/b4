@@ -440,7 +440,8 @@ func warnUnattributedSourceSets(cfg *config.Config) {
 	}
 	var names []string
 	for _, set := range cfg.Sets {
-		if set.Enabled && set.HasSourceFilter() && config.ProducerSetID(set.Id) == set.Id {
+		included := len(set.Targets.SourceDevices) > 0 && !set.Targets.SourceDevicesExclude
+		if set.Enabled && (set.HasSourceIPs() || included) && config.ProducerSetID(set.Id) == set.Id {
 			names = append(names, set.Name)
 		}
 	}

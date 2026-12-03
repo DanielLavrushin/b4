@@ -148,9 +148,12 @@ func TestTUNWithoutSourceAttributionNamesTheSetsThatCannotMatchForwardedClients(
 	phone.Id, phone.Name, phone.Enabled = "phone", "Phone", true
 	phone.Targets.SourceDevices = []string{"aa:bb:cc:00:00:01"}
 	plain.Id, plain.Name, plain.Enabled = "plain", "Plain", true
+	allButTV := config.NewSetConfig()
+	allButTV.Id, allButTV.Name, allButTV.Enabled = "all-but-tv", "AllButTV", true
+	allButTV.Targets.SourceDevices, allButTV.Targets.SourceDevicesExclude = []string{"aa:bb:cc:00:00:02"}, true
 	cfg := config.NewConfig()
 	cfg.Queue.Mode = "tun"
-	cfg.Sets = []*config.SetConfig{&subnet, &phone, &plain}
+	cfg.Sets = []*config.SetConfig{&subnet, &phone, &plain, &allButTV}
 	w := &Worker{}
 	w.cfg.Store(&cfg)
 	w.matcher.Store(buildMatcher(&cfg))
@@ -166,7 +169,7 @@ func TestTUNWithoutSourceAttributionNamesTheSetsThatCannotMatchForwardedClients(
 	changed.Sets[2].Name = "Fallback"
 	pool.UpdateConfig(changed)
 	got := logs.String()
-	if !strings.Contains(got, "without source attribution") || !strings.Contains(got, "Subnet, Phone") || strings.Contains(got, "Fallback") {
+	if !strings.Contains(got, "without source attribution") || !strings.Contains(got, "Subnet, Phone") || strings.Contains(got, "Fallback") || strings.Contains(got, "AllButTV") {
 		t.Fatalf("want one warning naming Subnet and Phone only, got:\n%s", got)
 	}
 }
