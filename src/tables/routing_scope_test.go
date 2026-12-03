@@ -445,6 +445,32 @@ func TestSwitchingIPv6OffTakesBackTheIPv6RoutesOfASharedTable(t *testing.T) {
 	}
 }
 
+func TestMovingOffASharedTableLeavesItsRoutesToTheSetsStillOnIt(t *testing.T) {
+	cmds := captureRouteCleanup(t)
+	be := &mockRouteBackend{}
+	state := func(id string, table int) routeState {
+		return routeState{setID: id, mode: config.RoutingModeInterface, mark: 0x1111, table: table, iface: "wg0", ipv4: true, ipv6: true}
+	}
+
+	routeRuleCache = map[string]routeState{"a": state("a", 138), "b": state("b", 137)}
+	routeCleanupForRebuild(be, state("a", 137), state("a", 138))()
+	if got := strings.Join(*cmds, "\n"); strings.Contains(got, "table 137") {
+		t.Fatalf("set b still routes through table 137, so set a moving off it must leave the table's routes to b: %s", got)
+	}
+
+	routeRuleCache["b"] = state("b", 138)
+	routeCleanupForRebuild(be, state("b", 137), state("b", 138))()
+	got := strings.Join(*cmds, "\n")
+	for _, want := range []string{
+		"ip route del default dev wg0 table 137",
+		"ip -6 route del default dev wg0 metric 1024 table 137",
+	} {
+		if strings.Count(got, want) != 1 {
+			t.Errorf("once the last set leaves table 137, %q must run once: %s", want, got)
+		}
+	}
+}
+
 func TestAfterAFailedRebuildOnlyTheCachedFamiliesAreRouted(t *testing.T) {
 	for name, restore := range map[string]func(cfg *config.Config){
 		"kill switch check": func(cfg *config.Config) { routeReconcileKillSwitches(true, true) },
