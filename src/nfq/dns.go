@@ -404,7 +404,7 @@ func (w *Worker) dnsClientAddressable(pkt *pktInfo, sport, dport uint16) bool {
 	if w.srcResolver == nil || pkt.ver != IPv4 {
 		return true
 	}
-	return w.srcResolver.addressable(pkt.proto, pkt.src, sport, pkt.dst, dport)
+	return !pkt.srcUnattributed && w.srcResolver.addressable(pkt.proto, pkt.src, sport, pkt.dst, dport)
 }
 
 func dnsUpstreamLabel(rawURL string) string {

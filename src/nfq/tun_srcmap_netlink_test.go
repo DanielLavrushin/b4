@@ -479,6 +479,48 @@ func TestATunDNSQueryOfAnUnknownDevice(t *testing.T) {
 	}
 }
 
+func TestATunDNSQueryBehindTheUsersOwnMasqueradeIntoTheTUNDevice(t *testing.T) {
+	const tunAddr = "10.255.0.1"
+	pins := func() config.SetConfig {
+		set := newTunDNSSet()
+		set.DNS.Pins = map[string][]string{"i.ytimg.com": {"1.2.3.4"}}
+		return set
+	}
+	for name, c := range map[string]struct {
+		known bool
+		to    string
+	}{
+		"a device conntrack names": {known: true, to: tunDevice},
+		"a device b4 cannot name":  {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			thisHost(t, tunAddr)
+			forbidConntrackFile(t)
+			set := pins()
+			cfg := config.NewConfig()
+			cfg.Sets = []*config.SetConfig{&set}
+			t.Cleanup(stopDNSRouteCleanup)
+			w := newTestWorker(t, &cfg)
+			w.srcResolver = newSourcelessResolver()
+			if c.known {
+				w.srcResolver, _ = newNetlinkResolver(ctEntry(t, 17, tunDevice+":40100", "8.8.8.8:53", "8.8.8.8:53", tunAddr+":45001"))
+			}
+			sent := captureSends(t)
+
+			w.ProcessPacket(makeV4UDPPacket(dns.BuildQuery("i.ytimg.com", 0x8181, 1), net.ParseIP(tunAddr), net.ParseIP("8.8.8.8"), 45001, 53))
+			w.wg.Wait()
+
+			if !c.known {
+				sent.none(t, 50*time.Millisecond, "b4 answered a device it cannot name, and the answer reaches only the TUN device's own address")
+				return
+			}
+			if to := net.IP(sent.one(t)[16:20]).String(); to != c.to {
+				t.Fatalf("the pinned answer went to %s, want the device %s", to, c.to)
+			}
+		})
+	}
+}
+
 func TestATunQueryOfAnUnknownDeviceForAStrictSetsDoHHostPassesOn(t *testing.T) {
 	thisHost(t)
 	forbidConntrackFile(t)
