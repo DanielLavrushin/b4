@@ -324,6 +324,7 @@ func routeHandleDNS(cfg *config.Config, set *config.SetConfig, ips []net.IP, sta
 
 	if _, ok := routeRuleCache[set.Id]; !ok {
 		routeProbeCollectedConnmark(be, map[string]*config.SetConfig{set.Id: set})
+		sourcesBefore := routeSourceIPSnapshot(set.Id)
 		err := routePrepareCollected(be, cfg, set, cur)
 		if err == nil {
 			if config.RoutingIsBlock(cur.mode) {
@@ -335,9 +336,12 @@ func routeHandleDNS(cfg *config.Config, set *config.SetConfig, ips []net.IP, sta
 			}
 		}
 		if err != nil {
+			restored := routeRestoreSourceIPs(be, set.Id, sourcesBefore)
 			if hadPrevious {
+				if !restored {
+					previous.sourceIPKey += routeSourceIPUnrestored
+				}
 				routeRuleCache[set.Id] = previous
-				routeRestoreSourceIPs(be, cfg, previous)
 			}
 			routeNoteInstallFailed(set.Id)
 			log.Errorf("Routing: failed to ensure rule for set '%s': %v", set.Name, err)
@@ -1610,6 +1614,7 @@ func routingSyncConfigLocked(cfg *config.Config) {
 		}
 
 		if _, ok := routeRuleCache[set.Id]; !ok {
+			sourcesBefore := routeSourceIPSnapshot(set.Id)
 			err := routePrepareCollected(be, cfg, set, cur)
 			if err == nil {
 				if config.RoutingIsBlock(cur.mode) {
@@ -1621,9 +1626,12 @@ func routingSyncConfigLocked(cfg *config.Config) {
 				}
 			}
 			if err != nil {
+				restored := routeRestoreSourceIPs(be, set.Id, sourcesBefore)
 				if hadPrevious {
+					if !restored {
+						previous.sourceIPKey += routeSourceIPUnrestored
+					}
 					routeRuleCache[set.Id] = previous
-					routeRestoreSourceIPs(be, cfg, previous)
 				}
 				failed = true
 				setErrs[set.Id] = RoutingSetError{ID: set.Id, Set: set.Name, Error: err.Error()}

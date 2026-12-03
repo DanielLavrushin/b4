@@ -181,17 +181,23 @@ func TestASourceIPSetDropsTheSourceSetOfAFamilyThatLostItsLastAddress(t *testing
 	}
 }
 
-func TestAFailedRebuildPutsTheOldSourceListBackIntoTheSourceSet(t *testing.T) {
-	be := sourceIPSyncRig(t)
+func refuseSourceGuards(t *testing.T) *bool {
+	t.Helper()
 	logged := runLogged
-	refuseGuard := false
+	refuse := false
 	runLogged = func(op string, args ...string) bool {
-		if refuseGuard && strings.Contains(strings.Join(args, " "), "--match-set") {
+		if refuse && strings.Contains(strings.Join(args, " "), "--match-set") {
 			return false
 		}
 		return logged(op, args...)
 	}
 	t.Cleanup(func() { runLogged = logged })
+	return &refuse
+}
+
+func TestAFailedRebuildPutsTheOldSourceListBackIntoTheSourceSet(t *testing.T) {
+	be := sourceIPSyncRig(t)
+	refuse := refuseSourceGuards(t)
 	var removed []string
 	be.delElementsFn = func(name string, ips []string) {
 		if strings.HasSuffix(name, "_s4") {
@@ -199,14 +205,63 @@ func TestAFailedRebuildPutsTheOldSourceListBackIntoTheSourceSet(t *testing.T) {
 		}
 	}
 	RoutingSyncConfig(sourceIPSyncConfig(t, "192.0.2.0/24"))
-	refuseGuard = true
+	*refuse = true
 	RoutingSyncConfig(sourceIPSyncConfig(t, "192.0.2.0/24", "203.0.113.0/24"))
-	refuseGuard = false
+	*refuse = false
 	s4, _ := sourceIPSetNames("vlans")
 	if got := routeSourceIPApplied["vlans"][s4]; !slices.Equal(got, []string{"192.0.2.0/24"}) {
 		t.Errorf("after a failed rebuild %s holds %v, want the old list under the old rules", s4, got)
 	}
 	if !slices.Contains(removed, "203.0.113.0/24") {
 		t.Errorf("the prefix of the failed rebuild stayed in %s: removed %v", s4, removed)
+	}
+}
+
+func TestAForcedResyncOfAFailingEditPutsTheOldSourceListBack(t *testing.T) {
+	sourceIPSyncRig(t)
+	refuse := refuseSourceGuards(t)
+	RoutingSyncConfig(sourceIPSyncConfig(t, "192.0.2.0/24"))
+	*refuse = true
+	edited := sourceIPSyncConfig(t, "192.0.2.0/24", "203.0.113.0/24")
+	RoutingSyncConfig(edited)
+	RoutingForceResync(edited)
+	*refuse = false
+	s4, _ := sourceIPSetNames("vlans")
+	if got := routeSourceIPApplied["vlans"][s4]; !slices.Equal(got, []string{"192.0.2.0/24"}) {
+		t.Errorf("after a forced resync of a failing edit %s holds %v, want the list the kept rules were built for", s4, got)
+	}
+}
+
+func TestAFailedRestoreOfTheSourceListIsRetriedOnTheNextSync(t *testing.T) {
+	be := sourceIPSyncRig(t)
+	refuse := refuseSourceGuards(t)
+	old := sourceIPSyncConfig(t, "192.0.2.0/24")
+	RoutingSyncConfig(old)
+	*refuse = true
+	be.addElementsFn = func(name string, ips []string, _ int) {
+		be.addFails = *refuse && slices.Equal(ips, []string{"192.0.2.0/24"})
+	}
+	RoutingSyncConfig(sourceIPSyncConfig(t, "192.0.2.0/24", "203.0.113.0/24"))
+	*refuse = false
+	be.addElementsFn, be.addFails = nil, false
+	s4, _ := sourceIPSetNames("vlans")
+	if got := routeSourceIPApplied["vlans"][s4]; len(got) != 2 {
+		t.Fatalf("a restore that failed should record both lists in %s, got %v", s4, got)
+	}
+	RoutingSyncConfig(old)
+	if got := routeSourceIPApplied["vlans"][s4]; !slices.Equal(got, []string{"192.0.2.0/24"}) {
+		t.Errorf("the next sync of the old config left %s holding %v, want the old list", s4, got)
+	}
+}
+
+func TestASetWhoseFirstInstallFailsLeavesNoSourceSetBehind(t *testing.T) {
+	be := sourceIPSyncRig(t)
+	refuse := refuseSourceGuards(t)
+	*refuse = true
+	RoutingSyncConfig(sourceIPSyncConfig(t, "192.0.2.0/24"))
+	s4, _ := sourceIPSetNames("vlans")
+	ops := takeSetOps(be)
+	if _, left := routeSourceIPApplied["vlans"]; left || !slices.Contains(ops, "destroy "+s4) {
+		t.Errorf("a set whose first install failed kept %s: applied %v, ops %v", s4, routeSourceIPApplied["vlans"], ops)
 	}
 }

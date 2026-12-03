@@ -101,14 +101,36 @@ func routeAnyAddress(field string) bool {
 	return field == "0.0.0.0/0" || field == "::/0"
 }
 
-func routeRestoreSourceIPs(be routeBackend, cfg *config.Config, previous routeState) {
-	if previous.set == nil {
-		return
+const routeSourceIPUnrestored = "\x00unrestored"
+
+func routeSourceIPSnapshot(id string) map[string][]string {
+	return maps.Clone(routeSourceIPApplied[id])
+}
+
+func routeRestoreSourceIPs(be routeBackend, id string, before map[string][]string) bool {
+	applied := routeSourceIPApplied[id]
+	restored := true
+	for _, name := range slices.Sorted(maps.Keys(applied)) {
+		want, kept := before[name]
+		switch {
+		case !kept:
+			be.flushIPSet(name)
+			be.destroyIPSet(name)
+			delete(applied, name)
+		case !slices.Equal(applied[name], want):
+			if err := routeFillSourceSet(be, name, applied[name], want); err != nil {
+				log.Warnf("Routing: could not put back the source IP addresses in %s after a failed rebuild: %v", name, err)
+				applied[name] = append(slices.Clone(want), routeEntriesGone(applied[name], want)...)
+				restored = false
+				continue
+			}
+			applied[name] = want
+		}
 	}
-	if err := routePrepareSourceIPs(be, cfg, previous.set); err != nil {
-		log.Warnf("Routing: could not put back the source IP addresses of set '%s' after its rebuild failed: %v", previous.set.Name, err)
+	if len(applied) == 0 {
+		delete(routeSourceIPApplied, id)
 	}
-	routeRetireSourceIPSets(be, cfg, previous.set)
+	return restored
 }
 
 func routePrepareSourceIPs(be routeBackend, cfg *config.Config, set *config.SetConfig) error {
