@@ -174,7 +174,7 @@ func isQueueBypassShape(fw string) bool {
 		return false
 	}
 	v, err := strconv.ParseUint(value, 0, 32)
-	if err != nil || v == 0 {
+	if err != nil || uint32(v)&^(config.PerSetRouteMarkBits|config.RouterOwnProxyMarkBit) == 0 {
 		return false
 	}
 	m, err := strconv.ParseUint(mask, 0, 32)

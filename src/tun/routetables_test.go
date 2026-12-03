@@ -246,3 +246,15 @@ func TestPlanTunRuleSweepRemovesTheQueueMarkRuleOnAConfiguredTable(t *testing.T)
 		t.Fatalf("a crashed run's queue-mark rule on queue.tun.route_table must be swept with its table, or the next start finds the table looked up by a rule it does not know; deletes:\n%s\nflush %v", got, flush)
 	}
 }
+
+func TestPlanTunRuleSweepKeepsForeignRulesThatOnlyLookLikeTheQueueMarks(t *testing.T) {
+	out := strings.Join([]string{
+		"90:\tfrom all fwmark 0x5/0x27fff lookup local",
+		"91:\tfrom all fwmark 0x5/0x27fff lookup main suppress_prefixlength 0",
+		"92:\tfrom all fwmark 0x5/0x27fff lookup 120",
+		"92:\tfrom all fwmark 0x1000005/0x1027fff lookup 121",
+	}, "\n")
+	if dels, flush := planTunRuleSweep(out, ownedTunTables(0), 0x8000); len(dels) != 0 || len(flush) != 0 {
+		t.Fatalf("no queue mark can consist of per-set and proxy bits alone, so these rules are not b4's; deletes:\n%s\nflush %v", joinDels(dels), flush)
+	}
+}
