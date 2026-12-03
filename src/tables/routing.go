@@ -830,8 +830,9 @@ func routeCleanupForRebuild(be routeBackend, old, cur routeState) func() {
 		if old.mark != cur.mark && routeMarkShareCount(old.mark) == 0 {
 			routeDelRuleAllForms(old.mark, tableStr)
 		}
-		if old.table != cur.table && routeTableShareCount(old.table) == 0 {
-			routeDeleteOwnRoutes(old.iface, tableStr)
+		if old.table != cur.table {
+			v4, v6 := routeTableFamilyUsers(old.table)
+			routeDeleteOwnRoutes(old.iface, tableStr, old.ipv4 && v4 == 0, old.ipv6 && v6 == 0)
 		}
 	}
 }
@@ -2337,14 +2338,19 @@ func routeHashlimitName(chain string, v6 bool) string {
 	return fmt.Sprintf("b4rl%08x", h.Sum32())
 }
 
-func routeDeleteOwnRoutes(iface, table string) {
+func routeDeleteOwnRoutes(iface, table string, ipv4, ipv6 bool) {
 	if routeTableArgUnset(table) {
 		return
 	}
-	for _, fam := range routeFamilyArgs(true, true) {
+	for _, fam := range routeFamilyArgs(ipv4, ipv6) {
 		base := append([]string{"ip"}, fam.flag...)
 		if iface != "" {
-			args := append(append([]string{}, base...), "route", "del", "default", "dev", iface, "table", table)
+			args := append(append([]string{}, base...), "route", "del", "default", "dev", iface)
+			if len(fam.flag) > 0 {
+				args = append(args, "metric", routeIPv6DefaultMetric)
+			}
+			args = append(args, routeProtoArgs()...)
+			args = append(args, "table", table)
 			runLogged("routing: remove route "+fam.name, args...)
 		}
 		args := append(append([]string{}, base...), "route", "del", "blackhole", "default", "metric", routeKillSwitchMetric, "table", table)
@@ -2365,17 +2371,19 @@ func routeMarkShareCount(mark uint32) int {
 	return n
 }
 
-func routeTableShareCount(table int) int {
-	n := 0
+func routeTableFamilyUsers(table int) (v4, v6 int) {
 	for _, st := range routeRuleCache {
-		if config.RoutingUsesTProxy(st.mode) {
+		if config.RoutingUsesTProxy(st.mode) || st.table != table {
 			continue
 		}
-		if st.table == table {
-			n++
+		if st.ipv4 {
+			v4++
+		}
+		if st.ipv6 {
+			v6++
 		}
 	}
-	return n
+	return v4, v6
 }
 
 func routeCleanupRule(be routeBackend, st routeState, keepSets bool) {
@@ -2386,9 +2394,8 @@ func routeCleanupRule(be routeBackend, st routeState, keepSets bool) {
 		if routeMarkShareCount(st.mark) <= 1 {
 			routeDelRuleAllForms(st.mark, tableStr)
 		}
-		if routeTableShareCount(st.table) <= 1 {
-			routeDeleteOwnRoutes(st.iface, tableStr)
-		}
+		v4, v6 := routeTableFamilyUsers(st.table)
+		routeDeleteOwnRoutes(st.iface, tableStr, st.ipv4 && v4 <= 1, st.ipv6 && v6 <= 1)
 	}
 
 	be.deleteJumpRules("PREROUTING", st.chainPre, true)
@@ -2559,11 +2566,13 @@ func routeReconcileKillSwitches(ipv4, ipv6 bool) {
 			continue
 		}
 		seen[key] = struct{}{}
+		v4, v6 := routeTableFamilyUsers(st.table)
+		fam4, fam6 := ipv4 && v4 > 0, ipv6 && v6 > 0
 		if _, err := net.InterfaceByName(st.iface); err != nil {
-			routeApplyKillSwitch(st, routeIfaceWasSeen(st.iface) && routeTableWantsKillSwitch(st), ipv4, ipv6)
+			routeApplyKillSwitch(st, routeIfaceWasSeen(st.iface) && routeTableWantsKillSwitch(st), fam4, fam6)
 			continue
 		}
-		routeApplyKillSwitch(st, routeTableWantsKillSwitch(st), ipv4, ipv6)
+		routeApplyKillSwitch(st, routeTableWantsKillSwitch(st), fam4, fam6)
 	}
 }
 
@@ -2820,7 +2829,7 @@ func routeReinstallForInterface(cfg *config.Config, iface string, stopped func()
 			gatewayChanged = true
 			continue
 		}
-		routeEnsurePolicyRouting(st, ipv4, ipv6)
+		routeEnsurePolicyRouting(st, ipv4 && st.ipv4, ipv6 && st.ipv6)
 		routeWarnEgressLoopRisk(set, st)
 		count++
 	}
@@ -2849,10 +2858,13 @@ func routeReinstallForInterface(cfg *config.Config, iface string, stopped func()
 func routeReplaceDefaultRoute(iface, src, gw, table string, ipv6 bool) {
 	family := "v4"
 	ipCmd := []string{"ip"}
+	tail := routeProtoArgs()
 	if ipv6 {
 		family = "v6"
 		ipCmd = append(ipCmd, "-6")
+		tail = append([]string{"metric", routeIPv6DefaultMetric}, tail...)
 	}
+	tail = append(tail, "table", table)
 
 	viaArgs := func(gw string) []string {
 		args := append([]string{}, ipCmd...)
@@ -2860,8 +2872,7 @@ func routeReplaceDefaultRoute(iface, src, gw, table string, ipv6 bool) {
 		if src != "" {
 			args = append(args, "src", src)
 		}
-		args = append(args, routeProtoArgs()...)
-		return append(args, "table", table)
+		return append(args, tail...)
 	}
 
 	if gw != "" && runLogged("routing: add ip route "+family+" (via set gateway)", viaArgs(gw)...) {
@@ -2878,8 +2889,7 @@ func routeReplaceDefaultRoute(iface, src, gw, table string, ipv6 bool) {
 	if src != "" {
 		args = append(args, "src", src)
 	}
-	args = append(args, routeProtoArgs()...)
-	args = append(args, "table", table)
+	args = append(args, tail...)
 	runLogged("routing: add ip route "+family+" (direct)", args...)
 }
 
