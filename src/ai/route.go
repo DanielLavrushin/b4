@@ -85,7 +85,7 @@ func (t *routedTransport) pick(host string) *http.Transport {
 }
 
 func setDial(via SetDialer, setID string) func(context.Context, string, string) (net.Conn, error) {
-	return func(ctx context.Context, _, addr string) (net.Conn, error) {
+	return func(_ context.Context, _, addr string) (net.Conn, error) {
 		host, portText, err := net.SplitHostPort(addr)
 		if err != nil {
 			return nil, err
@@ -94,11 +94,7 @@ func setDial(via SetDialer, setID string) func(context.Context, string, string) 
 		if err != nil {
 			return nil, err
 		}
-		by := time.Now().Add(dialTimeout)
-		if d, ok := ctx.Deadline(); ok && d.Before(by) {
-			by = d
-		}
-		conn, handled, err := via.DialViaSetBy(setID, host, port, by)
+		conn, handled, err := via.DialViaSetBy(setID, host, port, time.Now().Add(dialTimeout))
 		if !handled {
 			return nil, fmt.Errorf("%w: %s", errSetNotRunning, addr)
 		}
