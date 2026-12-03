@@ -130,9 +130,9 @@ The line under the **Bridge status** box appears once a counter is above zero.
 
 ## A block set stops the bridge
 
-**Cause:** a block set covers Telegram addresses and is not limited to source interfaces or to an included list of source devices. It then also blocks the router's own connections to those addresses, the bridge's connections to Telegram among them.
+**Cause:** a block set covers Telegram addresses and is not limited to source interfaces, to an included list of source devices or to source IP addresses. It then also blocks the router's own connections to those addresses, the bridge's connections to Telegram among them.
 
-**Fix:** limiting the block set to source interfaces or to an included list of source devices, or removing Telegram's addresses from its targets.
+**Fix:** limiting the block set to source interfaces, to an included list of source devices or to source IP addresses, or removing Telegram's addresses from its targets.
 
 ## A set in the Telegram over WebSocket mode steers nothing
 

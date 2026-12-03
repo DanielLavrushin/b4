@@ -69,7 +69,7 @@ The setting covers connections the router opens itself, such as package updates 
 | **Route it too** | Always follows the set |
 | **Leave it alone** | Always takes the normal route |
 
-The exception prevents a loop: a proxy behind a TUN device opens its own connection to each destination, which would go back into the same TUN until the router runs out of memory. See [Using b4 with Xray or XrayUI](../guides/xray.md). The field is greyed out on a set limited to a source interface or to included source devices, which never takes the router's own traffic.
+The exception prevents a loop: a proxy behind a TUN device opens its own connection to each destination, which would go back into the same TUN until the router runs out of memory. See [Using b4 with Xray or XrayUI](../guides/xray.md). The field is greyed out on a set limited to a source interface, to included source devices or to source IP addresses, which never takes the router's own traffic.
 
 #### Kill switch
 
@@ -77,7 +77,7 @@ Without the kill switch, the set's traffic leaves through the normal uplink with
 
 ### Upstream SOCKS5 proxy {#upstream-socks5-proxy}
 
-b4 takes over the set's TCP connections and opens each one again through a SOCKS5 proxy, such as Xray or sing-box on the router or on another host. The set's bypass strategy does not apply in this mode. The router's own TCP connections to the set's addresses go through the proxy as well. This includes the lookups of a DNS over TLS resolver on the router when its server is in the set. A set limited to a source interface or to included source devices leaves them alone.
+b4 takes over the set's TCP connections and opens each one again through a SOCKS5 proxy, such as Xray or sing-box on the router or on another host. The set's bypass strategy does not apply in this mode. The router's own TCP connections to the set's addresses go through the proxy as well. This includes the lookups of a DNS over TLS resolver on the router when its server is in the set. A set limited to a source interface, to included source devices or to source IP addresses leaves them alone.
 
 | Field | What it does | Default |
 | --- | --- | --- |
@@ -95,9 +95,9 @@ A set in this mode with no domain, IP, GeoSite, GeoIP or ASN target can send UDP
 - **Route UDP through upstream** is on.
 - **Port Filter** on the [UDP](./udp.md#what-udp-traffic-to-match) tab lists the ports.
 - **Calls** on that tab is not set to **Handle only calls**.
-- **Source Interfaces** names an interface, such as the LAN bridge, or the set has included [source devices](./targets.md#source-devices).
+- **Source Interfaces** names an interface, such as the LAN bridge, or the set has included [source devices](./targets.md#source-devices) or [source IP addresses](./targets.md#source-ips).
 
-The tab then names the ports the set routes. Without a source interface or an included source device, b4 installs no rule, and a warning on the tab says what to select. A rule that matched by port alone would also take replies and connections that come in from the internet.
+The tab then names the ports the set routes. Without a source interface, an included source device or a source IP address, b4 installs no rule, and a warning on the tab says what to select. A rule that matched by port alone would also take replies and connections that come in from the internet.
 
 | Traffic | What happens |
 | --- | --- |
@@ -167,7 +167,7 @@ A packet to an address b4 has not written for the set yet leaves without the val
 The block names the reason, and the switch cannot be turned on while it holds. No value is written:
 
 - in the **Upstream SOCKS5 proxy**, **Telegram over WebSocket (built-in)** and **Block (blackhole)** modes;
-- for a set with [source devices](./targets.md#source-devices), included or excluded, or with routing limited to **Source Interfaces**;
+- for a set with [source devices](./targets.md#source-devices), included or excluded, or [source IP addresses](./targets.md#source-ips), or with routing limited to **Source Interfaces**;
 - for any set while [Device Filtering](../settings/core.md#device-filtering) is on with a device selected;
 - for a set with no IP, GeoIP or ASN target and **Use collected IPs** off, when it also has no domain or has **Domain-only matching** on;
 - while **Skip IPTables/NFTables Setup** is on.

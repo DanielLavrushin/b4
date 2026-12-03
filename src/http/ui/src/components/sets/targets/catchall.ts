@@ -101,7 +101,11 @@ export const isIpTarget = (entry: string): boolean => {
     !v4 &&
     address.includes(":") &&
     !address.includes("%") &&
-    ipaddr.IPv6.isValid(address);
+    ipaddr.IPv6.isValid(address) &&
+    (!address.includes(".") ||
+      ipaddr.IPv4.isValidFourPartDecimal(
+        address.slice(address.lastIndexOf(":") + 1),
+      ));
   if (!v4 && !v6) return false;
   if (parts.length === 1) return true;
   return (

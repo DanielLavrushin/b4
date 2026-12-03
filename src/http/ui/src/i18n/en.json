@@ -688,8 +688,8 @@
         "excluded": "excluded",
         "inSets": "sets: {{names}}",
         "filterWarning": "Device Filtering then has no device selected, so DPI bypass applies to every device.",
-        "setWarning": "Set {{name}} then has no source devices left and applies to every device.",
-        "mssBlocked": "Set {{name}} uses MSS Clamping, which needs a source device, an IP, GeoIP or ASN target, or Use collected IPs. Without its source devices the set has none of these, and b4 cannot save it. Turn off MSS Clamping in the set or add such a target first.",
+        "setWarning": "Set {{name}} then has no source devices left and is no longer limited by device.",
+        "mssBlocked": "Set {{name}} uses MSS Clamping, which needs a source device, source IPs, an IP, GeoIP or ASN target, or Use collected IPs. Without its source devices the set has none of these, and b4 cannot save it. Turn off MSS Clamping in the set or add such a target first.",
         "confirm": "Forget ({{count}})"
       },
       "manualDevicesIntro": "IP addresses of devices behind another router, which the ARP table does not show."
@@ -1669,7 +1669,7 @@
       "noSets": "No configuration sets",
       "noSetsHint": "Create your first set to start configuring bypass rules",
       "importFromTool": "Import",
-      "orderInfo": "Among sets that list the domain, the longest matching entry wins, then a set restricted to source devices. Among sets that cover the address, a set restricted to source devices wins, then the narrowest range.\n\nBetween a set with the domain and a set with the address, the packet with the server name goes to the set with the domain, whatever the order. The rest of a TCP connection follows it, unless that set has Domain-only matching on. QUIC packets without a server name go to the set with the address. A set with the address keeps its TCP connections when it has Packet Duplication on and b4 has not learned the address for the set with the domain.\n\nFor a set with IP priority on, connections to its addresses stay with it even when a set lower in the list matches the domain.\n\nRouting goes by address alone and ignores how narrow the range is: sets restricted to devices or source interfaces come first, then the list order.",
+      "orderInfo": "Among sets that list the domain, the longest matching entry wins, then a set restricted to source devices or source IPs. Among sets that cover the address, a set restricted to source devices or source IPs wins, then the narrowest range.\n\nBetween a set with the domain and a set with the address, the packet with the server name goes to the set with the domain, whatever the order. The rest of a TCP connection follows it, unless that set has Domain-only matching on. QUIC packets without a server name go to the set with the address. A set with the address keeps its TCP connections when it has Packet Duplication on and b4 has not learned the address for the set with the domain.\n\nFor a set with IP priority on, connections to its addresses stay with it even when a set lower in the list matches the domain.\n\nRouting goes by address alone and ignores how narrow the range is: sets restricted to devices, source IPs or source interfaces come first, then the list order.",
       "orderTitle": "Order of sets"
     },
     "export": {
@@ -1773,7 +1773,8 @@
         "asns": "ASNs",
         "manualDomains": "Manual domains",
         "manualIps": "Manual IPs",
-        "devices": "Devices"
+        "devices": "Devices",
+        "sourceIps": "Source IPs / networks"
       }
     },
     "card": {
@@ -1914,7 +1915,8 @@
       "tabs": {
         "domains": "Domains",
         "ips": "IP Addresses",
-        "sourceDevices": "Source Devices"
+        "sourceDevices": "Source Devices",
+        "sources": "Sources"
       },
       "domainAlert": "Domains this set applies to: manual entries and GeoSite categories.",
       "manualDomains": "Manual Domains",
@@ -1942,7 +1944,7 @@
       "geositeCatMissing": "Not in the current GeoSite file, so it matches nothing",
       "activeGeositeCategories": "Active GeoSite Categories",
       "ipAlert": "Addresses this set applies to: manual entries, GeoIP categories and ASNs.",
-      "ipOverlap": "Where sets overlap, DPI bypass takes a set limited to the sender's device first, then the longest matching prefix, then the list order. Routing ignores prefix length: sets limited to devices or source interfaces go first, then the list order.",
+      "ipOverlap": "Where sets overlap, DPI bypass takes a set limited to the sender's device or source IP first, then the longest matching prefix, then the list order. Routing ignores prefix length: sets limited to devices, source IPs or source interfaces go first, then the list order.",
       "manualIps": "Manual IPs",
       "addIpLabel": "Add IP or CIDR",
       "addIpHelper": "An address or CIDR range, e.g. 192.168.1.1, 10.0.0.0/8",
@@ -1995,7 +1997,7 @@
         "prefixesNoMatch": "No prefix matches the filter",
         "description": "An AS number names one operator's network. The set matches all its prefixes."
       },
-      "deviceAlert": "With devices selected, this set applies only to their traffic and takes priority over sets without devices.",
+      "deviceAlert": "With devices selected, this set applies only to their traffic and takes priority over sets without devices or source IPs.",
       "selectedCount": "{{count}} selected",
       "excludedCount": "{{count}} excluded",
       "excludeDevices": "All devices except selected",
@@ -2006,7 +2008,7 @@
       "previewShowing": "showing first {{count}}",
       "previewFailed": "Failed to load category preview",
       "manualDeviceInfo": "Manually added devices are matched by the IP address you entered: give each a fixed or reserved address. A device cannot be matched at all when an intermediate router replaces the source address of its traffic.",
-      "manualDeviceNoIp": "These manually added devices have no IP address, so they cannot be matched: {{names}}. If they are the only devices selected, the set matches nothing; with \"All devices except selected\" on, it applies to every device instead.",
+      "manualDeviceNoIp": "These manually added devices have no IP address, so they cannot be matched: {{names}}. If they are the only devices selected, the set matches nothing; with \"All devices except selected\" on, it excludes no device instead.",
       "deviceNoDestination": "With routing on and no domain, IP or ASN target, this set steers nothing. To send everything from these devices, turn on \"Match any IP address\" on the IP Addresses tab.",
       "catchAllIpsPartial": "This set holds {{present}}, but not {{missing}}. Turn the switch on to cover every address, or add the missing entry below.",
       "useCollectedIps": "Use collected IPs",
@@ -2016,20 +2018,26 @@
       "useCollectedIpsTakesReuse": "Through WSSIZE reuse this set takes every TCP/443 connection to a collected address from the devices it applies to, whatever the site name and the set order, except addresses a set collects for its own Reuse WSSIZE connection.",
       "useCollectedIpsTakesTcp": "This set takes every TCP connection to a collected address from the devices it applies to, whatever the site name and the set order, except addresses a set collects for its own Reuse WSSIZE connection.",
       "catchAllIpsInfo": "For DPI matching, a narrower range in any other set is handled there first, whatever the order of the sets, so this set takes only what nothing else claims. Routing is decided by firewall rules, where an overlapping set can win regardless of that order.",
-      "ipPriorityInfo": "The set keeps them even when a set lower in the list matches the domain. Meant for servers that carry only this set's sites, such as an ISP's own Google Global Cache nodes; shared CDN ranges carry many sites. Sets limited to source devices still come first, and 0.0.0.0/0 and ::/0 never count.",
+      "ipPriorityInfo": "The set keeps them even when a set lower in the list matches the domain. Meant for servers that carry only this set's sites, such as an ISP's own Google Global Cache nodes; shared CDN ranges carry many sites. Sets limited to source devices or source IPs still come first, and 0.0.0.0/0 and ::/0 never count.",
       "ipPriorityCatchAll": "0.0.0.0/0 and ::/0 never count for IP priority, so it does not apply to this set's catch-all entries.",
       "geoipCatDesc": "Predefined address lists from the GeoIP database.",
       "geositeCatDesc": "Predefined domain lists from the GeoSite database.",
       "ipOverlapTitle": "When sets overlap",
       "catchAllDomainsInfo": "For DPI matching, a domain listed literally in any other set is handled there first, whatever position either set holds in the list, so this set picks up only what nothing else claims.",
       "domainOnlyInfo": "Use it on shared CDN addresses, where a neighbouring domain on the same IP would otherwise be pulled into this set and given its strategy.\n\nRouting selects traffic by IP address, so a set with this on routes only the addresses you list explicitly.",
-      "deviceInfo": "With no device selected, the set applies to traffic from every device. A set restricted to devices takes priority over sets without devices that have the same domain entry or cover the same address.\n\nSource devices narrow who this set applies to; they do not select traffic on their own.\n\nDevices found in the router's ARP table are matched by their MAC address. A manually added device has no MAC address on the network, so it is matched by the IP address entered for it.",
+      "deviceInfo": "With no device selected, devices do not limit the set; source IPs listed above still do. A set limited to devices or source IPs takes priority over sets without either that have the same domain entry or cover the same address.\n\nSource devices narrow who this set applies to; they do not select traffic on their own.\n\nDevices found in the router's ARP table are matched by their MAC address. A manually added device has no MAC address on the network, so it is matched by the IP address entered for it.",
       "manualDomainsDesc": "Domains you add yourself.",
       "manualIpsDesc": "Addresses and CIDR ranges you add yourself.",
       "tlsHelperVersion": "With a domain in several sets, this one is used for {{version}}. By address: {{version}} over TCP, any QUIC.",
       "tlsInfo": "The version is the highest one the client offers.\n\nMatched by domain, the filter is a preference: among the sets that list the domain, one whose filter fits comes first, and when none fits, one of them still takes the connection.\n\nMatched by address, a set whose filter does not fit does not take a TCP connection. It takes QUIC by address whatever the filter; between sets that list the same domain, QUIC counts as TLS 1.3.",
       "ipVersionHelperVersion": "When several sets match a connection, this one is used for {{version}}.",
-      "ipVersionInfo": "The filter is a preference, for matches by domain and by address alike: among the matching sets, one whose filter fits comes first.\n\nAn ASN target loads only the prefixes of the chosen family."
+      "ipVersionInfo": "The filter is a preference, for matches by domain and by address alike: among the matching sets, one whose filter fits comes first.\n\nAn ASN target loads only the prefixes of the chosen family.",
+      "sourceIpsTitle": "Source IPs / networks",
+      "sourceIpsInfo": "Only clients in these networks can use this set. Entries are combined with OR; source devices and other set filters must also match. No device registration is needed. Destinations or port filters still select the traffic.",
+      "sourceIpsHelper": "IPv4 or IPv6 addresses, CIDRs or inclusive start-end ranges. Separate entries with spaces or commas.",
+      "sourceIpsActive": "Source addresses and networks",
+      "sourceIpsEmpty": "All source IP addresses",
+      "sourceIpsDesc": "Applies this set only to the listed source addresses and networks."
     },
     "tcp": {
       "sectionTitle": "TCP Configuration",
@@ -2083,7 +2091,7 @@
         "mssClamp": "MSS Clamping",
         "mssEnable": "Enable per-set MSS",
         "mssEnableDesc": "Overrides TCP MSS for this set's IP, GeoIP, ASN, collected IP or device targets.",
-        "mssScopeRequired": "Add an IP, GeoIP, ASN or source device target, or turn on Use collected IPs, before enabling per-set MSS.",
+        "mssScopeRequired": "Add an IP, GeoIP, ASN, source device or source IP target, or turn on Use collected IPs, before enabling per-set MSS.",
         "mssAppliesTo": "Scope: IPs {{ips}}  Devices {{macs}}",
         "mssSize": "MSS size (bytes)",
         "mssSizeHelper": "Typical TSPU workaround for Smart TVs on YouTube: 88",
@@ -2145,7 +2153,7 @@
         "ibdTimeoutInfo": "With Cache Blocked IPs on, a server that sends nothing back for this long after the ClientHello, on two connections in a row, gets its address checked for a ban.",
         "ibdHealTtlInfo": "A short TTL lets a device pick up a recovered address quickly instead of caching the corrected answer for hours.",
         "rstInfo": "DPI can inject fake RST packets to kill a connection. b4 records the TTL (hop count) of the server's first response and drops a RST whose TTL differs, a strong sign that it came from another point of the network.",
-        "mssInfo": "MSS is set on the TCP SYN, before the TLS handshake, so only IP, GeoIP, ASN, collected IP and source device targets can scope it. Domain, GeoSite and TLS version filters take no part.",
+        "mssInfo": "MSS is set on the TCP SYN, before the TLS handshake, so only IP, GeoIP, ASN, collected IP, source device and source IP targets can scope it. Domain, GeoSite and TLS version filters take no part.",
         "wssizeCutoffInfo": "The last packet before the stop is still rewritten. For traffic that is not TLS, rewriting stops after the first data packet in both modes. The second option follows zapret2.",
         "ibdAdvanced": "thresholds and timeouts",
         "wssizeReuseIssue": {
@@ -2789,18 +2797,19 @@
       "sourceInterfacesDesc": "The set takes only traffic arriving on these interfaces, such as the LAN bridge. None selected means every interface.",
       "domainOnlyConflict": "Domain-only matching is on, so this set routes only the IP addresses you list explicitly. Routing picks traffic by destination address, before the domain name is visible, so a set that learns no addresses routes nothing. Turning it off routes these domains, and with them every other domain that shares the same CDN address.",
       "noDestination": "This set has no domain, IP or ASN target, so no rule is installed: routing matches a destination address.",
-      "noDestinationPortHint": "An upstream proxy set can route UDP by port instead: list the ports under UDP, Port Filter, turn on \"Route UDP through upstream\" and select \"Source Interfaces\" or source devices.",
+      "noDestinationPortHint": "An upstream proxy set can route UDP by port instead: list the ports under UDP, Port Filter, turn on \"Route UDP through upstream\" and select \"Source Interfaces\", source devices or source IPs.",
       "portRouted": "This set has no destination target, so it routes by UDP port. UDP that the selected source interfaces or devices send to ports {{ports}} goes through the upstream, whatever the address. Port 53 is left out, TCP is not routed, and the router's own UDP is not taken.",
       "portRoutedIpv6Off": "IPv6 support is off in b4, so IPv6 UDP to those ports is not taken and leaves directly.",
-      "portRoutingNeedsScope": "This set can send UDP to ports {{ports}} through the upstream, but only from sources you choose. Select \"Source Interfaces\" below, such as the LAN bridge, or source devices under Targets. A rule that matches by port alone would otherwise also take replies and connections that come in from the internet, so no rule is installed yet.",
+      "portRoutingNeedsScope": "This set can send UDP to ports {{ports}} through the upstream, but only from sources you choose. Select \"Source Interfaces\" below, such as the LAN bridge, or source devices or source IPs under Targets, Sources. A rule that matches by port alone would otherwise also take replies and connections that come in from the internet, so no rule is installed yet.",
       "noDestinationWithDevices": "This set selects source devices but has no domain, IP or ASN target. Source devices decide whose traffic is offered to the routing rule, not which traffic is steered, so nothing is routed and no rule is installed. To send everything from those devices, turn on \"Match any IP address\" under Targets, IP Addresses.",
+      "noDestinationWithSourceIps": "This set lists source IPs but has no domain, IP or ASN target. Source IPs decide whose traffic is offered to the routing rule, not which traffic is steered, so nothing is routed and no rule is installed. To send everything from those addresses, turn on \"Match any IP address\" under Targets, IP Addresses.",
       "routerTraffic": "Router's own traffic",
       "routerTrafficHelper": "Whether connections the router itself opens to this set's destinations also go out the output interface.",
-      "routerTrafficScoped": "This set is already limited to a source interface or device, and the router's own traffic comes from neither, so it always stays on the normal route.",
+      "routerTrafficScoped": "This set is already limited to a source interface, device or IP address, so the router's own traffic always stays on the normal route.",
       "routerTrafficAuto": "Automatic",
       "routerTrafficInclude": "Route it too",
       "routerTrafficExclude": "Leave it alone",
-      "routerTrafficLoopWarning": "{{iface}} is a tunnel a program on this router reads. If that program answers a routed connection by opening its own to the same address, b4 sends it straight back into {{iface}} and the loop will eat all the memory on the device. Switch back to Automatic, or pick a source interface or device for this set.",
+      "routerTrafficLoopWarning": "{{iface}} is a tunnel a program on this router reads. If that program answers a routed connection by opening its own to the same address, b4 sends it straight back into {{iface}} and the loop will eat all the memory on the device. Switch back to Automatic, or pick a source interface, device or IP address for this set.",
       "routerTrafficHeldBack": "{{iface}} is a tunnel a program on this router reads, so b4 leaves the router's own traffic on the normal route. Routing it into {{iface}} would come back out as a new connection to the same address and loop.",
       "killSwitch": "Kill switch",
       "killSwitchDesc": "If the output interface goes away, drop this set's traffic instead of letting it fall back to the normal uplink.",
@@ -2820,7 +2829,7 @@
       "dscpOffBlock": "In Block (blackhole) mode the set's packets never leave the router, so there is no packet to write the value into.",
       "dscpOffProxy": "In Upstream SOCKS5 proxy mode the set's traffic leaves as b4's own connections to the proxy, and the firewall cannot tie those to the set.",
       "dscpOffTelegram": "In Telegram over WebSocket (built-in) mode the set's traffic leaves over shared WebSocket connections, and the firewall cannot tie those to the set.",
-      "dscpOffDevices": "This set selects source devices (Targets -> Source Devices), and the firewall stage that writes DSCP cannot see which device a packet came from.",
+      "dscpOffDevices": "This set selects source devices (Targets -> Sources), and the firewall stage that writes DSCP cannot see which device a packet came from.",
       "dscpOffSourceIfaces": "This set's routing is limited to source interfaces, and the firewall stage that writes DSCP cannot see which interface a packet came in on.",
       "dscpOffDeviceFilter": "Device Filtering in Settings -> Core -> Devices has devices selected, and the firewall stage that writes DSCP cannot see which device a packet came from, so no set writes its own value.",
       "dscpNoAddresses": "This set has no domain, IP, GeoIP or ASN target and does not use collected IPs, so it has no address to write the value for.",
@@ -2854,7 +2863,8 @@
       "advanced": "learned addresses",
       "advancedSummary": "Kept for {{ttl}} s",
       "dscpEnableInfo": "ECN bits and the packets going back to LAN clients keep their value.\n\nDomains get the value through the addresses b4 learns for them: from the DNS answers it sees, from TLS and QUIC names, and from its own lookups of the listed domains. Where b4 sees no DNS answers, as when it runs as a container on MikroTik, add IP, GeoIP or ASN targets for traffic that must carry the value from the first packet.",
-      "dscpValueInfo": "0 clears the DSCP field. Other values can land in another queue: 1 (lowest priority); 2-5, 27 and 29 (cake or pfifo_fast); 8-23 (Wi-Fi background); 24, 26, 28, 30 and 32-63 (Wi-Fi video and voice). pfSense cannot match 7, 31, 6 or 25: of its classes, AF11-AF13 (10, 12, 14) disturb traffic least. OPNsense matches any value. The router that reads the value should reset it before its internet uplink.\n\nA device could write a set's value itself and take that set's route. With Set DSCP on, b4 overwrites the value of every other packet, which rules this out for devices whose traffic passes through b4. With it off, b4 writes only the sets' values, and a check on b4's address in the router that reads the value stops only the devices that reach that router directly."
+      "dscpValueInfo": "0 clears the DSCP field. Other values can land in another queue: 1 (lowest priority); 2-5, 27 and 29 (cake or pfifo_fast); 8-23 (Wi-Fi background); 24, 26, 28, 30 and 32-63 (Wi-Fi video and voice). pfSense cannot match 7, 31, 6 or 25: of its classes, AF11-AF13 (10, 12, 14) disturb traffic least. OPNsense matches any value. The router that reads the value should reset it before its internet uplink.\n\nA device could write a set's value itself and take that set's route. With Set DSCP on, b4 overwrites the value of every other packet, which rules this out for devices whose traffic passes through b4. With it off, b4 writes only the sets' values, and a check on b4's address in the router that reads the value stops only the devices that reach that router directly.",
+      "dscpOffSourceIps": "DSCP stamping is unavailable for sets limited to source IP addresses."
     },
     "importExport": {
       "sectionTitle": "Import/Export Set configuration",
@@ -2864,7 +2874,7 @@
       "copyJson": "Copy JSON",
       "formatJson": "Format JSON",
       "import": "Import",
-      "deviceFilterWarning": "This set has source device filters configured. They are excluded from export as they are device-specific.",
+      "deviceFilterWarning": "This set has source device or IP filters. These local filters are excluded from portable export.",
       "copiedToClipboard": "Copied to clipboard",
       "copyFailed": "Failed to copy to clipboard",
       "invalidFields": "Invalid set configuration: missing required fields",
@@ -4482,7 +4492,7 @@
     "errors": {
       "no_urls": "The set has no Discovery addresses to check.",
       "routed_set": "The set routes its traffic instead of applying a bypass strategy.",
-      "device_scoped": "The set is limited to specific devices. The router's own check carries no device MAC and never matches it.",
+      "device_scoped": "The set is limited to source devices or IP addresses. The router cannot check it on behalf of those clients.",
       "set_disabled": "The set is disabled.",
       "too_many_urls": "The set already holds the maximum of 5 Discovery addresses.",
       "not_found": "The set or domain was not found.",
@@ -4614,7 +4624,8 @@
     "wssize_reuse_port": "Set \"{{set}}\": Reuse WSSIZE connection needs TCP port 443, and the Port Filter leaves it out.",
     "wssize_reuse_conflict": "Set \"{{set}}\": Reuse WSSIZE connection does not work together with traffic routing, packet duplication or escalation in the same set.",
     "wssize_reuse_age_range": "Set \"{{set}}\": Warm validity under Reuse WSSIZE connection must be between {{min}} and {{max}} seconds.",
-    "invalid_enum": "Select one of the supported values."
+    "invalid_enum": "Select one of the supported values.",
+    "invalid_source_ip": "{{value}} is not a valid source IP address, CIDR or range."
   },
   "hub": {
     "title": "Community Hub",

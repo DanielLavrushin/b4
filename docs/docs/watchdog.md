@@ -10,7 +10,7 @@ The watchdog is off by default. **Enable Watchdog** under [Settings > Discovery]
 
 ## Watching a set
 
-A set is watched while **Keep this set working with the watchdog** is on in its [Discovery tab](./sets/discovery.md#watchdog). The set also has to be enabled, have Discovery addresses, route no traffic, not be limited to specific devices by an include list, and target domains or GeoSite categories. The tab names the condition that fails.
+A set is watched while **Keep this set working with the watchdog** is on in its [Discovery tab](./sets/discovery.md#watchdog). The set also has to be enabled, have Discovery addresses, route no traffic, not be limited to specific devices by an include list or to source IP addresses, and target domains or GeoSite categories. The tab names the condition that fails.
 
 ## Checks
 

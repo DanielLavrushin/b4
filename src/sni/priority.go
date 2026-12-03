@@ -26,7 +26,7 @@ func (s *SuffixSet) MatchIPWithSourceDetail(ip net.IP, srcMAC string, keep ...Se
 		candidates = append(candidates, e.(*ipRange).sets...)
 	}
 
-	matched, set := selectSetBySource(candidates, srcMAC, ipVersionOf(ip), joinFilters(keep))
+	matched, set := selectSetBySource(candidates, srcMAC, ipVersionOf(ip), s.keepFor(keep))
 	if !matched {
 		return false, nil, -1
 	}
@@ -66,7 +66,7 @@ func (s *SuffixSet) AddressHolds(addr *config.SetConfig, prefixLen int, name *co
 }
 
 func sourceTier(set *config.SetConfig, srcMAC string) int {
-	if len(set.Targets.SourceDevices) > 0 && setMatchesSource(set, srcMAC) {
+	if set.HasSourceFilter() && setMatchesSource(set, srcMAC) {
 		return 0
 	}
 	return 1
@@ -76,11 +76,11 @@ func (s *SuffixSet) KeepsLearned(cfg *config.Config, set *config.SetConfig, ip n
 	if s == nil || !s.anyIPPriority || s.ipRanger == nil || cfg == nil || set == nil || ip == nil {
 		return true
 	}
-	if len(set.Targets.SourceDevices) > 0 {
+	if set.HasSourceFilter() {
 		return true
 	}
 	nameIndex, agreed := s.agreedIndex(cfg, set.Id)
-	if !agreed || len(cfg.Sets[nameIndex].Targets.SourceDevices) > 0 || s.scopedSet[set.Id] {
+	if !agreed || cfg.Sets[nameIndex].HasSourceFilter() || s.scopedSet[set.Id] {
 		return true
 	}
 
@@ -199,6 +199,7 @@ func sameOwnershipInputs(a, b *config.SetConfig) bool {
 		a.Targets.IPVersion == b.Targets.IPVersion &&
 		a.Targets.SourceDevicesExclude == b.Targets.SourceDevicesExclude &&
 		slices.Equal(a.Targets.SourceDevices, b.Targets.SourceDevices) &&
+		slices.Equal(a.Targets.SourceIPs, b.Targets.SourceIPs) &&
 		a.BlockRoutingScoped() == b.BlockRoutingScoped() &&
 		sameAddressTargets(a, b)
 }
@@ -243,5 +244,5 @@ func (s *SuffixSet) agreedIndex(cfg *config.Config, id string) (int, bool) {
 }
 
 func heldForEveryDevice(set *config.SetConfig, ipVersion uint8) bool {
-	return len(set.Targets.SourceDevices) == 0 && !set.BlockRoutingScoped() && set.MatchesIPVersion(ipVersion)
+	return !set.HasSourceFilter() && !set.BlockRoutingScoped() && set.MatchesIPVersion(ipVersion)
 }

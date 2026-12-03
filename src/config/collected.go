@@ -122,6 +122,8 @@ func reuseCompanion(producer *SetConfig) *SetConfig {
 		IpsToMatch:           t.IpsToMatch,
 		GeoIpCategories:      t.GeoIpCategories,
 		ASNs:                 t.ASNs,
+		SourceIPs:            t.SourceIPs,
+		sourceIPPrefixes:     t.sourceIPPrefixes,
 		SourceDevices:        t.SourceDevices,
 		SourceDevicesExclude: t.SourceDevicesExclude,
 		IPPriority:           t.IPPriority,

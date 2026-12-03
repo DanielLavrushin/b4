@@ -18,7 +18,7 @@ flowchart LR
 
 - A router in front of b4 that can match DSCP and route by a connection mark, such as Linux with nftables or RouterOS.
 - b4 installs its firewall rules: **Skip IPTables/NFTables Setup** under **Settings > Core > Firewall** is off. With iptables, the `ipset` command and the `xt_set` and `xt_DSCP` kernel modules are present; on OpenWrt `xt_DSCP` comes with `kmod-ipt-ipopt` and `iptables-mod-ipopt`.
-- A set with routing off or in **Network interface** mode, with no source devices and no source interfaces. [When the value is not written](../sets/routing.md#dscp-modes) lists every case.
+- A set with routing off or in **Network interface** mode, with no source devices, no source IP addresses and no source interfaces. [When the value is not written](../sets/routing.md#dscp-modes) lists every case.
 - **Device Filtering** under **Settings > Core > Devices** off, or on with no device selected. While it has a device selected, in either mode, no set writes its value; **Set DSCP** still applies.
 
 ## Setup

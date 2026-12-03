@@ -12,6 +12,11 @@ func overlapSet(name string, enabled bool, domains ...string) *config.SetConfig 
 	return set
 }
 
+func fromSources(set *config.SetConfig, sources ...string) *config.SetConfig {
+	set.Targets.SourceIPs = sources
+	return set
+}
+
 func TestFindDomainOverlaps(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -69,6 +74,58 @@ func TestFindDomainOverlaps(t *testing.T) {
 				overlapSet("first", true, "meduza.io", "meduza.io"),
 			},
 			expected: map[string][]string{},
+		},
+		{
+			name: "sets separated by source IPs around one fallback do not overlap",
+			sets: []*config.SetConfig{
+				fromSources(overlapSet("vlan10", true, "meduza.io"), "192.168.10.0/24"),
+				fromSources(overlapSet("vlan20", true, "meduza.io"), "192.168.20.0/24", "10.0.0.5-10.0.0.9"),
+				overlapSet("fallback", true, "meduza.io"),
+			},
+			expected: map[string][]string{},
+		},
+		{
+			name: "a device set and a fallback overlap as before",
+			sets: []*config.SetConfig{
+				onDevices(overlapSet("phone", true, "meduza.io"), priorityMAC),
+				overlapSet("fallback", true, "meduza.io"),
+			},
+			expected: map[string][]string{
+				"meduza.io": {"phone", "fallback"},
+			},
+		},
+		{
+			name: "a device set and a source IP set on the same entry overlap in either order",
+			sets: []*config.SetConfig{
+				fromSources(overlapSet("vlan10", true, "meduza.io", "rutracker.org"), "192.168.10.0/24"),
+				onDevices(overlapSet("phone", true, "meduza.io", "rutracker.org"), priorityMAC),
+				fromSources(overlapSet("vlan20", true, "rutracker.org"), "192.168.20.0/24"),
+			},
+			expected: map[string][]string{
+				"meduza.io":     {"vlan10", "phone"},
+				"rutracker.org": {"vlan10", "phone", "vlan20"},
+			},
+		},
+		{
+			name: "source IP sets with nested ranges overlap",
+			sets: []*config.SetConfig{
+				fromSources(overlapSet("lan-wide", true, "meduza.io"), "192.168.0.0/16"),
+				fromSources(overlapSet("lan-narrow", true, "meduza.io"), "192.168.10.0/24"),
+			},
+			expected: map[string][]string{
+				"meduza.io": {"lan-wide", "lan-narrow"},
+			},
+		},
+		{
+			name: "two sets without a source filter still overlap next to a scoped one",
+			sets: []*config.SetConfig{
+				fromSources(overlapSet("vlan10", true, "meduza.io"), "192.168.10.0/24"),
+				overlapSet("first", true, "meduza.io"),
+				overlapSet("second", true, "meduza.io"),
+			},
+			expected: map[string][]string{
+				"meduza.io": {"vlan10", "first", "second"},
+			},
 		},
 	}
 
