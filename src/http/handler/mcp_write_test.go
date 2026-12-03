@@ -448,6 +448,7 @@ func TestMCPDenyTagsArePresent(t *testing.T) {
 		{"sets[].discovery.watchdog", "video"},
 		{"sets[].dscp.enabled", "video"},
 		{"sets[].dscp.value", "video"},
+		{"sets[].targets.source_ips", "video"},
 		{"system.socks5.username", ""},
 		{"system.socks5.password", ""},
 		{"system.socks5.allowed_sources", ""},

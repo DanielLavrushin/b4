@@ -79,6 +79,13 @@ type helloWatch struct {
 	fakesCloseEntry bool
 }
 
+func (h helloWatch) sourceIP() net.IP {
+	if h.scope != nil {
+		return h.scope.client
+	}
+	return h.client
+}
+
 func (h *helloWatch) isTo(ip net.IP, port uint16) bool {
 	return h.port == port && h.dst.Equal(ip)
 }
@@ -295,7 +302,7 @@ func (t *destStateTracker) escalatedAway(cfg *config.Config, h helloWatch) bool 
 		return false
 	}
 	target := cfg.GetSetById(to)
-	return target != nil && target.Enabled && sni.SetMatchesSource(target, h.mac) && (h.scope == nil || h.scope.admits(target))
+	return target != nil && target.Enabled && sni.SetMatchesSource(target, h.mac, sni.SourceIPFilter(h.sourceIP())) && (h.scope == nil || h.scope.admits(target))
 }
 
 func (t *destStateTracker) unwatchLocked(key string) {

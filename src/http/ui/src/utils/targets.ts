@@ -12,5 +12,8 @@ export const declaresIpTargets = (targets?: IpTargets): boolean =>
   listed(targets?.geoip_categories) ||
   listed(targets?.asns);
 
-export const mssClampIpScope = (targets?: IpTargets): boolean =>
-  declaresIpTargets(targets);
+export const mssClampIpScope = (
+  targets?: IpTargets & Partial<Pick<TargetsConfig, "source_ips">>,
+): boolean =>
+  declaresIpTargets(targets) ||
+  (targets?.source_ips ?? []).some((entry) => entry.trim() !== "");

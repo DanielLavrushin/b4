@@ -142,6 +142,8 @@ IPTABLES[iptables]: KeeneticOS runs its raw table after conntrack (kernel 4.9-nd
 
 В b4 выключен NAT Masquerade, и ответы сервера идут мимо контейнера. Как его включить, описано в [шаге 8](../install/mikrotik.md#step-8-nat-masquerade).
 
+В схеме [Сохранение адресов клиентов](../install/mikrotik.md#without-masquerade) маскарад остаётся выключенным. Ответы возвращаются через второе правило raw и второе и третье правила mangle из этого раздела, и они должны быть включены. Правило accept для `bridge-docker` выше них скрывает от них пакеты контейнера.
+
 ### Дашборд сообщает, что движок NFQUEUE не запустился {#mikrotik-nfqueue}
 
 Причину называет ошибка на карточке дашборда. `Extension NFQUEUE revision 0 not supported, missing kernel module?` означает, что в ядре, на котором RouterOS запускает контейнер, нет поддержки NFQUEUE. Кнопка **Переключить на TUN** на той же карточке выбирает движок TUN, которому модули очереди не нужны, и перезапускает b4. См. [Движок пакетов](../settings/core.md#packet-engine). Дискавери и мониторинг работают с TUN с ограничениями из раздела [С движком TUN](../discovery.md#tun).

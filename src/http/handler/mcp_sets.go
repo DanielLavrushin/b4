@@ -162,22 +162,29 @@ func mcpManageSetUnchanged(out mcpManageSetOut, cfg *config.Config, idx int, not
 
 func mcpHoldsAgainstANameSet(matcher *sni.SuffixSet, cfg *config.Config, source *config.SetConfig) bool {
 	devices := append([]string{""}, source.Targets.SourceDevices...)
+	clients := []net.IP{nil}
+	for _, network := range source.SourceIPPrefixes() {
+		clients = append(clients, net.IP(network.Addr().AsSlice()))
+	}
 	for _, raw := range source.Targets.IpsToMatch {
 		ip := mcpRangeAddress(raw)
 		if ip == nil {
 			continue
 		}
 		for _, mac := range devices {
-			listed, owner, prefix := matcher.MatchIPWithSourceDetail(ip, mac)
-			if !listed || config.ProducerSetID(owner.Id) != source.Id || prefix <= 0 {
-				continue
-			}
-			for _, s := range cfg.Sets {
-				if !s.Enabled || s.Id == source.Id || len(s.Targets.SNIDomains)+len(s.Targets.GeoSiteCategories) == 0 {
+			for _, client := range clients {
+				keep := sni.SourceIPFilter(client)
+				listed, owner, prefix := matcher.MatchIPWithSourceDetail(ip, mac, keep)
+				if !listed || config.ProducerSetID(owner.Id) != source.Id || prefix <= 0 {
 					continue
 				}
-				if sni.SetMatchesSource(s, mac) && matcher.AddressHolds(owner, prefix, s, mac) {
-					return true
+				for _, s := range cfg.Sets {
+					if !s.Enabled || s.Id == source.Id || len(s.Targets.SNIDomains)+len(s.Targets.GeoSiteCategories) == 0 {
+						continue
+					}
+					if sni.SetMatchesSource(s, mac, keep) && matcher.AddressHolds(owner, prefix, s, mac) {
+						return true
+					}
 				}
 			}
 		}

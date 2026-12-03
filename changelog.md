@@ -6,7 +6,15 @@ All notable changes to b4 are recorded in this file.
 
 ### Added
 
+- The **Group actions** menu of a set group has **Delete group**, which deletes the group with all its sets after a confirmation.
+- A set's **Source Devices** tab, renamed **Sources**, also takes **Source IPs / networks**: addresses, networks and ranges that tell apart clients behind another router without adding each one as a device. ([#735](https://github.com/DanielLavrushin/b4/pull/735), thanks [@tsorokin](https://github.com/tsorokin))
 - **Route through a set** in the **AI Assistant**'s advanced settings sends the assistant's requests to its provider through a chosen proxy set, which needs no targets. [#728](https://github.com/DanielLavrushin/b4/issues/728)
+
+### Fixed
+
+- After b4 stopped uncleanly, a set pinned with `routing.fwmark` and `routing.table` to a table named in `/etc/iproute2/rt_tables` left its rule and routes behind until a reboot once it was turned off, removed or pinned elsewhere. [#635](https://github.com/DanielLavrushin/b4/issues/635)
+- A set with **Fake SNI Packets** and neither fragmentation nor **Desync Mode** sometimes sent an extra fake inside a connection's first message when it was split, or no fake when the message was split or sent a second time. [#658](https://github.com/DanielLavrushin/b4/issues/658)
+- A set routed to an interface, with `routing.fwmark` and `routing.table` set by hand, could delete another service's default route in that table when the set was turned off, removed or pinned elsewhere, or when b4 stopped. [#634](https://github.com/DanielLavrushin/b4/issues/634)
 
 ### Security
 

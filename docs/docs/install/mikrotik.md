@@ -139,7 +139,7 @@ The devices that go through b4 are added to the `b4users` list:
 2. Turn on **NAT Masquerade** under [Settings > Core > Firewall](../settings/core.md#nat-masquerade). The masquerade interface stays at its default, all interfaces.
 3. Select the container's interface **B4**, the veth from Step 2 with the address 192.168.210.10, in **Trusted DNS interfaces** under [Settings > Core > DNS](../settings/core.md#dns).
 
-Without masquerade, RouterOS sends the server's replies straight to the client, past the container. b4 then never gets the TLS ClientHello of a connection, and its strategies do not run. With masquerade, the connections leave the container from its address, 192.168.210.10, so rules after the container on RouterOS cannot tell the clients apart.
+Without masquerade, RouterOS sends the server's replies straight to the client, past the container. b4 then never gets the TLS ClientHello of a connection, and its strategies do not run. With masquerade, the connections leave the container from its address, 192.168.210.10, so rules after the container on RouterOS cannot tell the clients apart. The layout in [Keeping the clients' addresses](#without-masquerade) sends the replies back through the container and needs no masquerade.
 
 The container reaches the clients' subnet only through its default route. Without the interface selected, b4 does not handle their DNS: the sets' DNS options do not apply to them, and their DNS over TCP connections are closed.
 
@@ -214,6 +214,83 @@ b4 on a separate Linux machine needs the same layout:
 - its interface out of the LAN interface list, or exempted by the same accept rule with its name in place of `bridge-docker`.
 
 On the clients' own subnet, the machine hands the server's replies straight to the clients, and RouterOS stalls or breaks their TCP connections.
+
+## Keeping the clients' addresses {#without-masquerade}
+
+In this layout RouterOS sends the server's replies back through the container, and b4 needs no masquerade. Connections leave the container with the client's address, so the connection list, queues and firewall rules on RouterOS see each client. With the TUN [packet engine](../settings/core.md#packet-engine), the connections b4 handles leave the container with its own address instead.
+
+The layout takes the place of earlier rules, which are removed first:
+
+- the two mangle rules of [Step 4](#step-4-traffic-marking);
+- the accept rule for `bridge-docker` from [Routing chosen destinations](#routing-by-destination), if it was added. It hides the container's packets from the marking rules below.
+
+Destinations off the internet stay out of the container. The rules read them from a list, and other private or VPN subnets in use go into it too:
+
+```routeros
+/ip firewall address-list
+add list=bogon address=0.0.0.0/8
+add list=bogon address=10.0.0.0/8
+add list=bogon address=100.64.0.0/10
+add list=bogon address=127.0.0.0/8
+add list=bogon address=169.254.0.0/16
+add list=bogon address=172.16.0.0/12
+add list=bogon address=192.168.0.0/16
+add list=bogon address=198.18.0.0/15
+add list=bogon address=224.0.0.0/4
+add list=bogon address=240.0.0.0/4
+```
+
+RouterOS stops tracking the clients' packets on their way into the container and the replies on their way out of it:
+
+```routeros
+/ip firewall raw add chain=prerouting action=notrack \
+    in-interface-list=!WAN in-interface=!bridge-docker \
+    src-address-list=b4users dst-address-list=!bogon \
+    dst-address-type=!local
+
+/ip firewall raw add chain=prerouting action=notrack \
+    in-interface=bridge-docker dst-address-list=b4users \
+    src-address-list=!bogon
+```
+
+The first marking rule sends the clients' traffic into the container. The second marks the connections that leave the container, and the third sends their replies from the WAN back into it:
+
+```routeros
+/ip firewall mangle add chain=prerouting action=mark-routing \
+    new-routing-mark=to_b4 passthrough=no \
+    in-interface-list=!WAN in-interface=!bridge-docker \
+    src-address-list=b4users dst-address-list=!bogon dst-address-type=!local
+
+/ip firewall mangle add chain=prerouting action=mark-connection \
+    new-connection-mark=b4_connections passthrough=yes connection-state=new \
+    connection-mark=no-mark in-interface=bridge-docker \
+    src-address-list=b4users dst-address-list=!bogon dst-address-type=!local
+
+/ip firewall mangle add chain=prerouting action=mark-routing \
+    new-routing-mark=to_b4 passthrough=no connection-mark=b4_connections \
+    in-interface-list=WAN
+```
+
+The clients in `b4users` can be on any interface but the WAN, VLANs and VPNs included. The packets the container sends back still carry the client's address, and `in-interface=!bridge-docker` keeps them from going into the container again.
+
+A blackhole route in `to_b4` drops the clients' traffic while the container is unreachable. Without it, RouterOS sends their packets to the WAN with untranslated addresses:
+
+```routeros
+/ip route add blackhole routing-table=to_b4 distance=254
+```
+
+The rest of the setup:
+
+- The forward chain of the firewall lets untracked packets through. In the default configuration, the rule with `connection-state=established,related,untracked` does it.
+- The FastTrack limit from Step 4 and the masquerade of RouterOS on the WAN stay.
+- **NAT Masquerade**, turned on in Step 8, is turned off in b4. The interface **B4** stays selected in **Trusted DNS interfaces**, as in Step 8.
+- `/ip settings rp-filter=strict` drops the packets the container sends back. `loose` and the default `no` let them through.
+
+While the container is stopped or unreachable, the clients in `b4users` have no internet. In the Step 4 layout, their traffic goes out past the container instead. The raw and mangle rules are turned on and off together: one group without the other breaks the clients' connections.
+
+The rules of [Routing a set's traffic by its DSCP value](#routing-by-dscp) match the container's address, so they work only with NAT Masquerade on.
+
+The rules were tested on RouterOS 7.25.1, for IPv4.
 
 ## Routing a set's traffic by its DSCP value {#routing-by-dscp}
 

@@ -54,7 +54,7 @@ type Coverage struct {
 var noCoverage = &Coverage{}
 
 func CoverageOf(owner *config.SetConfig) *Coverage {
-	if owner == nil || !owner.Enabled || len(owner.Targets.SourceDevices) > 0 || owner.BlockRoutingScoped() {
+	if owner == nil || !owner.Enabled || owner.HasSourceFilter() || owner.BlockRoutingScoped() {
 		return &Coverage{}
 	}
 	return &Coverage{
@@ -82,7 +82,7 @@ func (c *Coverage) Of(set *config.SetConfig) Cover {
 }
 
 func (c *Coverage) takesFrom(set *config.SetConfig) bool {
-	if c == nil || c.owner == nil || set.Id == c.owner.Id || len(set.Targets.SourceDevices) > 0 {
+	if c == nil || c.owner == nil || set.Id == c.owner.Id || set.HasSourceFilter() {
 		return false
 	}
 	own, other := &c.owner.Targets, &set.Targets

@@ -50,12 +50,18 @@ func routeSweepOwnRules() {
 			if mark == "" || table == "" {
 				continue
 			}
-			if _, done := tablesSeen[table]; !done {
-				tablesSeen[table] = struct{}{}
-				prio, _ := routeRulePriority(line)
+			prio, _ := routeRulePriority(line)
+			proxy := prio == proxyRulePriority
+			if !proxy {
+				table = strconv.Itoa(prio - routePolicyRuleBase)
+			}
+			seen := strconv.FormatBool(proxy) + " " + table
+			if _, done := tablesSeen[seen]; !done {
+				tablesSeen[seen] = struct{}{}
 				n, _ := strconv.Atoi(table)
-				shared := len(routeRuleRefsIn(targets, n)) > 0
-				routeSweepOwnRoutes(fam, prio == proxyRulePriority, shared, table)
+				_, named := routeTableName(n)
+				shared := named || len(routeRuleRefsIn(targets, n)) > 0
+				routeSweepOwnRoutes(fam, proxy, shared, table)
 			}
 			rule := mark + " " + table
 			if _, done := rulesSeen[rule]; !done {

@@ -644,11 +644,11 @@ func routeWarnNoDestination(cfg *config.Config, set *config.SetConfig) {
 		scope = "targets that resolve to no domain or address yet (an ASN whose prefixes are not fetched yet, a GeoIP or GeoSite category missing from its file, or IPs all filtered out by the IP version)"
 		advice = "its rules are installed once they resolve"
 	case set.WantsUDPPortRouting():
-		scope = "UDP ports to send through the upstream but no source interface and no included source device"
+		scope = "UDP ports to send through the upstream but no source interface, no included source device and no source IP address"
 		effect = "so no rule is installed"
-		advice = "choose Source Interfaces, such as the LAN bridge, or source devices: a rule that matches by port alone would otherwise also take replies and connections that come in from the uplink"
+		advice = "choose Source Interfaces, such as the LAN bridge, source devices or source IP addresses: a rule that matches by port alone would otherwise also take replies and connections that come in from the uplink"
 	case routeSetIsSourceScoped(set):
-		scope = "source devices selected but no domain or IP target"
+		scope = "source IP addresses, devices or interfaces selected but no domain or IP target"
 	case cfg.IsAIUpstreamSet(set):
 		routeForgetNoDestinationWarning(set.Id)
 		return

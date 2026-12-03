@@ -23,9 +23,9 @@ Guides that start here: [Unblocking a site](../guides/unblock.md), [Adding sites
 
 ## Set order
 
-The handle at the top left of a card, or at the start of a row in the [table view](#table-view), drags the set to another position, and the handle on a group's header drags the whole group. When several sets could match the same traffic, b4 picks the most specific match, not the first set in the list. The order decides only between matches that are equally specific. Among sets with the same domain entry, a set limited to source devices comes first. Among sets that cover the same address, it comes first too, whatever the length of the range.
+The handle at the top left of a card, or at the start of a row in the [table view](#table-view), drags the set to another position, and the handle on a group's header drags the whole group. When several sets could match the same traffic, b4 picks the most specific match, not the first set in the list. The order decides only between matches that are equally specific. Among sets with the same domain entry, a set limited to source devices or source IP addresses comes first. Among sets that cover the same address, it comes first too, whatever the length of the range.
 
-Between a set with the domain and a set with the address, neither the order nor source devices give priority. The packet with the server name goes to the set with the domain. The rest of a TCP connection follows it, unless that set has [Domain-only matching](./targets.md#domains) on. QUIC packets without a server name go to the set with the address. A set with the address keeps its TCP connections when it has [Packet Duplication](./tcp/general.md#packet-duplication) on and b4 has not learned the address for the set with the domain.
+Between a set with the domain and a set with the address, neither the order nor source devices or source IP addresses give priority. The packet with the server name goes to the set with the domain. The rest of a TCP connection follows it, unless that set has [Domain-only matching](./targets.md#domains) on. QUIC packets without a server name go to the set with the address. A set with the address keeps its TCP connections when it has [Packet Duplication](./tcp/general.md#packet-duplication) on and b4 has not learned the address for the set with the domain.
 
 The order also matters for a set with [IP priority](./targets.md#ip-addresses) on. Connections to its addresses stay with it even when a set lower in the list matches the domain.
 
@@ -51,7 +51,7 @@ Grouping moves the sets to the place of the group's first set and keeps their or
 | Arrow | Collapses the group and expands it again. A collapsed group takes one cell that lists its sets, or one line in the [table view](#table-view). A set dragged next to a collapsed group stays outside it. Search and **Select** show every group expanded. The browser remembers which groups are collapsed. |
 | Switch | Turns every set of the group on or off. It is on while at least one set of the group is on. |
 | Community slot | Shown with the Community Hub on. A group linked to a group listed in the catalogue shows **Works** and **Broken** while it is unchanged and up to date. They rate the group as a whole, see [Rating a group](../community/feedback.md#groups). Other groups show the share icon, which opens **Share with other b4 users**. |
-| **Group actions** | **Rename** gives the group a new name. A name that another group already has merges the two groups. **Export group** opens [Export](#export) with all its sets. **Share**, with the Community Hub on, publishes the group as one entry, see [Publishing a group](../community/publishing.md#groups). **Ungroup** dissolves the group and leaves its sets in place. |
+| **Group actions** | **Rename** gives the group a new name. A name that another group already has merges the two groups. **Export group** opens [Export](#export) with all its sets. **Share**, with the Community Hub on, publishes the group as one entry, see [Publishing a group](../community/publishing.md#groups). **Ungroup** dissolves the group and leaves its sets in place. **Delete group** deletes the group together with all its sets, after a confirmation that lists them. |
 
 ## Set card {#set-card}
 
@@ -118,7 +118,7 @@ A narrow window shows fewer columns. On a phone a row keeps the handle, the swit
 
 The JSON is for moving sets between one's own routers, and it keeps routing. It leaves out what only makes sense on this router:
 
-- the source devices, and with them the set's own [DSCP value](./routing.md#dscp);
+- the source devices and [source IP addresses](./targets.md#source-ips), and with them the set's own [DSCP value](./routing.md#dscp);
 - the [Escalation](./escalation.md) settings, which point to other sets, including the links between the sets of a group;
 - the [IP priority](./targets.md#ip-addresses) switch;
 - the watchdog switch. The [Discovery addresses](./discovery.md) are carried.
@@ -133,7 +133,7 @@ The top bar holds the set's name. **Save Changes**, or **Create Set** for a new 
 
 | Tab | What it holds |
 | --- | --- |
-| [Targets](./targets.md) | Which traffic the set applies to: domains, GeoSite categories, addresses, GeoIP categories, ASNs and source devices. |
+| [Targets](./targets.md) | Which traffic the set applies to: domains, GeoSite categories, addresses, GeoIP categories, ASNs, source devices and source IP addresses. |
 | [TCP](./tcp/index.md) | The DPI bypass strategy for TCP, on the **General**, **Splitting** and **Faking** sub-tabs. |
 | [UDP](./udp.md) | Which QUIC and other UDP traffic the set matches, and what b4 does with it. |
 | [DNS & Routing](./routing.md) | The DNS redirect, routing through an interface or a proxy, blocking, and the set's DSCP value. |

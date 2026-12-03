@@ -11,6 +11,7 @@ import { hasTargets } from "./facets";
 import { SetStats } from "./Manager";
 import { DomainsTab } from "./targets/DomainsTab";
 import { IpsTab } from "./targets/IpsTab";
+import { SourceIps } from "./targets/SourceIps";
 import { DevicesTab } from "./targets/DevicesTab";
 import { OtherSetsTargets } from "./targets/overlap";
 
@@ -20,11 +21,12 @@ const TARGET_SUB_INDEX: Record<string, number> = {
   ips: 1,
   asns: 1,
   devices: 2,
+  sources: 2,
 };
 export const TARGET_SUB_TABS: { labelKey: string; prefixes: string[] }[] = [
   { labelKey: "sets.targets.tabs.domains", prefixes: ["targets.sni_domains", "targets.domain_only", "targets.tls", "targets.ip_version", "targets.geosite_categories"] },
   { labelKey: "sets.targets.tabs.ips", prefixes: ["targets.use_collected_ips", "targets.ip", "targets.ip_priority", "targets.geoip_categories", "targets.asns"] },
-  { labelKey: "sets.targets.tabs.sourceDevices", prefixes: ["targets.source_devices", "targets.source_devices_exclude"] },
+  { labelKey: "sets.targets.tabs.sources", prefixes: ["targets.source_ips", "targets.source_devices", "targets.source_devices_exclude"] },
 ];
 
 interface TargetSettingsProps {
@@ -88,6 +90,7 @@ export const TargetSettings = ({
   }, [loadDevices]);
 
   const selectedSourceDevices: string[] = config.targets.source_devices ?? [];
+  const sourceCount = selectedSourceDevices.length + (config.targets.source_ips?.length ?? 0);
   const { changedPaths } = useChangedFields();
   const hasSubChanges = (prefixes: string[]): boolean =>
     prefixes.some((prefix) => {
@@ -126,9 +129,9 @@ export const TargetSettings = ({
             <B4Tab
               icon={<DeviceIcon />}
               label={
-                selectedSourceDevices.length > 0
-                  ? `${t("sets.targets.tabs.sourceDevices")} (${selectedSourceDevices.length})`
-                  : t("sets.targets.tabs.sourceDevices")
+                sourceCount > 0
+                  ? `${t("sets.targets.tabs.sources")} (${sourceCount})`
+                  : t("sets.targets.tabs.sources")
               }
               inline
               hasChanges={hasSubChanges(TARGET_SUB_TABS[2].prefixes)}
@@ -179,6 +182,10 @@ export const TargetSettings = ({
           index={TARGET_TABS.DEVICES}
           idPrefix="target-tab"
         >
+          <SourceIps
+            items={config.targets.source_ips ?? []}
+            onChange={(items) => onChange("targets.source_ips", items)}
+          />
           <DevicesTab
             selected={selectedSourceDevices}
             exclude={config.targets.source_devices_exclude ?? false}

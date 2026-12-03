@@ -1,0 +1,42 @@
+Chain PREROUTING (policy ACCEPT 0 packets, 0 bytes)
+    pkts      bytes target     prot opt in     out     source               destination         
+
+Chain INPUT (policy ACCEPT 0 packets, 0 bytes)
+    pkts      bytes target     prot opt in     out     source               destination         
+
+Chain FORWARD (policy ACCEPT 0 packets, 0 bytes)
+    pkts      bytes target     prot opt in     out     source               destination         
+
+Chain OUTPUT (policy ACCEPT 0 packets, 0 bytes)
+    pkts      bytes target     prot opt in     out     source               destination         
+
+Chain POSTROUTING (policy ACCEPT 0 packets, 0 bytes)
+    pkts      bytes target     prot opt in     out     source               destination         
+
+Chain b4r_hosts_14f2_out (0 references)
+    pkts      bytes target     prot opt in     out     source               destination         
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            mark match 0x8000/0x8000
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            mark match 0x40000/0x40000
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ! match-set b4r_hosts_14f2_s4 src
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            mark match ! 0x0/0x27fff
+
+Chain b4r_hosts_14f2_pre (0 references)
+    pkts      bytes target     prot opt in     out     source               destination         
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            mark match 0x8000/0x8000
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            mark match 0x40000/0x40000
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ! match-set b4r_hosts_14f2_s4 src
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            mark match ! 0x0/0x27fff
+
+Chain b4r_vlans_aa5_out (0 references)
+    pkts      bytes target     prot opt in     out     source               destination         
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            mark match 0x8000/0x8000
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            mark match 0x40000/0x40000
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ! match-set b4r_vlans_aa5_s4 src
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            mark match ! 0x0/0x27fff
+
+Chain b4r_vlans_aa5_pre (0 references)
+    pkts      bytes target     prot opt in     out     source               destination         
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            mark match 0x8000/0x8000
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            mark match 0x40000/0x40000
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ! match-set b4r_vlans_aa5_s4 src
+       0        0 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0            mark match ! 0x0/0x27fff
