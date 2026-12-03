@@ -842,6 +842,7 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 			helloSeq++
 		}
 		helloRecord := payload
+		continued := false
 
 		host, tlsVersion, _ = sni.ParseTLSClientHelloSNI(payload)
 		if host == "" {
@@ -863,7 +864,7 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 		if host == "" {
 			taken := matched && (vc.telegramSet != nil || vc.warmFlow || foreignEgress || !leavesTCPHelloAlone(set))
 			fed := w.pendingHello.FeedHold(connKey, helloSeq, payload, w.helloHoldCandidate(vc, pkt, matcher, connKey, tcp, payload, dport, taken))
-			vc.held, vc.own = fed.claimed, fed.held
+			vc.held, vc.own, continued = fed.claimed, fed.held, fed.inside
 			if fed.ok {
 				if joinedHost, joinedTLS, _ := sni.ParseTLSClientHelloSNI(fed.joined); joinedHost != "" {
 					host = joinedHost
@@ -941,7 +942,8 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 			clearMatch()
 		}
 
-		if (matchedLearned || (matchedConn && !takeOver)) && !matchedSNI && !(len(payload) >= 1 && payload[0] == 0x16) {
+		ownsHello := vc.held != nil || opensHello(payload) || (len(payload) >= 1 && payload[0] == TLSHandshakeType && !continued && !w.tlsCache.ContinuesHello(connKey, binary.BigEndian.Uint32(tcp[4:8])))
+		if (matchedLearned || (matchedConn && !takeOver)) && !matchedSNI && !ownsHello {
 			if set != nil && !fragmentsOrDesyncs(set) {
 				clearMatch()
 			}
@@ -952,7 +954,7 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 			clearMatch()
 			matchedHint = false
 			hintHost = ""
-			if learnedSet, learnedDomain := learnedMatchAfterHintDrop(matcher, pkt.dst, pkt.srcMac, dport, tlsVersion, payload, keep); learnedSet != nil {
+			if learnedSet, learnedDomain := learnedMatchAfterHintDrop(matcher, pkt.dst, pkt.srcMac, dport, tlsVersion, ownsHello, keep); learnedSet != nil {
 				log.Tracef("host hint for %s dropped, learned address match took over: %s (set: %s)", pkt.dstStr, learnedDomain, learnedSet.Name)
 				matched = true
 				set = learnedSet
