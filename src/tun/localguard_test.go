@@ -245,7 +245,7 @@ func TestTheCapturePriorityIgnoresB4sOwnRules(t *testing.T) {
 const (
 	clientGuardAdd   = "ip rule add fwmark 0x20000000/0x20000000 lookup local priority 87"
 	reinjectGuardAdd = "ip rule add fwmark 0x10000000/0x10000000 lookup local priority 98"
-	queueGuardAdd    = "ip rule add fwmark 0x8000/0x8000 lookup local priority 90"
+	queueGuardAdd    = "ip rule add fwmark 0x8000/0x2ffff lookup local priority 90"
 )
 
 func TestWholeDefaultCaptureAddsTheLocalGuardsBeforeItsBypassRules(t *testing.T) {
@@ -257,7 +257,7 @@ func TestWholeDefaultCaptureAddsTheLocalGuardsBeforeItsBypassRules(t *testing.T)
 	for _, c := range []struct{ guard, rules string }{
 		{clientGuardAdd, "ip rule add fwmark 0x20000000/0x20000000 lookup "},
 		{reinjectGuardAdd, "ip rule add fwmark 0x10000000/0x10000000 lookup "},
-		{queueGuardAdd, "ip rule add fwmark 0x8000/0x8000 lookup "},
+		{queueGuardAdd, "ip rule add fwmark 0x8000/0x2ffff lookup "},
 	} {
 		guard := f.index(c.guard)
 		if guard < 0 {

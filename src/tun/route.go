@@ -20,11 +20,15 @@ func reinjectMarkMatch() string {
 	return fmt.Sprintf("0x%x/0x%x", engine.ReinjectMarkBit, engine.ReinjectMarkBit)
 }
 
-func (r *routeManager) queueMarkMatch() string {
-	if r.mark == 0 {
+func queueMarkSpec(mark uint) string {
+	if mark == 0 {
 		return ""
 	}
-	return fmt.Sprintf("0x%x/0x%x", r.mark, r.mark)
+	return fmt.Sprintf("0x%x/0x%x", mark, uint32(mark)|config.PerSetRouteMarkBits)
+}
+
+func (r *routeManager) queueMarkMatch() string {
+	return queueMarkSpec(r.mark)
 }
 
 func clientMarkMatch() string {

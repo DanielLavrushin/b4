@@ -169,7 +169,7 @@ func isTunRuleMark(fw string) bool {
 }
 
 func isQueueBypassRule(prio int, fw string, queueMark uint) bool {
-	return (prio == queueLocalPrio || prio == queueBypassPrio) && queueMark != 0 && markMatches(fw, queueMark)
+	return (prio == queueLocalPrio || prio == queueBypassPrio) && queueMark != 0 && fw == queueMarkSpec(queueMark)
 }
 
 func isLegacyTunRuleMark(fw string, queueMark uint) bool {
