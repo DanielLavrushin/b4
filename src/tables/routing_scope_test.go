@@ -444,3 +444,42 @@ func TestSwitchingIPv6OffTakesBackTheIPv6RoutesOfASharedTable(t *testing.T) {
 		t.Errorf("removing both sets takes back the IPv4 default once, with the last of them: %s", got)
 	}
 }
+
+func TestAfterAFailedRebuildOnlyTheCachedFamiliesAreRouted(t *testing.T) {
+	for name, restore := range map[string]func(cfg *config.Config){
+		"kill switch check": func(cfg *config.Config) { routeReconcileKillSwitches(true, true) },
+		"interface back":    func(cfg *config.Config) { routeReinstallForInterface(cfg, "lo", func() bool { return false }) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmds := captureRouteCleanup(t)
+			rpFilterHarness(t, map[string]string{"all": "0", "lo": "0"})
+			prevRun, prevSeen, prevRoutes := run, routeIfaceSeen, routeSetRoutes.Load()
+			run = func(args ...string) (string, error) { return "", nil }
+			routeIfaceSeen = make(map[string]bool)
+			t.Cleanup(func() {
+				run, routeIfaceSeen = prevRun, prevSeen
+				routeSetRoutes.Store(prevRoutes)
+			})
+
+			cfg := config.NewConfig()
+			cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled = true, true
+			set := config.NewSetConfig()
+			set.Id, set.Enabled = "a", true
+			set.Routing.Enabled, set.Routing.Mode, set.Routing.EgressInterface = true, config.RoutingModeInterface, "lo"
+			cfg.Sets = []*config.SetConfig{&set}
+			v4only := loopTestState("lo", set.RoutingIncludesRouterTraffic())
+			v4only.setID, v4only.table, v4only.ipv4, v4only.killSwitch = "a", 137, true, true
+			routeRuleCache = map[string]routeState{"a": v4only}
+
+			restore(&cfg)
+
+			got := strings.Join(*cmds, "\n")
+			if strings.Contains(got, "ip -6 route") {
+				t.Errorf("IPv6 was switched on but the set's rebuild failed, so the cache holds its IPv4-only state, and removing the set takes back no IPv6 route; one added now stays in the table until a reboot: %s", got)
+			}
+			if !strings.Contains(got, "ip route replace blackhole default") {
+				t.Errorf("the set's IPv4 kill switch must still be armed: %s", got)
+			}
+		})
+	}
+}

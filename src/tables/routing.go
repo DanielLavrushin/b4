@@ -2522,11 +2522,13 @@ func routeReconcileKillSwitches(ipv4, ipv6 bool) {
 			continue
 		}
 		seen[key] = struct{}{}
+		v4, v6 := routeTableFamilyUsers(st.table)
+		fam4, fam6 := ipv4 && v4 > 0, ipv6 && v6 > 0
 		if _, err := net.InterfaceByName(st.iface); err != nil {
-			routeApplyKillSwitch(st, routeIfaceWasSeen(st.iface) && routeTableWantsKillSwitch(st), ipv4, ipv6)
+			routeApplyKillSwitch(st, routeIfaceWasSeen(st.iface) && routeTableWantsKillSwitch(st), fam4, fam6)
 			continue
 		}
-		routeApplyKillSwitch(st, routeTableWantsKillSwitch(st), ipv4, ipv6)
+		routeApplyKillSwitch(st, routeTableWantsKillSwitch(st), fam4, fam6)
 	}
 }
 
@@ -2783,7 +2785,7 @@ func routeReinstallForInterface(cfg *config.Config, iface string, stopped func()
 			gatewayChanged = true
 			continue
 		}
-		routeEnsurePolicyRouting(st, ipv4, ipv6)
+		routeEnsurePolicyRouting(st, ipv4 && st.ipv4, ipv6 && st.ipv6)
 		routeWarnEgressLoopRisk(set, st)
 		count++
 	}
