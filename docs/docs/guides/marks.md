@@ -688,9 +688,9 @@ rules 88 and 89
 as its DNS queries to a set's resolvers) and 99 and 100 (`0x10000000`): the first of each
 pair looks in `main` without its default route, the second in the uplink table, which holds
 the uplink's default route and is chosen from 97 down to 62 in the same way, or is
-`queue.tun.route_table` itself. Rules 88, 89, 91 and 99 need an `ip` that accepts
-`suppress_prefixlength`; without it only rules 92 and 100 are added, together with the rules
-at 87, 90 and 98 below where they are needed.
+`queue.tun.route_table` itself. Rules 88, 89, 91, 92 and 99 need an `ip` that accepts
+`suppress_prefixlength`; without it only rule 100 is added, together with the rules at 87, 90
+and 98 below where they are needed.
 When no rule looks up the `local` table for every packet ahead of rule 88, as in RouterOS
 containers, b4 adds `fwmark 0x20000000/0x20000000 lookup local` at 87, when none does ahead
 of rule 91, `fwmark <queue mark>/<queue mark> lookup local` at 90, and when none does ahead

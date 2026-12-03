@@ -395,3 +395,23 @@ func TestTheSweepRemovesLeftoverWholeDefaultLocalGuards(t *testing.T) {
 		t.Errorf("sweep deletes\n%s\nwant\n%s", got, want)
 	}
 }
+
+func TestWholeDefaultAddsTheQueueMarksUplinkRuleOnlyWithItsMainRule(t *testing.T) {
+	buf := recordTUNLog(t)
+	f := stubRules(t, stockRules)
+	f.fail = func(cmd string) bool { return strings.Contains(cmd, "suppress_prefixlength") }
+	r := &routeManager{tunName: "b4tun0", outIface: "eth0", routeTable: 97, mark: 0x8000}
+	r.ensureQueueBypass()
+	r.ensureQueueBypass()
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, "ip rule add") && strings.HasSuffix(c, "priority 92") {
+			t.Fatalf("%q ran although the rule at 91 was refused, so b4's own packets to the LAN would leave by the uplink; calls:\n%s", c, strings.Join(f.calls, "\n"))
+		}
+	}
+	if r.queueBypassAdded {
+		t.Fatal("the pair is recorded as added although its main rule was refused")
+	}
+	if n := strings.Count(buf.String(), "rejected the rule that keeps b4's own connections"); n != 1 {
+		t.Fatalf("the refused rule was reported %d times over two reconciles, want once; log:\n%s", n, buf.String())
+	}
+}

@@ -95,6 +95,7 @@ type routeManager struct {
 	bypassGuardAdded   [3]bool
 	bypassGuardWarned  [3]bool
 	queueBypassAdded   bool
+	queueBypassWarned  bool
 	localNets          []string
 	localNetsWanted    []string
 	localRetries       int
@@ -779,17 +780,25 @@ func (r *routeManager) ensureQueueBypass() {
 	announce := !r.queueBypassAdded
 	if !markRulePresent(mark, "main") {
 		args := append(markRuleArgs("add", mark, "main"), "suppress_prefixlength", "0", "priority", strconv.Itoa(queueLocalPrio))
-		if _, err := run(args...); err != nil && announce {
-			log.Warnf("TUN: this iproute2 rejected the rule that lets b4's own connections with mark %s reach your own networks (%v), so they leave by %s instead; install full iproute2 for suppress_prefixlength support", mark, err, r.outIface)
+		if _, err := run(args...); err != nil {
+			if !r.queueBypassWarned {
+				log.Warnf("TUN: this iproute2 rejected the rule that keeps b4's own connections with mark %s out of %s (%v), so they pass through b4's sets again; install full iproute2 for suppress_prefixlength support", mark, r.tunName, err)
+				r.queueBypassWarned = true
+			}
+			return
 		}
 	}
 	if !markRulePresent(mark, tableStr) {
 		if _, err := run(append(markRuleArgs("add", mark, tableStr), "priority", strconv.Itoa(queueBypassPrio))...); err != nil {
-			log.Warnf("TUN: failed to add the rule that keeps b4's own connections with mark %s out of %s (%v), so they pass through b4's sets again", mark, r.tunName, err)
+			if !r.queueBypassWarned {
+				log.Warnf("TUN: failed to add the rule that keeps b4's own connections with mark %s out of %s (%v), so they pass through b4's sets again", mark, r.tunName, err)
+				r.queueBypassWarned = true
+			}
 			r.removeQueueBypass()
 			return
 		}
 	}
+	r.queueBypassWarned = false
 	r.queueBypassAdded = true
 	if announce {
 		log.Infof("TUN: b4's own connections with mark %s resolve local destinations first and leave by %s otherwise (ip rule priority %d and %d)", mark, r.outIface, queueLocalPrio, queueBypassPrio)
