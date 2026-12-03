@@ -12,7 +12,6 @@ All notable changes to b4 are recorded in this file.
 ### Fixed
 
 - After b4 stopped uncleanly, a set pinned with `routing.fwmark` and `routing.table` to a table named in `/etc/iproute2/rt_tables` left its rule and routes behind until a reboot once it was turned off, removed or pinned elsewhere. [#635](https://github.com/DanielLavrushin/b4/issues/635)
-- b4's own connections to Telegram could be blocked by a block set limited to **Source Interfaces** when it was the escalation backup of the **Telegram set**.
 
 ### Security
 
