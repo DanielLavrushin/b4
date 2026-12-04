@@ -320,6 +320,7 @@ export interface AIConfig {
   max_tokens: number;
   temperature: number;
   timeout_sec: number;
+  upstream_set?: string;
 }
 
 export interface MCPConfig {

@@ -649,6 +649,9 @@ func routeWarnNoDestination(cfg *config.Config, set *config.SetConfig) {
 		advice = "choose Source Interfaces, such as the LAN bridge, source devices or source IP addresses: a rule that matches by port alone would otherwise also take replies and connections that come in from the uplink"
 	case routeSetIsSourceScoped(set):
 		scope = "source IP addresses, devices or interfaces selected but no domain or IP target"
+	case cfg.IsAIUpstreamSet(set):
+		routeForgetNoDestinationWarning(set.Id)
+		return
 	}
 	if prev, ok := routeNoDestinationWarned.Load(set.Id); ok && prev == scope {
 		return
