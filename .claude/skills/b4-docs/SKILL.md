@@ -163,7 +163,8 @@ A job file describes a whole page's assets, so re-shooting both locales is one c
   `{"eval": "js"}`. Two clicks that build on each other, such as selecting two table rows,
   need a `wait` between them: in one `eval` the second handler still sees the old state and
   undoes the first.
-- `lang` seeds `localStorage['b4-language']` before the page loads.
+- `lang` seeds `localStorage['b4-language']` before the page loads and sets Chrome's locale,
+  so dates and numbers in a `ru` shot read `21.11.2026, 04:56:28` and `1 812`.
 - A failing job reports and the run continues; the exit code is non-zero if any job failed.
 
 The script already handles two traps, so do not re-solve them:
