@@ -122,16 +122,18 @@ type bypassGuard struct {
 	before int
 }
 
-func bypassGuards() [2]bypassGuard {
-	return [2]bypassGuard{
+func (r *routeManager) bypassGuards() [3]bypassGuard {
+	return [3]bypassGuard{
 		{mark: clientMarkMatch(), before: clientLocalPrio},
 		{mark: reinjectMarkMatch(), before: reinjectLocalPrio},
+		{mark: r.queueMarkMatch(), before: queueLocalPrio},
 	}
 }
 
 func isBypassGuardRule(prio int, fw string) bool {
 	return (prio == clientLocalPrio-1 && markMatches(fw, engine.ClientMark)) ||
-		(prio == reinjectLocalPrio-1 && markMatches(fw, engine.ReinjectMarkBit))
+		(prio == reinjectLocalPrio-1 && markMatches(fw, engine.ReinjectMarkBit)) ||
+		(prio == queueLocalPrio-1 && isQueueBypassShape(fw))
 }
 
 func (r *routeManager) ensureBypassGuards() {
@@ -143,8 +145,8 @@ func (r *routeManager) ensureBypassGuards() {
 }
 
 func (r *routeManager) syncBypassGuards(ruleShow string) {
-	for i, g := range bypassGuards() {
-		if !localGuardNeeded(ruleShow, g.before) {
+	for i, g := range r.bypassGuards() {
+		if g.mark == "" || !localGuardNeeded(ruleShow, g.before) {
 			continue
 		}
 		prio := g.before - 1
@@ -171,12 +173,12 @@ func (r *routeManager) syncBypassGuards(ruleShow string) {
 }
 
 func (r *routeManager) removeBypassGuards() {
-	for _, g := range bypassGuards() {
-		for {
+	for _, g := range r.bypassGuards() {
+		for g.mark != "" {
 			if _, err := run(localLookupRuleArgs("del", g.mark, 0)...); err != nil {
 				break
 			}
 		}
 	}
-	r.bypassGuardAdded = [2]bool{}
+	r.bypassGuardAdded = [3]bool{}
 }

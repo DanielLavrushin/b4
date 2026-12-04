@@ -340,7 +340,10 @@ Measured on the guest:
   `B4_TUN`: b4 1.82.3 puts back only the jumps and leaves the chain empty, while a current
   build rebuilds the chain within one monitor interval (the rebuild came with 1.83.0).
 - The guest's kernel has no `/proc/net/nf_conntrack`, which the firmware kernel has, so b4
-  reports per-device source attribution as unavailable here.
+  recovers the device behind a forwarded packet through conntrack netlink here, as it does on
+  kernels without that file. `rmmod nf_conntrack_netlink` with an `install nf_conntrack_netlink
+  /bin/false` line in `/etc/modprobe.d` gives a box with neither source, where b4 warns that
+  per-device source attribution is unavailable.
 - A first `lab up` took about seven minutes once the Ubuntu image and the firmware were in the
   cache; downloading them adds their size, about 615 MB and 38 MB.
 

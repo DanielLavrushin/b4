@@ -40,7 +40,7 @@ type sourceAttribution interface {
 }
 
 func (r *routeManager) attributeSources(pool sourceAttribution) {
-	if !r.skipTables && !r.localOnly {
+	if !r.localOnly {
 		pool.EnableTUNSourceResolver(r.currentSrcIP())
 	}
 	pool.SetTUNLocalOnly(r.localOnly)

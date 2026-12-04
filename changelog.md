@@ -15,6 +15,8 @@ All notable changes to b4 are recorded in this file.
 - After b4 stopped uncleanly, a set pinned with `routing.fwmark` and `routing.table` to a table named in `/etc/iproute2/rt_tables` left its rule and routes behind until a reboot once it was turned off, removed or pinned elsewhere. [#635](https://github.com/DanielLavrushin/b4/issues/635)
 - A set with **Fake SNI Packets** and neither fragmentation nor **Desync Mode** sometimes sent an extra fake inside a connection's first message when it was split, or no fake when the message was split or sent a second time. [#658](https://github.com/DanielLavrushin/b4/issues/658)
 - A set routed to an interface, with `routing.fwmark` and `routing.table` set by hand, could delete another service's default route in that table when the set was turned off, removed or pinned elsewhere, or when b4 stopped. [#634](https://github.com/DanielLavrushin/b4/issues/634)
+- In TUN mode on kernels without `/proc/net/nf_conntrack`, as on Ubuntu or in the MikroTik container, and with **Skip IPTables/NFTables Setup** on where the router's own rules masquerade traffic into the TUN device, b4 could not tell the router's devices apart: a set that answers DNS left their queries unanswered, connections a set blocked hung instead of failing at once, and logs showed the router's address. [#523](https://github.com/DanielLavrushin/b4/issues/523)
+- In TUN mode without `xt_connbytes`, b4's own connections went back through its sets: a set's resolver was asked each name about 65 times, a set with **Fail closed when no resolver is reachable** left its names unresolved, the router's own lookups included, and the **MCP** baseline test of a site ran through b4. [#629](https://github.com/DanielLavrushin/b4/issues/629)
 
 ### Security
 
