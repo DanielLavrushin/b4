@@ -1241,3 +1241,34 @@ func TestCollectWithClosingFakesWarns(t *testing.T) {
 		})
 	}
 }
+
+func TestValidate_SetRoutingTableReserved(t *testing.T) {
+	for _, table := range []int{-1, 253, 254, 255} {
+		cfg := NewConfig()
+		set := NewSetConfig()
+		set.Id, set.Name = "routed", "routed"
+		set.Routing.FWMark = 0x10
+		set.Routing.Table = table
+		cfg.Sets = []*SetConfig{&set}
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("routing.table %d must not stop the service: %v", table, err)
+		}
+		if got := set.Routing.Table; got != 0 {
+			t.Errorf("routing.table %d kept as %d, want 0 (b4 assigns a table)", table, got)
+		}
+	}
+	for _, table := range []int{0, 1, 100, 252, 256, 9999} {
+		cfg := NewConfig()
+		set := NewSetConfig()
+		set.Id, set.Name = "routed", "routed"
+		set.Routing.FWMark = 0x10
+		set.Routing.Table = table
+		cfg.Sets = []*SetConfig{&set}
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("routing.table %d rejected: %v", table, err)
+		}
+		if got := set.Routing.Table; got != table {
+			t.Errorf("routing.table %d changed to %d", table, got)
+		}
+	}
+}

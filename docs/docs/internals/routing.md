@@ -46,7 +46,7 @@ Each set gets a mark from a hash in `0x100`-`0x7EFF`, counted up from `0x66` whe
 
 b4 skips a table that holds routes it did not add, as the VPN clients of Asuswrt-Merlin do in this range, a table named in an `rt_tables` file (`/etc/iproute2/rt_tables`, `rt_tables.d/*.conf`, and the same under `/opt/etc/iproute2`, `/usr/share/iproute2` and `/usr/lib/iproute2`), and one that another service's `ip rule` looks up. It logs the move to the next candidate.
 
-`routing.fwmark` and `routing.table` in the configuration file pin both values when both are set, the mark lies within `0x27FFF`, is not `0x24BAB` (Telegram over WebSocket), does not contain every bit of the [queue mark](../guides/marks.md#the-queue-mark) and does not equal its bits under `0x27FFF`.
+`routing.fwmark` and `routing.table` in the configuration file pin both values when both are set, the mark lies within `0x27FFF`, is not `0x24BAB` (Telegram over WebSocket), does not contain every bit of the [queue mark](../guides/marks.md#the-queue-mark), does not equal its bits under `0x27FFF`, and the table is not one of the kernel's tables 253, 254 and 255.
 
 ### Tunnels and the bypass strategy {#tunnel-hand-off}
 
@@ -133,7 +133,7 @@ With **Send domain name to upstream** on, the CONNECT carries a host name whenev
 - A connection without a readable name, where the server speaks first (SMTP, IMAP, FTP), takes the device's own DNS answer for the address, then a name learned from a matching ClientHello, then a name b4 resolved for the set. It waits 250 ms for a ClientHello first, unless the device resolved exactly one name for the address or nothing could back a name.
 - A name pinned in the set goes by its address. A name the upstream refuses, as a Tor exit does, is repeated with the address. UDP always carries the address.
 
-While some proxy set sends names, b4 records the question name of every A and AAAA answer on UDP port 53 it sees, and of the answers of a set's DNS redirect. The `[proxy]` line in the log carries a name either way; `tls=` appears only when b4 read the ClientHello.
+While some proxy set sends names, b4 records the question name of every A and AAAA answer on UDP port 53 it sees, and of the answers of a set's DNS redirect. The `[proxy]` line in the log carries a name either way; `tls=` appears only when b4 read the ClientHello. The set appears there as `sni-set` when it lists that name and as `ip-set` when it took the connection by address. When the set took a TCP connection by address and a set higher in the list has the name, an Info line names both sets and the site, once an hour for each such set.
 
 Tor with `SafeSocks 1` refuses connections by address and logs `Your application (using socks5 to port 443) is giving Tor only an IP address`. Connections b4 cannot name, for example from a device with encrypted DNS that opens an address the set matches by IP, still arrive by address. Tor's SOCKS port has no UDP ASSOCIATE.
 

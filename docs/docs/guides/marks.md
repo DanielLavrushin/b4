@@ -325,7 +325,7 @@ Sets that agree on all four share both.
 | Table | `100`-`249`, skipping tables named in `rt_tables`, looked up by another service's rule, or holding routes b4 did not add |
 | Rule | `ip rule add fwmark <mark>/0x27fff lookup <table> priority <10000 + table>`, for IPv4, and for IPv6 when **Enable IPv6 Support** is on |
 | Table contents | A default route through the interface, via the set's [gateway](../internals/routing.md#gateway) in the gateway's address family when b4 can use it, plus `blackhole default metric 4096` with the [kill switch](../sets/routing.md#kill-switch) |
-| Pinned values | `routing.fwmark` and `routing.table` in the configuration file or through the API, used only when both are set, the mark lies within `0x27fff`, is not `0x24bab`, does not contain every bit of the queue mark and does not equal the bits under `0x27fff` of the queue mark or of either Discovery mark, and the table is not the one proxy sets use; b4 does not choose a table an enabled set pins for proxy sets |
+| Pinned values | `routing.fwmark` and `routing.table` in the configuration file or through the API, used only when both are set, the mark lies within `0x27fff`, is not `0x24bab`, does not contain every bit of the queue mark, does not equal the bits under `0x27fff` of the queue mark or of either Discovery mark, and the table is not 253, 254 or 255 and not the one proxy sets use; b4 does not choose a table an enabled set pins for proxy sets |
 
 The set marks the first packet of each connection to its destinations and saves the mark in
 the connection mark, with bit `0x40000000` as b4's claim. Later packets of that connection
@@ -908,8 +908,9 @@ kernels before 4.3 their IPv6 rules get 16383 and sit below b4's either way.
   has no such accept, and those rules see them.
 - When b4 picks a table itself, it skips one it has not claimed yet if the table is named in
   `rt_tables`, looked up by another rule, or holds routes b4 did not add. A table pinned with
-  `routing.table` is used as given only together with `routing.fwmark`, and a
-  `queue.tun.route_table` that is taken is refused. Some services use fixed table numbers in
+  `routing.table` is used as given only together with `routing.fwmark` and never as one of
+  the kernel's tables 253, 254 and 255, and a `queue.tun.route_table` that is taken is
+  refused. Some services use fixed table numbers in
   b4's ranges without such a check: XKeen 111, podkop 105, the Xray guides 100 and 106,
   XrayUI 250 in TUN mode. Started after b4 has taken one of them, XKeen flushes the table and
   adds its own routes, and XrayUI replaces b4's route in it; podkop and the Xray guides fail
