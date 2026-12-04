@@ -39,7 +39,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "dotenv": "^17.4.2",
     "esbuild": "^0.28.2",
-    "terser": "^5.51.2",
+    "terser": "^5.51.3",
     "typescript": "~7.0.2",
     "vite": "^8.3.4"
   },

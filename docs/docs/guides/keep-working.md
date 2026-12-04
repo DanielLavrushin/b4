@@ -9,7 +9,7 @@ The [watchdog](../watchdog.md) checks a set's pages on a schedule. When they kee
 ## Requirements
 
 - A set that applies a bypass strategy. A set that routes its traffic to a proxy or an interface cannot be watched.
-- The set targets domains or GeoSite categories, and is not limited to specific devices by an include list.
+- The set targets domains or GeoSite categories, and is not limited to specific devices by an include list or to source IP addresses.
 - Up to five pages that represent the set and do not open without b4, such as the main page of each service it covers.
 
 ## Setup

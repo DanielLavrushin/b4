@@ -25,6 +25,7 @@ export const udpPortRouting = (config: B4SetConfig): UdpPortRouting => {
     (config.udp.filter_l7?.length ?? 0) === 0 &&
     ports !== "";
   const scoped =
+    (config.targets.source_ips ?? []).some((entry) => entry.trim() !== "") ||
     (routing?.source_interfaces ?? []).some((iface) => iface.trim() !== "") ||
     (!config.targets.source_devices_exclude &&
       (config.targets.source_devices ?? []).some((mac) => mac.trim() !== ""));

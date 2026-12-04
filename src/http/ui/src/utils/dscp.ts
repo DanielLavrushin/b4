@@ -17,6 +17,7 @@ export type DscpRefusal =
   | "routing_block"
   | "routing_proxy"
   | "routing_mtproto_ws"
+  | "source_ips"
   | "source_devices"
   | "source_interfaces"
   | "device_filter"
@@ -33,6 +34,7 @@ const REFUSAL_KEYS: Record<DscpRefusal, string> = {
   routing_block: "sets.routing.dscpOffBlock",
   routing_proxy: "sets.routing.dscpOffProxy",
   routing_mtproto_ws: "sets.routing.dscpOffTelegram",
+  source_ips: "sets.routing.dscpOffSourceIps",
   source_devices: "sets.routing.dscpOffDevices",
   source_interfaces: "sets.routing.dscpOffSourceIfaces",
   device_filter: "sets.routing.dscpOffDeviceFilter",
@@ -71,6 +73,7 @@ export const dscpRefusal = (
   const { routing, targets } = set;
   const modeRefusal = routing?.enabled ? routingModeRefusal(routing.mode) : null;
   if (modeRefusal) return modeRefusal;
+  if (anyNonBlank(targets.source_ips)) return "source_ips";
   if (anyNonBlank(targets.source_devices)) return "source_devices";
   if (routing?.enabled && anyNonBlank(routing.source_interfaces)) {
     return "source_interfaces";

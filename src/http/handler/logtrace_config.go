@@ -33,6 +33,7 @@ var (
 		"queue.devices.devices",
 		"system.socks5.allowed_sources",
 		"targets.source_devices",
+		"targets.source_ips",
 	}
 	traceSampledLists = []string{
 		tracePins,

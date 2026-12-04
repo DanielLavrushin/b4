@@ -36,6 +36,7 @@ import { useSnackbar } from "@context/SnackbarProvider";
 import { useAiStatus } from "@context/AiStatusProvider";
 import { colors } from "@design";
 import { HubCard } from "./Hub";
+import { AiUpstreamSet } from "./AiUpstreamSet";
 
 export interface ApiSettingsProps {
   config: B4Config;
@@ -435,6 +436,13 @@ const AICard = ({ config, onChange }: ApiSettingsProps) => {
               placeholder={DEFAULT_ENDPOINTS[provider] ?? ""}
               disabled={!provider}
               helperText={t("settings.Ai.endpointHelp")}
+            />
+          </Grid>
+          <Grid size={{ xs: 12 }}>
+            <AiUpstreamSet
+              config={config}
+              disabled={!provider}
+              onChange={onChange}
             />
           </Grid>
           <Grid size={{ xs: 12, md: 4 }}>

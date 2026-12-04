@@ -158,7 +158,7 @@ func TestTheFallbackReachesTheRoutersOwnTrafficToo(t *testing.T) {
 		t.Fatalf("this set must carry the router's own traffic for the case to exist: routerOut=%v srcScoped=%v",
 			st.routerOut, st.srcScoped)
 	}
-	routeAddOutChainRules(be, cfg, st, routeSetDeviceGate(cfg, set))
+	routeAddOutChainRules(be, cfg, nil, st, routeSetDeviceGate(cfg, set))
 
 	fallbacks := 0
 	for _, op := range be.chainOps[st.chainOut] {

@@ -72,12 +72,12 @@ func TestATunResetOnAReusedTupleGoesToTheNewConnection(t *testing.T) {
 	}
 }
 
-func TestATunResetGoesToTheDevicesOwnPort(t *testing.T) {
-	sites := map[string]func(t *testing.T, devicePort uint16) [][]byte{
+func tunResetSites(into func(t *testing.T, w *Worker, devicePort uint16)) map[string]func(t *testing.T, devicePort uint16) [][]byte {
+	return map[string]func(t *testing.T, devicePort uint16) [][]byte{
 		"a SYN to a banned address": func(t *testing.T, devicePort uint16) [][]byte {
 			set := banningAddressSet()
 			w := newInjectingWorker(t, &set)
-			intoTun(t, w, devicePort)
+			into(t, w, devicePort)
 			w.bans = newTestIPBans(t, nil)
 			banAddress(t, w.bans, "1.2.3.4", 443)
 			sent := captureInjected(t, w)
@@ -89,7 +89,7 @@ func TestATunResetGoesToTheDevicesOwnPort(t *testing.T) {
 			set.TCP.IPBlockDetect.CacheBlockedIPs = false
 			set.TCP.IPBlockDetect.SynDetect = true
 			w := newInjectingWorker(t, &set)
-			intoTun(t, w, devicePort)
+			into(t, w, devicePort)
 			sent := captureInjected(t, w)
 			w.ipHealth = iphealth.NewTracker(func(string, uint16, int) bool { return false })
 			t.Cleanup(w.ipHealth.Stop)
@@ -100,7 +100,7 @@ func TestATunResetGoesToTheDevicesOwnPort(t *testing.T) {
 		"a ClientHello to a banned address": func(t *testing.T, devicePort uint16) [][]byte {
 			set := silenceSet()
 			w := newInjectingWorker(t, &set)
-			intoTun(t, w, devicePort)
+			into(t, w, devicePort)
 			w.bans = newTestIPBans(t, nil)
 			banAddress(t, w.bans, "1.2.3.4", 443)
 			sent := captureInjected(t, w)
@@ -109,7 +109,7 @@ func TestATunResetGoesToTheDevicesOwnPort(t *testing.T) {
 		},
 		"a ClientHello a block set rejects": func(t *testing.T, devicePort uint16) [][]byte {
 			w := newInjectingWorker(t, blockYTImages(config.BlockActionReject, false))
-			intoTun(t, w, devicePort)
+			into(t, w, devicePort)
 			sent := captureInjected(t, w)
 			w.ProcessPacket(onTheTunWire(silentHelloFrom(tunWirePort)))
 			return sent()
@@ -118,7 +118,7 @@ func TestATunResetGoesToTheDevicesOwnPort(t *testing.T) {
 			set := silenceSet()
 			set.TCP.IPBlockDetect.RetransmitThreshold = 2
 			r := newSilenceWorker(t, &set, iphealth.TLSSilent)
-			intoTun(t, r.w, devicePort)
+			into(t, r.w, devicePort)
 			r.w.ProcessPacket(onTheTunWire(silentHelloFrom(tunWirePort)))
 			r.w.ProcessPacket(onTheTunWire(silentHelloFrom(tunWirePort)))
 			r.w.bans.wg.Wait()
@@ -127,13 +127,16 @@ func TestATunResetGoesToTheDevicesOwnPort(t *testing.T) {
 		"a ClientHello the server never answers": func(t *testing.T, devicePort uint16) [][]byte {
 			set := silenceSet()
 			r := newSilenceWorker(t, &set, iphealth.TLSSilent)
-			intoTun(t, r.w, devicePort)
+			into(t, r.w, devicePort)
 			r.w.ProcessPacket(onTheTunWire(silentHelloFrom(tunWirePort)))
 			r.sweep(time.Now().Add(time.Minute))
 			return r.sent()
 		},
 	}
-	for site, send := range sites {
+}
+
+func TestATunResetGoesToTheDevicesOwnPort(t *testing.T) {
+	for site, send := range tunResetSites(intoTun) {
 		for snat, devicePort := range tunSNATPorts {
 			t.Run(site+"/"+snat, func(t *testing.T) {
 				thisHost(t)

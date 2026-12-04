@@ -38,7 +38,7 @@ The contents of the card are described under [Settings > Telegram](../settings/m
 - **A warning on the card** names the cause. Each one is explained, with its fix, under [Telegram problems](./troubleshooting.md#the-telegram-over-websocket-card-shows-a-warning).
 - **Media, stickers or reactions do not load.** Telegram's own edge serves only some data centres, and a [Cloudflare Worker](./cloudflare-worker.md) covers the others.
 - **Voice calls** go over UDP and are not bridged, and neither is QUIC. [Some Telegram traffic does not go through the bridge](./troubleshooting.md#some-telegram-traffic-does-not-go-through-the-bridge) lists every case.
-- **A [block set](../sets/blocking.md) covers Telegram addresses.** Unless it is limited to source interfaces or an included list of source devices, it also blocks the bridge's own connections, see [A block set stops the bridge](./troubleshooting.md#a-block-set-stops-the-bridge).
+- **A [block set](../sets/blocking.md) covers Telegram addresses.** Unless it is limited to source interfaces, an included list of source devices or source IP addresses, it also blocks the bridge's own connections, see [A block set stops the bridge](./troubleshooting.md#a-block-set-stops-the-bridge).
 
 ## Limiting the bridge to some devices or interfaces
 

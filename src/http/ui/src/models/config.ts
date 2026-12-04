@@ -112,6 +112,7 @@ export interface TargetsConfig {
   geosite_categories: string[];
   geoip_categories: string[];
   asns: string[];
+  source_ips?: string[];
   source_devices?: string[];
   source_devices_exclude?: boolean;
   domain_only?: boolean;
@@ -319,6 +320,7 @@ export interface AIConfig {
   max_tokens: number;
   temperature: number;
   timeout_sec: number;
+  upstream_set?: string;
 }
 
 export interface MCPConfig {

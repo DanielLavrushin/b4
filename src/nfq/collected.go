@@ -651,7 +651,7 @@ func collectedTakenAway(cfg *config.Config, matcher *sni.SuffixSet, h *helloWatc
 		return false
 	}
 	found, _, _ := matcher.MatchIPWithSourceDetail(h.dst, h.mac, func(set *config.SetConfig) bool {
-		return (!set.ReusesWSSize() || cfg.WSReuseActive(set)) && collectedRouteTakes(set, h)
+		return set.MatchesSourceIP(h.sourceIP()) && (!set.ReusesWSSize() || cfg.WSReuseActive(set)) && collectedRouteTakes(set, h)
 	})
 	return found
 }
@@ -675,7 +675,7 @@ func collectedOwner(cfg *config.Config, matcher *sni.SuffixSet, h helloWatch) (*
 		return config.ProducerSetID(set.Id) == set.Id
 	}
 	if taken, taker, _ := matcher.MatchIPWithSourceDetail(h.dst, h.mac, func(set *config.SetConfig) bool {
-		return (!set.ReusesWSSize() || cfg.WSReuseActive(set)) && collectedRouteTakes(set, &h)
+		return set.MatchesSourceIP(h.sourceIP()) && (!set.ReusesWSSize() || cfg.WSReuseActive(set)) && collectedRouteTakes(set, &h)
 	}); taken {
 		return taker, owns(taker)
 	}
@@ -1237,11 +1237,7 @@ func (t *destStateTracker) takeParkedCollected(parked []helloWatch, flows []ctnl
 }
 
 func (w *Worker) resetCollectedClient(h helloWatch) {
-	if h.ver == IPv4 {
-		w.sendRSTToClientV4(h.hdr, h.ihl, h.client, h.ownPort, h.dst)
-	} else {
-		w.sendRSTToClientV6(h.hdr, h.client, h.dst)
-	}
+	w.resetWatchedClient(h)
 	log.LogConnection("TCP", h.sniSet, h.host, h.client.String(), h.cport, h.ipSet, h.dst.String(), h.port, h.mac, config.TLSVersionString(h.tls), "ipblock-collected")
 }
 
@@ -1268,6 +1264,9 @@ func (w *Worker) resetParkedCollected(dst net.IP, port uint16, owned func(helloW
 }
 
 func collectedSourceAllowed(set *config.SetConfig, scope *ingressScope) bool {
+	if scope == nil && !set.MatchesSourceIP(nil) {
+		return false
+	}
 	if scope != nil && !scope.admits(set) {
 		return false
 	}

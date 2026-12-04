@@ -12,7 +12,7 @@ A set ties a list of targets to what b4 does with their traffic. b4 changes noth
 
 ## Target {#target}
 
-Targets decide which traffic a set applies to: domains, IP addresses and ranges, GeoSite and GeoIP categories, ASNs and source devices. They are edited on the set's **Targets** tab (see [Targets](sets/targets.md)). [How sets match traffic](internals/matching.md) explains which set handles a connection that several sets match.
+Targets decide which traffic a set applies to: domains, IP addresses and ranges, GeoSite and GeoIP categories, ASNs, source devices and source IP addresses. They are edited on the set's **Targets** tab (see [Targets](sets/targets.md)). [How sets match traffic](internals/matching.md) explains which set handles a connection that several sets match.
 
 ## Strategy {#strategy}
 

@@ -20,7 +20,7 @@ flowchart TB
 
 ## How a set collects addresses {#collecting-addresses}
 
-Every rule b4 installs for a set matches the destination address. Source interfaces and source devices only narrow whose traffic reaches the rule, so a set with no domain or IP target gets no rule, and the log says so.
+Every rule b4 installs for a set matches the destination address. Source interfaces, source devices and source IP addresses only narrow whose traffic reaches the rule, so a set with no domain or IP target gets no rule, and the log says so.
 
 | Source | How the address enters the set |
 | --- | --- |
@@ -30,7 +30,7 @@ Every rule b4 installs for a set matches the destination address. Source interfa
 | b4's own lookups | The set's domains, resolved when routing is turned on, through the set's resolver when it has one. See [Lookups b4 makes itself](../dns.md#lookups-b4-makes-itself) |
 | TLS and QUIC names | The destination of a connection whose ClientHello or QUIC Initial names a domain of the set, other than a [private address](./matching.md#the-order-of-checks) that no set's **Bypass IPs** list; over QUIC, no private address is learned at all. That connection has already left by the normal route; later ones follow the set. A subdomain matched this way is resolved in full. Not in **Block (blackhole)** mode, which blocks such a connection by its name instead |
 
-A set with [IP priority](./matching.md#ip-priority) keeps its addresses from the sets below it in the list when neither is limited to source devices. Those sets do not learn them from DNS answers, b4's own lookups, TLS and QUIC names or [escalation](../sets/escalation.md). The sets on that set's escalation chain are the exception and learn them. IP, CIDR, GeoIP and ASN targets are never affected.
+A set with [IP priority](./matching.md#ip-priority) keeps its addresses from the sets below it in the list when neither is limited to source devices or source IP addresses. Those sets do not learn them from DNS answers, b4's own lookups, TLS and QUIC names or [escalation](../sets/escalation.md). The sets on that set's escalation chain are the exception and learn them. IP, CIDR, GeoIP and ASN targets are never affected.
 
 With the NFQUEUE engine, a forwarded or pinned answer that brings new addresses is held until they are written to the set, at most 250 ms each time b4 sees it, so the connection that follows usually takes the set's route. An answer from the set's DNS redirect goes out after the addresses are written, without the limit. With the TUN engine the answer is not held, and the first connection to a new address can leave before the address is in the set.
 
@@ -62,7 +62,7 @@ A proxy with a TUN inbound, such as Xray, sing-box or a `tun2socks` client, term
 
 **Route it too** on a TUN device logs a warning and puts a rate limit ahead of the marking: 200 new router connections per second per destination list, counting only connections to the set's addresses. The limit goes on TUN and TAP devices and on interfaces that do not exist yet when the rules are built, never on a plain interface or WireGuard. On iptables it needs `xt_hashlimit`, which b4 loads, and warns about when missing.
 
-A set with a source interface or included source devices never routes the router's own traffic. An exclude list does not scope the set that way.
+A set with a source interface, included source devices or source IP addresses never routes the router's own traffic. An exclude list does not scope the set that way.
 
 ### Kill switch {#kill-switch}
 
@@ -114,14 +114,14 @@ A gateway that passes the check but does not forward the traffic, such as a mist
 ## Upstream SOCKS5 proxy mode {#proxy-mode}
 
 1. **Listener.** b4 opens a transparent listener on a port derived from the set's mark.
-2. **Diversion.** TPROXY rules in **PREROUTING** send TCP to the set's addresses, and UDP with **Route UDP through upstream** on, to the listener; an `ip rule` and a local route deliver it locally. The router's own addresses, broadcast and multicast are never diverted, so a set matching every address leaves the router's DNS, DHCP and web interface reachable. Where the kernel rejects the address-type match, b4 lists the router's addresses instead and logs it. While the firewall monitor runs, b4 rebuilds the rules with a new list when those addresses change. A set that routes [UDP by port](../sets/routing.md#udp-by-port) has no addresses: its rule takes UDP to the set's ports, in a connection's original direction, from the set's source interfaces or source devices.
+2. **Diversion.** TPROXY rules in **PREROUTING** send TCP to the set's addresses, and UDP with **Route UDP through upstream** on, to the listener; an `ip rule` and a local route deliver it locally. The router's own addresses, broadcast and multicast are never diverted, so a set matching every address leaves the router's DNS, DHCP and web interface reachable. Where the kernel rejects the address-type match, b4 lists the router's addresses instead and logs it. While the firewall monitor runs, b4 rebuilds the rules with a new list when those addresses change. A set that routes [UDP by port](../sets/routing.md#udp-by-port) has no addresses: its rule takes UDP to the set's ports, in a connection's original direction, from the set's source interfaces, source devices or source IP addresses.
 3. **Relay.** For each connection b4 opens a SOCKS5 CONNECT to the upstream and copies bytes both ways. Each UDP flow, a device's address and port with a destination's, gets a UDP ASSOCIATE session of its own, closed after 60 seconds without packets.
 
 The router's own connections reach the listener by a loop through `lo`, unless the set is limited to source devices or source interfaces. [Proxy sets and Telegram over WebSocket](../guides/marks.md#proxy-sets-and-telegram-over-websocket) lists the marks, rules and ports.
 
 A set with **Reuse WSSIZE connection** on gets a transparent listener and a diversion of its own, as a proxy set does, for its TCP to port 443, without an upstream and without UDP, while reuse is in effect; see [Reuse WSSIZE connection](../guides/marks.md#reuse-wssize-connection).
 
-With **Route UDP through upstream** off, b4 answers the set's UDP to port 443 with ICMP port unreachable, and browsers fall back to TCP. Otherwise a site that advertises HTTP/3 in `alt-svc` would be reached over QUIC directly, and the browser would keep that for the header's lifetime. With the option on, a set with **Block QUIC (force TCP)** on its [UDP](../sets/udp.md#blocking-quic) tab gets the same refusal: the diversion leaves UDP to port 443 out, and the rest of the set's UDP still goes to the listener. In both cases no later set that matches the same address diverts that UDP to port 443 either. The refusal is per address family, the IPv6 half only with **Enable IPv6 Support** on. It also applies to the router's own connections, unless the set is limited to source devices or source interfaces. With the option on and an upstream without UDP ASSOCIATE, the set's UDP is dropped, and b4 logs a warning.
+With **Route UDP through upstream** off, b4 answers the set's UDP to port 443 with ICMP port unreachable, and browsers fall back to TCP. Otherwise a site that advertises HTTP/3 in `alt-svc` would be reached over QUIC directly, and the browser would keep that for the header's lifetime. With the option on, a set with **Block QUIC (force TCP)** on its [UDP](../sets/udp.md#blocking-quic) tab gets the same refusal: the diversion leaves UDP to port 443 out, and the rest of the set's UDP still goes to the listener. In both cases no later set that matches the same address diverts that UDP to port 443 either. The refusal is per address family, the IPv6 half only with **Enable IPv6 Support** on. It also applies to the router's own connections, unless the set is limited to source devices, source IP addresses or source interfaces. With the option on and an upstream without UDP ASSOCIATE, the set's UDP is dropped, and b4 logs a warning.
 
 The UDP sessions open through the upstreams of all proxy sets together are limited to one eighth of b4's open-file limit, at least 64 and at most 1024. b4 drops a new flow above the limit, also with **Fall back to direct on upstream failure** on, and each set logs it at most once a minute. After the upstream fails a UDP session, b4 waits 5 seconds before it asks for another. New UDP flows are dropped meanwhile, or leave directly with the fallback on.
 
@@ -141,7 +141,7 @@ Tor with `SafeSocks 1` refuses connections by address and logs `Your application
 
 A client of b4's [SOCKS5 proxy](../settings/core.md#socks5-proxy) that asks for a host name a proxy set matches is handed to that set's upstream without the firewall rules. The name follows the rules above; with **Send domain name to upstream** off, b4 resolves it through the set's resolver, or the router's, and sends the address. A `.onion` name is never resolved locally and never goes direct. **Fall back to direct on upstream failure** applies when the upstream cannot be reached, not when it refuses a destination.
 
-This works without a DNS answer, so also in TUN mode and for names that exist only behind the upstream. The first set that matches the name decides. It has to be in proxy mode with its listener running, carry the router's own traffic (no source interfaces, no included source devices) and not use domain-only matching. A request by address, or for a name the deciding set does not cover, is opened by the router like any of its connections.
+This works without a DNS answer, so also in TUN mode and for names that exist only behind the upstream. The first set that matches the name decides. It has to be in proxy mode with its listener running, carry the router's own traffic (no source interfaces, no included source devices, no source IP addresses) and not use domain-only matching. A request by address, or for a name the deciding set does not cover, is opened by the router like any of its connections.
 
 ### A set that covers its own upstream {#own-upstream}
 

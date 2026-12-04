@@ -43,9 +43,10 @@ func readHostTTL(path string) uint8 {
 }
 
 func (s localSockets) holds(ttl uint8, proto uint8, src net.IP, sport uint16, dst net.IP, dport uint16) bool {
-	if s.ttl == 0 || ttl != s.ttl {
-		return false
-	}
+	return s.ttl != 0 && ttl == s.ttl && s.holdsAnyTTL(proto, src, sport, dst, dport)
+}
+
+func (s localSockets) holdsAnyTTL(proto uint8, src net.IP, sport uint16, dst net.IP, dport uint16) bool {
 	switch proto {
 	case 6:
 		return socketTableHolds(s.tcp, src, sport, dst, dport, false)

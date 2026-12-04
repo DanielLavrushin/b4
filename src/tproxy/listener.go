@@ -101,6 +101,7 @@ type Listener struct {
 	guard      *loopGuard
 	loopWarn   sync.Once
 	ownDials   atomic.Bool
+	seq        uint64
 	ownWarn    sync.Once
 	relayMu    sync.Mutex
 	relays     map[string]int
@@ -901,7 +902,7 @@ func (l *Listener) passOnToSet(client net.Conn, origIP net.IP, origPort int, fro
 	}
 	routerLocal := isRouterClient(clientAddr.IP)
 	name := sni.NormalizeDomain(sniffed.host)
-	peer, via := l.passOnPeer(matcher, peers, name, origIP, uint16(origPort), from.MAC, routerLocal)
+	peer, via := l.passOnPeer(matcher, peers, name, origIP, uint16(origPort), from.MAC, routerLocal, clientAddr.IP)
 	if peer == nil {
 		return rest, false
 	}
@@ -914,8 +915,14 @@ func (l *Listener) passOnToSet(client net.Conn, origIP net.IP, origPort int, fro
 	return nil, true
 }
 
-func (l *Listener) passOnPeer(matcher SetMatcher, peers []*Listener, name string, dst net.IP, dport uint16, srcMAC string, routerLocal bool) (*Listener, string) {
-	applies := func(set *config.SetConfig) bool { return passOnApplies(set, srcMAC, routerLocal) }
+func (l *Listener) passOnPeer(matcher SetMatcher, peers []*Listener, name string, dst net.IP, dport uint16, srcMAC string, routerLocal bool, sources ...net.IP) (*Listener, string) {
+	var clientIP net.IP
+	if len(sources) > 0 {
+		clientIP = sources[0]
+	}
+	applies := func(set *config.SetConfig) bool {
+		return set.MatchesSourceIP(clientIP) && passOnApplies(set, srcMAC, routerLocal)
+	}
 	var peer *Listener
 	_, viaName := matcher.PassOnSet(name, dst, dport, srcMAC, applies, func(set *config.SetConfig, byName bool) bool {
 		peer = l.passOnListener(peers, set, byName)

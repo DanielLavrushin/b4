@@ -245,17 +245,19 @@ func TestTheCapturePriorityIgnoresB4sOwnRules(t *testing.T) {
 const (
 	clientGuardAdd   = "ip rule add fwmark 0x20000000/0x20000000 lookup local priority 87"
 	reinjectGuardAdd = "ip rule add fwmark 0x10000000/0x10000000 lookup local priority 98"
+	queueGuardAdd    = "ip rule add fwmark 0x8000/0x2ffff lookup local priority 90"
 )
 
 func TestWholeDefaultCaptureAddsTheLocalGuardsBeforeItsBypassRules(t *testing.T) {
 	f := stubRules(t, rosRules)
-	r := &routeManager{tunName: "b4tun0", outIface: "eth0", routeTable: 97}
+	r := &routeManager{tunName: "b4tun0", outIface: "eth0", routeTable: 97, mark: 0x8000}
 	if err := r.setupDefaultCapture(""); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ guard, rules string }{
 		{clientGuardAdd, "ip rule add fwmark 0x20000000/0x20000000 lookup "},
 		{reinjectGuardAdd, "ip rule add fwmark 0x10000000/0x10000000 lookup "},
+		{queueGuardAdd, "ip rule add fwmark 0x8000/0x2ffff lookup "},
 	} {
 		guard := f.index(c.guard)
 		if guard < 0 {
@@ -267,7 +269,7 @@ func TestWholeDefaultCaptureAddsTheLocalGuardsBeforeItsBypassRules(t *testing.T)
 			}
 		}
 	}
-	if r.bypassGuardAdded != [2]bool{true, true} {
+	if r.bypassGuardAdded != [3]bool{true, true, true} {
 		t.Error("the guards were added but not recorded, so teardown would leave them")
 	}
 }
@@ -304,9 +306,9 @@ func TestTeardownRemovesTheWholeDefaultLocalGuardsByTheirMarksOnly(t *testing.T)
 	stateFileCandidates = []string{filepath.Join(t.TempDir(), "b4-tun.state")}
 	t.Cleanup(func() { stateFileCandidates = saved })
 	f := stubRules(t, rosRules)
-	r := &routeManager{tunName: "b4tun0", resolvedCapture: "default", routeTable: 97, bypassGuardAdded: [2]bool{true, true}, skipTables: true}
+	r := &routeManager{tunName: "b4tun0", resolvedCapture: "default", routeTable: 97, mark: 0x8000, bypassGuardAdded: [3]bool{true, true, true}, skipTables: true}
 	r.teardown()
-	for _, mark := range []string{"0x20000000/0x20000000", "0x10000000/0x10000000"} {
+	for _, mark := range []string{"0x20000000/0x20000000", "0x10000000/0x10000000", r.queueMarkMatch()} {
 		if f.index("ip rule del fwmark "+mark+" lookup local") < 0 {
 			t.Errorf("teardown left the guard for mark %s; calls: %q", mark, f.calls)
 		}
@@ -316,7 +318,7 @@ func TestTeardownRemovesTheWholeDefaultLocalGuardsByTheirMarksOnly(t *testing.T)
 			t.Errorf("%q could delete the system's local rule", c)
 		}
 	}
-	if r.bypassGuardAdded != [2]bool{} {
+	if r.bypassGuardAdded != [3]bool{} {
 		t.Error("the guards are still recorded after teardown")
 	}
 }
@@ -334,17 +336,17 @@ func TestEachWholeDefaultLocalGuardWarnsOnceAboutItsOwnFailedAdd(t *testing.T) {
 		name    string
 		failing []string
 	}{
-		{"both adds fail", []string{clientGuardAdd, reinjectGuardAdd}},
+		{"every add fails", []string{clientGuardAdd, reinjectGuardAdd, queueGuardAdd}},
 		{"only the client-direction add fails", []string{clientGuardAdd}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			buf := recordTUNLog(t)
 			f := stubRules(t, rosRules)
 			f.fail = func(cmd string) bool { return slices.Contains(c.failing, cmd) }
-			r := &routeManager{tunName: "b4tun0", outIface: "eth0", routeTable: 97}
+			r := &routeManager{tunName: "b4tun0", outIface: "eth0", routeTable: 97, mark: 0x8000}
 			r.ensureBypassGuards()
 			r.ensureBypassGuards()
-			for _, g := range bypassGuards() {
+			for _, g := range r.bypassGuards() {
 				want := 0
 				if slices.Contains(c.failing, strings.Join(localLookupRuleArgs("add", g.mark, g.before-1), " ")) {
 					want = 1
@@ -391,5 +393,87 @@ func TestTheSweepRemovesLeftoverWholeDefaultLocalGuards(t *testing.T) {
 	}, "\n")
 	if got := joinDels(dels); got != want {
 		t.Errorf("sweep deletes\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestWholeDefaultAddsTheQueueMarksUplinkRuleOnlyWithItsMainRule(t *testing.T) {
+	buf := recordTUNLog(t)
+	f := stubRules(t, stockRules)
+	f.fail = func(cmd string) bool { return strings.Contains(cmd, "suppress_prefixlength") }
+	r := &routeManager{tunName: "b4tun0", outIface: "eth0", routeTable: 97, mark: 0x8000}
+	r.ensureQueueBypass()
+	r.ensureQueueBypass()
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, "ip rule add") && strings.HasSuffix(c, "priority 92") {
+			t.Fatalf("%q ran although the rule at 91 was refused, so b4's own packets to the LAN would leave by the uplink; calls:\n%s", c, strings.Join(f.calls, "\n"))
+		}
+	}
+	if r.queueBypassAdded {
+		t.Fatal("the pair is recorded as added although its main rule was refused")
+	}
+	if n := strings.Count(buf.String(), "rejected the rule that keeps b4's own connections"); n != 1 {
+		t.Fatalf("the refused rule was reported %d times over two reconciles, want once; log:\n%s", n, buf.String())
+	}
+}
+
+func TestEachRefusedWholeDefaultRuleWarnsOnceUntilItIsAdded(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		refused  func(cmd string) bool
+		warnings []string
+	}{
+		{
+			"ip refuses suppress_prefixlength",
+			func(cmd string) bool { return strings.Contains(cmd, "suppress_prefixlength") },
+			[]string{
+				"rejected the rule that keeps b4's client-direction packets",
+				"rejected the rule that lets re-injected packets",
+				"rejected the rule that keeps b4's own connections",
+			},
+		},
+		{
+			"the client-direction rule into the uplink table fails",
+			func(cmd string) bool { return cmd == "ip rule add fwmark 0x20000000/0x20000000 lookup 97 priority 89" },
+			[]string{"failed to add the client-direction bypass route rule"},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			buf := recordTUNLog(t)
+			f := stubRules(t, stockRules)
+			refuse := true
+			f.fail = func(cmd string) bool { return refuse && c.refused(cmd) }
+			r := &routeManager{tunName: "b4tun0", resolvedCapture: "default", outIface: "eth0", routeTable: 97, mark: 0x8000}
+			reconcile := func(passes int) {
+				for range passes {
+					r.ensureBypass()
+					r.ensureDefaultCapture()
+				}
+			}
+			expect := func(want int, when string) {
+				t.Helper()
+				for _, w := range c.warnings {
+					if n := strings.Count(buf.String(), w); n != want {
+						t.Errorf("%s: %q was logged %d times, want %d; log:\n%s", when, w, n, want, buf.String())
+					}
+				}
+			}
+			reconcile(3)
+			expect(1, "three reconciles with the rule refused")
+			refuse = false
+			reconcile(1)
+			refuse = true
+			reconcile(2)
+			expect(2, "the rule added once, then refused again")
+		})
+	}
+}
+
+func TestReconcileRestoresTheReinjectRuleBesideTheQueueMarksRule(t *testing.T) {
+	r := &routeManager{tunName: "b4tun0", resolvedCapture: "default", outIface: "eth0", routeTable: 97, mark: 0x8000}
+	show := stockRules + "92:\tfrom all fwmark " + r.queueMarkMatch() + " lookup 97\n"
+	f := stubRules(t, show)
+	r.ensureBypass()
+	if f.index("ip rule add fwmark 0x10000000/0x10000000 lookup 97 priority 100") < 0 {
+		t.Fatalf("the reinject rule at 100 is missing and the queue mark's rule at 92 must not stand in for it; calls:\n%s", strings.Join(f.calls, "\n"))
 	}
 }

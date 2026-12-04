@@ -144,7 +144,7 @@ func TestTheWorkersFollowTheCaptureScope(t *testing.T) {
 		exact      bool
 	}{
 		{"full mode", false, false, true, true},
-		{"firewall setup skipped", true, false, false, false},
+		{"firewall setup skipped", true, false, true, false},
 		{"only this device's own traffic", false, true, false, true},
 		{"firewall setup skipped and only this device's own traffic", true, true, false, false},
 	} {

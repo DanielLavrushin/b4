@@ -36,6 +36,12 @@ void test("mssClampIpScope counts Use collected IPs as an MSS clamp scope, as Go
   }
 });
 
+void test("mssClampIpScope counts listed source IPs as an MSS clamp scope, as Go validation does", () => {
+  assert.equal(mssClampIpScope(targets({ source_ips: ["192.168.88.0/24"] })), true);
+  assert.equal(mssClampIpScope(targets({ source_ips: [" "] })), false);
+  assert.equal(declaresIpTargets(targets({ source_ips: ["192.168.88.0/24"] })), false);
+});
+
 void test("missing target lists count as empty", () => {
   assert.equal(declaresIpTargets(undefined), false);
   assert.equal(declaresIpTargets({}), false);

@@ -6,7 +6,7 @@ description: The data fake packets carry - generating, uploading and checking pa
 
 The **Payloads** tab keeps the files that fake packets can carry instead of a built-in payload, and lists the built-in payloads. A payload is generated from a domain name or uploaded as a file. Payloads also arrive with sets: from an [import](../sets/import.md) of a zapret or byedpi command line that carries fake data, and from a [shared set](../sets/sharing.md). Generating, uploading, regenerating and deleting act on the router at once, without **Save Changes**, and the sets that use the payload follow at once.
 
-![The Your Payloads section with a card for each payload](/img/payloads/20261121100000.png)
+![The Payload Files section with a card for each payload](/img/payloads/20261121100000.png)
 
 ## What a payload is for {#why-payloads-exist}
 
@@ -32,7 +32,7 @@ While **My own Payload File** has no payload picked or its file is missing or em
 
 ## Generate Payload {#generating-a-payload}
 
-The card builds a TLS ClientHello with the name in **Domain** as its server name. Typing a name, such as `youtube.com`, and clicking **Generate** or pressing Enter adds the payload to **Your Payloads**.
+The card builds a TLS ClientHello with the name in **Domain** as its server name. Typing a name, such as `youtube.com`, and clicking **Generate** or pressing Enter adds the payload to **Payload Files**.
 
 The ClientHello is built on the router. No connection is made, and the name is not resolved. A scheme such as `https://`, a path and a port are dropped, and the name is lowercased. An internationalized name is written in its punycode form: `пример.рф` becomes `xn--e1afmkfd.xn--p1ai`. An IP address, or text that is not a host name, is refused.
 
@@ -51,11 +51,11 @@ The card adds a payload from a file of up to 64 KB. b4 checks the chosen file be
 | **Protocol** | **TLS (for TCP fakes)** or **QUIC (for UDP fakes)**. Set from the file when b4 recognizes it |
 | **Upload** | Saves the payload. Available once the check is done and a name is set |
 
-Warnings from the check do not stop an upload. They are the warnings a payload card shows, see [Your Payloads](#management). An empty file and a file over 64 KB cannot be uploaded, and the card says why.
+Warnings from the check do not stop an upload. They are the warnings a payload card shows, see [Payload Files](#management). An empty file and a file over 64 KB cannot be uploaded, and the card says why.
 
 An upload under a name and protocol that already exist asks before it replaces that payload, and names the sets that use it. After **Replace**, those sets send the new file at once.
 
-## Your Payloads {#management}
+## Payload Files {#management}
 
 The section lists the payloads saved on the router. Each card describes one payload:
 

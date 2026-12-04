@@ -16,6 +16,8 @@ interface ManualEntryPanelProps {
   title: string;
   description?: string;
   info?: ReactNode;
+  aiTopic?: string;
+  learnMore?: string;
   inputLabel: string;
   inputHelper: string;
   inputPlaceholder: string;
@@ -25,6 +27,7 @@ interface ManualEntryPanelProps {
   warning?: string;
   notice?: string;
   normalize?: (raw: string) => string[];
+  split?: (value: string) => string[];
   validate?: (entry: string) => string | null;
   highlight?: (item: string) => boolean;
   getItemLabel?: (item: string) => ReactNode;
@@ -37,6 +40,8 @@ export const ManualEntryPanel = ({
   title,
   description,
   info,
+  aiTopic,
+  learnMore,
   inputLabel,
   inputHelper,
   inputPlaceholder,
@@ -46,6 +51,7 @@ export const ManualEntryPanel = ({
   warning,
   notice,
   normalize,
+  split = (value) => value.split(/[\s,|]+/).filter(Boolean),
   validate,
   highlight,
   getItemLabel,
@@ -71,7 +77,7 @@ export const ManualEntryPanel = ({
     const next = [...items];
     const rejected: string[] = [];
     let problem = "";
-    for (const raw of value.split(/[\s,|]+/).filter(Boolean)) {
+    for (const raw of split(value)) {
       const expanded = normalize ? normalize(raw) : [raw.trim()];
       const error = validate
         ? expanded.map(validate).find((message) => message)
@@ -107,7 +113,7 @@ export const ManualEntryPanel = ({
         }}
       >
         {icon} {title}
-        <B4Help label={title} info={info} />
+        <B4Help label={title} info={info} aiTopic={aiTopic} learnMore={learnMore} />
       </Typography>
       {description && (
         <Typography

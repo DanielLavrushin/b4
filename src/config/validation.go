@@ -260,6 +260,9 @@ func (s *SetConfig) defaultEmptyModes() {
 
 func (c *Config) Validate() error {
 	v := &validator{}
+	for setIdx, set := range c.Sets {
+		normalizeSourceIPs(v, setIdx, set)
+	}
 	c.System.WebServer.IsEnabled = c.System.WebServer.Port > 0 && c.System.WebServer.Port <= 65535
 	c.releaseTelegramBridgeReservations()
 	c.sanitizeTrustedDNSServer()
@@ -558,7 +561,7 @@ func (c *Config) Validate() error {
 				set.MSSClamp.Size = 1460
 			}
 			hasIPScope := len(set.Targets.IPs) > 0 || len(set.Targets.GeoIpCategories) > 0 || len(set.Targets.ASNs) > 0 || set.Targets.UseCollectedIPs
-			hasMACScope := len(set.Targets.SourceDevices) > 0 && !set.Targets.SourceDevicesExclude
+			hasMACScope := set.HasSourceIPs() || len(set.Targets.SourceDevices) > 0 && !set.Targets.SourceDevicesExclude
 			if !hasIPScope && !hasMACScope {
 				v.addf(fmt.Sprintf("sets[%d].mss_clamp", setIdx), "mss_clamp_scope_required",
 					map[string]any{"set": set.Name},
@@ -1049,7 +1052,7 @@ func (s *SetConfig) watchdogStructuralBlocker() string {
 	switch {
 	case s.Routing.Enabled:
 		return WatchdogBlockedRouted
-	case len(s.Targets.SourceDevices) > 0 && !s.Targets.SourceDevicesExclude:
+	case s.HasSourceIPs() || len(s.Targets.SourceDevices) > 0 && !s.Targets.SourceDevicesExclude:
 		return WatchdogBlockedDevices
 	}
 	return ""
@@ -1068,7 +1071,7 @@ func WatchdogBlockerText(blocker string) string {
 	case WatchdogBlockedNoURLs:
 		return "the set has no discovery URLs to check"
 	case WatchdogBlockedDevices:
-		return "the set applies only to listed devices, and the router's own check carries no device address, so it never matches the set"
+		return "the set is limited to source devices or IP addresses, so the router cannot check it on behalf of those clients"
 	case WatchdogBlockedIPOnly:
 		return "the set lists no domains or geosite categories, only IP addresses, GeoIP categories or ASNs, and the watchdog confirms which set handles a URL by its host name, so it can never confirm this one"
 	}

@@ -105,12 +105,12 @@ packet processing and through every set that carries the router's own traffic.
 | Packet processing, nftables (`inet b4_mangle`) | `b4_chain`, the rules for outgoing ports, returns it when its mark reads as b4's own (see [The queue mark](#the-queue-mark)), its bits under `0x27fff` equal `0x24bab` or the mark of a proxy set, its mark holds bit `0x1000000`, a bit under `0x27fff` and no bit outside `0x1027fff`, as a packet of the router's own that a proxy set marked does, it matches `0x240000/0x8efd8000`, or it leaves by `lo` with any bit under `0x27fff`, as a connection the router opens does on its way to the listener of a proxy set or of Telegram over WebSocket, and during a Discovery run when its mark is exactly the flow or injected mark. `postrouting` jumps to `b4_chain`, or, when [device filtering](../settings/core.md#device-filtering) selects devices, `forward` for their packets and `output` for the router's own. `output` accepts a packet with every bit of the queue mark, above that jump. Below its returns, `b4_chain` drops UDP whose addresses and ports are in the set `b4_udp_drop4` or `b4_udp_drop6`, the QUIC connections a set drops, rejects or blocks; see [Packet capture](../internals/capture.md#dropped-quic-connections). `prerouting`, with the rules for DNS answers and other replies, tests no packet mark. It skips a reply that reaches a socket on the router when its connection mark has every bit of the queue mark, and, while no enabled set uses an incoming mode or **Collect detected IPs**, the TCP packets without SYN or RST of connections whose connection mark has bit `0x2000000` and none of the queue mark's bits. `raw_prerouting` and `raw_output`, which queue DNS queries at priority -300, ahead of conntrack, return a packet whose mark reads as b4's own, and during a Discovery run one whose mark is exactly the flow or injected mark; `raw_output` also returns one that leaves through `lo`. While they queue DNS queries, `b4_chain` returns UDP to port 53. The MSS clamp rules come first in `prerouting`, `output` and `forward`, apart from the rules a Discovery run adds above them |
 | Packet processing, iptables (`B4`, `B4_PREROUTING`) | `B4`, the rules for outgoing ports, first returns a packet whose mark reads as b4's own, as `b4_chain` does on nftables. The jumps to `B4` come from mangle `POSTROUTING`, or, when [device filtering](../settings/core.md#device-filtering) selects devices, from mangle `FORWARD` for their packets and from mangle `OUTPUT` for the router's own. Mangle `OUTPUT` accepts a packet the router sends with every bit of the queue mark, above that jump. `B4` also returns a packet whose bits under `0x27fff` equal `0x24bab` or the mark of a proxy set, whose mark holds bit `0x1000000`, a bit under `0x27fff` and no bit outside `0x1027fff`, whose mark matches `0x240000/0x8efd8000`, or that leaves by `lo` with any bit under `0x27fff`, and during a Discovery run one whose mark is exactly the flow or injected mark. `B4_PREROUTING` and the rules for DNS answers test no packet mark; with the connmark module, `B4_PREROUTING` skips the same packets as `prerouting` on nftables. DNS queries are queued from `B4_RAW` in the raw table, which raw `PREROUTING` and `OUTPUT` jump to for UDP to port 53 and which returns a packet whose mark reads as b4's own, and during a Discovery run one whose mark is exactly the flow or injected mark; while it queues them, `B4` returns UDP to port 53. On KeeneticOS, where b4 never uses `B4_RAW`, and on a kernel before 4.18 (4.14 before 4.14.173) whose raw table cannot queue packets, DNS queries are copied instead: mangle `INPUT` and `FORWARD` jump at their top to `B4_DNSCOPY` for UDP to port 53, and mangle `OUTPUT` for such UDP that does not leave through `lo`. `B4_DNSCOPY` returns a packet whose mark reads as b4's own and copies every other one to NFLOG group `queue.start_num`, 537 by default, with the prefix `b4dns`, and b4 ignores a copy from mangle `OUTPUT` whose mark has every bit of the queue mark; while it copies them, `B4` returns UDP to port 53 as well, and, as with `B4_RAW`, the rules for DNS answers skip UDP to port 53. When b4 can neither queue DNS queries from the raw table nor copy them, the rules for DNS queries sit in `B4_PREROUTING` and mangle `OUTPUT` instead and test no packet mark |
 | The queue itself, both backends | b4 releases a packet unchanged when its mark matches `0x240000/0x8efd8000`, has `0x24bab` under `0x27fff`, or has every bit of the queue mark with the rest made only of bits of `0x27fff`, `0x2000000` and `0x4040000`, and is not exactly one of Discovery's two marks. On kernels 3.14 and later it also releases a packet that a socket on the router sent with every bit of the queue mark, unless the mark is exactly one of Discovery's two marks. A TCP packet to port 443 whose mark lacks bit `0x40000` is released unchanged when the set its address matches has **Reuse WSSIZE connection** in effect, counts as diverted and its **IP Version Filter** allows the packet's address family; see [Reuse WSSIZE connection](#reuse-wssize-connection). A packet that leaves through a tunnel gets no strategy either, and neither does one that another service's mark sends by another route than the packets b4 injects would take. With legacy iptables that check covers every mark, as long as no other service on the router keeps nftables tables and **Skip IPTables/NFTables Setup** is off. Otherwise it covers only marks with every bit of the queue mark; see [Packets that leave by another route](../internals/capture.md#tunnel-egress) |
-| Routing sets other than block sets, packets entering the router (`b4r_*_pre`), including the router's own packets a proxy set loops through `lo` | Its mark has every bit of the queue mark or bit `0x40000`, or its bits under `0x27fff` are not zero and, in a proxy set's chain, differ from that set's own mark. In a set with **Use collected IPs**, also a packet to a collected address whose connection is not new and whose connection mark does not carry the set's mark under `0x27fff`, unless, in a proxy set's chain, it is a TCP packet of a connection a transparent socket already holds; see [Collected addresses](#collected-addresses) |
-| Routing sets, the router's own packets (`b4r_*_out`) | Its mark has bit `0x40000` or any bit under `0x27fff`. A packet with every bit of the queue mark is left alone as well, after a set routed through an interface has given it the set's mark when its destination is in the set; a set that leaves the router's own traffic alone and lists its devices only by IP address does this only for packets from those addresses. The IPv4 ICMP redirects that a set with a gateway drops, as [sets routed through an interface](#sets-routed-through-an-interface) describes, are dropped whatever their mark. In a set with **Use collected IPs**, a packet to a collected address is left alone as well when its connection is not new and its connection mark does not carry the set's mark under `0x27fff` |
-| QUIC refusal of a proxy set with **Route UDP through upstream** off or **Block QUIC (force TCP)** on, for forwarded packets (`b4r_*_q`) and the router's own (`b4r_*_qo`) | Its mark has every bit of the queue mark, or bit `0x40000`; in `b4r_*_q` also when it comes from a device outside the set's source devices |
-| Block sets | They test no mark, only the destination and, when the set has them, its source interfaces and source devices. A set with **Use collected IPs** lets a packet to a collected address pass when its connection is not new |
+| Routing sets other than block sets, packets entering the router (`b4r_*_pre`), including the router's own packets a proxy set loops through `lo` | Its mark has every bit of the queue mark or bit `0x40000`, or its bits under `0x27fff` are not zero and, in a proxy set's chain, differ from that set's own mark. In a set with **Use collected IPs**, also a packet to a collected address whose connection is not new and whose connection mark does not carry the set's mark under `0x27fff`, unless, in a proxy set's chain, it is a TCP packet of a connection a transparent socket already holds; see [Collected addresses](#collected-addresses). In a set limited to source IP addresses, also a packet from an address outside them; see [Source IP addresses](#source-ip-guards) |
+| Routing sets, the router's own packets (`b4r_*_out`) | Its mark has bit `0x40000` or any bit under `0x27fff`. A packet with every bit of the queue mark is left alone as well, after a set routed through an interface has given it the set's mark when its destination is in the set; a set that leaves the router's own traffic alone and lists its devices only by IP address does this only for packets from those addresses. The IPv4 ICMP redirects that a set with a gateway drops, as [sets routed through an interface](#sets-routed-through-an-interface) describes, are dropped whatever their mark. In a set with **Use collected IPs**, a packet to a collected address is left alone as well when its connection is not new and its connection mark does not carry the set's mark under `0x27fff`. In a set limited to source IP addresses, so is a packet from an address outside them |
+| QUIC refusal of a proxy set with **Route UDP through upstream** off or **Block QUIC (force TCP)** on, for forwarded packets (`b4r_*_q`) and the router's own (`b4r_*_qo`) | Its mark has every bit of the queue mark, or bit `0x40000`; in `b4r_*_q` also when it comes from a device outside the set's source devices or from an address outside its source IP addresses |
+| Block sets | They test no mark, only the destination and, when the set has them, its source interfaces, source devices and source IP addresses. A set with **Use collected IPs** lets a packet to a collected address pass when its connection is not new |
 | TUN capture (`B4_TUN`) | Its mark has every bit of the queue mark or bit `0x20000000`, matches `0x240000/0x8efd8000`, has `0x24bab` as its bits under `0x27fff`, or is exactly Discovery's flow mark, or its injected mark with or without `0x10000000`, when that mark lacks a bit of the queue mark; on iptables also when its destination is in a routing set other than a block set, unless its mark is `0x4040000` under `0x8efd8000`. b4's own connections with `0x40000` or `0x4040000` are captured like any other, and those of the **Telegram set** also when a routing set holds their destination. A packet to a network in which the router has an IPv4 address of its own is left alone as well, unless it is UDP DNS or a TCP reset the chain captures; while b4 captures only the router's own connections, such a packet is always left alone, except a UDP DNS query to the uplink gateway |
-| TUN on the whole default route | Only packets with bit `0x10000000`, and with bit `0x20000000` when `ip` accepts `suppress_prefixlength`, leave by b4's rules; every other packet that follows the default route enters `b4tun0`. During a Discovery run, packets whose mark is exactly the flow or injected mark follow Discovery's rules at priorities 80-83 instead, see [Discovery](#discovery-tun) |
+| TUN on the whole default route | Only packets with bit `0x10000000`, and, when `ip` accepts `suppress_prefixlength`, packets with bit `0x20000000` and packets whose bits under `0x2ffff` equal the queue mark (`0x8000/0x2ffff` by default), leave by b4's rules; every other packet that follows the default route enters `b4tun0`. During a Discovery run, packets whose mark is exactly the flow or injected mark follow Discovery's rules at priorities 80-83 instead, see [Discovery](#discovery-tun) |
 | **NAT Masquerade** (`b4_masq`, `B4_MASQ`) | Its mark has bit `0x20000000`. On iptables that `RETURN` sits at the top of nat `POSTROUTING`, so such a packet skips every later rule there, other services' included |
 | **Set DSCP** and the sets' own DSCP values (`B4_DSCP`, `inet b4_dscp`) | Its mark has bit `0x20000000`, it leaves through `lo`, or it travels in the reply direction of its connection. On iptables the jump to `B4_DSCP` sits at the top of mangle `POSTROUTING`; on nftables `inet b4_dscp` runs in postrouting at priority 150. The sets' values are written in the same chain or table, after the **Set DSCP** value, by rules that choose the value by the destination address alone |
 | DNS over TCP redirect | Its mark has every bit of the queue mark |
@@ -150,7 +150,8 @@ its probes; in TUN mode they carry the injected mark with `0x10000000` added, an
 the probes `0x20000000` alone. The DNS queries b4 sends for clients and for its sets carry
 the queue mark too; its lookups through the router's own resolver carry no mark. Every rule
 below tests all bits of the queue mark at once, so the bits b4 adds on the same packet do not
-hide it. The rule that writes the connection mark for the router's own packets also wants bits
+hide it. The rules of TUN on the whole default route also test the bits under `0x27fff`, so
+there the mark of a set routed through an interface hides it on purpose. The rule that writes the connection mark for the router's own packets also wants bits
 `0x2000000` and `0x20000000` clear, so neither a packet b4 sends toward a device nor one it
 sends into a device's connection marks that connection as one of b4's own. A second rule
 writes bit `0x2000000` for the latter, see
@@ -167,6 +168,7 @@ that has bit `0x2000000` or `0x20000000` itself, the rules do not tell such pack
 | Routing sets other than block sets | `meta mark & 0x8000 == 0x8000 return` | `-m mark --mark 0x8000/0x8000 -j RETURN` |
 | Sets routed through an interface, router's own packets | `meta mark & 0x8000 == 0x8000 ip daddr @<set> meta mark set ...` | `-m mark --mark 0x8000/0x8000 -m set --match-set <set> dst -j MARK --set-xmark <mark>/0x27fff` |
 | DNS over TCP redirect, while it is on | `meta mark & 0x8000 == 0x8000 return` | `B4_DNSTCP`: `-m mark --mark 0x8000/0x8000 -j RETURN` |
+| TUN on the whole default route | - | `ip rule`: `fwmark 0x8000/0x2ffff` at priorities 90 to 92, see the routing rules below |
 | TUN capture | - | `B4_TUN`: `-m mark --mark 0x8000/0x8000 -j RETURN`, written with `iptables` on both backends; when a Discovery mark lacks a bit of the queue mark, also `-m mark --mark <flow mark>/0xffffffff -j RETURN` or `-m mark --mark <injected mark>/0xefffffff -j RETURN` |
 
 In the queue chains `b4_chain` and `B4` and in the rules that queue or copy DNS queries, a
@@ -339,7 +341,9 @@ this order:
 4. Marks new connections to the set's destinations and saves the mark with the claim.
 
 A set with **Use collected IPs** has one more return between steps 3 and 4; see
-[Collected addresses](#collected-addresses).
+[Collected addresses](#collected-addresses). A set limited to source IP addresses has one
+more return right after step 1, for packets from addresses outside them; see
+[Source IP addresses](#source-ip-guards).
 
 With an IPv4 [gateway](../internals/routing.md#gateway) that b4 uses, on an output interface
 of the Ethernet type (Ethernet, bridge, VLAN, Wi-Fi, TAP), step 2 is narrower. The set first
@@ -360,7 +364,8 @@ set; a set limited to source devices that are all given by IP address does this 
 packets from those addresses. With the narrower step 2, `b4r_<set>_out` drops the IPv4 ICMP
 redirects that leave through the output interface, whatever their mark and whether or not
 the set carries the router's own traffic. That drop is its first rule, or, in a set with
-**Use collected IPs**, the first rule below the collected returns. With
+**Use collected IPs**, the first rule below the collected returns; the returns of a set
+limited to source IP addresses come right after it. With
 `net.ipv4.fwmark_reflect` set to `1`, the kernel gives a redirect the mark of the packet that
 caused it. Masquerade matches the set's mark and the output interface; with an egress IP
 present on the interface, SNAT to that address takes its place and also requires the
@@ -400,7 +405,7 @@ port.
 | Listener port | `13000 + mark % 50000` |
 | Rule, priority 3 | `fwmark <mark>/0x27fff lookup 252`, for IPv4, and for IPv6 when **Enable IPv6 Support** is on; table 252 holds `local default dev lo` and is shared by every proxy set. When 252 belongs to another service, b4 takes 251, 250, then 300-399 |
 | Rule, priority 2 | `fwmark <mark>/0x1027fff iif lo lookup main`, IPv4 |
-| Router's own packets | `<mark> + 0x1000000`, TCP in the original direction; none for a set limited to source devices or source interfaces |
+| Router's own packets | `<mark> + 0x1000000`, TCP in the original direction; none for a set limited to source devices, source interfaces or source IP addresses |
 
 `b4r_<set>_pre` returns packets that carry the queue mark, bit `0x40000`, or bits under
 `0x27fff` other than the set's own mark, and packets to local, broadcast, multicast and IPv6
@@ -412,19 +417,19 @@ with **Use collected IPs**, the [collected rules](#collected-addresses) sit betw
 accept and TPROXY. When the set refuses QUIC, with **Route UDP through upstream** off or
 **Block QUIC (force TCP)** on, the chain accepts its UDP to port 443 instead, so no later
 set's chain takes it and the QUIC refusal rejects it; on iptables that accept also skips
-every later rule in mangle `PREROUTING`. Source devices limit this chain as they do for
-[sets routed through an interface](#sets-routed-through-an-interface). iptables writes the
+every later rule in mangle `PREROUTING`. Source devices and source IP addresses limit this
+chain as they do for [sets routed through an interface](#sets-routed-through-an-interface). iptables writes the
 mark under the mask `0x1027fff`; nftables writes the whole mark.
 
 A set that routes [UDP by port](../sets/routing.md#udp-by-port) has no destinations. After
 the same returns, its `b4r_<set>_pre` hands UDP to the set's ports to TPROXY with the set's
 mark, only in a connection's original direction, and for a set limited to source interfaces
 only when the packet arrives on them. The chain takes no TCP, and the set has no QUIC
-refusal. b4 installs the rule only for a set limited to source interfaces or to included
-source devices.
+refusal. b4 installs the rule only for a set limited to source interfaces, to included
+source devices or to source IP addresses, whose returns come before it.
 
 The router's own connections reach a proxy set by a loop, unless the set is limited to
-source devices or source interfaces. `b4r_<set>_out` marks their TCP packets in the original
+source devices, source interfaces or source IP addresses. `b4r_<set>_out` marks their TCP packets in the original
 direction with the set's mark plus bit `0x1000000`, the priority 3 rule sends them to `lo`,
 and they come back through prerouting, where TPROXY takes them. Once new connections to the
 set's destinations exceed 200 per second (burst 400), `b4r_<set>_out` leaves the first
@@ -579,6 +584,30 @@ route. b4's check of whether the router keeps the connection mark, `.conntrack-m
 not count the tags as claims of a set routed through an interface. No mark bit is reserved
 for collected addresses.
 
+## Source IP addresses {#source-ip-guards}
+
+For a set limited to [source IP addresses](../sets/targets.md#source-ips), b4 keeps the
+allowed addresses of each address family in a set of its own, `b4r_<set>_s4` for IPv4 and
+`b4r_<set>_s6` for IPv6: an nftables set in `inet b4_route`, or an ipset of type `hash:net`
+whose entries never expire. Each chain of the set other than `b4r_<set>_nat` returns, with one
+rule per address family, the packets whose source address is not in that family's set:
+`b4r_<set>_pre` and the QUIC refusal `b4r_<set>_q` right after their returns on marks,
+`b4r_<set>_out` right after its drop of ICMP redirects, and the chain of a block set at its
+top. In an enabled address family with no allowed address, the rule returns every packet of
+that family. The rules test no mark and add no mark bit and no ip rule.
+
+| Backend | Rule per address family |
+| --- | --- |
+| nftables | `ip saddr != @b4r_<set>_s4 return` and `ip6 saddr != @b4r_<set>_s6 return`; `meta nfproto ipv4 return` or `meta nfproto ipv6 return` for a family with no allowed address |
+| iptables | `-m set ! --match-set b4r_<set>_s4 src -j RETURN` in iptables and the same with `b4r_<set>_s6` in ip6tables; `-j RETURN` for a family with no allowed address. A family whose iptables command is missing gets no rule |
+
+When the list changes, b4 replaces the contents of an nftables set in one transaction, and
+adds the new entries of an ipset before it removes the old ones, so the allowed clients keep
+their route meanwhile. The set of a family that loses its last address is removed once the
+rebuilt chains no longer use it. The firewall monitor checks every one of these chains for its
+rule per address family; when one is missing, b4 rebuilds the rules of every set, as it does
+for any other missing rule.
+
 ## Connections b4 opens itself
 
 b4 opens these connections with `0x40000`: to the upstream of a proxy set and the direct
@@ -654,10 +683,12 @@ carry no mark, and a service that exempts b4 by its marks still sees them as ord
 router traffic.
 
 In TUN mode, when the default route itself points at `b4tun0`, the router's own packets with
-the queue mark, `0x40000`, `0x240000` or `0x4040000` enter `b4tun0` like any other whenever
-they follow the default route. b4 reads them there without their mark, so neither the queue
-mark nor `0x240000` takes them out of packet processing; in TUN mode they do so only with
-port capture, where `B4_TUN` returns such packets. The connections of a **Telegram set**
+`0x40000`, `0x240000` or `0x4040000` enter `b4tun0` like any other whenever they follow the
+default route. b4 reads them there without their mark, so `0x240000` does not take them out
+of packet processing; in TUN mode it does so only with port capture, where `B4_TUN` returns
+such packets. Packets with the queue mark leave by rules 91 and 92 instead, except those that
+a set routed through an interface marked, which follow that set's rule, and except where `ip`
+refuses `suppress_prefixlength`, where they enter `b4tun0` too. The connections of a **Telegram set**
 without routing get that set there as well, by the local port and destination b4 recorded
 for them; see [TUN mode](#tun-mode). During a Discovery run, packets with exactly
 the flow or injected mark take rules of their own instead, see [Discovery](#discovery-tun).
@@ -683,14 +714,20 @@ connections it keeps port capture, and `B4_TUN` marks every packet of the connec
 capture ports; otherwise b4 points the default route itself at `b4tun0` instead. No setting
 selects either mode. With the default route at `b4tun0`, b4's own packets leave through
 rules 88 and 89
-(`0x20000000`) and 99 and 100 (`0x10000000`): the first of each pair looks in `main`
-without its default route, the second in the uplink table, which holds the uplink's default
-route and is chosen from 97 down to 62 in the same way, or is `queue.tun.route_table`
-itself. Rules 88, 89 and 99 need an `ip` that accepts `suppress_prefixlength`; without it
-only rule 100 is added, together with the rules at 87 and 98 below where they are needed.
+(`0x20000000`), 91 and 92 (the queue mark, which the connections b4 opens itself carry, such
+as its DNS queries to a set's resolvers) and 99 and 100 (`0x10000000`): the first of each
+pair looks in `main` without its default route, the second in the uplink table, which holds
+the uplink's default route and is chosen from 97 down to 62 in the same way, or is
+`queue.tun.route_table` itself. Rules 88, 89, 91, 92 and 99 need an `ip` that accepts
+`suppress_prefixlength`; without it only rule 100 is added, together with the rules at 87, 90
+and 98 below where they are needed.
 When no rule looks up the `local` table for every packet ahead of rule 88, as in RouterOS
-containers, b4 adds `fwmark 0x20000000/0x20000000 lookup local` at 87, and when none does
-ahead of rule 99, `fwmark 0x10000000/0x10000000 lookup local` at 98. Packets b4 sends to the
+containers, b4 adds `fwmark 0x20000000/0x20000000 lookup local` at 87, when none does ahead
+of rule 91, `fwmark 0x8000/0x2ffff lookup local` at 90, and when none does ahead
+of rule 99, `fwmark 0x10000000/0x10000000 lookup local` at 98. Rules 90 to 92 test the queue
+mark together with the bits under `0x27fff` (`0x8000/0x2ffff` with the default queue mark),
+so b4's own packets that a set routed through an interface marked keep that set's route and
+its kill switch. Packets b4 sends to the
 router's own addresses and to `127.0.0.1`, such as the answers to its own DNS queries, are
 then delivered on the router instead of leaving by the uplink.
 
@@ -793,6 +830,8 @@ removed when the TUN engine next starts, before its own rules.
 | 82, 83 | `fwmark <injected mark>/0xffffffff` | `main` without its default route, then the uplink table | A Discovery run in TUN mode on the whole default route, IPv4 |
 | 87 | `fwmark 0x20000000/0x20000000` | `local` | TUN mode on the whole default route, IPv4, when no rule looks up `local` for every packet ahead of priority 88 |
 | 88, 89 | `fwmark 0x20000000/0x20000000` | `main` without its default route, then the uplink table: 97 down to 62, or `queue.tun.route_table` | TUN mode on the whole default route, IPv4 |
+| 90 | `fwmark 0x8000/0x2ffff` with the default queue mark | `local` | TUN mode on the whole default route, IPv4, when no rule looks up `local` for every packet ahead of priority 91 |
+| 91, 92 | `fwmark 0x8000/0x2ffff` with the default queue mark | The same | TUN mode on the whole default route, IPv4 |
 | 98 | `fwmark 0x10000000/0x10000000` | `local` | TUN mode on the whole default route, IPv4, when no rule looks up `local` for every packet ahead of priority 99 |
 | 99, 100 | `fwmark 0x10000000/0x10000000` | The same | TUN mode on the whole default route, IPv4 |
 | 10000 + table | `fwmark <mark>/0x27fff` | 100-249, or the pinned `routing.table` | Sets routed through an interface |
