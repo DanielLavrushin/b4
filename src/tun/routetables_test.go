@@ -140,6 +140,9 @@ func TestPlanTunRuleSweep(t *testing.T) {
 		"10:\tnot from all fwmark 0x40000000/0x40000000 lookup 50",
 		"88:\tfrom all fwmark 0x20000000/0x20000000 lookup main suppress_prefixlength 0",
 		"89:\tfrom all fwmark 0x20000000/0x20000000 lookup 9999",
+		"90:\tfrom all fwmark 0x8000/0x2ffff lookup local",
+		"91:\tfrom all fwmark 0x8000/0x2ffff lookup main suppress_prefixlength 0",
+		"92:\tfrom all fwmark 0x8000/0x2ffff lookup 96",
 		"99:\tfrom all fwmark 0x10000000/0x10000000 lookup main suppress_prefixlength 0",
 		"99:\tfrom all fwmark 0x10000000/0x10000000 lookup main",
 		"100:\tfrom all fwmark 0x10000000/0x10000000 lookup 9999",
@@ -161,6 +164,9 @@ func TestPlanTunRuleSweep(t *testing.T) {
 		"ip rule del priority 10 fwmark 0x40000000/0x40000000 lookup 96",
 		"ip rule del priority 88 fwmark 0x20000000/0x20000000 lookup main",
 		"ip rule del priority 89 fwmark 0x20000000/0x20000000 lookup 9999",
+		"ip rule del priority 90 fwmark 0x8000/0x2ffff lookup local",
+		"ip rule del priority 91 fwmark 0x8000/0x2ffff lookup main",
+		"ip rule del priority 92 fwmark 0x8000/0x2ffff lookup 96",
 		"ip rule del priority 99 fwmark 0x10000000/0x10000000 lookup main",
 		"ip rule del priority 100 fwmark 0x10000000/0x10000000 lookup 9999",
 		"ip rule del priority 100 fwmark 0x8000 lookup 9999",
@@ -214,5 +220,41 @@ func TestRoutingErrorHints(t *testing.T) {
 	other := errors.New("exit status 2 (RTNETLINK answers: Operation not supported)")
 	if got := routingError("ip rule add", 96, other); !errors.Is(got, other) || strings.Contains(got.Error(), "busybox") {
 		t.Errorf("unrelated failures must pass through without a busybox hint, got %q", got)
+	}
+}
+
+func TestPlanTunRuleSweepRemovesTheQueueMarkRulesOfAnEarlierMark(t *testing.T) {
+	earlier := &routeManager{mark: 0x8000}
+	out := strings.Join([]string{
+		"90:\tfrom all fwmark " + earlier.queueMarkMatch() + " lookup local",
+		"91:\tfrom all fwmark " + earlier.queueMarkMatch() + " lookup main suppress_prefixlength 0",
+		"92:\tfrom all fwmark " + earlier.queueMarkMatch() + " lookup 97",
+		"92:\tfrom all fwmark 0x5/0x5 lookup 97",
+		"32766:\tfrom all lookup main",
+	}, "\n")
+	dels, _ := planTunRuleSweep(out, ownedTunTables(0), 0x10000)
+	if len(dels) != 3 {
+		t.Fatalf("after queue.mark changed, the rules left by a killed run with the earlier mark must still be swept, and a foreign rule at 92 kept; deletes:\n%s", joinDels(dels))
+	}
+}
+
+func TestPlanTunRuleSweepRemovesTheQueueMarkRuleOnAConfiguredTable(t *testing.T) {
+	out := "91:\tfrom all fwmark 0x8000/0x2ffff lookup main suppress_prefixlength 0\n92:\tfrom all fwmark 0x8000/0x2ffff lookup 200\n"
+	dels, flush := planTunRuleSweep(out, ownedTunTables(200), 0x8000)
+	want := "ip rule del priority 91 fwmark 0x8000/0x2ffff lookup main\nip rule del priority 92 fwmark 0x8000/0x2ffff lookup 200"
+	if got := joinDels(dels); got != want || strings.Join(flush, ",") != "200" {
+		t.Fatalf("a crashed run's queue-mark rule on queue.tun.route_table must be swept with its table, or the next start finds the table looked up by a rule it does not know; deletes:\n%s\nflush %v", got, flush)
+	}
+}
+
+func TestPlanTunRuleSweepKeepsForeignRulesThatOnlyLookLikeTheQueueMarks(t *testing.T) {
+	out := strings.Join([]string{
+		"90:\tfrom all fwmark 0x5/0x27fff lookup local",
+		"91:\tfrom all fwmark 0x5/0x27fff lookup main suppress_prefixlength 0",
+		"92:\tfrom all fwmark 0x5/0x27fff lookup 120",
+		"92:\tfrom all fwmark 0x1000005/0x1027fff lookup 121",
+	}, "\n")
+	if dels, flush := planTunRuleSweep(out, ownedTunTables(0), 0x8000); len(dels) != 0 || len(flush) != 0 {
+		t.Fatalf("no queue mark can consist of per-set and proxy bits alone, so these rules are not b4's; deletes:\n%s\nflush %v", joinDels(dels), flush)
 	}
 }

@@ -1,6 +1,7 @@
 package tables
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -314,30 +315,31 @@ func TestCleanupFlushesATableOnlyWhenNobodyElseUsesIt(t *testing.T) {
 	origCache := routeRuleCache
 	t.Cleanup(func() { routeRuleCache = origCache })
 
-	leaving := routeState{mode: config.RoutingModeInterface, mark: 0x1111, table: 120, iface: "wg0"}
-	pinned := routeState{mode: config.RoutingModeInterface, mark: 0x2222, table: 120, iface: "wg0"}
+	leaving := routeState{mode: config.RoutingModeInterface, mark: 0x1111, table: 120, iface: "wg0", ipv4: true}
+	pinned := routeState{mode: config.RoutingModeInterface, mark: 0x2222, table: 120, iface: "wg0", ipv4: true}
 
 	routeRuleCache = map[string]routeState{"a": leaving, "b": pinned}
 	if routeMarkShareCount(leaving.mark) != 1 {
 		t.Error("the ip rule is keyed on the mark, so only a set with the same mark keeps it alive")
 	}
-	if routeTableShareCount(leaving.table) != 2 {
+	if v4, _ := routeTableFamilyUsers(leaving.table); v4 != 2 {
 		t.Error("two sets pinned to one table both live in it, whatever marks they carry")
 	}
 
 	routeRuleCache = map[string]routeState{"a": leaving}
-	if routeTableShareCount(leaving.table) != 1 {
+	if v4, _ := routeTableFamilyUsers(leaving.table); v4 != 1 {
 		t.Error("with the last user gone the table can be flushed")
 	}
 }
 
 func TestCleanupTakesBackOnlyTheRoutesB4Added(t *testing.T) {
 	var cmds []string
-	prev := runLogged
+	prev, prevProto := runLogged, routeIPSupportsProto
 	runLogged = func(op string, args ...string) bool { cmds = append(cmds, strings.Join(args, " ")); return true }
-	t.Cleanup(func() { runLogged = prev })
+	routeIPSupportsProto = func() bool { return false }
+	t.Cleanup(func() { runLogged, routeIPSupportsProto = prev, prevProto })
 
-	routeDeleteOwnRoutes("wg0", "137")
+	routeDeleteOwnRoutes("wg0", "137", true, true)
 
 	joined := strings.Join(cmds, "\n")
 	if strings.Contains(joined, "route flush table") {
@@ -345,11 +347,165 @@ func TestCleanupTakesBackOnlyTheRoutesB4Added(t *testing.T) {
 	}
 	for _, want := range []string{
 		"ip route del default dev wg0 table 137",
-		"ip -6 route del default dev wg0 table 137",
+		"ip -6 route del default dev wg0 metric 1024 table 137",
 		"ip route del blackhole default metric 4096 table 137",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing %q, so b4 leaves its own route behind: %s", want, joined)
 		}
+	}
+	if strings.Contains(joined, "ip -6 route del default dev wg0 table 137") {
+		t.Errorf("an IPv6 delete without a metric takes the lowest-metric default through the device, another service's when it sits below b4's 1024: %s", joined)
+	}
+}
+
+func TestCleanupTakesBackOnlyTaggedDefaultsWhereB4Tags(t *testing.T) {
+	var cmds []string
+	prev, prevProto := runLogged, routeIPSupportsProto
+	runLogged = func(op string, args ...string) bool { cmds = append(cmds, strings.Join(args, " ")); return true }
+	routeIPSupportsProto = func() bool { return true }
+	t.Cleanup(func() { runLogged, routeIPSupportsProto = prev, prevProto })
+
+	routeDeleteOwnRoutes("wg0", "137", true, true)
+
+	joined := strings.Join(cmds, "\n")
+	for _, want := range []string{
+		"ip route del default dev wg0 proto " + routeProtoID + " table 137",
+		"ip -6 route del default dev wg0 metric 1024 proto " + routeProtoID + " table 137",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q: once b4's own default is gone, a delete without proto takes another service's default through the device at any metric: %s", want, joined)
+		}
+	}
+}
+
+func captureRouteCleanup(t *testing.T) *[]string {
+	t.Helper()
+	familyResetGlobals(t)
+	stubBinaries(t, "ip")
+	prevRun, prevProto := run, routeIPSupportsProto
+	t.Cleanup(func() { run, routeIPSupportsProto = prevRun, prevProto })
+	run = func(args ...string) (string, error) { return "", errors.New("stubbed") }
+	routeIPSupportsProto = func() bool { return false }
+	routeDelRuleLoop = func(ipv6 bool, mark, table string) {}
+	var cmds []string
+	runLogged = func(op string, args ...string) bool { cmds = append(cmds, strings.Join(args, " ")); return true }
+	return &cmds
+}
+
+func TestCleanupLeavesTheFamilyTheSetNeverRoutedAlone(t *testing.T) {
+	cmds := captureRouteCleanup(t)
+
+	v4only := routeState{setID: "v4only", mode: config.RoutingModeInterface, mark: 0x1111, table: 137, iface: "wg0", ipv4: true}
+	retabled := v4only
+	retabled.table = 138
+
+	routeRuleCache = map[string]routeState{}
+	routeCleanupForRebuild(&mockRouteBackend{}, v4only, retabled)()
+	routeRuleCache = map[string]routeState{"v4only": v4only}
+	routeCleanupRule(&mockRouteBackend{}, v4only, false)
+
+	joined := strings.Join(*cmds, "\n")
+	if n := strings.Count(joined, "ip route del default dev wg0 table 137"); n != 2 {
+		t.Errorf("moving the set and removing it must each take back its IPv4 default, got %d: %s", n, joined)
+	}
+	if strings.Contains(joined, "ip -6 route") {
+		t.Errorf("with IPv6 off b4 adds no IPv6 route, so an IPv6 delete can only hit another service's default through the device: %s", joined)
+	}
+}
+
+func TestSwitchingIPv6OffTakesBackTheIPv6RoutesOfASharedTable(t *testing.T) {
+	cmds := captureRouteCleanup(t)
+	be := &mockRouteBackend{}
+	state := func(id string, v6 bool) routeState {
+		return routeState{setID: id, mode: config.RoutingModeInterface, mark: 0x1111, table: 137, iface: "wg0", ipv4: true, ipv6: v6}
+	}
+	const v6del = "ip -6 route del default dev wg0 metric 1024 table 137"
+	const v4del = "ip route del default dev wg0 table 137"
+
+	routeRuleCache = map[string]routeState{"a": state("a", true), "b": state("b", true)}
+	routeCleanupForRebuild(be, state("a", true), state("a", false))()
+	routeRuleCache["a"] = state("a", false)
+	if got := strings.Join(*cmds, "\n"); strings.Contains(got, v6del) {
+		t.Fatalf("set b still routes IPv6 through the table, so its IPv6 default must stay: %s", got)
+	}
+	routeCleanupForRebuild(be, state("b", true), state("b", false))()
+	routeRuleCache["b"] = state("b", false)
+	if got := strings.Join(*cmds, "\n"); strings.Count(got, v6del) != 1 || strings.Contains(got, v4del) {
+		t.Fatalf("once the last set stops routing IPv6, the table's IPv6 default goes and its IPv4 default stays: %s", got)
+	}
+
+	*cmds = nil
+	routeCleanupRule(be, state("a", false), false)
+	delete(routeRuleCache, "a")
+	routeCleanupRule(be, state("b", false), false)
+	delete(routeRuleCache, "b")
+	if got := strings.Join(*cmds, "\n"); strings.Count(got, v4del) != 1 || strings.Contains(got, "ip -6 route") {
+		t.Errorf("removing both sets takes back the IPv4 default once, with the last of them: %s", got)
+	}
+}
+
+func TestMovingOffASharedTableLeavesItsRoutesToTheSetsStillOnIt(t *testing.T) {
+	cmds := captureRouteCleanup(t)
+	be := &mockRouteBackend{}
+	state := func(id string, table int) routeState {
+		return routeState{setID: id, mode: config.RoutingModeInterface, mark: 0x1111, table: table, iface: "wg0", ipv4: true, ipv6: true}
+	}
+
+	routeRuleCache = map[string]routeState{"a": state("a", 138), "b": state("b", 137)}
+	routeCleanupForRebuild(be, state("a", 137), state("a", 138))()
+	if got := strings.Join(*cmds, "\n"); strings.Contains(got, "table 137") {
+		t.Fatalf("set b still routes through table 137, so set a moving off it must leave the table's routes to b: %s", got)
+	}
+
+	routeRuleCache["b"] = state("b", 138)
+	routeCleanupForRebuild(be, state("b", 137), state("b", 138))()
+	got := strings.Join(*cmds, "\n")
+	for _, want := range []string{
+		"ip route del default dev wg0 table 137",
+		"ip -6 route del default dev wg0 metric 1024 table 137",
+	} {
+		if strings.Count(got, want) != 1 {
+			t.Errorf("once the last set leaves table 137, %q must run once: %s", want, got)
+		}
+	}
+}
+
+func TestAfterAFailedRebuildOnlyTheCachedFamiliesAreRouted(t *testing.T) {
+	for name, restore := range map[string]func(cfg *config.Config){
+		"kill switch check": func(cfg *config.Config) { routeReconcileKillSwitches(true, true) },
+		"interface back":    func(cfg *config.Config) { routeReinstallForInterface(cfg, "lo", func() bool { return false }) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmds := captureRouteCleanup(t)
+			rpFilterHarness(t, map[string]string{"all": "0", "lo": "0"})
+			prevRun, prevSeen, prevRoutes := run, routeIfaceSeen, routeSetRoutes.Load()
+			run = func(args ...string) (string, error) { return "", nil }
+			routeIfaceSeen = make(map[string]bool)
+			t.Cleanup(func() {
+				run, routeIfaceSeen = prevRun, prevSeen
+				routeSetRoutes.Store(prevRoutes)
+			})
+
+			cfg := config.NewConfig()
+			cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled = true, true
+			set := config.NewSetConfig()
+			set.Id, set.Enabled = "a", true
+			set.Routing.Enabled, set.Routing.Mode, set.Routing.EgressInterface = true, config.RoutingModeInterface, "lo"
+			cfg.Sets = []*config.SetConfig{&set}
+			v4only := loopTestState("lo", set.RoutingIncludesRouterTraffic())
+			v4only.setID, v4only.table, v4only.ipv4, v4only.killSwitch = "a", 137, true, true
+			routeRuleCache = map[string]routeState{"a": v4only}
+
+			restore(&cfg)
+
+			got := strings.Join(*cmds, "\n")
+			if strings.Contains(got, "ip -6 route") {
+				t.Errorf("IPv6 was switched on but the set's rebuild failed, so the cache holds its IPv4-only state, and removing the set takes back no IPv6 route; one added now stays in the table until a reboot: %s", got)
+			}
+			if !strings.Contains(got, "ip route replace blackhole default") {
+				t.Errorf("the set's IPv4 kill switch must still be armed: %s", got)
+			}
+		})
 	}
 }

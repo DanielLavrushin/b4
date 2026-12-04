@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"runtime"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -84,6 +85,29 @@ func TestATargetlessProxySetGetsAListenerOnlyAsTheTelegramSet(t *testing.T) {
 	proxy.Routing.Upstream.Port = 0
 	if wantsListener(&cfg, &proxy) {
 		t.Fatal("a proxy set without an upstream port is not usable as the Telegram set")
+	}
+}
+
+func TestATargetlessProxySetGetsAListenerAsTheAISet(t *testing.T) {
+	cfg := config.NewConfig()
+	proxy := config.NewSetConfig()
+	proxy.Id, proxy.Enabled = "ai", true
+	proxy.Routing.Enabled, proxy.Routing.Mode = true, config.RoutingModeProxy
+	proxy.Routing.Upstream.Host, proxy.Routing.Upstream.Port = "127.0.0.1", 7890
+	cfg.Sets = []*config.SetConfig{&proxy}
+
+	cfg.System.AI.Enabled, cfg.System.AI.UpstreamSet = true, proxy.Id
+	if !wantsListener(&cfg, &proxy) {
+		t.Fatal("chosen for the AI assistant, a proxy set with no targets needs a listener for the assistant's requests")
+	}
+	cfg.System.AI.Enabled = false
+	if wantsListener(&cfg, &proxy) {
+		t.Fatal("with the assistant off, its target-less set carries nothing and needs no listener")
+	}
+	cfg.System.AI.Enabled = true
+	proxy.Enabled = false
+	if wantsListener(&cfg, &proxy) {
+		t.Fatal("a disabled set gets no listener, even as the AI assistant's set")
 	}
 }
 
@@ -267,5 +291,71 @@ func TestTheTelegramSetsListenerCheckNeverWaitsForTheManagersLock(t *testing.T) 
 		m.mu.Unlock()
 		<-got
 		t.Fatal("the Telegram set's listener check waited for the manager's lock, which a config sync or Stop holds, so a Telegram dial could wait past its deadline")
+	}
+}
+
+func TestTheListenerIDChangesOnlyWhenTheSetsListenerIsReplaced(t *testing.T) {
+	cfg := config.NewConfig()
+	set := config.NewSetConfig()
+	set.Id, set.Name, set.Enabled = "ai", "AI proxy", true
+	set.Routing.Enabled, set.Routing.Mode = true, config.RoutingModeProxy
+	set.Routing.Upstream.Host, set.Routing.Upstream.Port = "127.0.0.1", 7890
+	m := NewManager(nil)
+	defer m.Stop()
+	fresh := func() *Listener { return m.newListener(&cfg, &set, 0) }
+	m.mu.Lock()
+	m.listeners["ai"] = fresh()
+	m.listeners[config.TelegramBridgeSetID] = &Listener{SetID: config.TelegramBridgeSetID, MTProtoWS: true}
+	m.publishLocked()
+
+	type answer struct {
+		first, again string
+		bridge       bool
+		missing      bool
+	}
+	got := make(chan answer, 1)
+	go func() {
+		first, _ := m.ListenerID("ai")
+		again, _ := m.ListenerID("ai")
+		_, bridge := m.ListenerID(config.TelegramBridgeSetID)
+		_, missing := m.ListenerID("gone")
+		got <- answer{first, again, bridge, missing}
+	}()
+	var a answer
+	select {
+	case a = <-got:
+	case <-time.After(time.Second):
+		m.mu.Unlock()
+		t.Fatal("the listener id waited for the manager's lock, which a config sync holds")
+	}
+	m.listeners["ai"] = fresh()
+	m.publishLocked()
+	m.mu.Unlock()
+
+	if a.first == "" || a.first != a.again {
+		t.Fatalf("listener id %q then %q, want one stable id for one listener", a.first, a.again)
+	}
+	if a.bridge || a.missing {
+		t.Fatalf("listener id given for the Telegram over WebSocket listener %v or a set without a listener %v", a.bridge, a.missing)
+	}
+	replaced, ok := m.ListenerID("ai")
+	if !ok || replaced == a.first {
+		t.Fatalf("listener id %q after the listener was replaced, want a new one", replaced)
+	}
+
+	for round := 0; round < 5; round++ {
+		before, _ := m.ListenerID("ai")
+		m.mu.Lock()
+		delete(m.listeners, "ai")
+		m.publishLocked()
+		m.mu.Unlock()
+		runtime.GC()
+		m.mu.Lock()
+		m.listeners["ai"] = fresh()
+		m.publishLocked()
+		m.mu.Unlock()
+		if after, _ := m.ListenerID("ai"); after == before {
+			t.Fatalf("a set turned off and on again got its old listener id %q back once the old listener was freed", after)
+		}
 	}
 }

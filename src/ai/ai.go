@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
@@ -80,6 +80,10 @@ type Manager struct {
 	cfg     config.AIConfig
 	secrets *SecretStore
 	httpc   *http.Client
+
+	routing   atomic.Pointer[routing]
+	routeMu   sync.Mutex
+	routeNote string
 }
 
 func NewManager(cfg config.AIConfig, configPath string) *Manager {
@@ -87,7 +91,7 @@ func NewManager(cfg config.AIConfig, configPath string) *Manager {
 		cfg:     cfg,
 		secrets: NewSecretStore(configPath),
 	}
-	m.httpc = newHTTPClient(cfg.TimeoutSec)
+	m.httpc = m.newHTTPClient(cfg.TimeoutSec)
 	return m
 }
 
@@ -95,7 +99,7 @@ func (m *Manager) Update(cfg config.AIConfig) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if cfg.TimeoutSec != m.cfg.TimeoutSec {
-		m.httpc = newHTTPClient(cfg.TimeoutSec)
+		m.httpc = m.newHTTPClient(cfg.TimeoutSec)
 	}
 	m.cfg = cfg
 }
@@ -195,23 +199,11 @@ func (m *Manager) buildProvider(provider, endpoint, apiKeyRef, model string) (Pr
 	}
 }
 
-func newHTTPClient(timeoutSec int) *http.Client {
+func (m *Manager) newHTTPClient(timeoutSec int) *http.Client {
 	if timeoutSec <= 0 {
 		timeoutSec = 120
 	}
-	tr := &http.Transport{
-		Proxy: http.ProxyFromEnvironment,
-		DialContext: (&net.Dialer{
-			Timeout:   10 * time.Second,
-			KeepAlive: 30 * time.Second,
-		}).DialContext,
-		MaxIdleConns:          100,
-		IdleConnTimeout:       90 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ExpectContinueTimeout: 1 * time.Second,
-		ResponseHeaderTimeout: time.Duration(timeoutSec) * time.Second,
-	}
-	return &http.Client{Transport: tr}
+	return &http.Client{Transport: newRoutedTransport(m, time.Duration(timeoutSec)*time.Second)}
 }
 
 func defaultIfEmpty(v, def string) string {

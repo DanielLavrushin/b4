@@ -25,7 +25,7 @@ This Worker is not the one under [Update mirrors](../advanced/update-mirrors.md)
 5. In b4, open **Settings > Telegram** and enter the Worker's domain, such as `name-1234.username.workers.dev`, in **Cloudflare Worker domain** on the **Telegram upstream (shared)** card. Several Workers are separated by commas.
 6. Click **Save Changes**.
 
-tg-ws-proxy keeps a step-by-step guide with screenshots: [CfWorker.md](https://github.com/Flowseal/tg-ws-proxy/blob/main/docs/CfWorker.md).
+tg-ws-proxy keeps a step-by-step guide with screenshots: [CfWorker.md](https://github.com/Flowseal/tg-ws-proxy/blob/main/docs/EN/CfWorker.md).
 
 ## The script
 

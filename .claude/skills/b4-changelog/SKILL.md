@@ -97,6 +97,9 @@ In:
 Out:
 
 - Refactors, tests, CI, build scripts, docs-only changes, code style.
+- Wording: rewritten UI strings, help texts and labels, a renamed section title included,
+  in the router UI and in the hub console alike, as long as every control still does what
+  it did.
 - A fix for something that existed only in an rc or in unreleased work. Check each Fixed
   bullet against the last stable tag, not the rc tags.
 - Installer-only changes (`installer/`, `install.sh`): `install.sh` is served from `main`,
@@ -194,6 +197,18 @@ marker filed off, and it goes too.
 - No em-dash anywhere. Plain hyphen with spaces where a dash is needed.
 - Describe behaviour, not code. "a set bound to a manually added source device stopped
   taking its route" beats "fixed nil deref in buildDeviceMatch".
+- **Name the change, not its quality.** A changelog bullet is an edit summary, and generated
+  edit summaries have a known shape: a verb of improvement with an abstract noun ("improved
+  reliability", "enhanced DNS handling", "streamlined the editor", "better compatibility",
+  "various fixes", «улучшена стабильность», «оптимизирована работа»), plus assurances about
+  what stayed the same ("while preserving existing settings"). Older blocks have both kinds:
+  "**Discovery** testing is rebuilt to be more reliable and faster" says nothing a user can
+  check; "port filtering takes one field such as `80,443,2000-3000` instead of from and to"
+  does. Mention what did not change only when users would otherwise expect it to, such as
+  an existing value that survives a converted setting.
+- The other generated-text patterns are listed in `docs/STYLE.md`, section "Signs of generated
+  text": inflated significance, a ", ensuring ..." clause, "serves as" for "is", a rhetorical
+  "not just X but Y", one feature under several names. They apply to bullets too.
 - Write for non-technical users. Drop jargon such as RFC numbers, CGNAT, TSPU, SNI, DoH or
   TLS handshake stages, and describe the effect a user sees. Use the UI's own feature names
   (**DPI Detector**) and refer to UI locations the way the UI labels them ("under
@@ -275,10 +290,13 @@ stacked participle phrases. UI names are bold, as in English, with the label exa
 4. Write the English bullet. Scan it for "now" and for a present-tense verb that states the
    fixed behaviour as a closer (works, loads, stays, shows, stops, applies, saves) and
    delete that clause. Scan it for an instruction to the reader (select, press, pick, drag,
-   open) and reword it to say what the interface does.
+   open) and reword it to say what the interface does. Scan it for a word of improvement
+   (improved, enhanced, better, more reliable, reworked, optimized) and replace it with what
+   changed.
 5. Add issue links and contributor credit if they apply.
 6. Write the Russian bullet at the mirrored position in `changelog_ru.md` and scan it the
-   same way ("Теперь", работает, загружается, остаётся, показывается).
+   same way ("Теперь", работает, загружается, остаётся, показывается, улучшен,
+   оптимизирован, является).
 7. Re-read the whole `[Unreleased]` block in both files and re-group if it drifted.
 8. Verify both files have the same sections and bullet counts under `[Unreleased]`.
 
@@ -309,8 +327,8 @@ prerelease never gets a heading of its own: `## [1.91.0rc1]` fails the pre-merge
 
 If changelog writing is delegated to a subagent, its brief must carry verbatim: the
 short-sentence rule, the Fixed-describes-only-the-problem rule, the promise-closer ban, the
-impersonal-voice rule, the "what earns a bullet" lists, and the rule that no issue link or
-credit is dropped. A brief
+impersonal-voice rule, the name-the-change-not-its-quality rule, the "what earns a bullet"
+lists, and the rule that no issue link or credit is dropped. A brief
 that carried only the closer ban produced four-to-six-sentence bullets.
 
 ## Hub changelog

@@ -9,7 +9,29 @@ import (
 	"github.com/daniellavrushin/b4/sock"
 )
 
+func clientUnknown(pkt *pktInfo, what string) bool {
+	if !pkt.srcUnattributed {
+		return false
+	}
+	log.Tracef("TUN: no %s for %s -> %s, conntrack names no device behind the uplink address", what, pkt.srcStr, pkt.dstStr)
+	return true
+}
+
+func (w *Worker) resetWatchedClient(h helloWatch) {
+	switch {
+	case h.unattributed:
+		log.Tracef("TUN: no reset for %s -> %s, conntrack names no device behind the uplink address", h.client, h.dst)
+	case h.ver == IPv4:
+		w.sendRSTToClientV4(h.hdr, h.ihl, h.client, h.ownPort, h.dst)
+	default:
+		w.sendRSTToClientV6(h.hdr, h.client, h.dst)
+	}
+}
+
 func (w *Worker) resetClient(pkt *pktInfo) {
+	if clientUnknown(pkt, "reset") {
+		return
+	}
 	if pkt.ver == IPv4 {
 		w.sendRSTToClientV4(pkt.raw, pkt.ihl, pkt.src, pkt.clientPort(), pkt.dst)
 	} else {
@@ -18,6 +40,9 @@ func (w *Worker) resetClient(pkt *pktInfo) {
 }
 
 func (w *Worker) resetClientSyn(pkt *pktInfo) {
+	if clientUnknown(pkt, "reset") {
+		return
+	}
 	if pkt.ver == IPv4 {
 		w.sendSynRSTToClientV4(pkt.raw, pkt.ihl, pkt.src, pkt.clientPort(), pkt.dst)
 	} else {
