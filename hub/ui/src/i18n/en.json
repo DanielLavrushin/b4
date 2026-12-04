@@ -494,7 +494,7 @@
       "test": "test",
       "none": "No tag",
       "noneHelp": "A regular key.",
-      "staffHelp": "A router of your own. Only a label: its votes count like any other.",
+      "staffHelp": "A router of the hub's operators. Only a label: its votes count like any other.",
       "testHelp": "A test router. Its votes do not count in published scores and its reports do not count toward the automatic hide.",
       "testOn": "Its votes stop counting in published scores at the next build.",
       "testOff": "Its votes count again in published scores at the next build."
@@ -556,7 +556,7 @@
       "name": "Name",
       "nameHint": "Shown instead of the key prefix everywhere in this console.",
       "note": "Note",
-      "noteHint": "Only you see this.",
+      "noteHint": "Shown in this console only.",
       "save": "Save"
     }
   },
@@ -707,7 +707,7 @@
     "build": "Build now",
     "buildText": "Queues a build that publishes the catalogue from the store even when nothing changed.",
     "epoch": "Start a new epoch",
-    "epochText": "Resets the sequence. Routers treat the new epoch as authoritative and drop anything from the old one. Use after restoring the database from a backup.",
+    "epochText": "Resets the sequence. Routers treat the new epoch as authoritative and drop anything from the old one. Needed after restoring the database from a backup.",
     "epochConfirm": "Start a new epoch? Every router will re-download the catalogue.",
     "revoke": "Revoke a hub signing key",
     "revokeText": "Adds an ed25519 hub signing key to the revoked list carried by every manifest. Routers stop trusting anything signed by it. This is unrelated to router keys on the Keys page.",
@@ -915,6 +915,7 @@
     "preset_exists": "This reason is already saved.",
     "bad_scope": "Unknown reason type.",
     "bad_chat_id": "The chat id must be a number or an @channel name.",
+    "bad_topic_id": "The topic id must be a positive number.",
     "bad_token": "This does not look like a Telegram bot token.",
     "bad_url": "The webhook URL must be an absolute https URL of up to 500 characters; plain http only to a loopback or private address.",
     "bad_secret": "The webhook secret is longer than 256 bytes.",
@@ -924,6 +925,7 @@
     "bad_channel": "Unknown notification channel.",
     "notify_incomplete": "The channel is not set up: Telegram needs a bot token and a chat id, the webhook needs a URL.",
     "notify_failed": "The message was not delivered: {{message}}",
+    "telegram_refused": "Telegram does not accept these settings: {{message}}",
     "invalid": "This action cannot be applied here."
   },
   "moderation": {
@@ -1040,7 +1042,7 @@
     },
     "counting": "counting: {{count}} of 3",
     "countingHint": "Open reports with a known network from keys that are neither banned nor tagged test. Three reports from independent keys and networks hide a listed version automatically.",
-    "inboxHint": "Dismiss a report that is unfounded; mark it handled once you acted on it. Only open reports count toward the automatic hide.",
+    "inboxHint": "Dismiss a report that is unfounded; mark it handled once it has been acted on. Only open reports count toward the automatic hide.",
     "keyBanned": "key banned",
     "noAsn": "network unknown, does not count",
     "noReason": "(no reason given)",
@@ -1510,6 +1512,8 @@
     "unsaved": "Unsaved changes. A test message uses the saved settings, so it is available after saving.",
     "chat": "Chat id",
     "chatHint": "A numeric chat id, or @name of a public channel. A supergroup, a forum and a channel have an id that starts with -100. The bot has to be a member.",
+    "topic": "Topic id",
+    "topicHint": "For a topic of a forum group: the number after the group's number in the topic link, so t.me/c/1234567890/5 is topic 5 in chat -1001234567890. Left empty, messages go to the chat itself, in a forum to its General topic. Telegram checks the topic only when a message is delivered, so a wrong id shows on Send a test.",
     "token": "Bot token",
     "webhook": "Webhook",
     "url": "URL",
@@ -1551,7 +1555,8 @@
     "status": {
       "never": "Nothing sent yet.",
       "ok": "Last delivered {{when}}, sent in total: {{count}}",
-      "failing": "Failing, attempts: {{count}}, last {{when}}: {{error}}"
+      "failing": "Failing, attempts: {{count}}, last {{when}}: {{error}}",
+      "paused": "Paused: nothing is sent until the settings are saved again or a test message is delivered."
     },
     "stored": "Stored. Type a new value to replace it."
   },

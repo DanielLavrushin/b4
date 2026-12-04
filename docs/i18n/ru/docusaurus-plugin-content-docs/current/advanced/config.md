@@ -251,8 +251,8 @@ b4 хранит конфигурацию в одном JSON-файле, по у�
 | Веб-сервер | **Адрес привязки** | `system.web_server.bind_address` |
 | Веб-сервер | **Порт** | `system.web_server.port` |
 | Веб-сервер | **Доступ из интернета** | `system.web_server.expose` |
-| Веб-сервер | **TLS Сертификат** | `system.web_server.tls_cert` |
-| Веб-сервер | **TLS Ключ** | `system.web_server.tls_key` |
+| Веб-сервер | **TLS-сертификат** | `system.web_server.tls_cert` |
+| Веб-сервер | **TLS-ключ** | `system.web_server.tls_key` |
 | Веб-сервер | **Имя пользователя** | `system.web_server.username` |
 | Веб-сервер | **Пароль** | `system.web_server.password`, хранится как хеш |
 

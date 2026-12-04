@@ -27,6 +27,7 @@ import { useNotify, useSaveNotify, useTestNotify } from "./api";
 interface Draft {
   telegram: boolean;
   chat: string;
+  topic: string;
   token: string;
   clearToken: boolean;
   webhook: boolean;
@@ -42,6 +43,7 @@ interface Draft {
 const toDraft = (v: NotifyView): Draft => ({
   telegram: v.telegram.enabled,
   chat: v.telegram.chat_id ?? "",
+  topic: v.telegram.topic_id ? String(v.telegram.topic_id) : "",
   token: "",
   clearToken: false,
   webhook: v.webhook.enabled,
@@ -55,7 +57,13 @@ const toDraft = (v: NotifyView): Draft => ({
 });
 
 const toRequest = (d: Draft): NotifyRequest => ({
-  telegram: { enabled: d.telegram, chat_id: d.chat.trim(), token: d.token.trim() || undefined, clear_token: d.clearToken || undefined },
+  telegram: {
+    enabled: d.telegram,
+    chat_id: d.chat.trim(),
+    topic_id: d.topic.trim() ? Number(d.topic) : undefined,
+    token: d.token.trim() || undefined,
+    clear_token: d.clearToken || undefined,
+  },
   webhook: {
     enabled: d.webhook,
     url: d.url.trim() || undefined,
@@ -152,6 +160,11 @@ function ChannelStatus({ status }: Readonly<{ status?: NotifyChannelStatusView }
           {t("notify.status.failing", { count: status.failures, when: formatAgo(t, status.last_error_at), error: status.last_error })}
         </Typography>
       )}
+      {status.paused && (
+        <Typography variant="caption" sx={{ display: "block", color: colors.text.secondary }}>
+          {t("notify.status.paused")}
+        </Typography>
+      )}
     </Box>
   );
 }
@@ -215,6 +228,8 @@ export function NotifySettings() {
   const set = (patch: Partial<Draft>) => setEdited({ ...draft, ...patch });
   const digest = Number(draft.digest);
   const digestValid = Number.isInteger(digest) && digest >= data.digest_min && digest <= data.digest_max;
+  const topic = Number(draft.topic);
+  const topicValid = draft.topic.trim() === "" || (Number.isInteger(topic) && topic > 0);
 
   const toggleEvent = (e: NotifyEvent) => set({ events: draft.events.includes(e) ? draft.events.filter((x) => x !== e) : data.available.filter((x) => x === e || draft.events.includes(x)) });
 
@@ -261,6 +276,15 @@ export function NotifySettings() {
               disabled={tg.chat_from_env}
               onChange={(e) => set({ chat: e.target.value })}
               helperText={tg.chat_from_env ? t("notify.fromEnv", { name: "B4HUB_TELEGRAM_CHAT" }) : t("notify.chatHint")}
+            />
+            <TextField
+              size="small"
+              label={t("notify.topic")}
+              value={draft.topic}
+              onChange={(e) => set({ topic: e.target.value })}
+              error={!topicValid}
+              helperText={t("notify.topicHint")}
+              slotProps={{ htmlInput: { inputMode: "numeric" } }}
             />
             <SecretField
               label={t("notify.token")}
@@ -372,7 +396,7 @@ export function NotifySettings() {
         <Button disabled={!dirty || save.isPending} color="inherit" onClick={() => setEdited(null)}>
           {t("notify.discard")}
         </Button>
-        <Button variant="contained" disabled={!dirty || !digestValid || save.isPending} onClick={() => void submit()}>
+        <Button variant="contained" disabled={!dirty || !digestValid || !topicValid || save.isPending} onClick={() => void submit()}>
           {t("notify.save")}
         </Button>
       </Box>

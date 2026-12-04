@@ -40,6 +40,7 @@ const (
 	EnvWebhookSecret = "B4HUB_WEBHOOK_SECRET"
 
 	CodeBadChatID   = "bad_chat_id"
+	CodeBadTopicID  = "bad_topic_id"
 	CodeBadToken    = "bad_token"
 	CodeBadURL      = "bad_url"
 	CodeBadSecret   = "bad_secret"
@@ -48,6 +49,8 @@ const (
 	CodeBadLanguage = "bad_language"
 	CodeBadChannel  = "bad_channel"
 	CodeIncomplete  = "notify_incomplete"
+
+	CodeTelegramRefused = "telegram_refused"
 
 	MaxWebhookURLLength    = 500
 	MaxWebhookSecretLength = 256
@@ -79,6 +82,7 @@ type Config struct {
 type TelegramConfig struct {
 	Enabled bool   `json:"enabled"`
 	ChatID  string `json:"chat_id"`
+	TopicID int    `json:"topic_id,omitempty"`
 	Token   string `json:"-"`
 }
 
@@ -134,6 +138,7 @@ type Sources struct {
 type Update struct {
 	TelegramEnabled    bool
 	TelegramChatID     string
+	TelegramTopicID    int
 	TelegramToken      *string
 	ClearTelegramToken bool
 	WebhookEnabled     bool
@@ -152,6 +157,7 @@ type ChannelStatus struct {
 	LastErrorAt time.Time `json:"last_error_at"`
 	Failures    int       `json:"failures"`
 	SentTotal   int       `json:"sent_total"`
+	Paused      bool      `json:"paused,omitempty"`
 }
 
 type Status struct {
@@ -224,6 +230,7 @@ func (s *Service) Nudge() {
 type storedTelegram struct {
 	Enabled bool   `json:"enabled,omitempty"`
 	ChatID  string `json:"chat_id,omitempty"`
+	TopicID int    `json:"topic_id,omitempty"`
 	Token   string `json:"token,omitempty"`
 }
 
@@ -271,6 +278,7 @@ func (s *Service) fromStored(st storedConfig) Config {
 		Telegram: TelegramConfig{
 			Enabled: st.Telegram.Enabled,
 			ChatID:  st.Telegram.ChatID,
+			TopicID: st.Telegram.TopicID,
 			Token:   s.open(fieldTelegramToken, st.Telegram.Token),
 		},
 		Webhook: WebhookConfig{
@@ -303,7 +311,7 @@ func (s *Service) fromStored(st storedConfig) Config {
 
 func (s *Service) toStored(cfg Config) (storedConfig, error) {
 	st := storedConfig{
-		Telegram:      storedTelegram{Enabled: cfg.Telegram.Enabled, ChatID: cfg.Telegram.ChatID},
+		Telegram:      storedTelegram{Enabled: cfg.Telegram.Enabled, ChatID: cfg.Telegram.ChatID, TopicID: cfg.Telegram.TopicID},
 		Webhook:       storedWebhook{Enabled: cfg.Webhook.Enabled},
 		Events:        append([]string{}, cfg.Events...),
 		DigestSeconds: cfg.DigestSeconds,
@@ -448,6 +456,10 @@ func (s *Service) Save(ctx context.Context, u Update) (Config, error) {
 		}
 		next.Telegram.ChatID = chat
 	}
+	if u.TelegramTopicID < 0 {
+		return Config{}, invalid(CodeBadTopicID, "the topic id must be a positive number")
+	}
+	next.Telegram.TopicID = u.TelegramTopicID
 	if !src.TelegramToken {
 		switch {
 		case u.ClearTelegramToken:
@@ -513,8 +525,14 @@ func (s *Service) Save(ctx context.Context, u Update) (Config, error) {
 		return Config{}, invalid(CodeBadLanguage, "the message language must be en or ru")
 	}
 
-	if err := checkEffective(s.withEnv(next), src); err != nil {
+	effective := s.withEnv(next)
+	if err := checkEffective(effective, src); err != nil {
 		return Config{}, err
+	}
+	if telegramNeedsCheck(s.withEnv(prev), effective) {
+		if err := s.checkTelegramChat(ctx, effective.Telegram); err != nil {
+			return Config{}, err
+		}
 	}
 
 	sealed, err := s.toStored(next)
@@ -534,7 +552,44 @@ func (s *Service) Save(ctx context.Context, u Update) (Config, error) {
 	for _, channel := range Channels {
 		delete(s.states, channel)
 	}
+	if err := s.resume(ctx); err != nil {
+		log.Printf("notify: status: %v", err)
+	}
 	return s.withEnv(s.fromStored(sealed)), nil
+}
+
+func telegramNeedsCheck(prev, next Config) bool {
+	if !next.Telegram.Enabled {
+		return false
+	}
+	return !prev.Telegram.Enabled || prev.Telegram.ChatID != next.Telegram.ChatID || prev.Telegram.Token != next.Telegram.Token
+}
+
+func (s *Service) resume(ctx context.Context) error {
+	channels, err := s.loadStatus(ctx)
+	if err != nil {
+		return err
+	}
+	changed := false
+	for channel, cs := range channels {
+		if cs.Paused {
+			cs.Paused = false
+			channels[channel] = cs
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return s.saveStatus(ctx, channels)
+}
+
+func (s *Service) saveStatus(ctx context.Context, channels map[string]ChannelStatus) error {
+	raw, err := json.Marshal(channels)
+	if err != nil {
+		return err
+	}
+	return s.Store.SetMeta(ctx, metaStatus, string(raw))
 }
 
 func checkEffective(cfg Config, src Sources) error {
@@ -650,17 +705,15 @@ func (s *Service) record(ctx context.Context, channel string, at time.Time, send
 		cs.LastOKAt = at.UTC()
 		cs.SentTotal++
 		cs.Failures = 0
+		cs.Paused = false
 	} else {
 		cs.LastError = cleanText(sendErr.Error(), 300)
 		cs.LastErrorAt = at.UTC()
 		cs.Failures++
+		cs.Paused = cs.Paused || permanentFailure(sendErr)
 	}
 	channels[channel] = cs
-	raw, err := json.Marshal(channels)
-	if err != nil {
-		return
-	}
-	if err := s.Store.SetMeta(ctx, metaStatus, string(raw)); err != nil {
+	if err := s.saveStatus(ctx, channels); err != nil {
 		log.Printf("notify: status: %v", err)
 	}
 }

@@ -131,7 +131,9 @@ binary: `go -C src list -deps . | grep goleak` prints nothing.
   TLS, TCP, UDP, SNI, DPI, QUIC, TSPU, ASN, DoH, RTT, HTTP, CIDR, FAB, IPv6, IPInfo,
   MTProto, MSS, SOCKS5, NFQUEUE stay in English.
 - **Terminology**: b4 is a "service" ("сервис"), not a "program". Docs tone is factual and
-  explanatory, never promotional, and makes no unverifiable DPI-bypass claims.
+  explanatory, never promotional, and makes no unverifiable DPI-bypass claims. Docs, UI
+  strings and changelog bullets avoid the patterns in `docs/STYLE.md`, "Signs of generated
+  text": the test is whether a sentence could stand unchanged in another product's text.
 - **Changelogs.** Keep a Changelog format. Router changes: `changelog.md` and `changelog_ru.md`.
   Anything under `hub/`: `hub/CHANGELOG.md`, English only, its own semver. Both collect changes
   under `## [Unreleased]` until a release renames it. Installer-only changes: no

@@ -353,6 +353,22 @@ func (c *Config) IsTelegramUpstreamSet(set *SetConfig) bool {
 	return chosen != nil && set != nil && chosen.Id == set.Id
 }
 
+func (c *Config) AIUpstreamSet() *SetConfig {
+	if c == nil || !c.System.AI.Enabled || c.System.AI.UpstreamSet == "" {
+		return nil
+	}
+	set := c.GetSetById(c.System.AI.UpstreamSet)
+	if set == nil || !set.Enabled || !set.Routing.Enabled || set.RoutingModeOrDefault() != RoutingModeProxy || set.RoutingIncomplete() {
+		return nil
+	}
+	return set
+}
+
+func (c *Config) IsAIUpstreamSet(set *SetConfig) bool {
+	chosen := c.AIUpstreamSet()
+	return chosen != nil && set != nil && chosen.Id == set.Id
+}
+
 func (set *SetConfig) RoutingIncomplete() bool {
 	if set == nil || !set.Routing.Enabled {
 		return false

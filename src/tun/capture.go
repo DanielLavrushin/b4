@@ -27,6 +27,8 @@ const (
 	capturePrioFloor   = 4
 	clientLocalPrio    = 88
 	clientBypassPrio   = 89
+	queueLocalPrio     = 91
+	queueBypassPrio    = 92
 	reinjectLocalPrio  = 99
 	bypassRulePrio     = 100
 	localRetryLimit    = 1

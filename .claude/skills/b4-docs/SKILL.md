@@ -35,7 +35,8 @@ the docs are for someone who has already installed it, and nothing here is being
   version history goes to the changelog only. The test for every sentence: would a reader who
   manages b4 from the web interface do anything differently after reading it?
 - **Short.** About 20 words a sentence, at most two admonitions a page, guides up to ~1,000
-  words and screen pages up to ~1,500.
+  words and screen pages up to ~1,500. Twenty words is a ceiling, not a target: sentences of
+  one length and one shape, joined only by commas and periods, read as generated.
 - **No marketing.** No superlatives, no "powerful", "advanced", "convenient",
   "удобный", "продвинутый". No landing-page feature bullets. If a sentence would fit on a
   product page, it does not belong here.
@@ -54,6 +55,14 @@ the docs are for someone who has already installed it, and nothing here is being
   carrying every timing number (`через 20 секунд..., затем раз в час и повторно через 5
   минут, если...`): that is a table. No causal clause hung on the fact ("так что",
   "потому что", "which is what keeps X honest"): state the fact and stop.
+- **No generated-text patterns.** `docs/STYLE.md`, section "Signs of generated text", lists
+  them with b4 examples: inflated significance, a ", ensuring ..." clause hung on a fact,
+  "serves as" for "is", a rhetorical "not just X but Y", forced triads, one thing under
+  several names, corrective disclaimers, and in Russian «является» and a participle phrase
+  whose actor is not the subject. The test for a sentence: could it stand unchanged on
+  another page or in another service's docs? Then name the fact it is missing or delete it.
+  A synonym for a flagged word is not a fix. After writing, re-read the page once for these
+  in both locales; density is the signal, so one "however" is not a finding.
 - **Diagrams label nodes by their function in the flow** (Moderation, Catalogue, Reports),
   not by who signs what. An arrow label like "works / broken, signed by the author key"
   confused the reader.
@@ -154,7 +163,8 @@ A job file describes a whole page's assets, so re-shooting both locales is one c
   `{"eval": "js"}`. Two clicks that build on each other, such as selecting two table rows,
   need a `wait` between them: in one `eval` the second handler still sees the old state and
   undoes the first.
-- `lang` seeds `localStorage['b4-language']` before the page loads.
+- `lang` seeds `localStorage['b4-language']` before the page loads and sets Chrome's locale,
+  so dates and numbers in a `ru` shot read `21.11.2026, 04:56:28` and `1 812`.
 - A failing job reports and the run continues; the exit code is non-zero if any job failed.
 
 The script already handles two traps, so do not re-solve them:

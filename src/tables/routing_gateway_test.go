@@ -244,7 +244,7 @@ func TestASetGatewayBecomesTheNextHopOfItsDefaultRoute(t *testing.T) {
 
 func TestOwnRoutesTakeBackTheDefaultAndTheKillSwitch(t *testing.T) {
 	cmds := captureRoutes(t, "", false)
-	routeDeleteOwnRoutes("mihomo", "132")
+	routeDeleteOwnRoutes("mihomo", "132", true, true)
 	got := joined(*cmds)
 	if !strings.Contains(got, "ip route del default dev mihomo table 132") {
 		t.Errorf("the IPv4 default route must be removed, got:\n%s", got)
@@ -254,6 +254,27 @@ func TestOwnRoutesTakeBackTheDefaultAndTheKillSwitch(t *testing.T) {
 	}
 	if strings.Contains(got, "scope link") || strings.Contains(got, "10.99.0.1") {
 		t.Errorf("no next-hop route exists anymore, got:\n%s", got)
+	}
+}
+
+func TestTheIPv6DefaultIsRemovedAtTheMetricItWasAddedWith(t *testing.T) {
+	for _, gw := range []string{"", "2001:db8::1"} {
+		cmds := captureRoutes(t, "", false)
+		routeReplaceDefaultRoute("mihomo", "", gw, "132", true)
+		routeDeleteOwnRoutes("mihomo", "132", false, true)
+		want := "metric " + routeIPv6DefaultMetric + " table 132"
+		var add, del string
+		for _, cmd := range *cmds {
+			switch {
+			case strings.HasPrefix(cmd, "ip -6 route replace default"):
+				add = cmd
+			case strings.HasPrefix(cmd, "ip -6 route del default dev"):
+				del = cmd
+			}
+		}
+		if !strings.HasSuffix(add, want) || !strings.HasSuffix(del, want) {
+			t.Errorf("gateway %q: the cleanup finds b4's IPv6 default only at the metric the install gave it, got add %q, del %q", gw, add, del)
+		}
 	}
 }
 

@@ -67,7 +67,7 @@ func TestNotifySettingsNeverEchoSecrets(t *testing.T) {
 	hook := "https://hooks.example/path/with/secret"
 	secret := "shared-secret"
 	req := NotifyRequest{
-		Telegram:      NotifyTelegramRequest{Enabled: true, ChatID: "-100123", Token: &token},
+		Telegram:      NotifyTelegramRequest{Enabled: true, ChatID: "-100123", TopicID: 7, Token: &token},
 		Webhook:       NotifyWebhookRequest{Enabled: true, URL: &hook, Secret: &secret},
 		Events:        []string{notify.EventShare, notify.EventBuildFailed},
 		DigestSeconds: 120,
@@ -86,7 +86,7 @@ func TestNotifySettingsNeverEchoSecrets(t *testing.T) {
 	if !view.Telegram.TokenSet || view.Telegram.TokenHint != "bot 123456789" || view.Webhook.URLHint != "https://hooks.example" || !view.Webhook.SecretSet {
 		t.Fatalf("set flags and hints: %+v", view)
 	}
-	if view.DigestSeconds != 120 || view.Language != notify.LanguageRU || len(view.Events) != 2 {
+	if view.DigestSeconds != 120 || view.Language != notify.LanguageRU || len(view.Events) != 2 || view.Telegram.TopicID != 7 {
 		t.Fatalf("saved values: %+v", view)
 	}
 

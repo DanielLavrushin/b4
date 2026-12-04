@@ -1237,11 +1237,7 @@ func (t *destStateTracker) takeParkedCollected(parked []helloWatch, flows []ctnl
 }
 
 func (w *Worker) resetCollectedClient(h helloWatch) {
-	if h.ver == IPv4 {
-		w.sendRSTToClientV4(h.hdr, h.ihl, h.client, h.ownPort, h.dst)
-	} else {
-		w.sendRSTToClientV6(h.hdr, h.client, h.dst)
-	}
+	w.resetWatchedClient(h)
 	log.LogConnection("TCP", h.sniSet, h.host, h.client.String(), h.cport, h.ipSet, h.dst.String(), h.port, h.mac, config.TLSVersionString(h.tls), "ipblock-collected")
 }
 

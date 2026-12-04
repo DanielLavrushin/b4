@@ -266,6 +266,8 @@ async function main() {
           });
           langScript = added?.identifier ?? null;
         }
+        await cdp.send("Emulation.setLocaleOverride", {}).catch(() => {});
+        if (lang) await cdp.send("Emulation.setLocaleOverride", { locale: lang });
 
         const url = /^https?:/.test(job.url) ? job.url : baseUrl + job.url;
         const loaded = cdp.once("Page.loadEventFired", job.loadTimeout ?? 30000);

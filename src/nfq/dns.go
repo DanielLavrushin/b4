@@ -13,6 +13,7 @@ import (
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/dns"
 	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/sni"
 	"github.com/daniellavrushin/b4/sock"
 	"github.com/daniellavrushin/b4/utils"
 )
@@ -237,6 +238,14 @@ func dnsBadTarget(set *config.SetConfig) bool {
 	return set.DNS.TargetDNS != "" || set.DNS.DoHURL != ""
 }
 
+func (w *Worker) failsClosed(cfg *config.Config, set *config.SetConfig, domain string, query []byte, srcMac string, client net.IP, keep sni.SetFilter) bool {
+	if !set.DNS.Strict {
+		return false
+	}
+	servers := redirectServers(cfg, set)
+	return len(servers) > 0 && !queryFromTarget(servers, client) && !w.resolversNeed(cfg, set, domain, query, srcMac, keep)
+}
+
 func queryFromTarget(servers []dns.Server, client net.IP) bool {
 	if client == nil {
 		return false
@@ -395,7 +404,7 @@ func (w *Worker) dnsClientAddressable(pkt *pktInfo, sport, dport uint16) bool {
 	if w.srcResolver == nil || pkt.ver != IPv4 {
 		return true
 	}
-	return w.srcResolver.addressable(pkt.proto, pkt.src, sport, pkt.dst, dport)
+	return !pkt.srcUnattributed && w.srcResolver.addressable(pkt.proto, pkt.src, sport, pkt.dst, dport)
 }
 
 func dnsUpstreamLabel(rawURL string) string {
@@ -458,16 +467,21 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 				clientIP := append(net.IP(nil), pkt.src...)
 				originalDst := append(net.IP(nil), pkt.dst...)
 
+				addressable := w.dnsClientAddressable(pkt, sport, dport)
 				if set.Routing.Enabled && config.RoutingIsBlock(set.Routing.Mode) && !cfg.Queue.IsDiscovery &&
-					config.NormalizeBlockAction(set.Routing.BlockAction) == config.BlockActionDrop {
+					(!addressable || config.NormalizeBlockAction(set.Routing.BlockAction) == config.BlockActionDrop) {
 					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionBlock)
 					recordBlockedDNS(cfg, set, domain, srcMac)
 					vc.dropUnanswered()
 					return 0
 				}
 
-				if !w.dnsClientAddressable(pkt, sport, dport) {
+				if !addressable {
 					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionNoClient)
+					if w.failsClosed(cfg, set, domain, payload, srcMac, clientIP, keep) {
+						vc.dropUnanswered()
+						return 0
+					}
 					return vc.accept()
 				}
 
