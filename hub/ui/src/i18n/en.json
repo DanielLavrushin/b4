@@ -707,7 +707,7 @@
     "build": "Build now",
     "buildText": "Queues a build that publishes the catalogue from the store even when nothing changed.",
     "epoch": "Start a new epoch",
-    "epochText": "Resets the sequence. Routers treat the new epoch as authoritative and drop anything from the old one. Use after restoring the database from a backup.",
+    "epochText": "Resets the sequence. Routers treat the new epoch as authoritative and drop anything from the old one. Needed after restoring the database from a backup.",
     "epochConfirm": "Start a new epoch? Every router will re-download the catalogue.",
     "revoke": "Revoke a hub signing key",
     "revokeText": "Adds an ed25519 hub signing key to the revoked list carried by every manifest. Routers stop trusting anything signed by it. This is unrelated to router keys on the Keys page.",

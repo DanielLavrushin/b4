@@ -105,7 +105,7 @@ The archive holds the configuration as it is, with the password hash, the tokens
 
 **Upload & Restore** takes a `.tar.gz` backup of up to 50 MiB and writes its files into the configuration directory. A file in the archive replaces the current one, and other files stay. b4 keeps no copy of the configuration it replaces, so a fresh backup first preserves it.
 
-The **Restart B4 Service** dialog opens after the restore. The restored configuration takes effect with the restart. A save before the restart writes the old configuration over it.
+The **Restart b4 Service** dialog opens after the restore. The restored configuration takes effect with the restart. A save before the restart writes the old configuration over it.
 
 ### Download Configuration {#download-configuration}
 

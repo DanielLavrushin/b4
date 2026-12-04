@@ -23,7 +23,7 @@ The strip at the top shows the state of the service.
 | **Firewall** | The firewall b4 works with, `iptables` or `nftables`. **restored N times** means something on the router removed b4's rules and b4 put them back. Some router firmware does this routinely, and it is not an error. **Set up externally** means **Skip IPTables/NFTables Setup** is on, so b4 installs no rules of its own. |
 | **Uptime**, **b4 RAM**, **CPU** | How long b4 has been running and what it uses. Hovering a cell shows the peaks. |
 
-When the live updates stop, a line under the strip says so and the panels dim. The page reconnects by itself, and **Retry** reconnects at once. After **Session expired - sign in again**, **Sign in** opens the login page.
+When the live updates stop, a line under the strip says so and the panels dim. The page reconnects by itself, and **Retry** reconnects at once. After **Session expired. Sign in again**, **Sign in** opens the login page.
 
 ### If the packet engine did not start {#packet-engine-not-running}
 
