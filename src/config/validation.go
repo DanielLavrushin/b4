@@ -193,9 +193,6 @@ func warnEgressGatewayFamilies(c *Config, set *SetConfig) {
 	}
 }
 
-// IsReservedRouteTable reports whether t is one of the kernel's own routing
-// tables (253 default, 254 main, 255 local). b4 never installs or deletes
-// routes in them.
 func IsReservedRouteTable(t int) bool {
 	return t >= 253 && t <= 255
 }
@@ -386,7 +383,7 @@ func (c *Config) Validate() error {
 			set.Routing.Table = 0
 		}
 		if IsReservedRouteTable(set.Routing.Table) {
-			log.Warnf("Set '%s': routing.table %d is the kernel's default, main or local table, so b4 assigns a free routing table instead; 253, 254 and 255 are reserved", set.Name, set.Routing.Table)
+			log.Warnf("Set '%s': routing.table %d is the kernel's default, main or local table, so b4 ignores the set's pinned routing.fwmark and routing.table and assigns both itself; 253, 254 and 255 are reserved", set.Name, set.Routing.Table)
 			set.Routing.Table = 0
 		}
 		if set.Routing.IPTTLSeconds <= 0 {
