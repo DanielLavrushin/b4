@@ -2,8 +2,9 @@
 
 This guide is for everyone who writes or edits pages under `docs/`, people and AI agents alike.
 It covers who the pages are for, the kinds of pages, voice and what to leave out. The
-`docs-page` skill keeps the mechanics (locales, screenshots, building) and points here for
-everything else.
+`b4-docs` skill keeps the mechanics (locales, screenshots, building) and points here for
+everything else. The section [Signs of generated text](#signs-of-generated-text) applies to
+UI strings and the changelog as well.
 
 ## Who reads the docs
 
@@ -94,7 +95,9 @@ What the screen is for, in one or two sentences, with links to the guides that u
   "The tab sends a set's traffic through a VPN or another interface."
 - **Present tense, active voice.** "b4 restarts the proxy", not "the proxy is restarted".
 - **One idea per sentence.** Aim for 20 words or fewer. Split at "and", "which", "so" and
-  semicolons.
+  semicolons. Twenty is a ceiling, not a target: a page where every sentence has the same
+  length and shape reads as generated. Short and longer sentences mix, and a colon or
+  parentheses can carry what a dash would.
 - **Condition first.** "When the site still does not open, a new Discovery run is the next
   step."
 - **Plain words.** "use", not "utilize"; "turn on", not "enable the toggle".
@@ -109,6 +112,91 @@ What the screen is for, in one or two sentences, with links to the guides that u
 - **No unverifiable claims about DPI.** Never "works in most cases" or "reliably bypasses".
   Write "the strategy Discovery suggests is the first one to try".
 - **No em-dash.** A plain hyphen.
+
+## Signs of generated text
+
+A language model writes the most likely sentence. Specific facts turn into general statements
+that fit any product, and the statement gets louder as it gets vaguer. Wikipedia keeps field
+guides to the result,
+[Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing) and
+[Признаки сгенерированности текста](https://ru.wikipedia.org/wiki/Википедия:Признаки_сгенерированности_текста).
+This section takes what applies to b4: docs pages, UI strings in `en.json` and `ru.json`, and
+the changelog.
+
+No word in this section is banned on its own, and one pattern alone proves nothing. The bans
+elsewhere in this guide still hold: marketing words, «является», «данный». The signal here is
+density: several patterns in one paragraph, or one pattern repeated down a page. Swapping a flagged word for a
+synonym fixes nothing. The fix is the specific fact the sentence was missing, or deleting the
+sentence.
+
+### The test
+
+Could the sentence stand unchanged under another field, on another page or in another
+service's documentation? Then it says nothing about b4. Name the number, the UI label, the
+condition or the effect the reader sees, or delete the sentence.
+
+A helper line under the switch that sends a fake before every segment could read "Improves
+bypass on strict networks". The UI says "Sends fake overlapping packets before every real
+segment, not only the first."
+
+### Patterns
+
+| Pattern | Looks like | Instead |
+| --- | --- | --- |
+| Inflated significance | "plays a key role", "is crucial for", "an essential part of"; «играет ключевую роль», «крайне важно» | What breaks or changes without it |
+| Commentary hung on a fact | ", ensuring ...", ", allowing ...", ", making it ..."; «, обеспечивая ...», «, позволяя ...» | A real effect gets its own sentence with its own subject; a comment goes |
+| A dressed-up "is" or "has" | "serves as", "acts as", "functions as", "represents", "features", "offers" | "is", "has". Russian has its own form of this, below |
+| Rhetorical contrast | "not just X but Y", "not X, but Y", "Y rather than X", where no reader expects X | The statement alone. A contrast with what the reader does expect stays: "before every real segment, not only the first" |
+| Forced triads, false ranges | Three adjectives or three short phrases in a row; "from X to Y" with nothing in between | The items that apply, however many there are |
+| Synonym cycling | A set called a "rule", a "profile" and a "configuration" in one paragraph; **Discovery** called "the scanner" | One name per thing, the UI's label, every time. A different word reads as a different control |
+| Corrective disclaimers | "It is important to note", "should be treated as X rather than Y", "does not by itself guarantee", "should not be confused with"; «важно отметить», «стоит учитывать» | The limit as a plain fact: "Candidates are not verified bypasses." |
+| Vague attribution and frequency | "many users", "most ISPs", "in most cases"; «в большинстве случаев», «как правило» | What was measured or what the UI shows, or nothing |
+| Summaries and outlooks | "In summary", a last sentence that restates the paragraph, "Despite X, Y faces challenges", "future versions will" | Stop after the last fact |
+| Clerk voice | "successfully!", "Certainly", "Here is", "Please note", exclamation marks | The plain result: "Configuration saved" |
+| Improvement without content | "improved", "enhanced", "streamlined", "better", "more reliable", "reworked", with nothing a reader can see | What changed: the field, the value, the symptom |
+| One rhythm throughout | Every sentence 12 to 20 words long, the same shape, joined only by commas and periods | Short and longer sentences mixed |
+
+Formatting has signs too: bold on words that are not UI labels, a list whose every item opens
+with a bold label and a colon where a table or plain sentences would do, emoji, curly quotes in
+English, Title Case headings, and a heading that repeats the page title.
+
+### Words that gather in generated text
+
+Each is fine alone. Several in one paragraph mark it.
+
+- English: additionally, crucial, essential, vital, pivotal, key (as an adjective), robust,
+  seamless, comprehensive, enhance, ensure, foster, leverage, streamline, showcase, highlight
+  and underscore (in the sense of "show"), landscape, valuable, intricate, meticulous, align
+  with, delve, testament. Newer models add clearer, dependable, practical, steady, quietly and
+  "matters" ("what matters here").
+- Russian: подчёркивает, отражает, демонстрирует, способствует, обеспечивает, играет важную
+  (ключевую) роль, служит, выступает, представляет собой, важно отметить, стоит учесть.
+
+### In Russian
+
+- **A participle phrase whose actor is not the subject.** «Используя этот режим, соединения
+  идут через прокси»: the connections use nothing. Write «В этом режиме соединения идут через
+  прокси».
+- **A fact doing what a person does.** «Ошибка подчёркивает...», «Результат демонстрирует...».
+  A fact underlines nothing; the consequence is stated directly.
+- **A copula in place of the verb.** «является», «представляет собой», «выступает», «служит».
+  «"{{value}}" не является IP-адресом» becomes «"{{value}}" не IP-адрес».
+- **English capitals carried into a label.** «Обнаружение Блокировки по IP» is
+  «Обнаружение блокировки по IP».
+- **Purpose as a noun.** «нажмите **Сохранить** для применения» is «нажмите **Сохранить**,
+  чтобы применить».
+
+### What is not a sign
+
+Both guides list traits of human writing that edits should keep:
+
+- Plain "is", "has" and "there is", and plain verbs: "use", "try", "move".
+- A transition word on its own: "however", "also".
+- A superlative that is the fact: "the only", "the first".
+- Correct grammar and a formal register.
+
+An edit that strips every "however" or every "rather than" makes the text worse. The patterns
+are the problem, not the words.
 
 ## What to leave out
 

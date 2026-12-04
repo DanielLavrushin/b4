@@ -46,6 +46,31 @@ description: Change b4's web interfaces - the router UI in src/http/ui, the hub 
   `_one`, `_few` and `_many` in Russian.
 - No code comments, no em-dash, in TSX as everywhere.
 
+## Writing strings
+
+The generated-text patterns in `docs/STYLE.md`, section "Signs of generated text", apply to UI
+strings. They gather in long `*Info` texts and in toasts, and a word search finds few of them,
+so re-read new strings in both locales before calling them done.
+
+- A helper line says what the control does in the chosen state. The test: could the line sit
+  unchanged under another control? Then it names no effect. "Improves bypass on strict
+  networks" says nothing; "Sends fake overlapping packets before every real segment, not only
+  the first" does.
+- A toast or status line states the result: "Configuration saved", «Конфигурация сохранена».
+  No "successfully" and no exclamation mark.
+- One name per thing. A control's label is its name in every other string, in the docs and in
+  the changelog; a synonym reads as a different control.
+- Facts only: no claim that DPI is bypassed or that a site will open, and no "many users" or
+  "most ISPs".
+- Russian without the copula and the noun of purpose: «"{{value}}" не IP-адрес», not
+  «"{{value}}" не является IP-адресом»; «нажмите <strong>Сохранить</strong>, чтобы применить»,
+  not «для применения».
+- Impersonal, like the docs: no "you", "your" or "we", no «вы», «ваш» or advice in the second
+  person. The thing a string is about is the router, the set, the request: "the router's
+  country", «из страны роутера». A button label or a step to take stays an imperative, as a
+  docs procedure step does; advice is a statement: "it is usually turned off", not "turn it
+  off".
+
 ## Owner decisions
 
 - **Dialog footers**: Cancel is the leftmost button. Every action sits on the right, secondary
