@@ -537,6 +537,7 @@ func TestPinnedTableEqualToTheProxyTableIsRefused(t *testing.T) {
 }
 
 func TestAProxySetRebuiltForAnIPv6ToggleKeepsItsTableFromAPinnedSet(t *testing.T) {
+	stubProxyTablePicker(t)
 	staticResetGlobals(t)
 	run = func(args ...string) (string, error) {
 		if slices.ContainsFunc(args, func(a string) bool { return a == "del" || a == "-D" || a == "delete" || a == "flush" }) {
