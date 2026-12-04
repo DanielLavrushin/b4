@@ -2,7 +2,6 @@ package tproxy
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -469,7 +468,7 @@ func (l *Listener) serve(client net.Conn, given *sniffResult) {
 		sniSet, ipSet := l.logSlots(l.SetID, l.SetName, domain)
 		log.LogConnectionStr("TCP", sniSet, domain, src, ipSet, dest,
 			from.MAC, config.TLSVersionString(target.sniffed.tlsVersion), "proxy")
-		l.noteNameAbove(cmp.Or(target.sniffed.host, domain), from.MAC, target.sniffed.tlsVersion, clientIP, origIP, origPort)
+		l.noteNameAbove(domain, from.MAC, target.sniffed.tlsVersion, clientIP, origIP, origPort)
 		l.countTarget(from, domain, origIP)
 	} else {
 		namer = &proxyNamer{log: func(host string, tlsVersion uint16) {
