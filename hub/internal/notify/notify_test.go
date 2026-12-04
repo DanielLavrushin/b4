@@ -39,6 +39,7 @@ type endpoint struct {
 	mu       sync.Mutex
 	srv      *httptest.Server
 	requests []captured
+	checks   []captured
 	status   int
 	reply    string
 	header   map[string]string
@@ -50,7 +51,12 @@ func newEndpoint(t *testing.T, status int, reply string) *endpoint {
 	e.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		e.mu.Lock()
-		e.requests = append(e.requests, captured{path: r.URL.Path, header: r.Header.Clone(), body: body})
+		c := captured{path: r.URL.Path, header: r.Header.Clone(), body: body}
+		if strings.HasSuffix(r.URL.Path, "/getChat") {
+			e.checks = append(e.checks, c)
+		} else {
+			e.requests = append(e.requests, c)
+		}
 		status, reply, header := e.status, e.reply, e.header
 		e.mu.Unlock()
 		for k, v := range header {
@@ -943,5 +949,156 @@ func TestTelegramFailureNamesTheChatIDThatWouldWork(t *testing.T) {
 				t.Fatalf("the console status must carry the same message: %q", st.Channels[ChannelTelegram].LastError)
 			}
 		})
+	}
+}
+
+func TestSaveRefusesAChatTelegramDoesNotAccept(t *testing.T) {
+	notFound := `{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}`
+	cases := []struct {
+		name   string
+		status int
+		reply  string
+		code   string
+		want   string
+	}{
+		{"chat not found", http.StatusBadRequest, notFound, CodeTelegramRefused, "so try -1003456789012"},
+		{"wrong token", http.StatusUnauthorized, `{"ok":false,"error_code":401,"description":"Unauthorized"}`, CodeTelegramRefused, "HTTP 401: Unauthorized"},
+		{"bot removed", http.StatusForbidden, `{"ok":false,"error_code":403,"description":"Forbidden: bot is not a member of the channel chat"}`, CodeTelegramRefused, "not a member"},
+		{"telegram down", http.StatusBadGateway, ``, "", ""},
+		{"rate limited", http.StatusTooManyRequests, `{"ok":false,"error_code":429,"description":"Too Many Requests: retry after 5","parameters":{"retry_after":5}}`, "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.tg.respond(c.status, c.reply, nil)
+			u := f.update()
+			u.WebhookEnabled = false
+			u.TelegramChatID = "-3456789012"
+			_, err := f.svc.Save(context.Background(), u)
+			if codeOf(err) != c.code {
+				t.Fatalf("expected code %q, got %v", c.code, err)
+			}
+			if c.want != "" && !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("error %q lacks %q", err, c.want)
+			}
+			if c.code != "" && strings.Contains(err.Error(), testToken) {
+				t.Fatalf("the refusal carries the token: %q", err)
+			}
+			raw, _ := f.store.Meta(context.Background(), metaConfig)
+			if (c.code != "") != (raw == "") {
+				t.Fatalf("stored config %q after %v", raw, err)
+			}
+			if len(f.tg.checks) != 1 || !strings.HasSuffix(f.tg.checks[0].path, "/bot"+testToken+"/getChat") {
+				t.Fatalf("one getChat call expected: %+v", f.tg.checks)
+			}
+			if got := telegramBody(t, f.tg.checks[0]).ChatID; got != "-3456789012" {
+				t.Fatalf("getChat asked about %q", got)
+			}
+			if f.tg.count() != 0 {
+				t.Fatal("the check must not send a message")
+			}
+		})
+	}
+}
+
+func TestSaveChecksTheChatOnlyWhenTelegramChanges(t *testing.T) {
+	f := newFixture(t)
+	u := f.update()
+	u.WebhookEnabled = false
+	f.save(t, u)
+	if len(f.tg.checks) != 1 {
+		t.Fatalf("enabling Telegram must check the chat once: %d", len(f.tg.checks))
+	}
+	f.tg.respond(http.StatusBadRequest, `{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}`, nil)
+	u.TelegramToken = nil
+	u.DigestSeconds = 120
+	f.save(t, u)
+	u.TelegramEnabled = false
+	u.TelegramChatID = "-3456789012"
+	f.save(t, u)
+	if len(f.tg.checks) != 1 {
+		t.Fatalf("a save that leaves Telegram as it was, or turns it off, must not call Telegram: %d", len(f.tg.checks))
+	}
+	u.TelegramEnabled = true
+	if _, err := f.svc.Save(context.Background(), u); codeOf(err) != CodeTelegramRefused {
+		t.Fatalf("turning Telegram back on must check the chat: %v", err)
+	}
+}
+
+func TestPermanentFailurePausesTheChannel(t *testing.T) {
+	f := newFixture(t)
+	u := f.update()
+	u.WebhookEnabled = false
+	f.save(t, u)
+	f.tg.respond(http.StatusBadRequest, `{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}`, nil)
+	_, row := f.share(t, "author", hubwire.SetStatusPending)
+
+	f.round()
+	if f.tg.count() != 1 || !f.status(t).Channels[ChannelTelegram].Paused {
+		t.Fatalf("a permanent failure must pause the channel: %d %+v", f.tg.count(), f.status(t).Channels[ChannelTelegram])
+	}
+	for i := 0; i < 5; i++ {
+		f.clock = f.clock.Add(time.Hour)
+		f.round()
+	}
+	if f.tg.count() != 1 {
+		t.Fatalf("a paused channel must not retry: %d sends", f.tg.count())
+	}
+
+	if err := f.svc.Test(context.Background(), ChannelTelegram); err == nil {
+		t.Fatal("the test must fail while Telegram refuses the chat")
+	}
+	if !f.status(t).Channels[ChannelTelegram].Paused {
+		t.Fatal("a failed test must leave the channel paused")
+	}
+	f.tg.respond(http.StatusOK, telegramOK, nil)
+	if err := f.svc.Test(context.Background(), ChannelTelegram); err != nil {
+		t.Fatal(err)
+	}
+	if f.status(t).Channels[ChannelTelegram].Paused {
+		t.Fatal("a delivered test message must resume the channel")
+	}
+	f.round()
+	if f.cursors(t, ChannelTelegram)[EventShare] != row {
+		t.Fatal("the held digest must go out once the channel resumes")
+	}
+}
+
+func TestSavingTheSettingsResumesAPausedChannel(t *testing.T) {
+	f := newFixture(t)
+	u := f.update()
+	u.WebhookEnabled = false
+	f.save(t, u)
+	f.tg.respond(http.StatusForbidden, `{"ok":false,"error_code":403,"description":"Forbidden: bot was kicked from the group chat"}`, nil)
+	_, row := f.share(t, "author", hubwire.SetStatusPending)
+	f.round()
+	if !f.status(t).Channels[ChannelTelegram].Paused {
+		t.Fatal("a 403 must pause the channel")
+	}
+	f.tg.respond(http.StatusOK, telegramOK, nil)
+	u.TelegramChatID = "-1009876543210"
+	f.save(t, u)
+	if f.status(t).Channels[ChannelTelegram].Paused {
+		t.Fatal("a save must resume the channel")
+	}
+	f.round()
+	if f.cursors(t, ChannelTelegram)[EventShare] != row {
+		t.Fatal("the held digest must go out after the save")
+	}
+}
+
+func TestTransientFailureDoesNotPause(t *testing.T) {
+	f := newFixture(t)
+	u := f.update()
+	u.WebhookEnabled = false
+	f.save(t, u)
+	for _, status := range []int{http.StatusInternalServerError, http.StatusTooManyRequests} {
+		f.tg.respond(status, `{"ok":false}`, nil)
+		f.share(t, "author", hubwire.SetStatusPending)
+		f.clock = f.clock.Add(time.Hour)
+		f.round()
+		if f.status(t).Channels[ChannelTelegram].Paused {
+			t.Fatalf("HTTP %d must not pause the channel", status)
+		}
 	}
 }

@@ -49,6 +49,8 @@ const (
 	CodeBadChannel  = "bad_channel"
 	CodeIncomplete  = "notify_incomplete"
 
+	CodeTelegramRefused = "telegram_refused"
+
 	MaxWebhookURLLength    = 500
 	MaxWebhookSecretLength = 256
 
@@ -152,6 +154,7 @@ type ChannelStatus struct {
 	LastErrorAt time.Time `json:"last_error_at"`
 	Failures    int       `json:"failures"`
 	SentTotal   int       `json:"sent_total"`
+	Paused      bool      `json:"paused,omitempty"`
 }
 
 type Status struct {
@@ -513,8 +516,14 @@ func (s *Service) Save(ctx context.Context, u Update) (Config, error) {
 		return Config{}, invalid(CodeBadLanguage, "the message language must be en or ru")
 	}
 
-	if err := checkEffective(s.withEnv(next), src); err != nil {
+	effective := s.withEnv(next)
+	if err := checkEffective(effective, src); err != nil {
 		return Config{}, err
+	}
+	if telegramNeedsCheck(s.withEnv(prev), effective) {
+		if err := s.checkTelegramChat(ctx, effective.Telegram); err != nil {
+			return Config{}, err
+		}
 	}
 
 	sealed, err := s.toStored(next)
@@ -534,7 +543,44 @@ func (s *Service) Save(ctx context.Context, u Update) (Config, error) {
 	for _, channel := range Channels {
 		delete(s.states, channel)
 	}
+	if err := s.resume(ctx); err != nil {
+		log.Printf("notify: status: %v", err)
+	}
 	return s.withEnv(s.fromStored(sealed)), nil
+}
+
+func telegramNeedsCheck(prev, next Config) bool {
+	if !next.Telegram.Enabled {
+		return false
+	}
+	return !prev.Telegram.Enabled || prev.Telegram.ChatID != next.Telegram.ChatID || prev.Telegram.Token != next.Telegram.Token
+}
+
+func (s *Service) resume(ctx context.Context) error {
+	channels, err := s.loadStatus(ctx)
+	if err != nil {
+		return err
+	}
+	changed := false
+	for channel, cs := range channels {
+		if cs.Paused {
+			cs.Paused = false
+			channels[channel] = cs
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return s.saveStatus(ctx, channels)
+}
+
+func (s *Service) saveStatus(ctx context.Context, channels map[string]ChannelStatus) error {
+	raw, err := json.Marshal(channels)
+	if err != nil {
+		return err
+	}
+	return s.Store.SetMeta(ctx, metaStatus, string(raw))
 }
 
 func checkEffective(cfg Config, src Sources) error {
@@ -650,17 +696,15 @@ func (s *Service) record(ctx context.Context, channel string, at time.Time, send
 		cs.LastOKAt = at.UTC()
 		cs.SentTotal++
 		cs.Failures = 0
+		cs.Paused = false
 	} else {
 		cs.LastError = cleanText(sendErr.Error(), 300)
 		cs.LastErrorAt = at.UTC()
 		cs.Failures++
+		cs.Paused = cs.Paused || permanentFailure(sendErr)
 	}
 	channels[channel] = cs
-	raw, err := json.Marshal(channels)
-	if err != nil {
-		return
-	}
-	if err := s.Store.SetMeta(ctx, metaStatus, string(raw)); err != nil {
+	if err := s.saveStatus(ctx, channels); err != nil {
 		log.Printf("notify: status: %v", err)
 	}
 }

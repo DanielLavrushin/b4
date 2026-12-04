@@ -37,6 +37,7 @@ type NotifyChannelStatusView struct {
 	LastErrorAt *time.Time `json:"last_error_at,omitempty"`
 	Failures    int        `json:"failures"`
 	SentTotal   int        `json:"sent_total"`
+	Paused      bool       `json:"paused"`
 }
 
 type NotifyView struct {
@@ -100,6 +101,7 @@ func channelStatusView(cs notify.ChannelStatus) NotifyChannelStatusView {
 		LastErrorAt: optionalTime(cs.LastErrorAt),
 		Failures:    cs.Failures,
 		SentTotal:   cs.SentTotal,
+		Paused:      cs.Paused,
 	}
 }
 

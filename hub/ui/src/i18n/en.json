@@ -924,6 +924,7 @@
     "bad_channel": "Unknown notification channel.",
     "notify_incomplete": "The channel is not set up: Telegram needs a bot token and a chat id, the webhook needs a URL.",
     "notify_failed": "The message was not delivered: {{message}}",
+    "telegram_refused": "Telegram does not accept these settings: {{message}}",
     "invalid": "This action cannot be applied here."
   },
   "moderation": {
@@ -1551,7 +1552,8 @@
     "status": {
       "never": "Nothing sent yet.",
       "ok": "Last delivered {{when}}, sent in total: {{count}}",
-      "failing": "Failing, attempts: {{count}}, last {{when}}: {{error}}"
+      "failing": "Failing, attempts: {{count}}, last {{when}}: {{error}}",
+      "paused": "Paused: nothing is sent until the settings are saved again or a test message is delivered."
     },
     "stored": "Stored. Type a new value to replace it."
   },

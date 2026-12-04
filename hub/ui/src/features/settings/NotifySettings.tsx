@@ -152,6 +152,11 @@ function ChannelStatus({ status }: Readonly<{ status?: NotifyChannelStatusView }
           {t("notify.status.failing", { count: status.failures, when: formatAgo(t, status.last_error_at), error: status.last_error })}
         </Typography>
       )}
+      {status.paused && (
+        <Typography variant="caption" sx={{ display: "block", color: colors.text.secondary }}>
+          {t("notify.status.paused")}
+        </Typography>
+      )}
     </Box>
   );
 }

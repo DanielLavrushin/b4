@@ -1057,6 +1057,7 @@ export interface NotifyChannelStatusView {
   last_error_at?: string;
   failures: number;
   sent_total: number;
+  paused: boolean;
 }
 
 export interface NotifyTelegramRequest {

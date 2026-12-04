@@ -52,6 +52,12 @@ type channelState struct {
 type sendError struct {
 	message    string
 	retryAfter time.Duration
+	permanent  bool
+}
+
+func permanentFailure(err error) bool {
+	var se *sendError
+	return errors.As(err, &se) && se.permanent
 }
 
 func (e *sendError) Error() string {
@@ -145,8 +151,13 @@ func (s *Service) round(ctx context.Context) {
 		log.Printf("notify: %v", err)
 		return
 	}
+	status, err := s.loadStatus(ctx)
+	if err != nil {
+		log.Printf("notify: status: %v", err)
+		return
+	}
 	for _, channel := range Channels {
-		if !cfg.ChannelEnabled(channel) || !cfg.Configured(channel) {
+		if !cfg.ChannelEnabled(channel) || !cfg.Configured(channel) || status[channel].Paused {
 			continue
 		}
 		if err := s.deliver(ctx, cfg, channel); err != nil && ctx.Err() == nil {
@@ -334,6 +345,10 @@ type telegramMessage struct {
 	DisableWebPagePreview bool   `json:"disable_web_page_preview"`
 }
 
+type telegramChat struct {
+	ChatID string `json:"chat_id"`
+}
+
 type telegramReply struct {
 	OK          bool   `json:"ok"`
 	ErrorCode   int    `json:"error_code"`
@@ -368,11 +383,23 @@ func chatIDHint(chat string, reply telegramReply) string {
 }
 
 func (s *Service) sendTelegram(ctx context.Context, t TelegramConfig, text string) error {
-	body, err := json.Marshal(telegramMessage{ChatID: t.ChatID, Text: text, DisableWebPagePreview: true})
+	return s.callTelegram(ctx, t, "sendMessage", telegramMessage{ChatID: t.ChatID, Text: text, DisableWebPagePreview: true})
+}
+
+func (s *Service) checkTelegramChat(ctx context.Context, t TelegramConfig) error {
+	err := s.callTelegram(ctx, t, "getChat", telegramChat{ChatID: t.ChatID})
+	if err == nil || !permanentFailure(err) {
+		return nil
+	}
+	return invalid(CodeTelegramRefused, err.Error())
+}
+
+func (s *Service) callTelegram(ctx context.Context, t TelegramConfig, method string, payload any) error {
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.telegramBase()+"/bot"+t.Token+"/sendMessage", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.telegramBase()+"/bot"+t.Token+"/"+method, bytes.NewReader(body))
 	if err != nil {
 		return &sendError{message: "telegram: " + scrub(err, t.Token)}
 	}
@@ -399,6 +426,10 @@ func (s *Service) sendTelegram(ctx context.Context, t TelegramConfig, text strin
 	se := &sendError{message: strings.ReplaceAll(msg, t.Token, "***")}
 	if reply.Parameters.RetryAfter > 0 {
 		se.retryAfter = time.Duration(reply.Parameters.RetryAfter) * time.Second
+	}
+	switch resp.StatusCode {
+	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+		se.permanent = true
 	}
 	return se
 }
