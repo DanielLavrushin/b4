@@ -13,7 +13,7 @@ import (
 )
 
 type connLine struct {
-	set, domain, mac, tls, meta string
+	set, sniSet, ipSet, domain, mac, tls, meta string
 }
 
 func watchConnLines(t *testing.T) chan string {
@@ -28,7 +28,10 @@ func parseConnLine(raw string) connLine {
 	if len(f) < 9 {
 		return connLine{}
 	}
-	cl := connLine{set: f[2], domain: f[3], mac: f[7], tls: f[8]}
+	cl := connLine{set: f[2], sniSet: f[2], ipSet: f[5], domain: f[3], mac: f[7], tls: f[8]}
+	if cl.set == "" {
+		cl.set = f[5]
+	}
 	if len(f) > 9 {
 		cl.meta = f[9]
 	}

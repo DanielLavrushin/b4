@@ -364,7 +364,8 @@ func (l *Listener) setupUDPSession(key string, sess *udpSession, src, dst *net.U
 	}
 
 	domain := l.udpLogDomain(src, dst)
-	log.LogConnectionStr("UDP", l.SetName, domain, src.String(), "",
+	sniSet, ipSet := l.logSlots(l.SetID, l.SetName, domain)
+	log.LogConnectionStr("UDP", sniSet, domain, src.String(), ipSet,
 		net.JoinHostPort(dst.IP.String(), fmt.Sprintf("%d", dst.Port)),
 		from.MAC, "", action)
 	l.countConnection(from)

@@ -8,11 +8,13 @@ All notable changes to b4 are recorded in this file.
 
 - The **Group actions** menu of a set group has **Delete group**, which deletes the group with all its sets after a confirmation.
 - A set's **Source Devices** tab, renamed **Sources**, also takes **Source IPs / networks**: addresses, networks and ranges that tell apart clients behind another router without adding each one as a device. ([#735](https://github.com/DanielLavrushin/b4/pull/735), thanks [@tsorokin](https://github.com/tsorokin))
+- When a proxy set takes a site's connection by address while a set higher in the list has the site's domain, the log names both sets and, when the proxy set's targets cover the address, that range.
 
 ### Fixed
 
 - After b4 stopped uncleanly, a set pinned with `routing.fwmark` and `routing.table` to a table named in `/etc/iproute2/rt_tables` left its rule and routes behind until a reboot once it was turned off, removed or pinned elsewhere. [#635](https://github.com/DanielLavrushin/b4/issues/635)
 - A set with **Fake SNI Packets** and neither fragmentation nor **Desync Mode** sometimes sent an extra fake inside a connection's first message when it was split, or no fake when the message was split or sent a second time. [#658](https://github.com/DanielLavrushin/b4/issues/658)
+- The **Traffic** page and the log showed a proxy set as matching a site's domain when only another set listed it, though the set took the connection by its address.
 
 ### Security
 

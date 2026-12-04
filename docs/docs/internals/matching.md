@@ -88,7 +88,7 @@ Several sets can target the same domain or address. b4 then picks the most speci
 | DPI bypass | By the rules above |
 | Routing | Prefix length plays no part. Sets limited to selected devices, source addresses or source interfaces are evaluated before the others, and among sets of the same kind the one higher in the list claims the connection |
 
-A routing set for one service therefore keeps its traffic away from a routing set over a whole network only when it sits above it in the list.
+A routing set for one service therefore keeps its traffic away from a routing set over a whole network only when it sits above it in the list. A set without routing never takes a connection from a routing set whose addresses cover it, wherever it stands in the list and whatever domains it has. The exception is **Reuse WSSIZE connection**, which routes TCP/443 connections to the set's IP, GeoIP and ASN targets and its collected IPs the same way.
 
 ## Learned addresses and DNS answers
 

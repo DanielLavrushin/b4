@@ -29,7 +29,7 @@ Between a set with the domain and a set with the address, neither the order nor 
 
 The order also matters for a set with [IP priority](./targets.md#ip-addresses) on. Connections to its addresses stay with it even when a set lower in the list matches the domain.
 
-Routing is the exception: it goes by address alone, and the length of the range plays no part there. Sets limited to selected devices or source interfaces come first, and among sets of the same kind the one higher in the list wins.
+Routing is the exception: it goes by address alone, before the domain is known. A set with [Traffic Routing](./routing.md) takes the connections to its addresses even when a set without routing has the domain, wherever the two stand in the list. Between routing sets, the length of the range plays no part: sets limited to source devices, source IP addresses or source interfaces come first, and among sets of the same kind the one higher in the list wins.
 
 [How sets match traffic](../internals/matching.md) describes the full order of checks.
 

@@ -25,7 +25,14 @@ type Resolver struct {
 	names   *dns.NameCache
 }
 
-var _ SetMatcher = (*Resolver)(nil)
+type NameAbove interface {
+	NameListedAbove(setID, host, srcMAC string, tlsVersion uint16, client, dst net.IP, dport uint16) (*config.SetConfig, string)
+}
+
+var (
+	_ SetMatcher = (*Resolver)(nil)
+	_ NameAbove  = (*Resolver)(nil)
+)
 
 func NewResolver(names *dns.NameCache) *Resolver {
 	return &Resolver{names: names}
@@ -53,6 +60,28 @@ func (r *Resolver) LearnedName(dst net.IP, setID string) string {
 
 func (r *Resolver) SetHasDomain(setID, host string) bool {
 	return r.matcher.Load().SetHasDomain(setID, host)
+}
+
+func (r *Resolver) NameListedAbove(setID, host, srcMAC string, tlsVersion uint16, client, dst net.IP, dport uint16) (*config.SetConfig, string) {
+	m := r.matcher.Load()
+	if m == nil || host == "" || dst == nil {
+		return nil, ""
+	}
+	owner := m.DomainOwner(host, srcMAC, tlsVersion, ipVersionOf(dst), sni.SourceIPFilter(client))
+	if owner == nil || config.ProducerSetID(owner.Id) == config.ProducerSetID(setID) || !m.ListedBefore(owner.Id, setID) ||
+		!owner.MatchesTCPDPort(dport) || !passOnApplies(owner, srcMAC, isRouterClient(client)) {
+		return nil, ""
+	}
+	listed, _, ones := m.MatchIPWithSourceDetail(dst, srcMAC, func(set *config.SetConfig) bool { return set.Id == setID })
+	if !listed || ones < 0 {
+		return owner, ""
+	}
+	bits := 128
+	if v4 := dst.To4(); v4 != nil {
+		dst, bits = v4, 32
+	}
+	mask := net.CIDRMask(ones, bits)
+	return owner, (&net.IPNet{IP: dst.Mask(mask), Mask: mask}).String()
 }
 
 func (r *Resolver) PassOnSet(host string, dst net.IP, dport uint16, srcMAC string, applies sni.SetFilter, takes func(set *config.SetConfig, byName bool) bool) (*config.SetConfig, bool) {
