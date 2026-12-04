@@ -1,10 +1,13 @@
 package tables
 
 import (
-	"github.com/daniellavrushin/b4/config"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+
+	"github.com/daniellavrushin/b4/config"
 )
 
 func TestRouteParseRtTables(t *testing.T) {
@@ -530,5 +533,49 @@ func TestPinnedTableEqualToTheProxyTableIsRefused(t *testing.T) {
 	set.Routing.Table = 199
 	if mark, table := routeResolveIDs(&cfg, set); mark != 0x1234 || table != 199 {
 		t.Fatalf("a pin on another table must hold, got 0x%x/%d", mark, table)
+	}
+}
+
+func TestAProxySetRebuiltForAnIPv6ToggleKeepsItsTableFromAPinnedSet(t *testing.T) {
+	staticResetGlobals(t)
+	run = func(args ...string) (string, error) {
+		if slices.ContainsFunc(args, func(a string) bool { return a == "del" || a == "-D" || a == "delete" || a == "flush" }) {
+			return "", errors.New("deletes fail in this test")
+		}
+		return "", nil
+	}
+	runLogged = func(string, ...string) bool { return false }
+	var added, deleted []staticCall
+	routeEngine = staticSyncBackend(&added, &deleted)
+
+	steps := []struct {
+		name           string
+		pinnedOn, ipv6 bool
+	}{
+		{"proxy set alone", false, false},
+		{"pinned set turned on", true, false},
+		{"IPv6 turned on", true, true},
+		{"next sync", true, true},
+	}
+	for _, step := range steps {
+		proxy := staticTestSet(config.RoutingModeProxy, []string{"203.0.113.9"})
+		proxy.Id, proxy.Name = "proxyset", "proxyset"
+		pinned := staticTestSet(config.RoutingModeInterface, []string{"198.51.100.7"})
+		pinned.Id, pinned.Name, pinned.Enabled = "pinnedset", "pinnedset", step.pinnedOn
+		pinned.Routing.Table = proxyLocalDeliveryTable
+		cfg := familyTestConfig(true, step.ipv6)
+		cfg.Sets = []*config.SetConfig{proxy, pinned}
+		RoutingSyncConfig(cfg)
+
+		proxyAt, pinnedAt := routeRuleCache["proxyset"].table, routeRuleCache["pinnedset"].table
+		if chosen := proxyTableIfChosen(); chosen != proxyAt {
+			t.Fatalf("%s: the proxy set's routes are in table %d, yet b4 remembers %d as the proxy table", step.name, proxyAt, chosen)
+		}
+		if proxyAt != proxyLocalDeliveryTable {
+			t.Fatalf("%s: the proxy set moved from table %d to %d while b4 ran", step.name, proxyLocalDeliveryTable, proxyAt)
+		}
+		if pinnedAt == proxyAt {
+			t.Fatalf("%s: the pinned set shares table %d with the proxy set", step.name, proxyAt)
+		}
 	}
 }

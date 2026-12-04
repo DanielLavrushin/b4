@@ -291,6 +291,12 @@ func proxyTableIfChosen() int {
 	return proxyTableChosen
 }
 
+func proxyTableHold(table int) {
+	proxyTableMu.Lock()
+	proxyTableChosen, proxyTableResolved = table, true
+	proxyTableMu.Unlock()
+}
+
 func proxyTableForget() {
 	proxyTableMu.Lock()
 	proxyTableChosen = 0
@@ -519,6 +525,7 @@ func routeInstallProxyRule(be routeBackend, cfg *config.Config, set *config.SetC
 		}
 	}
 
+	proxyTableHold(st.table)
 	routeEnsureLocalDelivery(st.mark, st.table, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled)
 	rebuilt = true
 	return nil
