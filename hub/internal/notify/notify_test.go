@@ -1102,3 +1102,45 @@ func TestTransientFailureDoesNotPause(t *testing.T) {
 		}
 	}
 }
+
+func TestTelegramPostsIntoTheTopic(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	u := f.update()
+	u.WebhookEnabled = false
+	u.TelegramTopicID = 42
+	f.save(t, u)
+	if cfg, _, err := f.svc.Load(ctx); err != nil || cfg.Telegram.TopicID != 42 {
+		t.Fatalf("the topic must survive a save: %+v %v", cfg.Telegram, err)
+	}
+
+	f.share(t, "author", hubwire.SetStatusPending)
+	f.round()
+	if f.tg.count() != 1 {
+		t.Fatalf("one digest expected: %d", f.tg.count())
+	}
+	if msg := telegramBody(t, f.tg.last(t)); msg.MessageThreadID != 42 || msg.ChatID != testChat {
+		t.Fatalf("the digest must go to the topic: %+v", msg)
+	}
+	if err := f.svc.Test(ctx, ChannelTelegram); err != nil {
+		t.Fatal(err)
+	}
+	if msg := telegramBody(t, f.tg.last(t)); msg.MessageThreadID != 42 {
+		t.Fatalf("the test message must go to the topic: %+v", msg)
+	}
+
+	u.TelegramToken = nil
+	u.TelegramTopicID = 0
+	f.save(t, u)
+	if err := f.svc.Test(ctx, ChannelTelegram); err != nil {
+		t.Fatal(err)
+	}
+	if body := string(f.tg.last(t).body); strings.Contains(body, "message_thread_id") {
+		t.Fatalf("without a topic the message must not name a thread: %s", body)
+	}
+
+	u.TelegramTopicID = -5
+	if _, err := f.svc.Save(ctx, u); codeOf(err) != CodeBadTopicID {
+		t.Fatalf("a negative topic id must be refused: %v", err)
+	}
+}

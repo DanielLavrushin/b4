@@ -341,6 +341,7 @@ func scrub(err error, secrets ...string) string {
 
 type telegramMessage struct {
 	ChatID                string `json:"chat_id"`
+	MessageThreadID       int    `json:"message_thread_id,omitempty"`
 	Text                  string `json:"text"`
 	DisableWebPagePreview bool   `json:"disable_web_page_preview"`
 }
@@ -383,7 +384,7 @@ func chatIDHint(chat string, reply telegramReply) string {
 }
 
 func (s *Service) sendTelegram(ctx context.Context, t TelegramConfig, text string) error {
-	return s.callTelegram(ctx, t, "sendMessage", telegramMessage{ChatID: t.ChatID, Text: text, DisableWebPagePreview: true})
+	return s.callTelegram(ctx, t, "sendMessage", telegramMessage{ChatID: t.ChatID, MessageThreadID: t.TopicID, Text: text, DisableWebPagePreview: true})
 }
 
 func (s *Service) checkTelegramChat(ctx context.Context, t TelegramConfig) error {

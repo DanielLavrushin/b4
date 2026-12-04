@@ -1036,6 +1036,7 @@ export interface TopSetView {
 export interface NotifyTelegramView {
   enabled: boolean;
   chat_id?: string;
+  topic_id?: number;
   chat_from_env: boolean;
   token_set: boolean;
   token_hint?: string;
@@ -1063,6 +1064,7 @@ export interface NotifyChannelStatusView {
 export interface NotifyTelegramRequest {
   enabled: boolean;
   chat_id: string;
+  topic_id?: number;
   token?: string;
   clear_token?: boolean;
 }

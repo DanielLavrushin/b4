@@ -16,6 +16,7 @@ const codeNotifyFailed = "notify_failed"
 type NotifyTelegramView struct {
 	Enabled      bool   `json:"enabled"`
 	ChatID       string `json:"chat_id,omitempty"`
+	TopicID      int    `json:"topic_id,omitempty"`
 	ChatFromEnv  bool   `json:"chat_from_env"`
 	TokenSet     bool   `json:"token_set"`
 	TokenHint    string `json:"token_hint,omitempty"`
@@ -55,6 +56,7 @@ type NotifyView struct {
 type NotifyTelegramRequest struct {
 	Enabled    bool    `json:"enabled"`
 	ChatID     string  `json:"chat_id"`
+	TopicID    int     `json:"topic_id,omitempty"`
 	Token      *string `json:"token,omitempty"`
 	ClearToken bool    `json:"clear_token,omitempty"`
 }
@@ -110,6 +112,7 @@ func notifyView(cfg notify.Config, src notify.Sources, status notify.Status) Not
 		Telegram: NotifyTelegramView{
 			Enabled:      cfg.Telegram.Enabled,
 			ChatID:       cfg.Telegram.ChatID,
+			TopicID:      cfg.Telegram.TopicID,
 			ChatFromEnv:  src.TelegramChat,
 			TokenSet:     cfg.Telegram.Token != "",
 			TokenHint:    tokenHint(cfg.Telegram.Token),
@@ -141,6 +144,7 @@ func notifyAuditMap(v NotifyView) map[string]interface{} {
 	return map[string]interface{}{
 		"telegram":         v.Telegram.Enabled,
 		"telegram_chat":    v.Telegram.ChatID,
+		"telegram_topic":   v.Telegram.TopicID,
 		"telegram_token":   v.Telegram.TokenSet,
 		"webhook":          v.Webhook.Enabled,
 		"webhook_url":      v.Webhook.URLHint,
@@ -213,6 +217,7 @@ func (s *Server) saveNotify(w http.ResponseWriter, r *http.Request) {
 	_, err = s.Notify.Save(r.Context(), notify.Update{
 		TelegramEnabled:    req.Telegram.Enabled,
 		TelegramChatID:     req.Telegram.ChatID,
+		TelegramTopicID:    req.Telegram.TopicID,
 		TelegramToken:      req.Telegram.Token,
 		ClearTelegramToken: req.Telegram.ClearToken,
 		WebhookEnabled:     req.Webhook.Enabled,

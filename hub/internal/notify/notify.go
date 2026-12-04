@@ -40,6 +40,7 @@ const (
 	EnvWebhookSecret = "B4HUB_WEBHOOK_SECRET"
 
 	CodeBadChatID   = "bad_chat_id"
+	CodeBadTopicID  = "bad_topic_id"
 	CodeBadToken    = "bad_token"
 	CodeBadURL      = "bad_url"
 	CodeBadSecret   = "bad_secret"
@@ -81,6 +82,7 @@ type Config struct {
 type TelegramConfig struct {
 	Enabled bool   `json:"enabled"`
 	ChatID  string `json:"chat_id"`
+	TopicID int    `json:"topic_id,omitempty"`
 	Token   string `json:"-"`
 }
 
@@ -136,6 +138,7 @@ type Sources struct {
 type Update struct {
 	TelegramEnabled    bool
 	TelegramChatID     string
+	TelegramTopicID    int
 	TelegramToken      *string
 	ClearTelegramToken bool
 	WebhookEnabled     bool
@@ -227,6 +230,7 @@ func (s *Service) Nudge() {
 type storedTelegram struct {
 	Enabled bool   `json:"enabled,omitempty"`
 	ChatID  string `json:"chat_id,omitempty"`
+	TopicID int    `json:"topic_id,omitempty"`
 	Token   string `json:"token,omitempty"`
 }
 
@@ -274,6 +278,7 @@ func (s *Service) fromStored(st storedConfig) Config {
 		Telegram: TelegramConfig{
 			Enabled: st.Telegram.Enabled,
 			ChatID:  st.Telegram.ChatID,
+			TopicID: st.Telegram.TopicID,
 			Token:   s.open(fieldTelegramToken, st.Telegram.Token),
 		},
 		Webhook: WebhookConfig{
@@ -306,7 +311,7 @@ func (s *Service) fromStored(st storedConfig) Config {
 
 func (s *Service) toStored(cfg Config) (storedConfig, error) {
 	st := storedConfig{
-		Telegram:      storedTelegram{Enabled: cfg.Telegram.Enabled, ChatID: cfg.Telegram.ChatID},
+		Telegram:      storedTelegram{Enabled: cfg.Telegram.Enabled, ChatID: cfg.Telegram.ChatID, TopicID: cfg.Telegram.TopicID},
 		Webhook:       storedWebhook{Enabled: cfg.Webhook.Enabled},
 		Events:        append([]string{}, cfg.Events...),
 		DigestSeconds: cfg.DigestSeconds,
@@ -451,6 +456,10 @@ func (s *Service) Save(ctx context.Context, u Update) (Config, error) {
 		}
 		next.Telegram.ChatID = chat
 	}
+	if u.TelegramTopicID < 0 {
+		return Config{}, invalid(CodeBadTopicID, "the topic id must be a positive number")
+	}
+	next.Telegram.TopicID = u.TelegramTopicID
 	if !src.TelegramToken {
 		switch {
 		case u.ClearTelegramToken:

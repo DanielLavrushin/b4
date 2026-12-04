@@ -4,6 +4,10 @@ All notable changes to the b4hub community hub service are recorded in this file
 
 ## [Unreleased]
 
+### Added
+
+- Telegram notifications can go to one topic of a forum group, set with the new **Topic id** field next to **Chat id**.
+
 ### Changed
 
 - Routers from the next b4 release pick a network's provider from a Team Cymru answer by the hub's rule, the most specific prefix and then the lowest ASN, so the hub and a router's **DPI Detector** name the same provider; the hub's own choice is unchanged. ([#727](https://github.com/DanielLavrushin/b4/pull/727), thanks [@RyoKusnadi](https://github.com/RyoKusnadi))
