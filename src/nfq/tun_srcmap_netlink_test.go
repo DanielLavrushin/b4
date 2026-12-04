@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -295,6 +296,45 @@ func TestEnableTUNSourceResolverWithoutConntrackStillGivesWorkersAResolver(t *te
 		if w.srcResolver == nil {
 			t.Fatalf("worker %d has no source resolver, so it cannot tell an unknown device from the router", i)
 		}
+	}
+}
+
+func TestATunPoolWithoutAConntrackSourceKeepsWarningAboutSourceLimitedSets(t *testing.T) {
+	for name, netlink := range map[string]bool{"no source": false, "netlink": true} {
+		t.Run(name, func(t *testing.T) {
+			logs := captureLog(t)
+			prevOpen, prevAvail, prevNew := openConntrack, conntrackNetlinkAvailable, newConntrackFinder
+			t.Cleanup(func() { openConntrack, conntrackNetlinkAvailable, newConntrackFinder = prevOpen, prevAvail, prevNew })
+			openConntrack = func(string) (io.ReadCloser, error) { return nil, errors.New("no such file or directory") }
+			conntrackNetlinkAvailable = func() bool { return netlink }
+			newConntrackFinder = func(int) conntrackFinder { return &fakeFinder{} }
+
+			subnet := config.NewSetConfig()
+			subnet.Id, subnet.Name, subnet.Enabled = "subnet", "Subnet", true
+			subnet.Targets.SourceIPs = []string{"192.0.2.0/24"}
+			cfg := config.NewConfig()
+			cfg.Queue.Mode = "tun"
+			cfg.Sets = []*config.SetConfig{&subnet}
+			w := &Worker{}
+			w.cfg.Store(&cfg)
+			w.matcher.Store(buildMatcher(&cfg))
+			p := &Pool{Workers: []*Worker{w}, state: &runtimeState{}}
+
+			p.EnableTUNSourceResolver(tunTestWAN)
+			p.EnableTUNSourceResolver(tunTestWAN)
+			changed := cfg.Clone()
+			changed.Sets[0].Name = "Renamed"
+			p.UpdateConfig(changed)
+
+			got := logs.String()
+			warned := strings.Count(got, "without source attribution")
+			if netlink && (warned != 0 || p.tunSrcMissing.Load()) {
+				t.Fatalf("with netlink attribution nothing is missing, got flag %v and %d warnings:\n%s", p.tunSrcMissing.Load(), warned, got)
+			}
+			if !netlink && (warned != 2 || !p.tunSrcMissing.Load() || !strings.Contains(got, "Renamed")) {
+				t.Fatalf("without a source the flag must survive a second call and warn again on a settings change, got flag %v and %d warnings:\n%s", p.tunSrcMissing.Load(), warned, got)
+			}
+		})
 	}
 }
 
