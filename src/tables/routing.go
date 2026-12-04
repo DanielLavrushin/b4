@@ -3409,6 +3409,9 @@ func routeResolveIDs(cfg *config.Config, set *config.SetConfig) (uint32, int) {
 	if set.Routing.FWMark > 0 && set.Routing.Table > 0 {
 		q := routeQueueBypassMark(cfg)
 		switch {
+		case config.IsReservedRouteTable(set.Routing.Table):
+			log.Warnf("Routing: set '%s' asks for routing table %d, which is the kernel's default, main or local table; b4 would install its default route into it and delete it on cleanup, so a mark and a table are assigned instead",
+				set.Name, set.Routing.Table)
 		case set.Routing.FWMark&q == q:
 			log.Warnf("Routing: set '%s' asks for fwmark 0x%x, which carries every bit of the queue mark 0x%x; b4 cannot tell such a packet from one it injected itself, so a mark is assigned instead",
 				set.Name, set.Routing.FWMark, q)

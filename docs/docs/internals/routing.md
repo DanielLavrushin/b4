@@ -46,7 +46,7 @@ Each set gets a mark from a hash in `0x100`-`0x7EFF`, counted up from `0x66` whe
 
 b4 skips a table that holds routes it did not add, as the VPN clients of Asuswrt-Merlin do in this range, a table named in an `rt_tables` file (`/etc/iproute2/rt_tables`, `rt_tables.d/*.conf`, and the same under `/opt/etc/iproute2`, `/usr/share/iproute2` and `/usr/lib/iproute2`), and one that another service's `ip rule` looks up. It logs the move to the next candidate.
 
-`routing.fwmark` and `routing.table` in the configuration file pin both values when both are set, the mark lies within `0x27FFF`, is not `0x24BAB` (Telegram over WebSocket), does not contain every bit of the [queue mark](../guides/marks.md#the-queue-mark) and does not equal its bits under `0x27FFF`.
+`routing.fwmark` and `routing.table` in the configuration file pin both values when both are set, the mark lies within `0x27FFF`, is not `0x24BAB` (Telegram over WebSocket), does not contain every bit of the [queue mark](../guides/marks.md#the-queue-mark), does not equal its bits under `0x27FFF`, and the table is not one of the kernel's tables 253, 254 and 255.
 
 ### Tunnels and the bypass strategy {#tunnel-hand-off}
 
