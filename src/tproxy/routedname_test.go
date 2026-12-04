@@ -108,7 +108,7 @@ func waitHints(logged *lockedLog, want int) int {
 	return logged.lines(nameAboveHint)
 }
 
-func TestTheLogNamesTheSetHigherInTheListThatHasTheDomainOncePerSite(t *testing.T) {
+func TestTheLogNamesTheSetHigherInTheListThatHasTheDomainOnceAnHour(t *testing.T) {
 	for _, useDomain := range []bool{true, false} {
 		logged := captureWarnings(t)
 		lines := watchConnLines(t)
@@ -130,6 +130,40 @@ func TestTheLogNamesTheSetHigherInTheListThatHasTheDomainOncePerSite(t *testing.
 		want := `set "TOR" took a connection to www.formula1.com by its address (127.0.0.0/8 in its targets), although set "PT" higher in the list has that domain`
 		if logged.lines(want) != 1 {
 			t.Fatalf("use_domain %v: hint does not name both sets and the range: %s", useDomain, logged.buf.String())
+		}
+	}
+}
+
+func TestOneHintAnHourForEachSetHigherInTheList(t *testing.T) {
+	logged := captureWarnings(t)
+	lines := watchConnLines(t)
+	pt, tor := nameAboveSets()
+	pt.Targets.DomainsToMatch = []string{"googlevideo.com"}
+	images := proxySetFor("images", []string{"ytimg.com"}, nil)
+	images.Name = "Images"
+	images.Routing.Enabled = false
+	hosts := []string{
+		"rr1---sn-abc0.googlevideo.com",
+		"rr2---sn-abc1.googlevideo.com",
+		"rr3---sn-abc2.googlevideo.com",
+		strings.Repeat("i", 19) + ".ytimg.com",
+	}
+	up := startMockSocks(t, len(realClientHello(t, hosts[0])), okReply)
+	l, _ := resolverListener(t, up.port(), tor, []*config.SetConfig{pt, images, tor})
+
+	for _, host := range hosts {
+		proxySent(t, l, realClientHello(t, host))
+		nextConnLine(t, lines, "TOR")
+	}
+	if n := waitHints(logged, 2); n != 2 {
+		t.Fatalf("%d hints for three sites of one set above and one of another, want 2: %s", n, logged.buf.String())
+	}
+	for _, want := range []string{
+		`took a connection to rr1---sn-abc0.googlevideo.com by its address (127.0.0.0/8 in its targets), although set "PT" higher`,
+		`although set "Images" higher`,
+	} {
+		if logged.lines(want) != 1 {
+			t.Fatalf("no hint with %q: %s", want, logged.buf.String())
 		}
 	}
 }
@@ -254,25 +288,25 @@ func TestTheHintSaysWhichNameTheAddressWasLearnedFor(t *testing.T) {
 	}
 }
 
-func TestHostThrottle(t *testing.T) {
-	var h hostThrottle
+func TestHintThrottle(t *testing.T) {
+	var h hintThrottle
 	now := time.Now()
 	if !h.due("a", now) || h.due("a", now.Add(nameHintInterval-time.Second)) || !h.due("a", now.Add(nameHintInterval)) {
-		t.Fatal("a host is not throttled to once per interval")
+		t.Fatal("a key is not throttled to once per interval")
 	}
-	for i := range nameHintHosts - 1 {
+	for i := range nameHintSets - 1 {
 		h.due(strings.Repeat("x", i+1), now)
 	}
 	if h.due("y", now) {
-		t.Fatal("a new host is due while the throttle is full")
+		t.Fatal("a new key is due while the throttle is full")
 	}
 	if h.due("a", now.Add(nameHintInterval)) || h.due("x", now.Add(time.Minute)) {
-		t.Fatal("a full throttle forgot the hosts it already hinted")
+		t.Fatal("a full throttle forgot the keys it already hinted")
 	}
-	if len(h.last) > nameHintHosts {
-		t.Fatalf("%d hosts remembered, want at most %d", len(h.last), nameHintHosts)
+	if len(h.last) > nameHintSets {
+		t.Fatalf("%d keys remembered, want at most %d", len(h.last), nameHintSets)
 	}
 	if !h.due("y", now.Add(2*nameHintInterval)) {
-		t.Fatal("a new host is still refused after the hinted hosts expired")
+		t.Fatal("a new key is still refused after the hinted keys expired")
 	}
 }

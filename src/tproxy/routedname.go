@@ -3,7 +3,6 @@ package tproxy
 import (
 	"fmt"
 	"net"
-	"strings"
 	"sync"
 	"time"
 
@@ -13,34 +12,34 @@ import (
 
 const (
 	nameHintInterval = time.Hour
-	nameHintHosts    = 256
+	nameHintSets     = 256
 )
 
-type hostThrottle struct {
+type hintThrottle struct {
 	mu   sync.Mutex
 	last map[string]time.Time
 }
 
-func (h *hostThrottle) due(host string, now time.Time) bool {
+func (h *hintThrottle) due(key string, now time.Time) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if at, seen := h.last[host]; seen && now.Sub(at) < nameHintInterval {
+	if at, seen := h.last[key]; seen && now.Sub(at) < nameHintInterval {
 		return false
 	}
 	if h.last == nil {
 		h.last = make(map[string]time.Time)
 	}
-	if len(h.last) >= nameHintHosts {
-		for key, at := range h.last {
+	if len(h.last) >= nameHintSets {
+		for seen, at := range h.last {
 			if now.Sub(at) >= nameHintInterval {
-				delete(h.last, key)
+				delete(h.last, seen)
 			}
 		}
-		if len(h.last) >= nameHintHosts {
+		if len(h.last) >= nameHintSets {
 			return false
 		}
 	}
-	h.last[host] = now
+	h.last[key] = now
 	return true
 }
 
@@ -57,7 +56,7 @@ func (l *Listener) noteNameAbove(host, srcMAC string, tlsVersion uint16, client,
 		return
 	}
 	owner, prefix := above.NameListedAbove(l.SetID, host, srcMAC, tlsVersion, client, dst, uint16(dport))
-	if owner == nil || !l.nameHints.due(strings.ToLower(host), time.Now()) {
+	if owner == nil || !l.nameHints.due(owner.Id, time.Now()) {
 		return
 	}
 	how := ""

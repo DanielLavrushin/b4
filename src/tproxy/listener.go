@@ -106,7 +106,7 @@ type Listener struct {
 	relayMu    sync.Mutex
 	relays     map[string]int
 	flights    map[[sha256.Size]byte][]*heldFlight
-	nameHints  hostThrottle
+	nameHints  hintThrottle
 
 	ctx    context.Context
 	cancel context.CancelFunc
