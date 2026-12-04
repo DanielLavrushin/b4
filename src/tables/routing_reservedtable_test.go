@@ -10,9 +10,19 @@ func resolvePinned(t *testing.T, mark uint32, table int) (uint32, int) {
 	t.Helper()
 	origCache := routeRuleCache
 	origAuto := routeIfaceAuto
-	t.Cleanup(func() { routeRuleCache = origCache; routeIfaceAuto = origAuto })
+	origForeign := routeTableForeignRoutes
+	origRun := run
+	t.Cleanup(func() {
+		routeRuleCache = origCache
+		routeIfaceAuto = origAuto
+		routeTableForeignRoutes = origForeign
+		run = origRun
+	})
 	routeRuleCache = make(map[string]routeState)
 	routeIfaceAuto = make(map[string]routeState)
+	routeTableForeignRoutes = func(int, string) bool { return false }
+	run = func(...string) (string, error) { return "", nil }
+	stubRtTableNames(t, map[int]string{})
 
 	cfg := config.NewConfig()
 	set := config.NewSetConfig()
