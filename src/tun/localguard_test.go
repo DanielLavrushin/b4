@@ -416,6 +416,58 @@ func TestWholeDefaultAddsTheQueueMarksUplinkRuleOnlyWithItsMainRule(t *testing.T
 	}
 }
 
+func TestEachRefusedWholeDefaultRuleWarnsOnceUntilItIsAdded(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		refused  func(cmd string) bool
+		warnings []string
+	}{
+		{
+			"ip refuses suppress_prefixlength",
+			func(cmd string) bool { return strings.Contains(cmd, "suppress_prefixlength") },
+			[]string{
+				"rejected the rule that keeps b4's client-direction packets",
+				"rejected the rule that lets re-injected packets",
+				"rejected the rule that keeps b4's own connections",
+			},
+		},
+		{
+			"the client-direction rule into the uplink table fails",
+			func(cmd string) bool { return cmd == "ip rule add fwmark 0x20000000/0x20000000 lookup 97 priority 89" },
+			[]string{"failed to add the client-direction bypass route rule"},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			buf := recordTUNLog(t)
+			f := stubRules(t, stockRules)
+			refuse := true
+			f.fail = func(cmd string) bool { return refuse && c.refused(cmd) }
+			r := &routeManager{tunName: "b4tun0", resolvedCapture: "default", outIface: "eth0", routeTable: 97, mark: 0x8000}
+			reconcile := func(passes int) {
+				for range passes {
+					r.ensureBypass()
+					r.ensureDefaultCapture()
+				}
+			}
+			expect := func(want int, when string) {
+				t.Helper()
+				for _, w := range c.warnings {
+					if n := strings.Count(buf.String(), w); n != want {
+						t.Errorf("%s: %q was logged %d times, want %d; log:\n%s", when, w, n, want, buf.String())
+					}
+				}
+			}
+			reconcile(3)
+			expect(1, "three reconciles with the rule refused")
+			refuse = false
+			reconcile(1)
+			refuse = true
+			reconcile(2)
+			expect(2, "the rule added once, then refused again")
+		})
+	}
+}
+
 func TestReconcileRestoresTheReinjectRuleBesideTheQueueMarksRule(t *testing.T) {
 	r := &routeManager{tunName: "b4tun0", resolvedCapture: "default", outIface: "eth0", routeTable: 97, mark: 0x8000}
 	show := stockRules + "92:\tfrom all fwmark " + r.queueMarkMatch() + " lookup 97\n"
