@@ -270,11 +270,11 @@ var (
 	proxyTableResolved bool
 )
 
-func proxyTable() int {
+func proxyTable(cfg *config.Config) int {
 	proxyTableMu.Lock()
 	defer proxyTableMu.Unlock()
 	if !proxyTableResolved {
-		if picked := routePickProxyTable(); picked > 0 {
+		if picked := routePickProxyTable(routeSetPinnedTables(cfg)); picked > 0 {
 			proxyTableChosen = picked
 			proxyTableResolved = true
 		}
@@ -289,6 +289,12 @@ func proxyTableIfChosen() int {
 		return 0
 	}
 	return proxyTableChosen
+}
+
+func proxyTableHold(table int) {
+	proxyTableMu.Lock()
+	proxyTableChosen, proxyTableResolved = table, true
+	proxyTableMu.Unlock()
 }
 
 func proxyTableForget() {

@@ -1,10 +1,14 @@
 package tables
 
 import (
-	"github.com/daniellavrushin/b4/config"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/daniellavrushin/b4/config"
 )
 
 func TestRouteParseRtTables(t *testing.T) {
@@ -88,7 +92,7 @@ func TestRouteTableTakenByOthersRejectsANamedTable(t *testing.T) {
 func TestProxyTableCachesTheChoiceUntilCleared(t *testing.T) {
 	oldPick := routePickProxyTable
 	calls := 0
-	routePickProxyTable = func() int {
+	routePickProxyTable = func(map[int]bool) int {
 		calls++
 		return 317
 	}
@@ -98,10 +102,10 @@ func TestProxyTableCachesTheChoiceUntilCleared(t *testing.T) {
 		proxyTableForget()
 	})
 
-	if got := proxyTable(); got != 317 {
+	if got := proxyTable(nil); got != 317 {
 		t.Fatalf("proxyTable() = %d, want 317", got)
 	}
-	if got := proxyTable(); got != 317 {
+	if got := proxyTable(nil); got != 317 {
 		t.Fatalf("second proxyTable() = %d, want 317", got)
 	}
 	if calls != 1 {
@@ -109,7 +113,7 @@ func TestProxyTableCachesTheChoiceUntilCleared(t *testing.T) {
 	}
 
 	proxyTableForget()
-	if got := proxyTable(); got != 317 || calls != 2 {
+	if got := proxyTable(nil); got != 317 || calls != 2 {
 		t.Fatalf("after forget: table=%d calls=%d, want 317 and 2", got, calls)
 	}
 }
@@ -324,7 +328,7 @@ func TestRoutePickProxyTableReportsExhaustionInsteadOfClaiming252(t *testing.T) 
 	if !hasBinary("ip") {
 		t.Skip("ip binary not present")
 	}
-	if got := routePickProxyTableExec(); got != 0 {
+	if got := routePickProxyTableExec(nil); got != 0 {
 		t.Fatalf("every candidate is taken, so the picker must report exhaustion, got table %d", got)
 	}
 }
@@ -432,5 +436,173 @@ func TestTheSystemRtTablesFileWinsOverTheFallback(t *testing.T) {
 	if name, _ := routeTableName(190); name != "fromtheadmin" {
 		t.Fatalf("190 = %q, want fromtheadmin; the file an administrator edits has to beat the one the package "+
 			"ships, or b4 compares against a name nothing prints", name)
+	}
+}
+
+func pinnedTableTestSet(id, mode string, table int) *config.SetConfig {
+	set := config.NewSetConfig()
+	set.Id, set.Name = id, id
+	set.Enabled = true
+	set.Routing.Enabled = true
+	set.Routing.Mode = mode
+	set.Routing.EgressInterface = "wg0"
+	set.Routing.FWMark = 0x1234
+	set.Routing.Table = table
+	return &set
+}
+
+func stubProxyTablePicker(t *testing.T) {
+	t.Helper()
+	prevRun, prevNames, prevForeign := run, routeRtTableNames, routeTableForeignRoutes
+	prevIP, hadIP := hasBinaryCache.Load("ip")
+	origCache, origAuto := routeRuleCache, routeIfaceAuto
+	t.Cleanup(func() {
+		run, routeRtTableNames, routeTableForeignRoutes = prevRun, prevNames, prevForeign
+		routeForgetRtTableNames()
+		if hadIP {
+			hasBinaryCache.Store("ip", prevIP)
+		} else {
+			hasBinaryCache.Delete("ip")
+		}
+		routeRuleCache, routeIfaceAuto = origCache, origAuto
+		proxyTableForget()
+	})
+	run = func(...string) (string, error) { return "", nil }
+	routeRtTableNames = func() map[int]string { return map[int]string{} }
+	routeTableForeignRoutes = func(int, string) bool { return false }
+	routeForgetRtTableNames()
+	hasBinaryCache.Store("ip", true)
+	routeRuleCache = make(map[string]routeState)
+	routeIfaceAuto = make(map[string]routeState)
+	proxyTableForget()
+}
+
+func TestProxyTablePickerSkipsATablePinnedByASet(t *testing.T) {
+	stubProxyTablePicker(t)
+
+	cfg := config.NewConfig()
+	cfg.Sets = []*config.SetConfig{pinnedTableTestSet("pinned", config.RoutingModeInterface, proxyLocalDeliveryTable)}
+	if got := proxyTable(&cfg); got != proxyLocalDeliveryTable-1 {
+		t.Fatalf("a set pins table %d, so transparent proxying must take %d instead of sharing it, got %d",
+			proxyLocalDeliveryTable, proxyLocalDeliveryTable-1, got)
+	}
+}
+
+func TestRouteSetPinnedTablesCountsOnlyTablesASetRoutesInto(t *testing.T) {
+	disabled := pinnedTableTestSet("disabled", config.RoutingModeInterface, 252)
+	disabled.Enabled = false
+	routingOff := pinnedTableTestSet("routing-off", config.RoutingModeInterface, 251)
+	routingOff.Routing.Enabled = false
+	noMark := pinnedTableTestSet("no-mark", config.RoutingModeInterface, 250)
+	noMark.Routing.FWMark = 0
+	proxy := pinnedTableTestSet("proxy", config.RoutingModeProxy, 300)
+	block := pinnedTableTestSet("block", config.RoutingModeBlock, 301)
+	pinned := pinnedTableTestSet("pinned", "", 302)
+
+	cfg := config.NewConfig()
+	cfg.Sets = []*config.SetConfig{disabled, routingOff, noMark, proxy, block, pinned, nil}
+	got := routeSetPinnedTables(&cfg)
+	if len(got) != 1 || !got[302] {
+		t.Fatalf("only an enabled interface set with both routing.fwmark and routing.table routes into its pinned table, want {302}, got %v", got)
+	}
+	if got := routeSetPinnedTables(nil); len(got) != 0 {
+		t.Fatalf("no config pins nothing, got %v", got)
+	}
+}
+
+func TestPinnedTableEqualToTheProxyTableIsRefused(t *testing.T) {
+	stubProxyTablePicker(t)
+	routePickProxyTable = func(map[int]bool) int { return proxyLocalDeliveryTable }
+	t.Cleanup(func() { routePickProxyTable = routePickProxyTableExec })
+
+	cfg := config.NewConfig()
+	set := pinnedTableTestSet("pinned", config.RoutingModeInterface, proxyLocalDeliveryTable)
+
+	if mark, table := routeResolveIDs(&cfg, set); mark != 0x1234 || table != proxyLocalDeliveryTable {
+		t.Fatalf("before transparent proxying claims a table the pin must hold, got 0x%x/%d", mark, table)
+	}
+
+	if got := proxyTable(nil); got != proxyLocalDeliveryTable {
+		t.Fatalf("proxyTable() = %d, want %d", got, proxyLocalDeliveryTable)
+	}
+	mark, table := routeResolveIDs(&cfg, set)
+	if table == proxyLocalDeliveryTable || table == 0 || mark == 0 {
+		t.Fatalf("table %d is transparent proxying's, so the pinned set must get a table of its own, got 0x%x/%d",
+			proxyLocalDeliveryTable, mark, table)
+	}
+
+	set.Routing.Table = 199
+	if mark, table := routeResolveIDs(&cfg, set); mark != 0x1234 || table != 199 {
+		t.Fatalf("a pin on another table must hold, got 0x%x/%d", mark, table)
+	}
+}
+
+func TestAProxySetRebuiltForAnIPv6ToggleKeepsItsTableFromAPinnedSet(t *testing.T) {
+	type step struct {
+		name                      string
+		pinnedOn, ipv6, failProxy bool
+	}
+	for _, tc := range []struct {
+		name  string
+		steps []step
+	}{
+		{"the reinstall succeeds", []step{
+			{"proxy set alone", false, false, false},
+			{"pinned set turned on", true, false, false},
+			{"IPv6 turned on", true, true, false},
+			{"next sync", true, true, false},
+		}},
+		{"the reinstall fails once", []step{
+			{"proxy set alone", false, false, false},
+			{"pinned set turned on", true, false, false},
+			{"IPv6 turned on, the proxy set's install fails", true, true, true},
+			{"retried sync", true, true, false},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stubProxyTablePicker(t)
+			staticResetGlobals(t)
+			t.Cleanup(routeClearSyncRetry)
+			run = func(args ...string) (string, error) {
+				if slices.ContainsFunc(args, func(a string) bool { return a == "del" || a == "-D" || a == "delete" || a == "flush" }) {
+					return "", errors.New("deletes fail in this test")
+				}
+				return "", nil
+			}
+			runLogged = func(string, ...string) bool { return false }
+			var added, deleted []staticCall
+			be := staticSyncBackend(&added, &deleted)
+			failProxy := false
+			be.ensureChainFn = func(chain string, _ bool) error {
+				if failProxy && strings.Contains(chain, "proxyset") {
+					return errors.New("the proxy set's chain is refused in this test")
+				}
+				return nil
+			}
+			routeEngine = be
+
+			for _, step := range tc.steps {
+				failProxy = step.failProxy
+				proxy := staticTestSet(config.RoutingModeProxy, []string{"203.0.113.9"})
+				proxy.Id, proxy.Name = "proxyset", "proxyset"
+				pinned := staticTestSet(config.RoutingModeInterface, []string{"198.51.100.7"})
+				pinned.Id, pinned.Name, pinned.Enabled = "pinnedset", "pinnedset", step.pinnedOn
+				pinned.Routing.Table = proxyLocalDeliveryTable
+				cfg := familyTestConfig(true, step.ipv6)
+				cfg.Sets = []*config.SetConfig{proxy, pinned}
+				RoutingSyncConfig(cfg)
+
+				proxyAt, pinnedAt := routeRuleCache["proxyset"].table, routeRuleCache["pinnedset"].table
+				if chosen := proxyTableIfChosen(); chosen != proxyAt {
+					t.Fatalf("%s: the proxy set's state holds table %d, yet b4 remembers %d as the proxy table", step.name, proxyAt, chosen)
+				}
+				if proxyAt != proxyLocalDeliveryTable {
+					t.Fatalf("%s: the proxy set moved from table %d to %d while b4 ran", step.name, proxyLocalDeliveryTable, proxyAt)
+				}
+				if pinnedAt == proxyAt {
+					t.Fatalf("%s: the pinned set shares table %d with the proxy set", step.name, proxyAt)
+				}
+			}
+		})
 	}
 }

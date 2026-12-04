@@ -679,7 +679,7 @@ func buildRouteState(cfg *config.Config, set *config.SetConfig) routeState {
 	} else if config.RoutingUsesTProxy(mode) {
 		mark, port := proxyMarkAndPort(cfg, set)
 		st.mark = mark
-		st.table = proxyTable()
+		st.table = proxyTable(cfg)
 		st.tproxyPort = port
 		st.upstreamKey = fmt.Sprintf("%s:%d|%s|udp=%t", set.Routing.Upstream.Host, set.Routing.Upstream.Port, set.Routing.Upstream.Username, set.Routing.Upstream.UDP)
 		st.udpPorts = set.RoutedUDPPortSpec()
@@ -812,6 +812,9 @@ func routeCleanupForRebuild(be routeBackend, old, cur routeState) func() {
 
 	if routeRebuildRemovesOldAtOnce(old, cur) {
 		routeCleanupAnyKeeping(be, old, keepSets)
+		if config.RoutingUsesTProxy(cur.mode) {
+			proxyTableHold(cur.table)
+		}
 		return func() {}
 	}
 
@@ -3424,6 +3427,9 @@ func routeResolveIDs(cfg *config.Config, set *config.SetConfig) (uint32, int) {
 		case set.Routing.FWMark&^routeSetMarkMask != 0:
 			log.Warnf("Routing: set '%s' asks for fwmark 0x%x, which has bits outside the routing mark mask 0x%x that b4 cannot carry through its firewall rules, so a mark is assigned instead",
 				set.Name, set.Routing.FWMark, routeSetMarkMask)
+		case set.Routing.Table == proxyTableIfChosen():
+			log.Warnf("Routing: set '%s' asks for routing table %d, which transparent proxying already uses for its local-delivery route; the two would replace each other's routes there, so a mark and table are assigned instead",
+				set.Name, set.Routing.Table)
 		default:
 			return set.Routing.FWMark, set.Routing.Table
 		}

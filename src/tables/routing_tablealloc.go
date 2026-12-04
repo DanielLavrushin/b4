@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
 )
 
@@ -247,11 +248,33 @@ func routeProxyTableCandidates() []int {
 	return out
 }
 
+func routeSetPinnedTables(cfg *config.Config) map[int]bool {
+	pinned := make(map[int]bool)
+	if cfg == nil {
+		return pinned
+	}
+	for _, set := range cfg.Sets {
+		if set == nil || !set.Enabled || !set.Routing.Enabled || set.Routing.FWMark == 0 || set.Routing.Table <= 0 {
+			continue
+		}
+		if config.RoutingUsesTProxy(set.Routing.Mode) || config.RoutingIsBlock(set.Routing.Mode) {
+			continue
+		}
+		pinned[set.Routing.Table] = true
+	}
+	return pinned
+}
+
 var routePickProxyTable = routePickProxyTableExec
 
-func routePickProxyTableExec() int {
+func routePickProxyTableExec(pinned map[int]bool) int {
 	if !hasBinary("ip") {
-		return proxyLocalDeliveryTable
+		for _, table := range routeProxyTableCandidates() {
+			if !pinned[table] {
+				return table
+			}
+		}
+		return 0
 	}
 	targets := routeRuleLookupTargets()
 	held := routeTablesHoldingRoutes()
@@ -266,6 +289,10 @@ func routePickProxyTableExec() int {
 			log.Tracef(format, args...)
 		}
 
+		if pinned[table] {
+			note("Routing: routing table %d is pinned by a set's routing.table, so b4 will not claim it for transparent proxying", table)
+			continue
+		}
 		if name, named := routeTableName(table); named {
 			note("Routing: routing table %d is named %q in %s, so b4 will not claim it for transparent proxying; the local-delivery route it installs there would swallow every rule that already looks up %q",
 				table, name, rtTablesFile, name)
