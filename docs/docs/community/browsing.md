@@ -25,8 +25,8 @@ The fields of the page are described under [Community](./index.md).
 
 **Reports** on a card shows the share of reports that say the set works, such as **75% works**. The card uses the nearest network with enough reports:
 
-1. **on your ISP**: routers on the same ASN as this one;
-2. **in your country**: routers in the same country;
+1. **on the router's ISP**: routers on the same ASN as this one;
+2. **in the router's country**: routers in the same country;
 3. **worldwide**: all routers.
 
 A set without enough reports in any of them shows **no reports yet**. Until the router knows its own network, only worldwide reports are shown. The hub tells the router its network at the first sync, and before that the last [DPI Detector](../detector.md) run supplies it.

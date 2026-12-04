@@ -64,7 +64,7 @@ The cross on a start failure or on the IPv6 message hides it.
 
 ## Activity {#activity}
 
-The chart shows how many connections b4 checked each minute: **in your sets** when a set matched the connection, **not in a set** otherwise.
+The chart shows how many connections b4 checked each minute: **in a set** when a set matched the connection, **not in a set** otherwise.
 
 ![Activity](/img/dashboard/20261003220030.png)
 

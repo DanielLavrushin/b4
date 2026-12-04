@@ -25,7 +25,7 @@ Cloudflare может оборвать соединение Worker посред�
 5. В b4 откройте **Настройки > Telegram** и укажите домен Worker, например `name-1234.username.workers.dev`, в поле **Домен Cloudflare Worker** на карточке **Транспорт к Telegram (общий)**. Несколько Worker указываются через запятую.
 6. Нажмите **Сохранить**.
 
-Пошаговая инструкция со скриншотами есть у проекта tg-ws-proxy: [CfWorker.md](https://github.com/Flowseal/tg-ws-proxy/blob/main/docs/CfWorker.md).
+Пошаговая инструкция со скриншотами есть у проекта tg-ws-proxy: [CfWorker.md](https://github.com/Flowseal/tg-ws-proxy/blob/main/docs/RU/CfWorker.md).
 
 ## Скрипт
 
