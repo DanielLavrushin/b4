@@ -201,16 +201,16 @@ Limits the TCP maximum segment size (MSS) for the set's connections. A smaller M
 
 | Field | What it does | Default |
 | --- | --- | --- |
-| **Enable per-set MSS** | Turns the clamp on for the set. Available once the set has an IP, GeoIP, ASN or source device target, or **Use collected IPs** on. | Off |
+| **Enable per-set MSS** | Turns the clamp on for the set. Available once the set has an IP, GeoIP, ASN, source device or source IP target, or **Use collected IPs** on. | Off |
 | **MSS size (bytes)** | The MSS, 10 to 1460. `88` is filled in when the switch is turned on. | `88` |
 
-The MSS is set on the first packet of a connection, before the server name is known. Only IP, GeoIP, ASN and source device targets and collected IPs therefore decide where it applies. Domains, GeoSite categories and the TLS version filter play no part.
+The MSS is set on the first packet of a connection, before the server name is known. Only IP, GeoIP, ASN, source device and source IP targets and collected IPs therefore decide where it applies. Domains, GeoSite categories and the TLS version filter play no part.
 
 | The set targets | The clamp applies to |
 | --- | --- |
 | IP addresses, GeoIP categories, ASNs or [collected IPs](../targets.md#collected-ips) | Connections to those addresses |
-| Source devices only | Every port 443 connection from those devices, wherever it goes |
-| Both | Connections from those devices to those addresses |
+| Source devices or [source IP addresses](../targets.md#source-ips) only | Every port 443 connection from those devices or addresses, wherever it goes |
+| Both | Connections from those sources to those addresses |
 
 A set whose IP, GeoIP and ASN targets resolve to no addresses yet installs no clamp until they do. A device added by hand needs a fixed address to scope a clamp.
 

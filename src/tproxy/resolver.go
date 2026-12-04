@@ -60,6 +60,9 @@ func (r *Resolver) PassOnSet(host string, dst net.IP, dport uint16, srcMAC strin
 	if m == nil {
 		return nil, false
 	}
+	if applies == nil {
+		applies = sni.SourceIPFilter(nil)
+	}
 	if host != "" {
 		if named, set := m.MatchSNIWithSource(host, srcMAC, applies); named {
 			if holder := addressHolder(m, set, dst, dport, srcMAC, applies); holder != nil {

@@ -943,7 +943,7 @@ func (api *API) setCoveringDomainWith(domain string, strategy *config.SetConfig)
 		if set == nil || !set.Enabled || !setsHaveSimilarConfig(set, &candidate) {
 			continue
 		}
-		if len(set.Targets.SourceDevices) > 0 && !set.Targets.SourceDevicesExclude {
+		if set.HasSourceIPs() || len(set.Targets.SourceDevices) > 0 && !set.Targets.SourceDevicesExclude {
 			continue
 		}
 		if setCoversDomain(set, domain) {

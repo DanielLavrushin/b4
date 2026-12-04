@@ -38,7 +38,17 @@ func newIngressScope(matcher *sni.SuffixSet, client net.IP, mac string, dev uint
 	return &ingressScope{matcher: matcher, client: client, mac: mac, dev: dev, router: router, resolved: router}
 }
 
+func (sc *ingressScope) sourceClient() net.IP {
+	if sc == nil || sc.unattributed || sc.uplink {
+		return nil
+	}
+	return sc.client
+}
+
 func (sc *ingressScope) admits(set *config.SetConfig) bool {
+	if set != nil && !set.MatchesSourceIP(sc.sourceClient()) {
+		return false
+	}
 	if set == nil || !set.BlockRoutingScoped() {
 		return true
 	}
@@ -47,7 +57,7 @@ func (sc *ingressScope) admits(set *config.SetConfig) bool {
 }
 
 func (sc *ingressScope) filter() sni.SetFilter {
-	if sc == nil || !sc.matcher.ScopesBlockSets() {
+	if sc == nil || sc.matcher != nil && !sc.matcher.ScopesSources() {
 		return nil
 	}
 	return sc.admits
@@ -58,7 +68,7 @@ func (sc *ingressScope) learns(host string) bool {
 }
 
 func (sc *ingressScope) learnsTLS(host string, tlsVersion uint16, ipVersion uint8) bool {
-	return sc == nil || !sc.matcher.ScopedBlockSetWins(host, sc.mac, tlsVersion, ipVersion)
+	return sc == nil || !sc.matcher.ScopesBlockSets() || !sc.matcher.ScopedBlockSetWins(host, sc.mac, tlsVersion, ipVersion, sc.matcher.ClientIPFilter(sc.sourceClient()))
 }
 
 func (sc *ingressScope) orSnapshot(matcher *sni.SuffixSet) *ingressScope {
@@ -73,7 +83,11 @@ func (sc *ingressScope) settled() *ingressScope {
 		return nil
 	}
 	sc.resolve()
-	return &ingressScope{resolved: true, router: sc.router, name: sc.name}
+	var client net.IP
+	if sc.matcher == nil || sc.matcher.ScopesSourceIPs() {
+		client = append(client, sc.sourceClient()...)
+	}
+	return &ingressScope{resolved: true, router: sc.router, name: sc.name, client: client, mac: sc.mac}
 }
 
 func scopeFrom(from []*ingressScope) *ingressScope {
@@ -145,14 +159,15 @@ func (vc *verdictCtx) routerOriginated() bool {
 func (w *Worker) packetScope(vc *verdictCtx, pkt *pktInfo, matcher *sni.SuffixSet) *ingressScope {
 	if !vc.scoped {
 		vc.scoped = true
-		if matcher.ScopesBlockSets() {
+		if matcher.ScopesSources() {
 			vc.scope = newIngressScope(matcher, pkt.src, pkt.srcMac, vc.inDev, vc.routerOriginated())
 			vc.scope.unattributed = w.sourceUnattributed(pkt)
 			vc.scope.uplink = pkt.srcUnattributed
 			vc.keep = vc.scope.admits
 		}
 		if vc.telegramSet != nil {
-			vc.keep = telegramSetScope(w.getConfig(), vc.telegramSet)
+			previous, telegram := vc.keep, telegramSetScope(w.getConfig(), vc.telegramSet)
+			vc.keep = func(set *config.SetConfig) bool { return previous.Keeps(set) && telegram(set) }
 		}
 	}
 	return vc.scope
@@ -176,14 +191,14 @@ func (w *Worker) sourceUnattributed(pkt *pktInfo) bool {
 }
 
 func (w *Worker) clientScope(client net.IP) *ingressScope {
-	if client == nil {
+	if client == nil && !w.getMatcher().ScopesSourceIPs() {
 		return nil
 	}
 	return clientScopeIn(w.getMatcher(), client, w.getMacByIp(client.String()))
 }
 
 func clientScopeIn(matcher *sni.SuffixSet, client net.IP, mac string) *ingressScope {
-	if client == nil || !matcher.ScopesBlockSets() {
+	if !matcher.ScopesSources() || client == nil && !matcher.ScopesSourceIPs() {
 		return nil
 	}
 	return newIngressScope(matcher, client, mac, 0, false)

@@ -25,14 +25,21 @@ func echStripWanted(cfg *config.Config, set *config.SetConfig, qtype uint16) boo
 	return stripsECH(set) || cfg.HasECHStrip()
 }
 
+func withoutDeviceFilter(set *config.SetConfig) bool {
+	return len(set.Targets.SourceDevices) == 0
+}
+
 func (w *Worker) echMatchSet(host, clientMac string, unknownDevice bool, from ...*ingressScope) *config.SetConfig {
 	scope := scopeFrom(from)
 	matcher, keep := w.matcherIn(scope), scope.filter()
 	var matched bool
 	var set *config.SetConfig
-	if unknownDevice {
+	switch {
+	case unknownDevice && (scope == nil || !matcher.ScopesSourceIPs() || scope.sourceClient() == nil):
 		matched, set = matcher.MatchSNIForUnknownDevice(host, keep)
-	} else {
+	case unknownDevice:
+		matched, set = matcher.MatchSNIWithSource(host, clientMac, keep, withoutDeviceFilter)
+	default:
 		matched, set = matcher.MatchSNIWithSource(host, clientMac, keep)
 	}
 	if !matched {

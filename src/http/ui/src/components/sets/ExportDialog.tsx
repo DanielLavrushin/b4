@@ -53,7 +53,7 @@ export const SetExportDialog = ({ target, onClose }: SetExportDialogProps) => {
     intro = t("sets.export.intro");
     json = exportSetJson(target.set, 2);
     fileName = setFileName(target.set.name);
-    deviceFilter = (target.set.targets.source_devices ?? []).length > 0;
+    deviceFilter = (target.set.targets.source_devices ?? []).length > 0 || (target.set.targets.source_ips ?? []).length > 0;
   } else if (target) {
     title = t("sets.groups.exportTitle");
     subtitle = target.group;

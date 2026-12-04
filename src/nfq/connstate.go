@@ -147,6 +147,18 @@ func insideHello(info *tlsInfo, seq uint32) bool {
 	return info.helloLen > 0 && seq-info.gateSeq < info.helloLen
 }
 
+func continuesHello(info *tlsInfo, seq uint32) bool {
+	return seq != info.gateSeq && insideHello(info, seq)
+}
+
+func (c *tlsInfoCache) ContinuesHello(connKey string, seq uint32) bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	info, exists := c.conns[connKey]
+	return exists && continuesHello(info, seq)
+}
+
 func (c *tlsInfoCache) MarkLaned(connKey string, seq uint32) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -161,7 +173,7 @@ func (c *tlsInfoCache) LanedContinuation(connKey string, seq uint32) bool {
 	defer c.mu.RUnlock()
 
 	info, exists := c.conns[connKey]
-	return exists && info.laned && seq != info.gateSeq && insideHello(info, seq)
+	return exists && info.laned && continuesHello(info, seq)
 }
 
 func (c *tlsInfoCache) HelloAt(connKey string, seq uint32, helloID uint64) (tlsInfo, bool) {

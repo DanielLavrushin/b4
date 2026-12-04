@@ -92,6 +92,7 @@ const LIST_FIELDS: {
   { path: "targets.asns", key: "asns", label: "asns", format: formatAsn },
   { path: "targets.sni_domains", key: "sni_domains", label: "manualDomains" },
   { path: "targets.ip", key: "ip", label: "manualIps" },
+  { path: "targets.source_ips", key: "source_ips", label: "sourceIps" },
   { path: "targets.source_devices", key: "source_devices", label: "devices" },
 ];
 

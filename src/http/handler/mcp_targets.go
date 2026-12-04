@@ -252,7 +252,7 @@ func mcpRouterTrafficNote(set *config.SetConfig) string {
 	default:
 		return ""
 	}
-	return taken + ". routing.source_interfaces or an included targets.source_devices list keeps the router's own traffic out of the set"
+	return taken + ". routing.source_interfaces, an included targets.source_devices list or targets.source_ips (web interface only) keeps the router's own traffic out of the set"
 }
 
 func mcpIPCatchAll(ips []string) string {

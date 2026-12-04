@@ -284,7 +284,11 @@ func TestEnableTUNSourceResolverWithoutConntrackStillGivesWorkersAResolver(t *te
 	openConntrack = func(string) (io.ReadCloser, error) { return nil, errors.New("no such file or directory") }
 	conntrackNetlinkAvailable = func() bool { return false }
 
+	cfg := config.NewConfig()
 	p := &Pool{Workers: []*Worker{{}, {}}}
+	for _, w := range p.Workers {
+		w.cfg.Store(&cfg)
+	}
 	p.EnableTUNSourceResolver(tunTestWAN)
 
 	for i, w := range p.Workers {

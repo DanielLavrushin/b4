@@ -151,6 +151,7 @@ func TestTheSweepTakesOutTheUntaggedRoutesAnOlderBuildLeftInItsOwnTable(t *testi
 	t.Cleanup(func() { run, routeDelRuleLoop, routeIPSupportsProto = prevRun, prevDel, prevProto })
 	routeIPSupportsProto = func() bool { return true }
 	routeDelRuleLoop = func(bool, string, string) {}
+	stubRtTableNames(t, map[int]string{})
 	var executed []string
 	run = func(args ...string) (string, error) {
 		joined := strings.Join(args, " ")

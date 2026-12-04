@@ -57,6 +57,7 @@ type Pool struct {
 	cleanupDone        chan struct{}
 	state              *runtimeState
 	tunSrc             *tunSrcResolver
+	tunSrcMissing      atomic.Bool
 	dnsTCP             *dnsTCPServer
 	dnsCopy            *dnsCopyListener
 	conntrack          *ctnl.Worker

@@ -7,13 +7,17 @@ func iptSourceMatchArgs(m config.DeviceMatch, v6 bool) ([]string, bool) {
 		if m.V6 != v6 {
 			return nil, false
 		}
-		return []string{"-s", m.IP}, true
+		args := []string{"-s", m.IP}
+		if m.MAC != "" {
+			args = append(args, "-m", "mac", "--mac-source", m.MAC)
+		}
+		return args, true
 	}
 	return []string{"-m", "mac", "--mac-source", m.MAC}, true
 }
 
 func iptReplyMatchArgs(m config.DeviceMatch, v6 bool) ([]string, bool) {
-	if !m.IsIP() {
+	if !m.IsIP() || m.MAC != "" {
 		return nil, false
 	}
 	if m.V6 != v6 {
@@ -24,20 +28,30 @@ func iptReplyMatchArgs(m config.DeviceMatch, v6 bool) ([]string, bool) {
 
 func nftSourceMatchArgs(m config.DeviceMatch) []string {
 	if m.IsIP() {
+		family := "ip"
 		if m.V6 {
-			return []string{"ip6", "saddr", m.IP}
+			family = "ip6"
 		}
-		return []string{"ip", "saddr", m.IP}
+		args := []string{family, "saddr", m.IP}
+		if m.MAC != "" {
+			args = append(args, "ether", "saddr", m.MAC)
+		}
+		return args
 	}
 	return []string{"ether", "saddr", m.MAC}
 }
 
 func nftReplyMatchArgs(m config.DeviceMatch) []string {
 	if m.IsIP() {
+		family := "ip"
 		if m.V6 {
-			return []string{"ip6", "daddr", m.IP}
+			family = "ip6"
 		}
-		return []string{"ip", "daddr", m.IP}
+		args := []string{family, "daddr", m.IP}
+		if m.MAC != "" {
+			args = append(args, "ether", "daddr", m.MAC)
+		}
+		return args
 	}
 	return []string{"ether", "daddr", m.MAC}
 }

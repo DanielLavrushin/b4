@@ -201,6 +201,7 @@ Whatever the switches say, the credentials of the web interface, SOCKS5, MTProto
 | Packet marks and routing tables | b4's own traffic depends on them |
 | **Set DSCP** (`system.tables.dscp`) and a set's own DSCP (`sets[].dscp`) | Rules on the next router act on the value, and a wrong one can send traffic down another route |
 | A set's id | Escalation targets refer to it |
+| A set's source IP addresses (`sets[].targets.source_ips`) | Clearing or widening the list silently extends the set to other clients |
 | A set's Discovery addresses and watchdog switch | Both make the router fetch sites on a timer; `b4_watchdog` with `set` changes them under its own permissions |
 | The log directory and the geodata file locations | A wrong log directory silently stops file logging, and a wrong geodata path empties every category at once |
 

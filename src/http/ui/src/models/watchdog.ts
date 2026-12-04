@@ -145,6 +145,7 @@ interface WatchableSet {
   targets?: {
     sni_domains?: string[] | null;
     geosite_categories?: string[] | null;
+    source_ips?: string[] | null;
     source_devices?: string[] | null;
     source_devices_exclude?: boolean;
   };
@@ -153,8 +154,9 @@ interface WatchableSet {
 export function setWatchBlock(set: WatchableSet): SetWatchBlock | null {
   if (set.routing?.enabled) return "routed_set";
   if (
-    (set.targets?.source_devices ?? []).length > 0 &&
-    !set.targets?.source_devices_exclude
+    (set.targets?.source_ips ?? []).some((entry) => entry.trim() !== "") ||
+    ((set.targets?.source_devices ?? []).length > 0 &&
+    !set.targets?.source_devices_exclude)
   ) {
     return "device_scoped";
   }

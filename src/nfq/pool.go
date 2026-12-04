@@ -50,6 +50,10 @@ func (p *Pool) EnableTUNSourceResolver(wanIP string) {
 			log.Infof("TUN: source attribution enabled (recovering LAN source from conntrack netlink, since %s is not readable; uplink %s)", conntrackPath, wanIP)
 		default:
 			log.Warnf("TUN: per-device source attribution unavailable (%s not readable: %v, and conntrack netlink is unavailable). For traffic this device forwards, logs and device filters show the uplink address, b4 sends no TCP resets or ICMP rejects to the device, so a connection a set blocks or rejects times out instead of failing at once, and a DNS query that a set would answer passes unchanged to the server the device asked, or is dropped when the set blocks or fails closed", conntrackPath, procErr)
+			p.tunSrcMissing.Store(true)
+			if len(p.Workers) > 0 {
+				warnUnattributedSourceSets(p.Workers[0].getConfig())
+			}
 		}
 	} else {
 		p.tunSrc.setWAN(wanIP)
@@ -426,11 +430,27 @@ func logDomainOverlaps(sets []*config.SetConfig) {
 		shown = shown[:maxReported]
 	}
 	for _, o := range shown {
-		log.Warnf("Domain %q is targeted by %d enabled sets (%s): b4 uses the most specific match; for the same entry a set limited to source devices, the TLS or IP version filter and then the list order decide ('%s' is first in the list). Domains from GeoSite categories are not compared",
+		log.Warnf("Domain %q is targeted by %d enabled sets (%s): b4 uses the most specific match; for the same entry a set limited to source devices or source IP addresses, the TLS or IP version filter and then the list order decide ('%s' is first in the list). Domains from GeoSite categories are not compared",
 			o.Entry, len(o.SetNames), strings.Join(o.SetNames, ", "), o.SetNames[0])
 	}
 	if len(overlaps) > len(shown) {
 		log.Warnf("... and %d more domain(s) targeted by several enabled sets", len(overlaps)-len(shown))
+	}
+}
+
+func warnUnattributedSourceSets(cfg *config.Config) {
+	if cfg == nil || cfg.Queue.Mode != "tun" {
+		return
+	}
+	var names []string
+	for _, set := range cfg.Sets {
+		included := len(set.Targets.SourceDevices) > 0 && !set.Targets.SourceDevicesExclude
+		if set.Enabled && (set.HasSourceIPs() || included) && config.ProducerSetID(set.Id) == set.Id {
+			names = append(names, set.Name)
+		}
+	}
+	if len(names) > 0 {
+		log.Warnf("TUN: without source attribution the clients this device forwards reach b4 with its own address, so these sets limited to source IP addresses or source devices do not match them: %s", strings.Join(names, ", "))
 	}
 }
 
@@ -480,6 +500,9 @@ func (p *Pool) UpdateConfig(newCfg *config.Config) {
 		matcher = buildMatcher(newCfg)
 		if oldMatcher != nil {
 			matcher.TransferLearnedIPs(oldMatcher)
+		}
+		if p.tunSrcMissing.Load() {
+			warnUnattributedSourceSets(newCfg)
 		}
 	}
 
