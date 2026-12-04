@@ -812,6 +812,9 @@ func routeCleanupForRebuild(be routeBackend, old, cur routeState) func() {
 
 	if routeRebuildRemovesOldAtOnce(old, cur) {
 		routeCleanupAnyKeeping(be, old, keepSets)
+		if config.RoutingUsesTProxy(cur.mode) {
+			proxyTableHold(cur.table)
+		}
 		return func() {}
 	}
 
