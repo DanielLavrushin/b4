@@ -57,7 +57,7 @@ A set without sites can send UDP through the proxy by destination port alone, fo
 The **Traffic Routing** sub-tab then names the ports the set routes. UDP the set takes ends with `[proxy]` on the **Logs** page:
 
 ```text
-UDP 192.168.1.37:48769 → 203.0.113.20:50004 sni-set=Games mac=02:1A:2B:3C:4D:5E [proxy]
+UDP 192.168.1.37:48769 → 203.0.113.20:50004 ip-set=Games mac=02:1A:2B:3C:4D:5E [proxy]
 ```
 
 The set leaves TCP, port 53 and the router's own UDP alone. See [UDP by port](../sets/routing.md#udp-by-port).

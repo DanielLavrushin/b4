@@ -243,6 +243,25 @@ func (s *SuffixSet) agreedIndex(cfg *config.Config, id string) (int, bool) {
 	return index, true
 }
 
+func (s *SuffixSet) ListedBefore(a, b string) bool {
+	if s == nil {
+		return false
+	}
+	ra, knownA := s.rank[a]
+	rb, knownB := s.rank[b]
+	return knownA && knownB && ra < rb
+}
+
+func (s *SuffixSet) DomainOwner(host, srcMAC string, tlsVersion uint16, ipVersion uint8, keep ...SetFilter) *config.SetConfig {
+	if s == nil || host == "" {
+		return nil
+	}
+	if matched, set := s.matchDomainWithSourceTLS(strings.ToLower(host), srcMAC, tlsVersion, ipVersion, s.keepFor(keep)); matched {
+		return set
+	}
+	return nil
+}
+
 func heldForEveryDevice(set *config.SetConfig, ipVersion uint8) bool {
 	return !set.HasSourceFilter() && !set.BlockRoutingScoped() && set.MatchesIPVersion(ipVersion)
 }

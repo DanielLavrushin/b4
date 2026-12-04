@@ -106,6 +106,7 @@ type Listener struct {
 	relayMu    sync.Mutex
 	relays     map[string]int
 	flights    map[[sha256.Size]byte][]*heldFlight
+	nameHints  hintThrottle
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -379,11 +380,11 @@ func (l *Listener) serve(client net.Conn, given *sniffResult) {
 		}
 		dest := net.JoinHostPort(origIP.String(), strconv.Itoa(origPort))
 		if peer := l.ownDialUpstream(client, tcpAddr); peer != nil {
-			log.LogConnectionStr("TCP", l.SetName, "", src, "", dest, from.MAC, "", "direct")
+			log.LogConnectionStr("TCP", "", "", src, l.SetName, dest, from.MAC, "", "direct")
 			peer.relayDirect(client, dest, nil)
 			return
 		}
-		log.LogConnectionStr("TCP", l.SetName, "", src, "", dest, from.MAC, "", "mtproto-ws")
+		log.LogConnectionStr("TCP", "", "", src, l.SetName, dest, from.MAC, "", "mtproto-ws")
 		if l.Bridge == nil {
 			l.failOpenDirect(client, origIP, origPort)
 			return
@@ -433,7 +434,7 @@ func (l *Listener) serve(client net.Conn, given *sniffResult) {
 		if given != nil {
 			head = given.prefix
 		}
-		log.LogConnectionStr("TCP", l.SetName, "", src, "", dest, from.MAC, "", "direct")
+		log.LogConnectionStr("TCP", "", "", src, l.SetName, dest, from.MAC, "", "direct")
 		log.Tracef("tproxy: %s -> %s on set %q is the upstream's own connection (%s), sent direct", src, dest, l.SetName, owner)
 		l.relayDirect(client, dest, head)
 		return
@@ -451,21 +452,30 @@ func (l *Listener) serve(client net.Conn, given *sniffResult) {
 	if clientAddr != nil && l.relayedForUpstreamHost(clientAddr.IP, keys) {
 		owner := "host " + clientAddr.IP.String()
 		l.warnUpstreamLoop(owner)
-		log.LogConnectionStr("TCP", l.SetName, target.logDomain(), src, "", dest, from.MAC, "", "direct")
+		sniSet, ipSet := l.logSlots(l.SetID, l.SetName, target.logDomain())
+		log.LogConnectionStr("TCP", sniSet, target.logDomain(), src, ipSet, dest, from.MAC, "", "direct")
 		log.Tracef("tproxy: %s -> %s on set %q is the upstream's own connection (%s), sent direct", src, dest, l.SetName, owner)
 		l.relayDirect(client, dest, target.sniffed.prefix)
 		return
 	}
 
 	var namer *proxyNamer
+	var clientIP net.IP
+	if clientAddr != nil {
+		clientIP = clientAddr.IP
+	}
 	if domain := target.logDomain(); domain != "" || len(target.sniffed.prefix) > 0 {
-		log.LogConnectionStr("TCP", l.SetName, domain, src, "", dest,
+		sniSet, ipSet := l.logSlots(l.SetID, l.SetName, domain)
+		log.LogConnectionStr("TCP", sniSet, domain, src, ipSet, dest,
 			from.MAC, config.TLSVersionString(target.sniffed.tlsVersion), "proxy")
+		l.noteNameAbove(domain, from.MAC, target.sniffed.tlsVersion, clientIP, origIP, origPort)
 		l.countTarget(from, domain, origIP)
 	} else {
 		namer = &proxyNamer{log: func(host string, tlsVersion uint16) {
-			log.LogConnectionStr("TCP", l.SetName, host, src, "", dest,
+			sniSet, ipSet := l.logSlots(l.SetID, l.SetName, host)
+			log.LogConnectionStr("TCP", sniSet, host, src, ipSet, dest,
 				from.MAC, config.TLSVersionString(tlsVersion), "proxy")
+			l.noteNameAbove(host, from.MAC, tlsVersion, clientIP, origIP, origPort)
 			l.countTarget(from, host, origIP)
 		}}
 		first := time.AfterFunc(max(0, sniffFirstWait-time.Since(accepted)), func() { namer.deadline(client) })

@@ -9,6 +9,7 @@ All notable changes to b4 are recorded in this file.
 - The **Group actions** menu of a set group has **Delete group**, which deletes the group with all its sets after a confirmation.
 - A set's **Source Devices** tab, renamed **Sources**, also takes **Source IPs / networks**: addresses, networks and ranges that tell apart clients behind another router without adding each one as a device. ([#735](https://github.com/DanielLavrushin/b4/pull/735), thanks [@tsorokin](https://github.com/tsorokin))
 - **Route through a set** in the **AI Assistant**'s advanced settings sends the assistant's requests to its provider through a chosen proxy set, which needs no targets. [#728](https://github.com/DanielLavrushin/b4/issues/728)
+- When a proxy set takes a site's TCP connection by address while a set higher in the list has the site's domain, the log names both sets and, when the proxy set's targets cover the address, that range.
 
 ### Fixed
 
@@ -18,6 +19,7 @@ All notable changes to b4 are recorded in this file.
 - A set with `routing.fwmark` and `routing.table` set by hand, the table 254 or 255, sent all of the router's traffic through the set's interface, and with 254 the router could lose its default route once the set was turned off or b4 stopped. ([#750](https://github.com/DanielLavrushin/b4/pull/750), thanks [@Beehtrix](https://github.com/Beehtrix); [#745](https://github.com/DanielLavrushin/b4/issues/745))
 - In TUN mode on kernels without `/proc/net/nf_conntrack`, as on Ubuntu or in the MikroTik container, and with **Skip IPTables/NFTables Setup** on where the router's own rules masquerade traffic into the TUN device, b4 could not tell the router's devices apart: a set that answers DNS left their queries unanswered, connections a set blocked hung instead of failing at once, and logs showed the router's address. [#523](https://github.com/DanielLavrushin/b4/issues/523)
 - In TUN mode without `xt_connbytes`, b4's own connections went back through its sets: a set's resolver was asked each name about 65 times, a set with **Fail closed when no resolver is reachable** left its names unresolved, the router's own lookups included, and the **MCP** baseline test of a site ran through b4. [#629](https://github.com/DanielLavrushin/b4/issues/629)
+- The **Traffic** page and the log showed a proxy set as matching a site's domain when only another set listed it, though the set took the connection by its address.
 
 ### Security
 

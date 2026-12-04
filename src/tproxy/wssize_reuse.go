@@ -92,7 +92,8 @@ func (l *Listener) logReuseRelay(set *config.SetConfig, client, backend net.Conn
 		flag = "wssize-reuse-fallback"
 	}
 	from := metrics.DeviceOf(client.RemoteAddr())
-	log.LogConnectionStr("TCP", set.Name, sniffed.host, client.RemoteAddr().String(), "", backend.RemoteAddr().String(), from.MAC, config.TLSVersionString(sniffed.tlsVersion), flag)
+	sniSet, ipSet := l.logSlots(set.Id, set.Name, sniffed.host)
+	log.LogConnectionStr("TCP", sniSet, sniffed.host, client.RemoteAddr().String(), ipSet, backend.RemoteAddr().String(), from.MAC, config.TLSVersionString(sniffed.tlsVersion), flag)
 }
 
 func (l *Listener) relayWatchedPass(client, backend net.Conn, answered func(), set *config.SetConfig, sniffed sniffResult, owner string, dest netip.AddrPort) {

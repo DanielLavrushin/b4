@@ -19,7 +19,7 @@ Packets are grouped by device, protocol and domain, and a packet without a domai
 | Column | Shows |
 | --- | --- |
 | **Protocol** | `TCP` or `UDP` |
-| **Domain** | The domain from the handshake or **(no domain)**, the TLS version (`1.2`, `1.3`) and the [labels](#labels). A domain outside every set has a **+** button, see [Adding domains to sets](#adding-domains-to-sets) |
+| **Domain** | The domain from the handshake or **(no domain)**, the TLS version (`1.2`, `1.3`) and the [labels](#labels). When no set took the site's connections by its domain, the domain has a **+** button, see [Adding domains to sets](#adding-domains-to-sets) |
 | **Destination** | The latest destination address, `+N` when there were several, and its [ASN](#asn) |
 | **Set** | The set matched by domain, and the set matched by IP when it is another one |
 | **Source** | The device, see [Devices](#devices) |
@@ -27,7 +27,7 @@ Packets are grouped by device, protocol and domain, and a packet without a domai
 
 A click on a column header sorts the groups by that column, and **Activity** sorts them by packet count. Without a sort, the groups with the latest packets come first.
 
-A click on a row opens the **Detail** panel: activity, packet count, the time from the first packet to the last, the time since the latest packet, the source, every destination address of the group and the matched sets. For a domain outside every set it also has **Add domain to a set**.
+A click on a row opens the **Detail** panel: activity, packet count, the time from the first packet to the last, the time since the latest packet, the source, every destination address of the group and the matched sets. When no set took the site's connections by its domain, it also has **Add domain to a set**.
 
 Providers may block TLS 1.2 and TLS 1.3 differently, and a set can be limited to one TLS version on its [Targets](sets/targets.md) tab.
 
@@ -60,7 +60,7 @@ A device is identified by its MAC address. When the MAC is unknown, as for a dev
 | **Time** | The time of the packet |
 | **Protocol** | `TCP` or `UDP` and the [labels](#labels) |
 | **Set** | The set that took the packet |
-| **Domain** | The TLS version and the domain. A domain outside every set has a **+** button |
+| **Domain** | The TLS version and the domain. When no set took the packet by its domain, the domain has a **+** button |
 | **Source** | The device name, or the source IP address and port |
 | **Destination** | The destination address and port, the [ASN](#asn), and a **+** button when no set took the packet or a set took it by the domain |
 
