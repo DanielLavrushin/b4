@@ -93,7 +93,9 @@ type routeManager struct {
 	captureRulesAdded  bool
 	clientBypassOK     atomic.Bool
 	clientBypassAdded  bool
+	clientBypassWarned bool
 	reinjectLocalAdded bool
+	reinjectWarned     bool
 	localGuardAdded    bool
 	localGuardWarned   bool
 	bypassGuardAdded   [3]bool
@@ -700,15 +702,20 @@ func (r *routeManager) reinjectLocalPresent() bool {
 func (r *routeManager) ensureReinjectLocalRule() {
 	if r.reinjectLocalPresent() {
 		r.reinjectLocalAdded = true
+		r.reinjectWarned = false
 		return
 	}
 	args := []string{"ip", "rule", "add", "fwmark", reinjectMarkMatch(), "lookup", "main", "suppress_prefixlength", "0", "priority", strconv.Itoa(reinjectLocalPrio)}
 	if _, err := run(args...); err != nil {
 		r.reinjectLocalAdded = false
-		log.Warnf("TUN: this iproute2 rejected the rule that lets re-injected packets reach your own networks (%v), so an intercepted request to a device on the LAN leaves by %s instead; install full iproute2 for suppress_prefixlength support", err, r.outIface)
+		if !r.reinjectWarned {
+			log.Warnf("TUN: this iproute2 rejected the rule that lets re-injected packets reach your own networks (%v), so an intercepted request to a device on the LAN leaves by %s instead; install full iproute2 for suppress_prefixlength support", err, r.outIface)
+			r.reinjectWarned = true
+		}
 		return
 	}
 	r.reinjectLocalAdded = true
+	r.reinjectWarned = false
 	log.Infof("TUN: re-injected packets resolve local destinations before the uplink (ip rule priority %d)", reinjectLocalPrio)
 }
 
@@ -829,19 +836,26 @@ func (r *routeManager) ensureClientBypass() {
 		args := append(r.clientMarkRuleArgs("add", "main"), "suppress_prefixlength", "0", "priority", strconv.Itoa(clientLocalPrio))
 		if _, err := run(args...); err != nil {
 			r.clientBypassOK.Store(false)
-			log.Warnf("TUN: this iproute2 rejected the rule that keeps b4's client-direction packets out of the tunnel (%v), so reply-direction capture stays off in whole-default mode; install full iproute2 for suppress_prefixlength support", err)
+			if !r.clientBypassWarned {
+				log.Warnf("TUN: this iproute2 rejected the rule that keeps b4's client-direction packets out of the tunnel (%v), so reply-direction capture stays off in whole-default mode; install full iproute2 for suppress_prefixlength support", err)
+				r.clientBypassWarned = true
+			}
 			return
 		}
 	}
 	if !r.clientBypassPresent(tableStr) {
 		if _, err := run(append(r.clientMarkRuleArgs("add", tableStr), "priority", strconv.Itoa(clientBypassPrio))...); err != nil {
-			log.Warnf("TUN: failed to add the client-direction bypass route rule (%v)", err)
+			if !r.clientBypassWarned {
+				log.Warnf("TUN: failed to add the client-direction bypass route rule (%v)", err)
+				r.clientBypassWarned = true
+			}
 			r.removeClientBypass()
 			r.clientBypassOK.Store(false)
 			return
 		}
 	}
 
+	r.clientBypassWarned = false
 	r.clientBypassOK.Store(true)
 	r.clientBypassAdded = true
 	if announce {
