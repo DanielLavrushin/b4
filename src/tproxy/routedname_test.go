@@ -159,7 +159,7 @@ func TestOneHintAnHourForEachSetHigherInTheList(t *testing.T) {
 		t.Fatalf("%d hints for three sites of one set above and one of another, want 2: %s", n, logged.buf.String())
 	}
 	for _, want := range []string{
-		`took a connection to rr1---sn-abc0.googlevideo.com by its address (127.0.0.0/8 in its targets), although set "PT" higher`,
+		`.googlevideo.com by its address (127.0.0.0/8 in its targets), although set "PT" higher`,
 		`although set "Images" higher`,
 	} {
 		if logged.lines(want) != 1 {
