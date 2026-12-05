@@ -43,6 +43,39 @@ func TestDialNetworkFollowsQueueFamilies(t *testing.T) {
 	}
 }
 
+func TestDiscoveryProbesTheFamilyTheMainRulesCapture(t *testing.T) {
+	t.Cleanup(config.ClearCapturedFamilies)
+	for _, tc := range []struct {
+		name                 string
+		v4, v6               bool
+		ipVersion            string
+		captured4, captured6 bool
+		dial, lookup         string
+	}{
+		{"IPv6 on but captured only over IPv4", true, true, "auto", true, false, "tcp4", "ip4"},
+		{"IPv4 on but captured only over IPv6", true, true, "auto", false, true, "tcp6", "ip6"},
+		{"both captured", true, true, "auto", true, true, "", "ip4"},
+		{"an explicit IP version wins over the capture", true, true, "ipv6", true, false, "tcp6", "ip6"},
+		{"no family switched on stays unforced", false, false, "auto", true, false, "", "ip4"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config.SetCapturedFamilies(tc.captured4, tc.captured6)
+			main := config.NewConfig()
+			main.Queue.IPv4Enabled, main.Queue.IPv6Enabled = tc.v4, tc.v6
+			pool := discoveryPoolConfig(&main, 537, 1, 0x100000, 0x200000)
+
+			ds := &DiscoverySuite{ipVersion: tc.ipVersion, cfg: pool}
+			if got := ds.dialNetwork(); got != tc.dial {
+				t.Errorf("dialNetwork() = %q, want %q", got, tc.dial)
+			}
+			p := &DNSProber{ipVersion: tc.ipVersion, cfg: pool}
+			if got := p.ipNetwork(); got != tc.lookup {
+				t.Errorf("ipNetwork() = %q, want %q", got, tc.lookup)
+			}
+		})
+	}
+}
+
 func TestDialNetworkWithoutConfigStaysUnforced(t *testing.T) {
 	ds := &DiscoverySuite{ipVersion: "auto"}
 	if got := ds.dialNetwork(); got != "" {

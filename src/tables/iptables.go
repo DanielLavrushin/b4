@@ -602,6 +602,11 @@ func (manager *IPTablesManager) teardownBinaries() []string {
 }
 
 func (manager *IPTablesManager) usableApplyBinaries() ([]string, error) {
+	for _, bin := range []string{manager.iptablesBin(), manager.ip6tablesBin()} {
+		if manager.cfg.IPFamilyEnabled(bin == manager.ip6tablesBin()) && !hasBinary(bin) {
+			log.Warnf("IPTABLES[%s]: %s rules skipped, the %s binary was not found", bin, iptFamilyLabel(bin), bin)
+		}
+	}
 	ipts := manager.applyBinaries()
 	if len(ipts) == 0 {
 		return nil, errors.New("no valid iptables binaries found")
