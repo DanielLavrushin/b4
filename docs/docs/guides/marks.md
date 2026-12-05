@@ -110,11 +110,12 @@ packet processing and through every set that carries the router's own traffic.
 | QUIC refusal of a proxy set with **Route UDP through upstream** off or **Block QUIC (force TCP)** on, for forwarded packets (`b4r_*_q`) and the router's own (`b4r_*_qo`) | Its mark has every bit of the queue mark, or bit `0x40000`; in `b4r_*_q` also when it comes from a device outside the set's source devices or from an address outside its source IP addresses |
 | Block sets | They test no mark, only the destination and, when the set has them, its source interfaces, source devices and source IP addresses. A set with **Use collected IPs** lets a packet to a collected address pass when its connection is not new |
 | TUN capture (`B4_TUN`) | Its mark has every bit of the queue mark or bit `0x20000000`, matches `0x240000/0x8efd8000`, has `0x24bab` as its bits under `0x27fff`, or is exactly Discovery's flow mark, or its injected mark with or without `0x10000000`, when that mark lacks a bit of the queue mark; on iptables also when its destination is in a routing set other than a block set, unless its mark is `0x4040000` under `0x8efd8000`. b4's own connections with `0x40000` or `0x4040000` are captured like any other, and those of the **Telegram set** also when a routing set holds their destination. A packet to a network in which the router has an IPv4 address of its own is left alone as well, unless it is UDP DNS or a TCP reset the chain captures; while b4 captures only the router's own connections, such a packet is always left alone, except a UDP DNS query to the uplink gateway |
-| TUN on the whole default route | Only packets with bit `0x10000000`, and, when `ip` accepts `suppress_prefixlength`, packets with bit `0x20000000` and packets whose bits under `0x2ffff` equal the queue mark (`0x8000/0x2ffff` by default), leave by b4's rules; every other packet that follows the default route enters `b4tun0`. During a Discovery run, packets whose mark is exactly the flow or injected mark follow Discovery's rules at priorities 80-83 instead, see [Discovery](#discovery-tun) |
+| TUN on the whole default route | Only packets with bit `0x10000000`, and, when `ip` accepts `suppress_prefixlength`, packets with bit `0x20000000` and packets whose bits under `0x2ffff` equal the queue mark (`0x8000/0x2ffff` by default), leave by b4's rules; every other packet that follows the default route enters `b4tun0`. During a Discovery run, packets whose mark is exactly the flow or injected mark follow Discovery's rules at priorities 79-83 instead, see [Discovery](#discovery-tun) |
 | **NAT Masquerade** (`b4_masq`, `B4_MASQ`) | Its mark has bit `0x20000000`. On iptables that `RETURN` sits at the top of nat `POSTROUTING`, so such a packet skips every later rule there, other services' included |
 | **Set DSCP** and the sets' own DSCP values (`B4_DSCP`, `inet b4_dscp`) | Its mark has bit `0x20000000`, it leaves through `lo`, or it travels in the reply direction of its connection. On iptables the jump to `B4_DSCP` sits at the top of mangle `POSTROUTING`; on nftables `inet b4_dscp` runs in postrouting at priority 150. The sets' values are written in the same chain or table, after the **Set DSCP** value, by rules that choose the value by the destination address alone |
 | DNS over TCP redirect | Its mark has every bit of the queue mark |
 | Discovery, during a run in NFQUEUE mode | At the top of the chain, a packet whose mark is exactly the injected mark is accepted, and a packet whose mark or connection mark is exactly the flow mark goes to Discovery's queue; either way it skips the rest of the chain. On iptables that is the built-in mangle `PREROUTING` and `OUTPUT`, so it skips every later rule there. Its DSCP chain, `B4_DISCOVERY_DSCP` or `b4_discovery_dscp`, leaves alone every packet whose mark is not exactly one of the two |
+| Discovery, during a run in TUN mode | Its DSCP chain, the same as in NFQUEUE mode, leaves alone every packet whose mark is not exactly the flow mark, the injected mark or the injected mark with `0x10000000` |
 
 Where the kernel has the conntrack direction match, the TCP queue rules, those for a set's
 packet duplication addresses included, also test the direction: `ct direction original` in
@@ -205,8 +206,8 @@ to every queue-marked IPv6 packet to its destinations.
 
 Saving a changed **Packet Mark** moves the packet processing rules, the rules of routing sets
 and the DNS over TCP redirect to the new value at once and removes those of the old value.
-While a Discovery run is active, the packet processing rules and the redirect wait for it to
-end; after a run that ends more than five minutes after the save they move at the next check
+While a Discovery run is active in NFQUEUE mode, the packet processing rules and the redirect
+wait for it to end; after a run that ends more than five minutes after the save they move at the next check
 of the firewall monitor on iptables, and at the next start of b4 on nftables or with the
 monitor off (`system.tables.monitor_interval` at `0`). Until they move, b4 queues its own DNS
 queries, which already carry the new value, like those of a device, so the DNS redirect of a
@@ -697,7 +698,8 @@ the flow or injected mark take rules of their own instead, see [Discovery](#disc
 
 In TUN mode (`queue.mode: "tun"`) packets reach b4 through a TUN device, `b4tun0` unless
 `queue.tun.device_name` says otherwise, instead of a queue. These rules are written with
-`iptables` also on the nftables backend, and cover IPv4 only.
+`iptables` also on the nftables backend, and cover IPv4 only. The DNS over TCP redirect is the
+exception: it follows the firewall backend and **Enable IPv6 Support**, as in NFQUEUE mode.
 
 | Item | Rule |
 | --- | --- |
@@ -707,6 +709,7 @@ In TUN mode (`queue.mode: "tun"`) packets reach b4 through a TUN device, `b4tun0
 | Table | `default dev b4tun0`; chosen from 96 down to 61, skipping 77 and tables in use, or next to `queue.tun.route_table` |
 | Packets b4 writes back | Socket mark queue mark + `0x10000000`, and + `0x4040000` as well for the packets of a connection b4 opened for the **Telegram set**, not tracked by conntrack (`raw OUTPUT ... -j CT --notrack`) unless `system.tables.skip_setup` is on or the kernel has no raw table or no `CT` target. When `system.tables.skip_setup` is off and b4 cannot install this rule, the one for packets toward a device or the SNAT into `b4tun0`, it captures only the router's own connections |
 | Packets toward a device | Socket mark `0x20000000`, not tracked by conntrack under the same conditions |
+| DNS over TCP redirect | The same rules as in NFQUEUE mode. On iptables and ip6tables, chain `B4_DNSTCP` in the nat table returns a packet with every bit of the queue mark and redirects the rest to **Listener port**; it is jumped to for TCP to port 53 from the top of nat `PREROUTING`, once for each interface in **Trusted DNS interfaces** or once for all of them, and from the top of nat `OUTPUT`. On nftables, `ip b4_dnsnat` and `ip6 b4_dnsnat6` hold the same rules in `dnstcp_pre` and `dnstcp_out`, at priority -100. While b4 captures only the router's own connections, only nat `OUTPUT` jumps to `B4_DNSTCP`, and `dnstcp_pre` redirects nothing. A redirected connection reaches the listener on the router, ahead of `b4tun0` |
 
 When `xt_connbytes` is not available, b4 counts the packets of each connection itself and
 processes only the first ones, as the match would. While b4 captures only the router's own
@@ -795,22 +798,25 @@ rest of these chains; on iptables that includes every rule below them in mangle
 
 In TUN mode a run binds no queue and carries its probes through a TUN device of its own,
 `b4dsc0`, or `b4dsc1` when the TUN engine's own device is named `b4dsc0`. The device exists
-while the run lasts. A run adds no firewall rule, no `NOTRACK` and no SNAT: the probes leave
-with the source address of the device's route. These rules cover IPv4 only.
+while the run lasts. A run adds no `NOTRACK` and no SNAT, and no firewall rule apart from the
+DSCP chain below: the probes leave with the source address of the device's route. These rules
+cover IPv4 only.
 
 | Item | Rule |
 | --- | --- |
 | Table | `default dev b4dsc0 src <uplink address>`; chosen from 60 down to 32, skipping tables in use and those of the TUN engine |
 | Probes | `fwmark <flow mark>/0xffffffff lookup <table>` at priority 81 |
-| Router's own addresses | `fwmark <flow mark>/0xffffffff lookup local` at priority 80, and the same for the injected mark on the whole default route; added only when no rule looks up the `local` table for every packet ahead of priority 81, as in RouterOS containers |
-| Lookups of the run's packet processing, on the whole default route | Packets with exactly the injected mark, such as its DNS queries: `fwmark <injected mark>/0xffffffff lookup main suppress_prefixlength 0` at priority 82, then the uplink table at 83, so they stay out of `b4tun0`. Priority 82 is left out when `ip` does not accept `suppress_prefixlength` |
+| Own networks and VPN routes | `fwmark <flow mark>/0xffffffff lookup main suppress_prefixlength 0` at priority 80: a probe or DNS query to an address that a route of `main` other than its default covers, such as the LAN or a VPN, leaves by that route and with its source address, as in NFQUEUE mode. Left out when `ip` does not accept `suppress_prefixlength`, or when the kernel stores the rule without it |
+| Router's own addresses | `fwmark <flow mark>/0xffffffff lookup local` at priority 79, and the same for the injected mark on the whole default route; added only when no rule looks up the `local` table for every packet ahead of priority 80, as in RouterOS containers |
+| Lookups of the run's packet processing, on the whole default route | Packets with exactly the injected mark, such as its DNS queries: `fwmark <injected mark>/0xffffffff lookup main suppress_prefixlength 0` at priority 82, then the uplink table at 83, so they stay out of `b4tun0`. Priority 82 is left out when `ip` does not accept `suppress_prefixlength`, or when the kernel stores the rule without it |
 | Packets b4 sends | The probes b4 has processed, its fakes and split segments: the injected mark with `0x10000000` added, `0x10008002` by default. Packets toward the probes: `0x20000000` alone |
 | NAT Masquerade | Leaves the device out, as it does `b4tun0` |
+| DSCP | While a set writes its own DSCP value, the chain `B4_DISCOVERY_DSCP` or `b4_discovery_dscp` described above, on the backend of the DSCP rules, for the flow mark, the injected mark and the injected mark with `0x10000000`. It writes the **Set DSCP** value, or 0 while that is off, so the value a set chooses by destination does not reach the run's probes |
 
 With port capture, `B4_TUN` returns the probes and the packets b4 sends for the run: with the
 default marks by the queue-mark rule, since they have every bit of the queue mark, and with a
-flow or injected mark that lacks one of those bits by a rule for that mark. On the whole default route, priority 81 comes ahead of the main table and its default
-route into `b4tun0`. During a run, a packet of another service whose mark is exactly the flow
+flow or injected mark that lacks one of those bits by a rule for that mark. Priority 81 comes
+ahead of the default route of `main`, which on the whole default route points into `b4tun0`. During a run, a packet of another service whose mark is exactly the flow
 mark goes into the device too. Every 5 seconds b4 checks the device, its route, these rules
 and the uplink address, and with port capture that `B4_TUN` still returns the run's marks. A
 missing one, a changed uplink address, or a change to Discovery's marks during the run that
@@ -825,7 +831,8 @@ removed when the TUN engine next starts, before its own rules.
 | 3 | `fwmark <mark>/0x27fff` | 252; 251, 250, 300-399 | Proxy sets, Telegram over WebSocket and **Reuse WSSIZE connection** |
 | 3-9 | `fwmark 0x40000000/0x40000000` | `local` | TUN mode with port capture, IPv4, when no rule looks up `local` for every packet ahead of the capture rule |
 | 4-10 | `fwmark 0x40000000/0x40000000` | 96 down to 61, or next to `queue.tun.route_table` | TUN mode with port capture, IPv4 |
-| 80 | `fwmark <flow mark>/0xffffffff`; also `fwmark <injected mark>/0xffffffff` on the whole default route | `local` | A Discovery run in TUN mode, IPv4, when no rule looks up `local` for every packet ahead of priority 81 |
+| 79 | `fwmark <flow mark>/0xffffffff`; also `fwmark <injected mark>/0xffffffff` on the whole default route | `local` | A Discovery run in TUN mode, IPv4, when no rule looks up `local` for every packet ahead of priority 80 |
+| 80 | `fwmark <flow mark>/0xffffffff` | `main` without its default route | A Discovery run in TUN mode, IPv4, when `ip` accepts `suppress_prefixlength` and the kernel keeps it in the rule |
 | 81 | `fwmark <flow mark>/0xffffffff` | 60 down to 32 | A Discovery run in TUN mode, IPv4 |
 | 82, 83 | `fwmark <injected mark>/0xffffffff` | `main` without its default route, then the uplink table | A Discovery run in TUN mode on the whole default route, IPv4 |
 | 87 | `fwmark 0x20000000/0x20000000` | `local` | TUN mode on the whole default route, IPv4, when no rule looks up `local` for every packet ahead of priority 88 |
