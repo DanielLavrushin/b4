@@ -245,6 +245,17 @@ func (b *routeIptBackend) addBypassRule(chain string, mark uint32) {
 	}
 }
 
+func (b *routeIptBackend) addTunnelPortGuard(chain string, port uint16) {
+	for _, cmd := range b.iptBoth() {
+		if !hasBinary(cmd) {
+			continue
+		}
+		runLogged("routing: add tunnel port guard "+chain,
+			cmd, "-w", "-t", "mangle", "-A", chain,
+			"-p", "udp", "--sport", strconv.Itoa(int(port)), "-j", "RETURN")
+	}
+}
+
 func (b *routeIptBackend) addClaimedBypassRule(chain string, own uint32) {
 	maskHex := fmt.Sprintf("0x0/0x%x", routeSetMarkMask)
 	for _, cmd := range b.iptBoth() {

@@ -227,6 +227,13 @@ func (m *Monitor) reconcileRouting(restored bool) bool {
 		routePhaseMu.Unlock()
 		return true
 	}
+	if routeTunnelPortsToRebuild() {
+		log.Infof("Routing: a link that a set routes into now reads as WireGuard or AmneziaWG, or has another listen port, and the set's rules were not built for that; rebuilding them")
+		routingSyncConfig(cfg)
+		m.snapshotRoutingIfaces(cfg)
+		routePhaseMu.Unlock()
+		return true
+	}
 	if !RoutingRulesPresent(cfg) {
 		log.Warnf("Routing rules missing, restoring...")
 		m.lost = true

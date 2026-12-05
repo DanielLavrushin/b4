@@ -62,6 +62,8 @@ A proxy with a TUN inbound, such as Xray, sing-box or a `tun2socks` client, term
 
 **Route it too** on a TUN device logs a warning and puts a rate limit ahead of the marking: 200 new router connections per second per destination list, counting only connections to the set's addresses. The limit goes on TUN and TAP devices and on interfaces that do not exist yet when the rules are built, never on a plain interface or WireGuard. On iptables it needs `xt_hashlimit`, which b4 loads, and warns about when missing.
 
+Into a WireGuard or AmneziaWG link, the router's own traffic includes the tunnel's own packets to its server. When the server's address is one of the set's destinations, b4 keeps those packets out of the set by the link's listen port, which it reads from the kernel. While it has read no port for the link, b4 logs a warning, and on KeeneticOS it leaves out the rule at priority 1000 described below. Once read, the port is kept while the link is gone. [Sets routed through an interface](../guides/marks.md#sets-routed-through-an-interface) lists the rule.
+
 A set with a source interface, included source devices or source IP addresses never routes the router's own traffic. An exclude list does not scope the set that way.
 
 On KeeneticOS, a rule for each WAN connection keeps a connection from that WAN's address on that WAN, ahead of the set's rule. A set that carries the router's own traffic there gets a second rule at priority 1000 for it; see [Next to other services](../guides/marks.md#next-to-other-services).

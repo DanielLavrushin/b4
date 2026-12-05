@@ -7,7 +7,7 @@ import (
 )
 
 func routeRouterRuleWanted(st routeState) bool {
-	if config.RoutingUsesTProxy(st.mode) || st.iface == "" || st.mark == 0 || !KeeneticOS() {
+	if config.RoutingUsesTProxy(st.mode) || st.iface == "" || st.mark == 0 || !KeeneticOS() || routeTunnelPortUnknown(st) {
 		return false
 	}
 	if st.routerOut {

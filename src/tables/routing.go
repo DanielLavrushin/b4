@@ -79,6 +79,8 @@ type routeState struct {
 	srcScoped   bool
 	routerOut   bool
 	killSwitch  bool
+	tunnel      bool
+	tunnelPort  uint16
 	ipv4        bool
 	ipv6        bool
 	setV4       string
@@ -115,6 +117,7 @@ type routeBackend interface {
 	addEgressLoopGuard(chain, iface string, ipv4, ipv6 bool) bool
 	addGatewayEgressGuard(chain, iface string, gateways []string, ipv6 bool) bool
 	addRedirectDrop(chain, iface string)
+	addTunnelPortGuard(chain string, port uint16)
 	addInjectedMarkRule(chain string, v6 bool, setName string, mark, queueMark uint32, sources []config.DeviceMatch)
 	ensureJumpRule(baseChain, targetChain string, isMangle bool, atTop bool)
 	jumpPrepends(atTop bool) bool
@@ -296,6 +299,7 @@ func routeHandleDNS(cfg *config.Config, set *config.SetConfig, ips []net.IP, sta
 		return
 	}
 	routeResolveGateways(cfg, set, &cur, newRouteGatewayProbe())
+	routeResolveTunnelPort(&cur)
 
 	if err := be.ensureBase(); err != nil {
 		routeNoteInstallFailed(set.Id)
@@ -710,7 +714,9 @@ func routeStateEqual(a, b routeState) bool {
 	return routeStateSameConfig(a, b) &&
 		a.gwV4 == b.gwV4 &&
 		a.gwV6 == b.gwV6 &&
-		slices.Equal(a.gwPeersV4, b.gwPeersV4)
+		slices.Equal(a.gwPeersV4, b.gwPeersV4) &&
+		a.tunnel == b.tunnel &&
+		a.tunnelPort == b.tunnelPort
 }
 
 func routeStateSameConfig(a, b routeState) bool {
@@ -1601,6 +1607,7 @@ func routingSyncConfigLocked(cfg *config.Config) {
 			cur.ipv6 = cur.ipv6 && v6
 		}
 		routeResolveGateways(cfg, set, &cur, probe)
+		routeResolveTunnelPort(&cur)
 		if !config.RoutingIsBlock(cur.mode) && (cur.mark == 0 || cur.table <= 0) {
 			routeNoteInstallFailed(set.Id)
 			routeWarnIncomplete(set, "b4 could not take a routing table of its own for it")
@@ -1977,6 +1984,7 @@ func routeWarnEgressLoopRisk(set *config.SetConfig, st routeState) {
 
 func routeForgetEgressLoopWarning(setID string) {
 	routeEgressLoopWarned.Delete(setID)
+	routeTunnelPortWarned.Delete(setID)
 }
 
 func routeAddMarkFallbackRules(be routeBackend, chain string, v6 bool, setName string, mark uint32, sources []string) {
@@ -2043,6 +2051,9 @@ func routeAddOutChainRules(be routeBackend, cfg *config.Config, set *config.SetC
 	}
 	be.addBypassRule(st.chainOut, SelfDialMark)
 	be.addClaimedBypassRule(st.chainOut, 0)
+	if st.tunnelPort != 0 {
+		be.addTunnelPortGuard(st.chainOut, st.tunnelPort)
+	}
 	if cfg.Queue.IPv4Enabled {
 		be.addInjectedMarkRule(st.chainOut, false, st.setV4, st.mark, queueMark, injectSources)
 	}
@@ -2864,6 +2875,7 @@ func routeReinstallForInterface(cfg *config.Config, iface string, stopped func()
 	count := 0
 	kindChanged := false
 	gatewayChanged := false
+	portChanged := false
 	probe := newRouteGatewayProbe()
 	for _, set := range cfg.Sets {
 		if set == nil {
@@ -2881,6 +2893,10 @@ func routeReinstallForInterface(cfg *config.Config, iface string, stopped func()
 			gatewayChanged = true
 			continue
 		}
+		if routeTunnelPortMoved(st) {
+			portChanged = true
+			continue
+		}
 		routeEnsurePolicyRouting(st, ipv4 && st.ipv4, ipv6 && st.ipv6)
 		routeWarnEgressLoopRisk(set, st)
 		count++
@@ -2891,7 +2907,7 @@ func routeReinstallForInterface(cfg *config.Config, iface string, stopped func()
 	if count > 0 {
 		log.Infof("Routing: reinstalled policy routes for interface %s (%d set(s))", iface, count)
 	}
-	if !kindChanged && !gatewayChanged {
+	if !kindChanged && !gatewayChanged && !portChanged {
 		return
 	}
 	if stopped() {
@@ -2903,6 +2919,9 @@ func routeReinstallForInterface(cfg *config.Config, iface string, stopped func()
 	}
 	if gatewayChanged {
 		log.Infof("Routing: %s came back with a change in which of its sets' gateways b4 can use or in its link type; rebuilding their rules", iface)
+	}
+	if portChanged {
+		log.Infof("Routing: %s came back as a WireGuard or AmneziaWG link, or with another listen port, and its sets' rules were not built for that; rebuilding them", iface)
 	}
 	RoutingSyncConfig(cfg)
 }

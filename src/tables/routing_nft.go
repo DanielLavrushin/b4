@@ -3,6 +3,7 @@ package tables
 import (
 	"fmt"
 	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 
@@ -356,6 +357,12 @@ func (b *routeNftBackend) addBypassRule(chain string, mark uint32) {
 	runLogged("routing: add bypass rule "+chain,
 		"nft", "add", "rule", "inet", routeNftTable, chain,
 		"meta", "mark", "&", markHex, "==", markHex, "return")
+}
+
+func (b *routeNftBackend) addTunnelPortGuard(chain string, port uint16) {
+	runLogged("routing: add tunnel port guard "+chain,
+		"nft", "add", "rule", "inet", routeNftTable, chain,
+		"udp", "sport", strconv.Itoa(int(port)), "return")
 }
 
 func (b *routeNftBackend) addEgressLoopGuard(chain, iface string, ipv4, ipv6 bool) bool {

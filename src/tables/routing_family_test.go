@@ -1,6 +1,7 @@
 package tables
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -49,6 +50,7 @@ func familyResetGlobals(t *testing.T) {
 	logged, delRule := runLogged, routeDelRuleLoop
 	addCheck, delCheck := routeAddSourceCheckRule, routeDelSourceCheckRule
 	hostIfaces, linkType := routeHostIfaces, routeLinkType
+	tunnelPort := routeTunnelListenPort
 	marks := routeMarksByIface.Load()
 	diverted := routeWSReuseDiverted.Load()
 	collectedRoutes := routeCollectedRoutes.Load()
@@ -75,6 +77,8 @@ func familyResetGlobals(t *testing.T) {
 		routeDelSourceCheckRule = delCheck
 		routeHostIfaces = hostIfaces
 		routeLinkType = linkType
+		routeTunnelListenPort = tunnelPort
+		routeForgetTunnelPorts()
 		familyForgetGatewayWarnings()
 		routeLocalGuardForgetLists()
 		routeMu.Lock()
@@ -98,6 +102,8 @@ func familyResetGlobals(t *testing.T) {
 	routeDelRuleLoop = func(ipv6 bool, mark, table string) {}
 	routeAddSourceCheckRule = func(mark uint32) {}
 	routeDelSourceCheckRule = func(markStrMask string) {}
+	routeTunnelListenPort = func(string, uint8, string) (uint16, error) { return 0, errors.New("no tunnel in a unit test") }
+	routeForgetTunnelPorts()
 }
 
 func TestFamilyResetGlobalsStartsWithoutInstallFailuresOrAddressLists(t *testing.T) {
