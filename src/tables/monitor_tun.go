@@ -75,6 +75,19 @@ func ClearTUNFirewall(cfg *config.Config) {
 	clearTUNDNSTCP()
 }
 
+func ClearTUNFirewallAtStop(cfg *config.Config) {
+	if !cfg.System.Tables.SkipSetup {
+		ClearTUNFirewall(cfg)
+		RevertConntrackSysctls()
+		return
+	}
+	rulesMu.Lock()
+	defer rulesMu.Unlock()
+	tunFirewallClosed.Store(true)
+	IPTablesLockBudgetReset()
+	clearTUNDNSTCP()
+}
+
 func RulesRestores() (int64, time.Time) {
 	n := rulesRestoreCount.Load()
 	t := rulesLastRestore.Load()

@@ -760,6 +760,80 @@ func TestClearTUNFirewallRemovesDNSOverTCP(t *testing.T) {
 	})
 }
 
+func tunDNSTCPSkipped(backend string) *config.Config {
+	cfg := tunDNSTCPConfig(backend)
+	cfg.System.Tables.SkipSetup = true
+	cfg.System.Tables.Masquerade.Enabled = true
+	return cfg
+}
+
+func TestStoppingAfterSkipSetupWasSwitchedOnRemovesTheTUNDNSOverTCPRedirect(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		apply func(cfg *config.Config) error
+	}{
+		{"applied at start", ApplyDNSTCPOnly},
+		{"applied by a save that turned the switch off", RefreshTUNFirewall},
+	} {
+		t.Run(tc.name+"/"+backendIPTables, func(t *testing.T) {
+			h, cfg := tunDNSTCPRig(t, backendIPTables)
+			cfg.Queue.IPv6Enabled = true
+			SetDNSTCPListenerReady(true, true)
+			if err := tc.apply(cfg); err != nil {
+				t.Fatalf("apply: %v", err)
+			}
+			for _, bin := range []string{backendIPTables, backendIP6Tables} {
+				if goldenIptRules(h, bin, "nat", dnsTCPChainName) == nil {
+					t.Fatalf("%s: no redirect was built", bin)
+				}
+			}
+			ClearTUNFirewallAtStop(tunDNSTCPSkipped(backendIPTables))
+			for _, bin := range []string{backendIPTables, backendIP6Tables} {
+				if h.ipt[bin]["nat"].chain(dnsTCPChainName) != nil {
+					t.Errorf("%s: %s is still there after b4 stopped with the switch turned on", bin, dnsTCPChainName)
+				}
+				for _, chain := range []string{"PREROUTING", "OUTPUT"} {
+					if rules := goldenIptRules(h, bin, "nat", chain); len(rules) != 0 {
+						t.Errorf("%s: nat %s = %q after the stop", bin, chain, rules)
+					}
+				}
+			}
+		})
+
+		t.Run(tc.name+"/"+backendNFTables, func(t *testing.T) {
+			_, cfg := tunDNSTCPRig(t, backendNFTables)
+			nft := newTUNNftStub(t)
+			cfg.Queue.IPv6Enabled = true
+			SetDNSTCPListenerReady(true, true)
+			if err := tc.apply(cfg); err != nil {
+				t.Fatalf("apply: %v", err)
+			}
+			if !nft.table("ip", nftDNSTCPTableName) || !nft.table("ip6", nftDNSTCPTableName6) {
+				t.Fatal("no DNS over TCP tables were built for both families")
+			}
+			ClearTUNFirewallAtStop(tunDNSTCPSkipped(backendNFTables))
+			if nft.table("ip", nftDNSTCPTableName) || nft.table("ip6", nftDNSTCPTableName6) {
+				t.Error("the DNS over TCP tables are still there after b4 stopped with the switch turned on")
+			}
+		})
+	}
+}
+
+func TestStoppingWithSkipSetupOnSinceStartRunsNoFirewallCommand(t *testing.T) {
+	for _, backend := range []string{backendIPTables, backendNFTables} {
+		t.Run(backend, func(t *testing.T) {
+			h, _ := tunDNSTCPRig(t, backend)
+			nft := newTUNNftStub(t)
+			h.take()
+			nft.take()
+			ClearTUNFirewallAtStop(tunDNSTCPSkipped(backend))
+			if lines := append(h.take(), nft.take()...); len(lines) != 0 {
+				t.Fatalf("stopping b4 with the switch on since start ran %q", lines)
+			}
+		})
+	}
+}
+
 func TestTUNDNSOverTCPGuards(t *testing.T) {
 	t.Run("nat REDIRECT unavailable", func(t *testing.T) {
 		h, cfg := tunDNSTCPRig(t, backendIPTables)
