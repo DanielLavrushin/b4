@@ -31,6 +31,8 @@ const routeRouterTrafficRate = 200
 
 const routePolicyRuleBase = 10000
 
+const routeRouterRulePriority = 1000
+
 const routeSetMarkMask = config.PerSetRouteMarkBits
 
 const routeProxyMarkMask = routeSetMarkMask | config.RouterOwnProxyMarkBit
@@ -152,6 +154,7 @@ var (
 	routeSyncRetryAt    time.Time
 	routeSyncRetryBase  = 10 * time.Second
 	routeSyncRetryMax   = 10 * time.Minute
+	routeRouterRuleHeld map[string]routePolicyRuleKey
 	routeSyncOutcome    routeSyncReport
 	routeRuleCache      = make(map[string]routeState)
 	routeIfaceAuto      = make(map[string]routeState)
@@ -184,7 +187,7 @@ func routePublishMarksLocked() {
 		if st.mode == config.RoutingModeInterface && st.iface != "" && st.mark != 0 {
 			marks[st.iface] = append(marks[st.iface], st.mark)
 		}
-		routes[id] = SetRoute{Mode: st.mode, Mark: st.mark, IPv4: st.ipv4, IPv6: st.ipv6, RuleMissing: st.mode == config.RoutingModeInterface && st.iface != "" && !routeIfaceSeen[st.iface]}
+		routes[id] = SetRoute{Mode: st.mode, Mark: st.mark, IPv4: st.ipv4, IPv6: st.ipv6, RuleMissing: st.mode == config.RoutingModeInterface && !routeIfaceHasRule(st)}
 	}
 	routeMarksByIface.Store(&marks)
 	routeSetRoutes.Store(&routes)
@@ -830,7 +833,7 @@ func routeCleanupForRebuild(be routeBackend, old, cur routeState) func() {
 			return
 		}
 		tableStr := fmt.Sprintf("%d", old.table)
-		if old.mark != cur.mark && routeMarkShareCount(old.mark) == 0 {
+		if (old.mark != cur.mark || old.table != cur.table) && routeMarkTableUsers(old.mark, old.table) == 0 {
 			routeDelRuleAllForms(old.mark, tableStr)
 		}
 		if old.table != cur.table {
@@ -1287,6 +1290,14 @@ func routingForceResync(cfg *config.Config) {
 	routeMu.Lock()
 	defer routeMu.Unlock()
 	defer routePublishMarksLocked()
+	for id, st := range routeRuleCache {
+		if st.routerOut && routeRouterRuleWanted(st) {
+			if routeRouterRuleHeld == nil {
+				routeRouterRuleHeld = make(map[string]routePolicyRuleKey)
+			}
+			routeRouterRuleHeld[id] = routePolicyRuleKey{mark: st.mark, table: st.table, prio: routeRouterRulePriority}
+		}
+	}
 	routeRuleCache = make(map[string]routeState)
 	routeIfaceAuto = make(map[string]routeState)
 	routeLastReResolve = make(map[string]time.Time)
@@ -1339,6 +1350,7 @@ func routeClearSyncRetry() {
 		routeSyncRetryTimer = nil
 	}
 	routeSyncRetry = nil
+	routeRouterRuleHeld = nil
 	routeSyncRetryDelay = 0
 	routeSyncRetryOwn = false
 	routeSyncRetryAt = time.Time{}
@@ -1661,6 +1673,11 @@ func routingSyncConfigLocked(cfg *config.Config) {
 
 		routeApplyStaticEntries(be, set, cur)
 	}
+	for id := range routeRouterRuleHeld {
+		if _, cached := routeRuleCache[id]; cached || desired[id] == nil {
+			delete(routeRouterRuleHeld, id)
+		}
+	}
 
 	routeIfaceAuto = make(map[string]routeState)
 	for _, st := range routeRuleCache {
@@ -1673,12 +1690,6 @@ func routingSyncConfigLocked(cfg *config.Config) {
 		}
 	}
 
-	routeReconcileKillSwitches(cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled)
-	routeReconcilePolicyRules(cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled)
-	routeReestablishJumpOrder(be, cfg, len(newRoutingSets) > 0)
-	routeEnsurePreJumpPrecedence(be, cfg)
-	routeNoteBridgeNetfilter(routeTProxyFamiliesLocked())
-
 	routeSyncedCfg = cfg
 	if failed {
 		routeNoteSyncFailed(attempt, "", setErrs)
@@ -1687,6 +1698,12 @@ func routingSyncConfigLocked(cfg *config.Config) {
 		routeNoteSyncDone(attempt)
 		routeClearSyncRetry()
 	}
+
+	routeReconcileKillSwitches(cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled)
+	routeReconcilePolicyRules(cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled)
+	routeReestablishJumpOrder(be, cfg, len(newRoutingSets) > 0)
+	routeEnsurePreJumpPrecedence(be, cfg)
+	routeNoteBridgeNetfilter(routeTProxyFamiliesLocked())
 
 	toResolve := append(newRoutingSets, retargetedSets...)
 	if len(toResolve) > 0 {
@@ -2361,13 +2378,10 @@ func routeDeleteOwnRoutes(iface, table string, ipv4, ipv6 bool) {
 	}
 }
 
-func routeMarkShareCount(mark uint32) int {
+func routeMarkTableUsers(mark uint32, table int) int {
 	n := 0
 	for _, st := range routeRuleCache {
-		if config.RoutingUsesTProxy(st.mode) {
-			continue
-		}
-		if st.mark == mark {
+		if !config.RoutingUsesTProxy(st.mode) && st.mark == mark && st.table == table {
 			n++
 		}
 	}
@@ -2394,7 +2408,7 @@ func routeCleanupRule(be routeBackend, st routeState, keepSets bool) {
 	routeReleaseRPFilter(st.iface, st.setID)
 	tableStr := fmt.Sprintf("%d", st.table)
 	if hasBinary("ip") {
-		if routeMarkShareCount(st.mark) <= 1 {
+		if routeMarkTableUsers(st.mark, st.table) <= 1 {
 			routeDelRuleAllForms(st.mark, tableStr)
 		}
 		v4, v6 := routeTableFamilyUsers(st.table)
@@ -2424,26 +2438,40 @@ func routeEnsurePolicyRouting(st routeState, ipv4, ipv6 bool) {
 	prioStr := fmt.Sprintf("%d", prio)
 
 	addRules := func() {
+		router := routeRouterRuleWanted(st)
 		for _, fam := range routeFamilyArgs(ipv4, ipv6) {
-			if lines, read := routeRuleLines(fam); read && routeRuleInstalledAt(lines, mark, table, prio) {
-				continue
+			lines, read := routeRuleLines(fam)
+			if !read || !routeRuleInstalledAt(lines, mark, table, prio) {
+				args := append([]string{"ip"}, fam.flag...)
+				args = append(args, "rule", "add", "fwmark", markStrMask, "lookup", tableStr, "priority", prioStr)
+				runLogged("routing: add ip rule "+fam.name, args...)
 			}
-			args := append([]string{"ip"}, fam.flag...)
-			args = append(args, "rule", "add", "fwmark", markStrMask, "lookup", tableStr, "priority", prioStr)
-			runLogged("routing: add ip rule "+fam.name, args...)
+			if router && !(read && routeRouterRuleInstalled(lines, mark, table)) {
+				runLogged("routing: add router-traffic ip rule "+fam.name, routeRouterRuleArgs(fam, "add", mark, table)...)
+			}
 		}
 		routeDelStaleRuleForms(mark, tableStr)
 	}
 
 	if _, err := net.InterfaceByName(iface); err != nil {
+		killSwitch := routeTableWantsKillSwitch(st)
 		if !routeIfaceWasSeen(iface) {
+			if killSwitch {
+				routeApplyKillSwitch(st, true, ipv4, ipv6)
+				addRules()
+				dropped := "the set's traffic"
+				if !st.routerOut {
+					dropped = "the set's traffic from other devices"
+				}
+				log.Warnf("Routing: set '%s' routes to %s, which has not appeared on this router yet (%v); the kill switch drops %s until it appears", routeStateSetName(st), iface, err, dropped)
+				return
+			}
 			routeDelRuleAllForms(mark, tableStr)
 			routeApplyKillSwitch(st, false, ipv4, ipv6)
-			log.Warnf("Routing: set '%s' routes to %s, which has never appeared on this router (%v), so b4 installs no rule for it. A blackhole ends a route lookup instead of falling through, and arming one for an interface that was never there would drop every address the set matches", routeStateSetName(st), iface, err)
+			log.Warnf("Routing: set '%s' routes to %s, which has never appeared on this router (%v), so b4 installs no rule for it and the set's traffic leaves by the ordinary uplink until it appears. A blackhole ends a route lookup instead of falling through, so without the kill switch b4 arms none for an interface that was never there", routeStateSetName(st), iface, err)
 			return
 		}
 		addRules()
-		killSwitch := routeTableWantsKillSwitch(st)
 		routeApplyKillSwitch(st, killSwitch, ipv4, ipv6)
 		if killSwitch {
 			log.Warnf("Routing: set '%s' routes to %s, which has gone away (%v); the kill switch drops the set's traffic until the interface returns", routeStateSetName(st), iface, err)
@@ -2465,10 +2493,10 @@ func routeEnsurePolicyRouting(st routeState, ipv4, ipv6 bool) {
 		ifaceV6 = src
 	}
 	if ipv4 {
-		routeReplaceDefaultRoute(iface, ifaceV4, st.gwV4, tableStr, false)
+		routeNoteNextHop(st, iface, ifaceV4, routeReplaceDefaultRoute(iface, ifaceV4, st.gwV4, tableStr, false), false, true)
 	}
 	if ipv6 {
-		routeReplaceDefaultRoute(iface, ifaceV6, st.gwV6, tableStr, true)
+		routeNoteNextHop(st, iface, ifaceV6, routeReplaceDefaultRoute(iface, ifaceV6, st.gwV6, tableStr, true), true, true)
 	}
 
 	addRules()
@@ -2488,6 +2516,10 @@ func routeIfaceMarkSeen(iface string) {
 	if iface != "" {
 		routeIfaceSeen[iface] = true
 	}
+}
+
+func routeIfaceHasRule(st routeState) bool {
+	return st.iface != "" && (routeIfaceSeen[st.iface] || routeTableWantsKillSwitch(st))
 }
 
 func routeIfaceWasSeen(iface string) bool {
@@ -2570,12 +2602,7 @@ func routeReconcileKillSwitches(ipv4, ipv6 bool) {
 		}
 		seen[key] = struct{}{}
 		v4, v6 := routeTableFamilyUsers(st.table)
-		fam4, fam6 := ipv4 && v4 > 0, ipv6 && v6 > 0
-		if _, err := net.InterfaceByName(st.iface); err != nil {
-			routeApplyKillSwitch(st, routeIfaceWasSeen(st.iface) && routeTableWantsKillSwitch(st), fam4, fam6)
-			continue
-		}
-		routeApplyKillSwitch(st, routeTableWantsKillSwitch(st), fam4, fam6)
+		routeApplyKillSwitch(st, routeTableWantsKillSwitch(st), ipv4 && v4 > 0, ipv6 && v6 > 0)
 	}
 }
 
@@ -2652,6 +2679,8 @@ type routePolicyRuleKey struct {
 
 func (k routePolicyRuleKey) proxy() bool { return k.prio == proxyRulePriority }
 
+func (k routePolicyRuleKey) router() bool { return k.prio == routeRouterRulePriority }
+
 var routePolicyRuleGone = make(map[string]bool)
 
 func routePolicyRulesWanted() map[routePolicyRuleKey]struct{} {
@@ -2664,10 +2693,13 @@ func routePolicyRulesWanted() map[routePolicyRuleKey]struct{} {
 			wanted[routePolicyRuleKey{mark: st.mark, table: st.table, prio: proxyRulePriority}] = struct{}{}
 			continue
 		}
-		if st.iface == "" || !routeIfaceWasSeen(st.iface) {
+		if st.iface == "" || !routeTableWantsKillSwitch(st) && !routeIfaceWasSeen(st.iface) {
 			continue
 		}
 		wanted[routePolicyRuleKey{mark: st.mark, table: st.table, prio: routePolicyRuleBase + st.table}] = struct{}{}
+		if routeRouterRuleWanted(st) {
+			wanted[routePolicyRuleKey{mark: st.mark, table: st.table, prio: routeRouterRulePriority}] = struct{}{}
+		}
 	}
 	return wanted
 }
@@ -2684,10 +2716,16 @@ func routeReconcilePolicyRules(ipv4, ipv6 bool) {
 	live := make(map[string]bool, len(wanted))
 	for _, fam := range routeFamilyArgs(ipv4, ipv6) {
 		lines, ok := routeRuleLines(fam)
+		if ok {
+			routeDropUnwantedRouterRules(fam, lines, wanted)
+		}
 		for key := range wanted {
 			tableStr := fmt.Sprintf("%d", key.table)
 			markStrMask := routeSetMarkRule(key.mark)
 			seen := fam.name + "|" + markStrMask + "|" + tableStr
+			if key.router() {
+				seen += "|router"
+			}
 			live[seen] = true
 			if !ok {
 				continue
@@ -2705,7 +2743,11 @@ func routeReconcilePolicyRules(ipv4, ipv6 bool) {
 					routeAddSourceCheckRule(key.mark)
 				}
 			}
-			if routeRuleInstalledAt(lines, key.mark, key.table, key.prio) {
+			installed := routeRuleInstalledAt(lines, key.mark, key.table, key.prio)
+			if key.router() {
+				installed = routeRouterRuleInstalled(lines, key.mark, key.table)
+			}
+			if installed {
 				if routePolicyRuleGone[seen] {
 					delete(routePolicyRuleGone, seen)
 					log.Infof("Routing: the %s rule sending mark %s to table %s is back", fam.name, markStrMask, tableStr)
@@ -2715,15 +2757,21 @@ func routeReconcilePolicyRules(ipv4, ipv6 bool) {
 			first := !routePolicyRuleGone[seen]
 			if first {
 				routePolicyRuleGone[seen] = true
-				if key.proxy() {
+				switch {
+				case key.router():
+					log.Warnf("Routing: no %s rule sends the router's own connections with mark %s to table %s ahead of KeeneticOS's rules for its WAN addresses, so they leave by the WAN whose address they took; putting the rule back", fam.name, markStrMask, tableStr)
+				case key.proxy():
 					log.Warnf("Routing: no %s rule sends mark %s to table %s, so nothing the transparent-proxy set on that mark diverts reaches b4: a device's connection is dropped and the router's own leaves by the ordinary uplink; putting the rule back", fam.name, markStrMask, tableStr)
-				} else {
+				default:
 					log.Warnf("Routing: no %s rule sends mark %s to table %s, so every address the sets on that table match is marked, finds nothing pointing at their table and leaves by the ordinary uplink; putting the rule back", fam.name, markStrMask, tableStr)
 				}
 			}
 			args := append([]string{"ip"}, fam.flag...)
 			args = append(args, "rule", "add", "fwmark", markStrMask, "lookup", tableStr,
 				"priority", fmt.Sprintf("%d", key.prio))
+			if key.router() {
+				args = routeRouterRuleArgs(fam, "add", key.mark, key.table)
+			}
 			if first {
 				runLogged("routing: restore ip rule "+fam.name, args...)
 				continue
@@ -2749,6 +2797,7 @@ func RoutingReconcilePolicyRules(cfg *config.Config) {
 	}
 	defer routePublishMarksLocked()
 	routeReconcilePolicyRules(cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled)
+	routeRetryNextHops(cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled)
 }
 
 func RoutingPolicyRuleLines() []string {
@@ -2858,7 +2907,7 @@ func routeReinstallForInterface(cfg *config.Config, iface string, stopped func()
 	RoutingSyncConfig(cfg)
 }
 
-func routeReplaceDefaultRoute(iface, src, gw, table string, ipv6 bool) {
+func routeReplaceDefaultRoute(iface, src, gw, table string, ipv6 bool) routeNextHop {
 	family := "v4"
 	ipCmd := []string{"ip"}
 	tail := routeProtoArgs()
@@ -2879,12 +2928,12 @@ func routeReplaceDefaultRoute(iface, src, gw, table string, ipv6 bool) {
 	}
 
 	if gw != "" && runLogged("routing: add ip route "+family+" (via set gateway)", viaArgs(gw)...) {
-		return
+		return routeNextHopVia
 	}
 
-	if found := routeDefaultGatewayForIface(iface, ipv6); found != "" {
-		runLogged("routing: add ip route "+family+" (via gw)", viaArgs(found)...)
-		return
+	found, nextHop := routeDefaultGatewayForIface(iface, table, ipv6)
+	if found != "" && runLogged("routing: add ip route "+family+" (via gw)", viaArgs(found)...) {
+		return routeNextHopVia
 	}
 
 	args := append([]string{}, ipCmd...)
@@ -2893,10 +2942,16 @@ func routeReplaceDefaultRoute(iface, src, gw, table string, ipv6 bool) {
 		args = append(args, "src", src)
 	}
 	args = append(args, tail...)
-	runLogged("routing: add ip route "+family+" (direct)", args...)
+	if !runLogged("routing: add ip route "+family+" (direct)", args...) {
+		return routeNextHopFailed
+	}
+	if nextHop {
+		return routeNextHopMissing
+	}
+	return routeNextHopNone
 }
 
-func routeDefaultGatewayForIface(iface string, ipv6 bool) string {
+func routeDefaultGatewayForIface(iface, table string, ipv6 bool) (string, bool) {
 	args := []string{"ip"}
 	if ipv6 {
 		args = append(args, "-6")
@@ -2912,16 +2967,19 @@ func routeDefaultGatewayForIface(iface string, ipv6 bool) string {
 			fields := strings.Fields(line)
 			for i := 0; i+1 < len(fields); i++ {
 				if fields[i] == "via" {
-					return fields[i+1]
+					return fields[i+1], true
 				}
 			}
 		}
 	}
 
-	if gw := routeMainDefaultGateway(ipv6); gw != "" && ifaceReachesIP(iface, gw) {
-		return gw
+	if gw := routeMainDefaultGateway(ipv6); gw != "" && !net.ParseIP(gw).IsLinkLocalUnicast() && ifaceReachesIP(iface, gw) {
+		return gw, true
 	}
-	return ""
+	if typ, ok := routeLinkType(iface); !ok || typ != routeArphrdEther {
+		return "", false
+	}
+	return routeForeignDefaultGateway(iface, table, ipv6), true
 }
 
 func routeMainDefaultGateway(ipv6 bool) string {
@@ -3387,6 +3445,8 @@ func routeWarnUnusableGateway(set *config.SetConfig, iface, gw, reason string, v
 
 func routeForgetGatewayWarning(setID string) {
 	routeGatewayWarned.Delete(setID)
+	routeGatewayWarned.Delete(setID + "|nexthop|IPv4")
+	routeGatewayWarned.Delete(setID + "|nexthop|IPv6")
 }
 
 func routeMarkMatchesOwn(cfg *config.Config, mark uint32) bool {

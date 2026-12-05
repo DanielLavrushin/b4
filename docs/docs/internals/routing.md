@@ -64,11 +64,15 @@ A proxy with a TUN inbound, such as Xray, sing-box or a `tun2socks` client, term
 
 A set with a source interface, included source devices or source IP addresses never routes the router's own traffic. An exclude list does not scope the set that way.
 
+On KeeneticOS, a rule for each WAN connection keeps a connection from that WAN's address on that WAN, ahead of the set's rule. A set that carries the router's own traffic there gets a second rule at priority 1000 for it; see [Next to other services](../guides/marks.md#next-to-other-services).
+
 ### Kill switch {#kill-switch}
 
 When the output interface disappears, the kernel removes the default route of the set's table. The mark rule finds an empty table, the lookup falls through to the main table, and the set's traffic leaves through the normal uplink. The rules still look correct.
 
 The kill switch adds `blackhole default metric 4096` behind the real route. When the interface goes away, the blackhole drops the set's traffic; when it returns, b4 puts the real route back. A set with the kill switch on gets a table of its own, so it does not blackhole its neighbours. Two sets pinned to the same `routing.table` still share it, and the switch is then on for both if it is on for either.
+
+An interface that has not appeared since b4 started has no route to lose. With the kill switch on, b4 installs the set's rule and the blackhole anyway, drops the set's traffic until the interface appears, and logs a warning. Until then, **Automatic** under [Router's own traffic](#router-traffic) leaves the router's own connections out of the set, so a VPN client on the router that brings the interface up can still reach its server; **Route it too** drops them as well. Without the kill switch, b4 installs no rule for the set until the interface appears, and the set's traffic leaves through the normal uplink.
 
 ### Egress IP {#egress-ip}
 
@@ -82,7 +86,15 @@ An IPv4 egress IP rewrites IPv4 only. With **Enable IPv6 Support** on, the set's
 
 ### Gateway {#gateway}
 
-**Gateway (optional)** gives the set's table `default via <gateway> dev <interface>` in the gateway's address family. Without a gateway, the default route goes via the gateway b4 finds on the interface, or is `default dev <interface>` when there is none. The other family keeps that route: with an IPv4 gateway, the set's IPv6 route is the one it has without a gateway, and the other way round. A gateway in a family whose support is off is ignored, and b4 logs a warning.
+**Gateway (optional)** gives the set's table `default via <gateway> dev <interface>` in the gateway's address family. Without a gateway, b4 looks for one in this order:
+
+1. A default route through the interface in the main table.
+2. The main table's default gateway, when it lies in the prefix of one of the interface's addresses and is not a link-local address.
+3. On an Ethernet-type interface, a default route through the interface in another routing table, such as the table KeeneticOS keeps for each WAN connection. The table that a rule for one of the interface's own addresses looks up comes first; otherwise every such table has to name the same gateway. b4's own tables do not count.
+
+When it finds none, the route is `default dev <interface>`, which is all a tunnel needs. On an Ethernet-type interface with an address in that family, such a route reaches only the devices on the link, and b4 logs a warning that names the set. It then looks again on the firewall monitor's passes, less often each time, with at most 64 passes between two looks, and logs when it finds a gateway.
+
+A gateway changes the route of its own family only: with an IPv4 gateway, the set's IPv6 route is the one it has without a gateway, and the other way round. A gateway in a family whose support is off is ignored, and b4 logs a warning.
 
 A save checks only the form of the address. It refuses:
 

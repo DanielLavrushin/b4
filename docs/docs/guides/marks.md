@@ -324,7 +324,8 @@ Sets that agree on all four share both.
 | Mark | From a hash of the four, in `0x100`-`0x7eff` and never equal to the bits under `0x27fff` of the queue mark or of either Discovery mark; if every hashed candidate is taken, counted up from `0x66` instead |
 | Table | `100`-`249`, skipping tables named in `rt_tables`, looked up by another service's rule, or holding routes b4 did not add |
 | Rule | `ip rule add fwmark <mark>/0x27fff lookup <table> priority <10000 + table>`, for IPv4, and for IPv6 when **Enable IPv6 Support** is on |
-| Table contents | A default route through the interface, via the set's [gateway](../internals/routing.md#gateway) in the gateway's address family when b4 can use it, plus `blackhole default metric 4096` with the [kill switch](../sets/routing.md#kill-switch) |
+| Rule for the router's own traffic, KeeneticOS | `ip rule add fwmark <mark>/0x27fff iif lo lookup <table> priority 1000`, in the same families, when the set or another set with its mark and table carries the router's own traffic |
+| Table contents | A default route through the interface, via the set's [gateway](../internals/routing.md#gateway) in the gateway's address family when b4 can use it, else via the gateway b4 finds for the interface, or `default dev <interface>` when it finds none, plus `blackhole default metric 4096` with the [kill switch](../sets/routing.md#kill-switch). With the kill switch, the rule and the blackhole are there also while the interface has not appeared since b4 started |
 | Pinned values | `routing.fwmark` and `routing.table` in the configuration file or through the API, used only when both are set, the mark lies within `0x27fff`, is not `0x24bab`, does not contain every bit of the queue mark, does not equal the bits under `0x27fff` of the queue mark or of either Discovery mark, and the table is not 253, 254 or 255 and not the one proxy sets use; b4 does not choose a table an enabled set pins for proxy sets |
 
 The set marks the first packet of each connection to its destinations and saves the mark in
@@ -834,6 +835,7 @@ removed when the TUN engine next starts, before its own rules.
 | 91, 92 | `fwmark 0x8000/0x2ffff` with the default queue mark | The same | TUN mode on the whole default route, IPv4 |
 | 98 | `fwmark 0x10000000/0x10000000` | `local` | TUN mode on the whole default route, IPv4, when no rule looks up `local` for every packet ahead of priority 99 |
 | 99, 100 | `fwmark 0x10000000/0x10000000` | The same | TUN mode on the whole default route, IPv4 |
+| 1000 | `fwmark <mark>/0x27fff iif lo` | The set's table | Sets routed through an interface that carry the router's own traffic, on KeeneticOS |
 | 10000 + table | `fwmark <mark>/0x27fff` | 100-249, or the pinned `routing.table` | Sets routed through an interface |
 
 The kernel walks the rules from the lowest priority number up and stops at the first one
@@ -1026,6 +1028,11 @@ Where these meet b4:
   the device's KeeneticOS policy. When KeeneticOS sends a connection by that mark
   through another interface than b4's injected packets would take, the connection gets no
   strategy; see [Packets that leave by another route](../internals/capture.md#tunnel-egress).
+  KeeneticOS also has a rule `from <address> lookup <table>` for each WAN connection, from
+  priority 1154 up. A connection the router opens has the source address of the WAN its first
+  route lookup chose before b4 marks it, and that rule would keep it on that WAN ahead of the
+  set's rule at 10000 and up. b4's rule at 1000 sends the router's own marked packets to the
+  set's table first.
 - **zapret, MagiTrickle and b4's connection-mark check.** Both put bit `0x40000000` into
   connection marks. b4 takes any answered connection that carries that bit as proof that the
   router keeps its connection mark, so they can hide firmware that overwrites b4's claim.
