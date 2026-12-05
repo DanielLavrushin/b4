@@ -182,8 +182,14 @@ func discoveryIptStamp(bin string, stamp *discoveryStamp, marks ...string) error
 		return fmt.Errorf("%s could not read mangle POSTROUTING to place Discovery's DSCP rules: %s", bin, iptErrText(listing, err))
 	}
 	jump, _, _ := dscpJumpPlacement(listing)
-	if out, err := run(bin, "-w", "-t", "mangle", "-I", "POSTROUTING", strconv.Itoa(jump+1), "-j", discoveryStampChainIPT); err != nil {
-		return fmt.Errorf("%s could not jump to %s from mangle POSTROUTING: %s", bin, discoveryStampChainIPT, iptErrText(out, err))
+	slots := []int{1}
+	if jump > 0 {
+		slots = []int{jump, jump + 2}
+	}
+	for _, slot := range slots {
+		if out, err := run(bin, "-w", "-t", "mangle", "-I", "POSTROUTING", strconv.Itoa(slot), "-j", discoveryStampChainIPT); err != nil {
+			return fmt.Errorf("%s could not jump to %s from mangle POSTROUTING: %s", bin, discoveryStampChainIPT, iptErrText(out, err))
+		}
 	}
 	return nil
 }

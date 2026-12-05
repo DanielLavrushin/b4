@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -27,10 +28,82 @@ func carrierAssertIptStamp(t *testing.T, h *dscpIptHost, cfg *config.Config, sco
 				t.Errorf("%s: the carrier's packets with mark 0x%x must get DSCP %d, %s holds %q", bin, mark, value, discoveryStampChainIPT, chains[discoveryStampChainIPT])
 			}
 		}
-		if post := chains["POSTROUTING"]; len(post) < 2 || post[0] != "-j "+dscpChainName || post[1] != "-j "+discoveryStampChainIPT {
-			t.Errorf("%s: the stamp must run right after %s, POSTROUTING holds %q", bin, dscpChainName, post)
+		oif := strings.TrimSpace(strings.TrimPrefix(scope, "-o "))
+		if oif == "" {
+			oif = "eth0"
+		}
+		for _, mark := range carrierStampMarks(cfg) {
+			for _, firstEnds := range []bool{false, true} {
+				w := &carrierDSCPWalk{chains: chains, mark: uint64(mark), oif: oif, firstEnds: firstEnds}
+				w.walk("POSTROUTING")
+				if len(w.written) == 0 || w.written[len(w.written)-1] != uint64(value) {
+					t.Errorf("%s: a packet with mark 0x%x to a set's address must leave with DSCP %d whether a DSCP rule ends the walk of mangle POSTROUTING, as on RouterOS (%t), or not; the rules it passes write %v, POSTROUTING holds %q", bin, mark, value, firstEnds, w.written, chains["POSTROUTING"])
+				}
+			}
 		}
 	}
+}
+
+type carrierDSCPWalk struct {
+	chains    map[string][]string
+	mark      uint64
+	oif       string
+	firstEnds bool
+	written   []uint64
+}
+
+func (w *carrierDSCPWalk) matches(f []string) bool {
+	for i := 0; i+1 < len(f); i++ {
+		switch f[i] {
+		case "-o":
+			if f[i+1] != w.oif {
+				return false
+			}
+		case "--mark":
+			value, mask, masked := strings.Cut(f[i+1], "/")
+			if !masked {
+				mask = "0xffffffff"
+			}
+			v, _ := strconv.ParseUint(value, 0, 32)
+			m, _ := strconv.ParseUint(mask, 0, 32)
+			if w.mark&m != v {
+				return false
+			}
+		case "--ctdir":
+			if f[i+1] == "REPLY" {
+				return false
+			}
+		case "!":
+			if f[i+1] == "--match-set" {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (w *carrierDSCPWalk) walk(chain string) bool {
+	for _, rule := range w.chains[chain] {
+		f := strings.Fields(rule)
+		if !w.matches(f) {
+			continue
+		}
+		switch target := fakeMangleTarget(rule); target {
+		case "RETURN":
+			return false
+		case "DSCP":
+			v, _ := strconv.ParseUint(f[slices.Index(f, "--set-dscp")+1], 0, 8)
+			w.written = append(w.written, v)
+			if w.firstEnds {
+				return true
+			}
+		default:
+			if _, ok := w.chains[target]; ok && w.walk(target) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func carrierAssertIptStampGone(t *testing.T, h *dscpIptHost, why string) {
