@@ -472,3 +472,21 @@ func TestWithIPv6OffTheNoGatewayWarningStillAsksForTheIPv4Router(t *testing.T) {
 			"takes nothing away and is the fix; the warning has to say so: %q", warned)
 	}
 }
+
+func TestTheNoGatewayWarningDoesNotAskToFillInAGatewayB4CouldNotUse(t *testing.T) {
+	buf := gatewaySyncRig(t, "192.0.2.10/24")
+	cfg := familyTestConfig(true, false)
+	cfg.Sets = []*config.SetConfig{gwTestSet("off-link", "lo", "198.51.100.1")}
+	RoutingSyncConfig(cfg)
+	if gw := gwCachedState(t, "off-link").gwV4; gw != "" {
+		t.Fatalf("198.51.100.1 is not on the rig's link, so b4 has to refuse it as the gateway, got %q", gw)
+	}
+	warned := noGatewayWarnings(buf)
+	if len(warned) != 1 {
+		t.Fatalf("the set's IPv4 traffic has no next hop and has to be warned about once, got %d:\n%s", len(warned), buf.String())
+	}
+	if strings.Contains(warned[0], "fill in the set's Gateway") || !strings.Contains(warned[0], "holds 198.51.100.1") {
+		t.Fatalf("the Gateway field already holds 198.51.100.1, so asking to fill it in sends the user looking for an "+
+			"empty field; the warning has to name the address that is there and say it must be replaced: %q", warned[0])
+	}
+}

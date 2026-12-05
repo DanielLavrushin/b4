@@ -169,7 +169,10 @@ func routeNoteNextHop(st routeState, iface, src string, hop routeNextHop, v6, in
 		return
 	}
 	advice := "fill in the set's Gateway (routing.egress_gateway) with that router's address"
-	if gw := net.ParseIP(st.egressGW); gw != nil && (gw.To4() == nil) != v6 && (v6 && st.ipv4 || !v6 && st.ipv6) {
+	if own := routeAddrForFamily(st.egressGW, v6); own != "" {
+		advice = "the set's Gateway (routing.egress_gateway) holds " + own + ", which b4 could not use or install as the next hop on " +
+			iface + ", so it has to be replaced with the address of a router on that link"
+	} else if gw := net.ParseIP(st.egressGW); gw != nil && (gw.To4() == nil) != v6 && (v6 && st.ipv4 || !v6 && st.ipv6) {
 		advice = "the set's Gateway (routing.egress_gateway) holds the " + routeNextHopFamily(!v6) + " address " + st.egressGW +
 			" and takes one address, so the " + family + " router's address would replace it there"
 	}

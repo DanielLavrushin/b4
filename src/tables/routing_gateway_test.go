@@ -687,7 +687,7 @@ func TestARefusedGatewayKeepsTheFullGuardAndTheInterfaceRoute(t *testing.T) {
 	gwResolvedState(cfg, set)
 	warned := 0
 	for _, line := range strings.Split(logs.String(), "\n") {
-		if strings.Contains(line, "198.51.100.250") {
+		if strings.Contains(line, "names 198.51.100.250 as its gateway") {
 			warned++
 			if !strings.Contains(line, "'refused'") || !strings.Contains(line, " on lo") || !strings.Contains(line, "is not on a network lo reaches directly") {
 				t.Errorf("the warning must name the set, the gateway, the egress and the reason, got %q", line)
