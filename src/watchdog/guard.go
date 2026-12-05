@@ -21,9 +21,9 @@ type ErrUnhandledFamily struct {
 }
 
 func (e *ErrUnhandledFamily) Error() string {
-	why := "IPv6 support is off, or the TUN engine is running"
+	why := "IPv6 support is off, the TUN engine is running, or the firewall rules b4 has in place do not cover IPv6"
 	if e.Family == "IPv4" {
-		why = "IPv4 support is off"
+		why = "IPv4 support is off, or the firewall rules b4 has in place do not cover IPv4"
 	}
 	msg := fmt.Sprintf("%s has only %s addresses, and b4 applies no strategy to %s now (%s)", e.Host, e.Family, e.Family, why)
 	if e.From != "" {

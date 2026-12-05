@@ -35,6 +35,7 @@ type NFTablesManager struct {
 	dropSetV4            bool
 	dropSetV6            bool
 	collected            map[string]*captureCollectedSet
+	dnsTCPOutputOnly     bool
 }
 
 func NewNFTablesManager(cfg *config.Config) *NFTablesManager {
@@ -271,6 +272,7 @@ func (n *NFTablesManager) Apply() error {
 		return err
 	}
 	noteQueueDirectionExact(n.ctDirectionSupported, n.ctDirectionSupported)
+	config.SetCapturedFamilies(n.cfg.Queue.IPv4Enabled, n.cfg.Queue.IPv6Enabled)
 	noteUDPDropSets(n.dropSetV4, n.dropSetV6)
 	for name, s := range n.collected {
 		captureCollectedRecord(name, s)

@@ -104,7 +104,7 @@ func (m *Monitor) Start() {
 	m.wg.Add(1)
 	go m.monitorLoop()
 	if m.tun {
-		log.Infof("Started tables monitor for TUN mode: masquerade, MSS clamp, DSCP stamp and routing rules (backend: %s, interval: %v)", m.backend, m.interval)
+		log.Infof("Started tables monitor for TUN mode: masquerade, MSS clamp, DSCP stamp, DNS over TCP redirect and routing rules (backend: %s, interval: %v)", m.backend, m.interval)
 	} else {
 		log.Infof("Started tables monitor (backend: %s, interval: %v)", m.backend, m.interval)
 	}
@@ -605,7 +605,9 @@ func (m *Monitor) ensureRulesLocked(requested bool) (*config.Config, bool) {
 	if m.checkRules(cfg) {
 		m.pendingApply = nil
 		m.recheckOwnPacketsShield()
-		if !m.tun && m.firewallBackend() == backendNFTables {
+		if m.tun {
+			reconcileTUNDNSTCP(cfg, m.backend)
+		} else if m.firewallBackend() == backendNFTables {
 			NewNFTablesManager(cfg).retryFailedDNSTCP()
 		}
 		return cfg, false
@@ -670,7 +672,11 @@ func (m *Monitor) ForceRestore() error {
 	log.Infof("Manual rule restoration triggered")
 	rulesMu.Lock()
 	defer rulesMu.Unlock()
-	m.tunLost = tunRuleParts{masq: true, mss: true}
+	m.tunLost = tunRuleParts{masq: true, mss: true, dnstcp: true}
+	if m.tun {
+		nftDNSTCPFails(false).Store(0)
+		nftDNSTCPFails(true).Store(0)
+	}
 	err := m.restoreRules(m.config())
 	if m.tun {
 		reapplyDSCPLocked()

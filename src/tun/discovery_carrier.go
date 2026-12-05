@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,7 +25,8 @@ import (
 const (
 	carrierDeviceName         = "b4dsc0"
 	carrierDeviceAltName      = "b4dsc1"
-	carrierGuardPrio          = 80
+	carrierGuardPrio          = 79
+	carrierFlowMainPrio       = 80
 	carrierFlowPrio           = 81
 	carrierInjectedMainPrio   = 82
 	carrierInjectedUplinkPrio = 83
@@ -184,13 +186,16 @@ func carrierRules(ruleShow string, flow, injected uint, table int, cr carrierRou
 	tableStr := strconv.Itoa(table)
 	wholeDefault := cr.capture != "ports"
 	var rules []carrierRule
-	if localGuardNeeded(ruleShow, carrierFlowPrio) {
+	if localGuardNeeded(ruleShow, carrierFlowMainPrio) {
 		rules = append(rules, carrierRule{prio: carrierGuardPrio, mark: flow, lookup: "local"})
 		if wholeDefault {
 			rules = append(rules, carrierRule{prio: carrierGuardPrio, mark: injected, lookup: "local"})
 		}
 	}
-	rules = append(rules, carrierRule{prio: carrierFlowPrio, mark: flow, lookup: tableStr})
+	rules = append(rules,
+		carrierRule{prio: carrierFlowMainPrio, mark: flow, lookup: "main", suppress: true},
+		carrierRule{prio: carrierFlowPrio, mark: flow, lookup: tableStr},
+	)
 	if wholeDefault {
 		rules = append(rules,
 			carrierRule{prio: carrierInjectedMainPrio, mark: injected, lookup: "main", suppress: true},
@@ -395,15 +400,36 @@ func (c *DiscoveryCarrier) setup(e *Engine, req DiscoveryCarrierRequest, cr carr
 	if err != nil {
 		return fmt.Errorf("ip rule show: %w", err)
 	}
+	suppressWarned := false
+	warnSuppress := func(err error) {
+		if !suppressWarned {
+			suppressWarned = true
+			log.Warnf("TUN: ip rules with suppress_prefixlength do not work on this system (%v), so during Discovery a probe or DNS query to an address on your own networks or behind a VPN route goes out with the uplink's address", err)
+		}
+	}
 	for _, rule := range carrierRules(ruleShow, req.FlowMark, req.InjectedMark, c.table, cr) {
 		if _, err := run(rule.args("add")...); err != nil {
 			if rule.suppress {
-				log.Warnf("TUN: this iproute2 rejected the rule that lets Discovery's DNS queries reach your own networks (%v), so a query to a server on the LAN leaves by the uplink", err)
+				warnSuppress(err)
 				continue
 			}
 			return routingError(fmt.Sprintf("ip rule add (Discovery carrier, priority %d)", rule.prio), c.table, err)
 		}
 		c.rules = append(c.rules, rule)
+	}
+	if ruleShow, err = run("ip", "rule", "show"); err != nil {
+		return fmt.Errorf("ip rule show: %w", err)
+	}
+	for i := len(c.rules) - 1; i >= 0; i-- {
+		rule := c.rules[i]
+		if !rule.suppress || rule.presentIn(ruleShow) {
+			continue
+		}
+		if _, err := run(rule.args("del")...); err != nil {
+			return fmt.Errorf("ip rule at priority %d (Discovery carrier) was stored without suppress_prefixlength and could not be removed: %w", rule.prio, err)
+		}
+		c.rules = slices.Delete(c.rules, i, i+1)
+		warnSuppress(fmt.Errorf("ip rule show lists the rule at priority %d without it", rule.prio))
 	}
 
 	c.laneWG.Add(1)

@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/daniellavrushin/b4/config"
 )
 
 var QueueDirectionExactFunc func(v4, v6 bool)
@@ -57,7 +59,13 @@ func narrowQueueDirectionExact(v4, v6 bool) {
 func noteQueueRulesApplied(exact map[string]bool, applied bool) {
 	queueDirectionMu.Lock()
 	defer queueDirectionMu.Unlock()
+	var captured4, captured6 bool
 	for bin, ok := range exact {
+		if strings.HasPrefix(bin, "ip6") {
+			captured6 = true
+		} else {
+			captured4 = true
+		}
 		if ok {
 			continue
 		}
@@ -66,6 +74,7 @@ func noteQueueRulesApplied(exact map[string]bool, applied bool) {
 		}
 		queueRulesPortSelected[bin] = true
 	}
+	config.SetCapturedFamilies(captured4, captured6)
 	var v4, v6 bool
 	if applied {
 		v4, v6 = queueDirectionExactFamilies(exact)
@@ -77,6 +86,7 @@ func noteQueueRulesCleared() {
 	queueDirectionMu.Lock()
 	defer queueDirectionMu.Unlock()
 	queueRulesPortSelected = nil
+	config.ClearCapturedFamilies()
 	publishQueueDirectionExactLocked(false, false)
 }
 

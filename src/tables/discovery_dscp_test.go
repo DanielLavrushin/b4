@@ -18,6 +18,16 @@ const discoveryDSCPPostrouting = "Chain POSTROUTING (policy ACCEPT)\n" +
 	"1    B4_DSCP    all  --  0.0.0.0/0            0.0.0.0/0\n" +
 	"2    B4         all  --  0.0.0.0/0            0.0.0.0/0\n"
 
+func discoveryStampJumps(calls []string, bin string) int {
+	jumps := 0
+	for _, call := range calls {
+		if strings.HasPrefix(call, bin+" -w -t mangle -I POSTROUTING ") && strings.HasSuffix(call, " -j "+discoveryStampChainIPT) {
+			jumps++
+		}
+	}
+	return jumps
+}
+
 func discoveryDSCPListings(postrouting string) map[string]string {
 	listings := map[string]string{}
 	for _, bin := range []string{backendIPTables, backendIP6Tables} {
@@ -68,14 +78,19 @@ func discoveryRefuseSetMatch(bin string) {
 	dscpIptProbeMu.Unlock()
 }
 
-func TestDiscoveryDSCPRunsAfterB4DSCPOnIptables(t *testing.T) {
+func TestDiscoveryDSCPRunsAroundB4DSCPOnIptables(t *testing.T) {
 	stubBinaryPresence(t, map[string]bool{backendIPTables: true, backendIP6Tables: true})
 
 	for _, tc := range []struct {
-		name, listing, slot string
+		name, listing string
+		slots         []string
 	}{
-		{"below the B4_DSCP jump", discoveryDSCPPostrouting, "2"},
-		{"no B4_DSCP chain yet", "Chain POSTROUTING (policy ACCEPT)\nnum  target     prot opt source               destination\n", "1"},
+		{"around the B4_DSCP jump", discoveryDSCPPostrouting, []string{"1", "3"}},
+		{"around a B4_DSCP jump below another service's rule", "Chain POSTROUTING (policy ACCEPT)\nnum  target     prot opt source               destination\n" +
+			"1    MARK       all  --  0.0.0.0/0            0.0.0.0/0            MARK or 0x1\n" +
+			"2    B4_DSCP    all  --  0.0.0.0/0            0.0.0.0/0\n" +
+			"3    B4         all  --  0.0.0.0/0            0.0.0.0/0\n", []string{"2", "4"}},
+		{"no B4_DSCP chain yet", "Chain POSTROUTING (policy ACCEPT)\nnum  target     prot opt source               destination\n", []string{"1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := discoveryRecordRun(t, discoveryDSCPListings(tc.listing))
@@ -83,14 +98,23 @@ func TestDiscoveryDSCPRunsAfterB4DSCPOnIptables(t *testing.T) {
 				t.Fatalf("apply: %v", err)
 			}
 			for _, bin := range []string{backendIPTables, backendIP6Tables} {
-				jump := discoveryCallIndex(*calls, bin+" -w -t mangle -I POSTROUTING "+tc.slot+" -j B4_DISCOVERY_DSCP")
-				if jump < 0 {
-					t.Fatalf("%s: the jump to the run's DSCP chain must sit at slot %s of mangle POSTROUTING, after b4's own DSCP chain, which would overwrite the value: %v", bin, tc.slot, *calls)
+				if jumps := discoveryStampJumps(*calls, bin); jumps != len(tc.slots) {
+					t.Errorf("%s: want %d jumps to the run's DSCP chain, got %d: %v", bin, len(tc.slots), jumps, *calls)
+				}
+				first := -1
+				for _, slot := range tc.slots {
+					jump := discoveryCallIndex(*calls, bin+" -w -t mangle -I POSTROUTING "+slot+" -j B4_DISCOVERY_DSCP")
+					if jump < 0 {
+						t.Fatalf("%s: the run's DSCP chain must be jumped to from slot %s of mangle POSTROUTING, before b4's own DSCP chain for a kernel whose DSCP target ends the walk and after it for one whose target goes on: %v", bin, slot, *calls)
+					}
+					if first < 0 {
+						first = jump
+					}
 				}
 				for _, mark := range []string{"0x8001", "0x8002"} {
 					rule := discoveryCallIndex(*calls, bin+" -w -t mangle -A B4_DISCOVERY_DSCP -m mark --mark "+mark+"/0xffffffff -j DSCP --set-dscp 25")
-					if rule < 0 || rule > jump {
-						t.Errorf("%s: packets with mark %s must get DSCP 25 before the jump goes live (rule at %d, jump at %d)", bin, mark, rule, jump)
+					if rule < 0 || rule > first {
+						t.Errorf("%s: packets with mark %s must get DSCP 25 before the jump goes live (rule at %d, jump at %d)", bin, mark, rule, first)
 					}
 				}
 			}
@@ -211,7 +235,7 @@ func TestDiscoveryDSCPStampsOnlyTheFamiliesTheSetsTrafficCarriesItIn(t *testing.
 	discoveryIpsetReady(t, true)
 	calls := discoveryRecordRun(t, discoveryDSCPListings(discoveryDSCPPostrouting))
 	stamped := func(bin string) bool {
-		return discoveryCallIndex(*calls, bin+" -w -t mangle -I POSTROUTING 2 -j B4_DISCOVERY_DSCP") >= 0
+		return discoveryStampJumps(*calls, bin) > 0
 	}
 	cfg := config.NewConfig()
 	cfg.System.Tables.Engine = backendIPTables
@@ -696,7 +720,8 @@ func TestDiscoveryDSCPComesBackAfterAFirewallRebuild(t *testing.T) {
 	rulesMu.Unlock()
 	for _, want := range []string{
 		"iptables -w -t mangle -A B4_DISCOVERY_DSCP -o wan0 -m mark --mark 0x8001/0xffffffff -j DSCP --set-dscp 25",
-		"iptables -w -t mangle -I POSTROUTING 2 -j B4_DISCOVERY_DSCP",
+		"iptables -w -t mangle -I POSTROUTING 1 -j B4_DISCOVERY_DSCP",
+		"iptables -w -t mangle -I POSTROUTING 3 -j B4_DISCOVERY_DSCP",
 	} {
 		if discoveryCallIndex(*calls, want) < 0 {
 			t.Errorf("a firewall rebuild during a run must put the run's DSCP rules back; missing %q", want)
@@ -824,7 +849,7 @@ func TestDiscoveryTriesTheSetMatchBeforeStampingAFamilyNoSetHasUsed(t *testing.T
 	cfg := config.NewConfig()
 	cfg.System.Tables.Engine = backendIPTables
 	stamped := func() bool {
-		return discoveryCallIndex(*calls, "iptables -w -t mangle -I POSTROUTING 2 -j B4_DISCOVERY_DSCP") >= 0
+		return discoveryStampJumps(*calls, backendIPTables) > 0
 	}
 
 	setMatch = "busy"
@@ -875,7 +900,7 @@ func TestDiscoveryFollowsAFamilysFallbackUntilItsRulesAreRestored(t *testing.T) 
 	if err := ApplyDiscoverySteeringRules(&cfg, 0x8001, 0x8002, 541, 1, discoveryProbe(25), nil); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
-	if probed != 0 || discoveryCallIndex(*calls, "iptables -w -t mangle -I POSTROUTING 2 -j B4_DISCOVERY_DSCP") >= 0 {
+	if probed != 0 || discoveryStampJumps(*calls, backendIPTables) > 0 {
 		t.Errorf("the set's rules fell back to the global value an hour ago and nothing has put them back, so its traffic still leaves without its value and the run must follow that, not a new probe (probed %d times)", probed)
 	}
 	ClearDiscoverySteeringRules(&cfg, 0x8001, 0x8002)
@@ -888,7 +913,7 @@ func TestDiscoveryFollowsAFamilysFallbackUntilItsRulesAreRestored(t *testing.T) 
 	if err := ApplyDiscoverySteeringRules(&cfg, 0x8001, 0x8002, 541, 1, discoveryProbe(25), nil); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
-	if discoveryCallIndex(*calls, "iptables -w -t mangle -I POSTROUTING 2 -j B4_DISCOVERY_DSCP") >= 0 {
+	if discoveryStampJumps(*calls, backendIPTables) > 0 {
 		t.Error("the ipset command is gone, so the set's rules fall back although the last probe passed, and the run must follow the fallback")
 	}
 	ClearDiscoverySteeringRules(&cfg, 0x8001, 0x8002)
