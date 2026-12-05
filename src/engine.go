@@ -122,6 +122,9 @@ func startTUNEngine(cfg *config.Config, pool *nfq.Pool, tproxyMgr *tproxy.Manage
 	}
 
 	if !skipTables {
+		if err := tables.ApplyDNSTCPOnly(cfg); err != nil {
+			log.Errorf("TUN: DNS over TCP redirect: %v", err)
+		}
 		tproxyMgr.SyncConfig(cfg)
 		tables.RoutingSyncConfig(cfg)
 	}

@@ -271,6 +271,9 @@ func nftDNSTCPRedirectRule(port int) []string {
 }
 
 func (n *NFTablesManager) nftDNSTCPRedirects(chain string, port int) [][]string {
+	if n.dnsTCPOutputOnly && chain == nftDNSTCPPreChain {
+		return nil
+	}
 	interfaces := n.cfg.DNSTrustedInterfaces()
 	if chain == nftDNSTCPOutChain || len(interfaces) == 0 {
 		return [][]string{nftDNSTCPRedirectRule(port)}

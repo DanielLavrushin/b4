@@ -35,6 +35,7 @@ type NFTablesManager struct {
 	dropSetV4            bool
 	dropSetV6            bool
 	collected            map[string]*captureCollectedSet
+	dnsTCPOutputOnly     bool
 }
 
 func NewNFTablesManager(cfg *config.Config) *NFTablesManager {
