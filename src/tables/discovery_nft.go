@@ -97,25 +97,32 @@ func (b *discoveryNftBackend) apply(flowMark uint, injectedMark uint, queueStart
 		return err
 	}
 	b.keepOutOfQueueChain(flowHex, injectedHex, flowMark, injectedMark)
-	return b.applyStamp(flowHex, injectedHex, stamp)
+	return b.applyStamp(stamp, flowMark, injectedMark)
 }
 
-func (b *discoveryNftBackend) applyStamp(flowHex, injectedHex string, stamp *discoveryStamp) error {
+func (b *discoveryNftBackend) applyStamp(stamp *discoveryStamp, marks ...uint) error {
 	if err := b.dropStamp(); err != nil {
 		return err
 	}
 	if stamp == nil {
 		return nil
 	}
-	if out, err := runNftStdin(discoveryNftStampScript(flowHex, injectedHex, stamp)); err != nil {
+	if out, err := runNftStdin(discoveryNftStampScript(stamp, marks...)); err != nil {
 		_ = b.dropStamp()
 		return fmt.Errorf("nftables rejected the chain that writes DSCP values into Discovery's probes: %s", iptErrText(out, err))
 	}
 	return nil
 }
 
-func discoveryNftStampScript(flowHex, injectedHex string, stamp *discoveryStamp) string {
+func (b *discoveryNftBackend) clearStamp() error {
+	err := b.dropStamp()
+	b.dropTableIfEmpty()
+	return err
+}
+
+func discoveryNftStampScript(stamp *discoveryStamp, marks ...uint) string {
 	var b strings.Builder
+	fmt.Fprintf(&b, "add table inet %s\n", nftTableName)
 	fmt.Fprintf(&b, "add chain inet %s %s { type filter hook postrouting priority %d ; policy accept ; }\n", nftTableName, discoveryStampChainNFT, dscpNftPriority+1)
 	scopes := []string{""}
 	if len(stamp.ifaces) > 0 {
@@ -125,7 +132,8 @@ func discoveryNftStampScript(flowHex, injectedHex string, stamp *discoveryStamp)
 		}
 	}
 	for _, scope := range scopes {
-		for _, mark := range []string{flowHex, injectedHex} {
+		for _, m := range marks {
+			mark := fmt.Sprintf("0x%x", m)
 			if value, ok := stamp.write(false); ok {
 				fmt.Fprintf(&b, "add rule inet %s %s %smeta mark %s meta nfproto ipv4 ip dscp set %d\n", nftTableName, discoveryStampChainNFT, scope, mark, value)
 			}

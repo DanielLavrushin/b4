@@ -1,6 +1,7 @@
 package tables
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -123,19 +124,39 @@ func (b *discoveryIptBackend) apply(flowMark uint, injectedMark uint, queueStart
 		discoveryKeepOutOfQueueChain(bin, flow, injected)
 	}
 
+	return b.applyStamp(stamp, flowMark, injectedMark)
+}
+
+func (b *discoveryIptBackend) applyStamp(stamp *discoveryStamp, marks ...uint) error {
+	specs := make([]string, len(marks))
+	for i, mark := range marks {
+		specs[i] = fmt.Sprintf("0x%x/0xffffffff", mark)
+	}
 	for _, bin := range []string{b.ipt4(), b.ipt6()} {
 		if !hasBinary(bin) {
 			continue
 		}
-		if err := discoveryIptStamp(bin, fmt.Sprintf("0x%x/0xffffffff", flowMark), fmt.Sprintf("0x%x/0xffffffff", injectedMark), stamp); err != nil {
+		if err := discoveryIptStamp(bin, stamp, specs...); err != nil {
 			return err
 		}
 	}
-
 	return nil
 }
 
-func discoveryIptStamp(bin, flow, injected string, stamp *discoveryStamp) error {
+func (b *discoveryIptBackend) clearStamp() error {
+	var errs []error
+	for _, bin := range []string{b.ipt4(), b.ipt6()} {
+		if !hasBinary(bin) {
+			continue
+		}
+		if err := discoveryIptDropStamp(bin); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func discoveryIptStamp(bin string, stamp *discoveryStamp, marks ...string) error {
 	if err := discoveryIptDropStamp(bin); err != nil {
 		return err
 	}
@@ -147,7 +168,7 @@ func discoveryIptStamp(bin, flow, injected string, stamp *discoveryStamp) error 
 	_, _ = run(bin, "-w", "-t", "mangle", "-N", discoveryStampChainIPT)
 	_, _ = run(bin, "-w", "-t", "mangle", "-F", discoveryStampChainIPT)
 	for _, scope := range dscpIptScopes(stamp.ifaces) {
-		for _, mark := range []string{flow, injected} {
+		for _, mark := range marks {
 			spec := slices.Concat([]string{bin, "-w", "-t", "mangle", "-A", discoveryStampChainIPT}, scope,
 				[]string{"-m", "mark", "--mark", mark, "-j", "DSCP", "--set-dscp", strconv.Itoa(value)})
 			if out, err := run(spec...); err != nil {

@@ -83,6 +83,7 @@ func startTUNEngine(cfg *config.Config, pool *nfq.Pool, tproxyMgr *tproxy.Manage
 		if err := tables.ClearRules(cfg); err != nil {
 			log.Warnf("TUN: failed to clear pre-existing tables rules (continuing): %v", err)
 		}
+		tables.ClearDiscoverySteeringRules(cfg, cfg.DiscoveryFlowMark(), cfg.DiscoveryInjectedMark())
 		if err := tables.ApplyMasqueradeOnly(cfg); err != nil {
 			tables.ClearTUNFirewall(cfg)
 			return nil, fmt.Errorf("failed to apply masquerade: %w", err)
