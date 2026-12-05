@@ -1,0 +1,221 @@
+{
+  "extName": {
+    "message": "b4 Companion"
+  },
+  "extDescription": {
+    "message": "Показывает, какие хосты на странице не загрузились и какой сет b4 их покрывает, и добавляет хосты в сет."
+  },
+  "optionsTitle": {
+    "message": "Настройки b4 Companion"
+  },
+  "optionsIntro": {
+    "message": "Адрес веб-интерфейса b4, как он открывается в браузере, например http://192.168.1.1:7000."
+  },
+  "addressLabel": {
+    "message": "Адрес b4"
+  },
+  "addressPlaceholder": {
+    "message": "http://192.168.1.1:7000"
+  },
+  "connect": {
+    "message": "Подключить"
+  },
+  "username": {
+    "message": "Имя пользователя"
+  },
+  "password": {
+    "message": "Пароль"
+  },
+  "logIn": {
+    "message": "Войти"
+  },
+  "logOut": {
+    "message": "Выйти"
+  },
+  "connected": {
+    "message": "Подключено к b4 $1."
+  },
+  "errAddress": {
+    "message": "Введите адрес http или https."
+  },
+  "errCredentials": {
+    "message": "Неверное имя пользователя или пароль."
+  },
+  "errNoAddress": {
+    "message": "Укажите адрес b4 в настройках."
+  },
+  "errUnreachable": {
+    "message": "b4 не отвечает по этому адресу."
+  },
+  "errLogin": {
+    "message": "Войдите в b4 в настройках."
+  },
+  "errRateLimited": {
+    "message": "Слишком много попыток входа. Попробуйте позже."
+  },
+  "errB4": {
+    "message": "b4 ответил $1: $2"
+  },
+  "settings": {
+    "message": "Настройки"
+  },
+  "addTo": {
+    "message": "Добавить в"
+  },
+  "add": {
+    "message": "Добавить"
+  },
+  "badge_open": {
+    "message": "подключено"
+  },
+  "badge_token": {
+    "message": "вход выполнен"
+  },
+  "badge_login": {
+    "message": "нет входа"
+  },
+  "noFailures": {
+    "message": "С момента загрузки страницы ни один запрос не завершился ошибкой."
+  },
+  "err_dns": {
+    "message": "Имя не найдено"
+  },
+  "err_reset": {
+    "message": "Соединение сброшено"
+  },
+  "err_timeout": {
+    "message": "Тайм-аут"
+  },
+  "err_refused": {
+    "message": "Соединение отклонено"
+  },
+  "err_protocol": {
+    "message": "Ошибка QUIC или HTTP/2"
+  },
+  "err_tls": {
+    "message": "Ошибка TLS"
+  },
+  "err_cert": {
+    "message": "Ошибка сертификата"
+  },
+  "counts": {
+    "message": "ошибок: $1, загрузок: $2"
+  },
+  "verdict_handled": {
+    "message": "Обрабатывается сетом «$1»"
+  },
+  "verdict_listed": {
+    "message": "Указан в сете «$1»"
+  },
+  "verdict_disabled": {
+    "message": "Указан в сете «$1», но он выключен"
+  },
+  "verdict_none": {
+    "message": "Ни один сет его не покрывает"
+  },
+  "pickHint": {
+    "message": "Отмечайте только сайты, которые нужны странице."
+  },
+  "added": {
+    "message": "Добавлено в сет «$2»: $1."
+  },
+  "moved": {
+    "message": "$1 перенесён сюда из сета «$2»."
+  },
+  "errNoTab": {
+    "message": "Не удалось определить вкладку, к которой относится это окно."
+  },
+  "openSettings": {
+    "message": "Открыть настройки"
+  },
+  "errWriteRefused": {
+    "message": "Эта версия b4 не принимает изменения от расширения. Обновите b4."
+  },
+  "failedSites": {
+    "message": "Сайты с ошибками запросов: $1"
+  },
+  "reloadCheck": {
+    "message": "Обновить и проверить"
+  },
+  "checkCounts": {
+    "message": "ошибок: $1 → $2, загрузок: $3"
+  },
+  "checkWaiting": {
+    "message": "запросов пока нет"
+  },
+  "discovery": {
+    "message": "Дискавери"
+  },
+  "discoveryProgress": {
+    "message": "Дискавери: $1 из $2"
+  },
+  "discoveryFailed": {
+    "message": "Дискавери завершился с ошибкой"
+  },
+  "stop": {
+    "message": "Остановить"
+  },
+  "createSet": {
+    "message": "Создать сет"
+  },
+  "created": {
+    "message": "Сет $1 создан."
+  },
+  "openInB4": {
+    "message": "Открыть в b4"
+  },
+  "notConfirmed": {
+    "message": "не подтверждена"
+  },
+  "outcome_checking": {
+    "message": "проверяется"
+  },
+  "outcome_works_without_bypass": {
+    "message": "обход не нужен"
+  },
+  "outcome_address_blocked": {
+    "message": "адрес заблокирован"
+  },
+  "outcome_gateway_intercepted": {
+    "message": "перехвачен шлюзом"
+  },
+  "outcome_unresolved": {
+    "message": "имя не резолвится"
+  },
+  "outcome_bad_link": {
+    "message": "ссылка отвечает $1"
+  },
+  "outcome_not_found": {
+    "message": "ничего не найдено"
+  },
+  "applyTo": {
+    "message": "Применить к сету $1"
+  },
+  "replaced": {
+    "message": "Стратегия в сете $1 заменена."
+  },
+  "presetCurrent": {
+    "message": "Текущая стратегия сета"
+  },
+  "setVerdict_covered": {
+    "message": "одна стратегия покрывает все адреса"
+  },
+  "setVerdict_current_works": {
+    "message": "текущая стратегия работает"
+  },
+  "setVerdict_partial": {
+    "message": "покрывает часть адресов"
+  },
+  "setVerdict_not_needed": {
+    "message": "обход не нужен"
+  },
+  "setVerdict_none": {
+    "message": "ничего не сработало"
+  },
+  "setVerdict_incomplete": {
+    "message": "остановлен до результата"
+  },
+  "close": {
+    "message": "Закрыть"
+  }
+}

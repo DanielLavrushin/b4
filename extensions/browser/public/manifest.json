@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_extName__",
+  "description": "__MSG_extDescription__",
+  "version": "0.1.0",
+  "default_locale": "en",
+  "icons": {
+    "96": "icons/favicon-96x96.png",
+    "192": "icons/web-app-manifest-192x192.png"
+  },
+  "permissions": ["webRequest", "storage"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "__MSG_extName__",
+    "default_icon": {
+      "96": "icons/favicon-96x96.png",
+      "192": "icons/web-app-manifest-192x192.png"
+    }
+  },
+  "options_ui": { "page": "options.html", "open_in_tab": true }
+}

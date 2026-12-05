@@ -9,7 +9,6 @@ import {
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { B4Badge } from "@b4.elements";
-import { B4Card } from "@common/B4Card";
 import {
   AppliedIcon,
   DownloadIcon,
@@ -22,7 +21,7 @@ import {
   ThumbUpIcon,
   ThumbUpOutlinedIcon,
 } from "@b4.icons";
-import { colors, spacing, typography } from "@design";
+import { B4Card, colors, spacing, typography } from "@design";
 import {
   HubApplied,
   HubSet,

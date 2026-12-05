@@ -1,7 +1,6 @@
 import { Box, Button, CircularProgress, Stack, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { B4Badge } from "@b4.elements";
-import { B4Card } from "@common/B4Card";
 import {
   AppliedIcon,
   CategoryIcon,
@@ -9,7 +8,7 @@ import {
   InfoIcon,
   TestIcon,
 } from "@b4.icons";
-import { colors, spacing, typography } from "@design";
+import { B4Card, colors, spacing, typography } from "@design";
 import { HubGroup, HubSet, HubVoteKind } from "@models/hub";
 import { hubGroupAction, hubGroupEscalationTarget } from "@models/hubGroups";
 import { HubVoteActions } from "./HubSetCard";

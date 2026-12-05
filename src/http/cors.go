@@ -56,7 +56,12 @@ func trustedCaller(cfg *config.Config, r *http.Request, origin string) bool {
 	if r.URL.Path == handler.MCPEndpoint {
 		return r.Method == http.MethodOptions || handler.MCPTokenAccepts(cfg, extractBearerToken(r))
 	}
-	return false
+	return browserExtension(origin)
+}
+
+func browserExtension(origin string) bool {
+	scheme, _, _ := strings.Cut(origin, "://")
+	return scheme == "chrome-extension" || scheme == "moz-extension"
 }
 
 func sameSiteOrigin(r *http.Request, origin string) bool {
