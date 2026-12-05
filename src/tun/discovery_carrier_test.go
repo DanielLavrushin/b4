@@ -116,8 +116,18 @@ func adds(calls []string) []string {
 	return out
 }
 
+func ruleDels(calls []string) []string {
+	var out []string
+	for _, c := range calls {
+		if strings.HasPrefix(c, "ip rule del ") {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 func TestTheCarrierRoutesTheFlowMarkIntoItsOwnTableAndRemovesExactlyWhatItAdded(t *testing.T) {
-	f := stubRules(t, stockRules)
+	k := stubKernel(t)
 	sender, _ := stubCarrierIO(t)
 	e := carrierEngine("ports", "203.0.113.2")
 
@@ -127,24 +137,34 @@ func TestTheCarrierRoutesTheFlowMarkIntoItsOwnTableAndRemovesExactlyWhatItAdded(
 	}
 	want := []string{
 		"ip route replace default dev b4dsc0 src 203.0.113.2 table 60",
+		"ip rule add fwmark 0x8001/0xffffffff lookup main suppress_prefixlength 0 priority 80",
 		"ip rule add fwmark 0x8001/0xffffffff lookup 60 priority 81",
 	}
-	if got := adds(f.calls); !slices.Equal(got, want) {
-		t.Fatalf("port capture on a stock rule list needs one rule and one route, got\n%s", strings.Join(got, "\n"))
+	calls := k.cmds()
+	if got := adds(calls); !slices.Equal(got, want) {
+		t.Fatalf("port capture on a stock rule list needs the rule that leaves own networks to main, the carrier rule and one route, got\n%s", strings.Join(got, "\n"))
 	}
-	if f.index("ip link set b4dsc0 up") < 0 || f.index("ip link set b4dsc0 mtu 1500") < 0 {
-		t.Errorf("the device must be brought up with an MTU, calls:\n%s", strings.Join(f.calls, "\n"))
+	if !slices.Contains(calls, "ip link set b4dsc0 up") || !slices.Contains(calls, "ip link set b4dsc0 mtu 1500") {
+		t.Errorf("the device must be brought up with an MTU, calls:\n%s", strings.Join(calls, "\n"))
+	}
+	if dels := ruleDels(calls); len(dels) != 0 {
+		t.Errorf("a kernel that keeps suppress_prefixlength needs no rule removed at start, got\n%s", strings.Join(dels, "\n"))
 	}
 
 	c.Stop()
 	c.Stop()
-	del := f.index("ip rule del fwmark 0x8001/0xffffffff lookup 60 priority 81")
-	flush := f.index("ip route flush table 60")
-	if del < 0 || flush < 0 || del > flush {
-		t.Errorf("Stop must delete the rule by its exact spec, then flush the table, calls:\n%s", strings.Join(f.calls, "\n"))
+	calls = k.cmds()
+	wantDels := []string{
+		"ip rule del fwmark 0x8001/0xffffffff lookup 60 priority 81",
+		"ip rule del fwmark 0x8001/0xffffffff lookup main suppress_prefixlength 0 priority 80",
 	}
-	if n := strings.Count(strings.Join(f.calls, "\n"), "ip rule del fwmark 0x8001/0xffffffff lookup 60 priority 81"); n != 1 {
-		t.Errorf("a second Stop must not repeat the teardown, rule deleted %d times", n)
+	if got := ruleDels(calls); !slices.Equal(got, wantDels) {
+		t.Errorf("Stop must delete each rule once by its exact spec, got\n%s", strings.Join(got, "\n"))
+	}
+	del := slices.Index(calls, wantDels[1])
+	flush := slices.Index(calls, "ip route flush table 60")
+	if del < 0 || flush < 0 || del > flush {
+		t.Errorf("Stop must delete the rules, then flush the table, calls:\n%s", strings.Join(calls, "\n"))
 	}
 	if !sender.closed.Load() {
 		t.Error("Stop must close the carrier's sender")
@@ -152,7 +172,8 @@ func TestTheCarrierRoutesTheFlowMarkIntoItsOwnTableAndRemovesExactlyWhatItAdded(
 }
 
 func TestTheCarrierGuardsLocalDestinationsAndKeepsDiscoverysDNSOffTheTunnelInWholeDefault(t *testing.T) {
-	f := stubRules(t, rosRules)
+	k := stubKernel(t)
+	k.base = rosRules
 	stubCarrierIO(t)
 	e := carrierEngine("default", "203.0.113.2")
 
@@ -162,31 +183,36 @@ func TestTheCarrierGuardsLocalDestinationsAndKeepsDiscoverysDNSOffTheTunnelInWho
 	}
 	want := []string{
 		"ip route replace default dev b4dsc0 src 203.0.113.2 table 60",
-		"ip rule add fwmark 0x8001/0xffffffff lookup local priority 80",
-		"ip rule add fwmark 0x8002/0xffffffff lookup local priority 80",
+		"ip rule add fwmark 0x8001/0xffffffff lookup local priority 79",
+		"ip rule add fwmark 0x8002/0xffffffff lookup local priority 79",
+		"ip rule add fwmark 0x8001/0xffffffff lookup main suppress_prefixlength 0 priority 80",
 		"ip rule add fwmark 0x8001/0xffffffff lookup 60 priority 81",
 		"ip rule add fwmark 0x8002/0xffffffff lookup main suppress_prefixlength 0 priority 82",
 		"ip rule add fwmark 0x8002/0xffffffff lookup 97 priority 83",
 	}
-	if got := adds(f.calls); !slices.Equal(got, want) {
-		t.Fatalf("whole-default with the local table at 200 needs the guards and the injected-mark bypass, got\n%s", strings.Join(got, "\n"))
+	if got := adds(k.cmds()); !slices.Equal(got, want) {
+		t.Fatalf("whole-default with the local table at 200 needs the guards, the rule that leaves own networks to main and the injected-mark bypass, got\n%s", strings.Join(got, "\n"))
 	}
 	c.Stop()
-	var dels []string
-	for _, call := range f.calls {
-		if strings.HasPrefix(call, "ip rule del ") {
-			dels = append(dels, call)
-		}
-	}
 	wantDels := []string{
 		"ip rule del fwmark 0x8002/0xffffffff lookup 97 priority 83",
 		"ip rule del fwmark 0x8002/0xffffffff lookup main suppress_prefixlength 0 priority 82",
 		"ip rule del fwmark 0x8001/0xffffffff lookup 60 priority 81",
-		"ip rule del fwmark 0x8002/0xffffffff lookup local priority 80",
-		"ip rule del fwmark 0x8001/0xffffffff lookup local priority 80",
+		"ip rule del fwmark 0x8001/0xffffffff lookup main suppress_prefixlength 0 priority 80",
+		"ip rule del fwmark 0x8002/0xffffffff lookup local priority 79",
+		"ip rule del fwmark 0x8001/0xffffffff lookup local priority 79",
 	}
-	if !slices.Equal(dels, wantDels) {
-		t.Errorf("Stop must delete every rule it added, once each and in reverse order, got\n%s", strings.Join(dels, "\n"))
+	if got := ruleDels(k.cmds()); !slices.Equal(got, wantDels) {
+		t.Errorf("Stop must delete every rule it added, once each and in reverse order, got\n%s", strings.Join(got, "\n"))
+	}
+}
+
+func TestTheCarrierGuardsLocalDestinationsWhenTheLocalTableComesOnlyAtItsMainRule(t *testing.T) {
+	ruleShow := "80:\tfrom all lookup local\n32766:\tfrom all lookup main\n"
+	rules := carrierRules(ruleShow, 0x8001, 0x8002, 60, carrierRouting{capture: "ports"})
+	guard := carrierRule{prio: carrierGuardPrio, mark: 0x8001, lookup: "local"}
+	if len(rules) == 0 || rules[0] != guard {
+		t.Errorf("a local table at priority 80 does not come before the carrier's rule at 80, so the guard at 79 is needed, got %+v", rules)
 	}
 }
 
@@ -228,6 +254,7 @@ func TestTheCarrierRefusesDiscoveryMarksWithTUNReservedBits(t *testing.T) {
 		t.Errorf("a refusal must change nothing, opened %d, calls:\n%s", *opened, strings.Join(f.calls, "\n"))
 	}
 
+	stubKernel(t)
 	c, err := carrierEngine("ports", "203.0.113.2").startDiscoveryCarrier(DiscoveryCarrierRequest{FlowMark: 0x100001, InjectedMark: 0x100002}, &laneProc{})
 	if err != nil {
 		t.Fatalf("explicit marks clear of the reserved bits must start: %v", err)
@@ -260,11 +287,164 @@ func TestTheCarrierTearsDownWhatItAddedWhenARuleIsRefused(t *testing.T) {
 	if f.index("ip rule del fwmark 0x8001/0xffffffff lookup 60 priority 81") >= 0 {
 		t.Error("a rule that was never added must not be deleted")
 	}
+	if f.index("ip rule del fwmark 0x8001/0xffffffff lookup main suppress_prefixlength 0 priority 80") < 0 {
+		t.Errorf("the rule added ahead of the refused one must be deleted, calls:\n%s", strings.Join(f.calls, "\n"))
+	}
+}
+
+func stubCarrierDeviceExists(t *testing.T) {
+	t.Helper()
+	orig := carrierDeviceExists
+	carrierDeviceExists = func(string) bool { return true }
+	t.Cleanup(func() { carrierDeviceExists = orig })
+}
+
+func ruleCmdAt(calls []string, action, prio string) bool {
+	return slices.ContainsFunc(calls, func(cmd string) bool {
+		return strings.HasPrefix(cmd, "ip rule "+action+" ") && strings.HasSuffix(cmd, " suppress_prefixlength 0 priority "+prio)
+	})
+}
+
+func hasRuleAt(show, prio string) bool {
+	return slices.ContainsFunc(strings.Split(show, "\n"), func(line string) bool { return strings.HasPrefix(line, prio+":") })
+}
+
+func TestTheCarrierStartsWhenIpRefusesTheRulesThatLeaveOwnNetworksToMain(t *testing.T) {
+	for _, tc := range []struct {
+		capture string
+		refused []string
+		kept    []string
+	}{
+		{"ports", []string{"80"}, []string{"81"}},
+		{"default", []string{"80", "82"}, []string{"81", "83"}},
+	} {
+		t.Run(tc.capture, func(t *testing.T) {
+			buf := recordTUNLog(t)
+			k := stubKernel(t)
+			k.fail = func(cmd string) bool {
+				return strings.HasPrefix(cmd, "ip rule add ") && strings.Contains(cmd, " suppress_prefixlength ")
+			}
+			stubCarrierIO(t)
+			stubCarrierDeviceExists(t)
+			e := carrierEngine(tc.capture, "203.0.113.2")
+
+			c, err := e.startDiscoveryCarrier(DiscoveryCarrierRequest{FlowMark: 0x8001, InjectedMark: 0x8002}, &laneProc{})
+			if err != nil {
+				t.Fatalf("a refused suppress_prefixlength rule must not stop the run: %v", err)
+			}
+			defer c.Stop()
+			show := k.ruleShow()
+			for _, prio := range tc.refused {
+				if !ruleCmdAt(k.cmds(), "add", prio) {
+					t.Errorf("the rule at priority %s was never tried, calls:\n%s", prio, strings.Join(k.cmds(), "\n"))
+				}
+			}
+			for _, prio := range tc.kept {
+				if !hasRuleAt(show, prio) {
+					t.Errorf("the rule at priority %s must stay:\n%s", prio, show)
+				}
+			}
+			for _, r := range c.rules {
+				if r.suppress {
+					t.Errorf("a refused rule is expected by the reconcile check: %+v", r)
+				}
+			}
+			if err := c.check(); err != nil {
+				t.Errorf("the reconcile check fails after a refused suppress rule: %v", err)
+			}
+			if n := strings.Count(buf.String(), "suppress_prefixlength do not work"); n != 1 {
+				t.Errorf("the refusal must be reported once per run, got %d; log:\n%s", n, buf.String())
+			}
+		})
+	}
+}
+
+func TestTheCarrierRemovesASuppressRuleTheKernelStoredWithoutIt(t *testing.T) {
+	for _, tc := range []struct {
+		capture string
+		dropped []string
+		kept    []string
+	}{
+		{"ports", []string{"80"}, []string{"81"}},
+		{"default", []string{"80", "82"}, []string{"81", "83"}},
+	} {
+		t.Run(tc.capture, func(t *testing.T) {
+			buf := recordTUNLog(t)
+			k := stubKernel(t)
+			k.noSuppress = true
+			stubCarrierIO(t)
+			stubCarrierDeviceExists(t)
+			e := carrierEngine(tc.capture, "203.0.113.2")
+
+			c, err := e.startDiscoveryCarrier(DiscoveryCarrierRequest{FlowMark: 0x8001, InjectedMark: 0x8002}, &laneProc{})
+			if err != nil {
+				t.Fatalf("a kernel that drops suppress_prefixlength must not stop the run: %v", err)
+			}
+			defer c.Stop()
+			show := k.ruleShow()
+			for _, prio := range tc.dropped {
+				if !ruleCmdAt(k.cmds(), "del", prio) {
+					t.Errorf("the rule at priority %s, stored without suppress_prefixlength, must be deleted, calls:\n%s", prio, strings.Join(k.cmds(), "\n"))
+				}
+				if hasRuleAt(show, prio) {
+					t.Errorf("a plain lookup main at priority %s sends the run's packets by main's default:\n%s", prio, show)
+				}
+			}
+			for _, prio := range tc.kept {
+				if !hasRuleAt(show, prio) {
+					t.Errorf("the rule at priority %s must stay:\n%s", prio, show)
+				}
+			}
+			if err := c.check(); err != nil {
+				t.Errorf("the reconcile check must not stop the run over a rule the start removed: %v", err)
+			}
+			if n := strings.Count(buf.String(), "suppress_prefixlength do not work"); n != 1 {
+				t.Errorf("the missing attribute must be reported once per run, got %d; log:\n%s", n, buf.String())
+			}
+		})
+	}
+}
+
+func TestTheCarrierRefusesToStartWithASuppressRuleItCouldNotRemove(t *testing.T) {
+	k := stubKernel(t)
+	k.noSuppress = true
+	stuck := "ip rule del fwmark 0x8001/0xffffffff lookup main"
+	k.fail = func(cmd string) bool { return strings.HasPrefix(cmd, stuck) }
+	stubCarrierIO(t)
+	stubCarrierDeviceExists(t)
+
+	c, err := carrierEngine("ports", "203.0.113.2").startDiscoveryCarrier(DiscoveryCarrierRequest{FlowMark: 0x8001, InjectedMark: 0x8002}, &laneProc{})
+	if err == nil {
+		c.Stop()
+		t.Fatal("a plain lookup main left at priority 80 sends every probe by main's default, so the start must fail")
+	}
+	if !strings.Contains(err.Error(), "priority 80") || !strings.Contains(err.Error(), "suppress_prefixlength") {
+		t.Errorf("the start error must name the rule it could not remove, got %v", err)
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	tries := 0
+	for _, call := range k.calls {
+		if strings.HasPrefix(call, stuck) {
+			tries++
+		}
+	}
+	if tries < 2 {
+		t.Errorf("the failed start must try the delete again on its way out, tried %d time(s)", tries)
+	}
+	if len(k.rules) != 1 || !strings.HasPrefix(k.rules[0], "80:") {
+		t.Errorf("the failed start must remove every other carrier rule, left %q", k.rules)
+	}
 }
 
 const staleCarrierRules = "0:\tfrom all lookup local\n" +
 	"10:\tfrom all fwmark 0x40000000/0x40000000 lookup 96\n" +
+	"79:\tfrom all fwmark 0x8001 lookup local\n" +
+	"79:\tfrom all fwmark 0x8002 lookup local\n" +
+	"79:\tfrom all fwmark 0x10000/0x10000 lookup 77\n" +
+	"79:\tfrom all fwmark 0x8003 lookup local\n" +
 	"80:\tfrom all fwmark 0x8001 lookup local\n" +
+	"80:\tfrom all fwmark 0x8001 lookup main suppress_prefixlength 0\n" +
 	"81:\tfrom all fwmark 0x8001 lookup 58\n" +
 	"81:\tfrom all fwmark 0x8003 lookup 57\n" +
 	"82:\tfrom all fwmark 0x8002 lookup main suppress_prefixlength 0\n" +
@@ -277,7 +457,10 @@ const staleCarrierRules = "0:\tfrom all lookup local\n" +
 func TestTheCarrierSweepRemovesOnlyItsOwnLeftovers(t *testing.T) {
 	dels, flush := planCarrierSweep(staleCarrierRules, 0x8001, 0x8002, nil)
 	want := [][]string{
+		{"ip", "rule", "del", "priority", "79", "fwmark", "0x8001", "lookup", "local"},
+		{"ip", "rule", "del", "priority", "79", "fwmark", "0x8002", "lookup", "local"},
 		{"ip", "rule", "del", "priority", "80", "fwmark", "0x8001", "lookup", "local"},
+		{"ip", "rule", "del", "priority", "80", "fwmark", "0x8001", "lookup", "main", "suppress_prefixlength", "0"},
 		{"ip", "rule", "del", "priority", "81", "fwmark", "0x8001", "lookup", "58"},
 		{"ip", "rule", "del", "priority", "82", "fwmark", "0x8002", "lookup", "main", "suppress_prefixlength", "0"},
 		{"ip", "rule", "del", "priority", "83", "fwmark", "0x8002", "lookup", "97"},
@@ -397,13 +580,25 @@ func TestTheCarrierLaneProcessesOutboundIPv4AndDropsTheRest(t *testing.T) {
 }
 
 type fakeKernel struct {
-	mu    sync.Mutex
-	rules []string
-	route map[string]string
+	mu         sync.Mutex
+	base       string
+	rules      []string
+	route      map[string]string
+	calls      []string
+	fail       func(cmd string) bool
+	noSuppress bool
 }
 
 func (k *fakeKernel) ruleShow() string {
-	return stockRules + strings.Join(k.rules, "")
+	return k.base + strings.Join(k.rules, "")
+}
+
+func (k *fakeKernel) ruleLine(args []string) string {
+	suppress := ""
+	if slices.Contains(args, "suppress_prefixlength") && !k.noSuppress {
+		suppress = " suppress_prefixlength 0"
+	}
+	return args[len(args)-1] + ":\tfrom all fwmark " + strings.TrimSuffix(args[4], "/0xffffffff") + " lookup " + args[6] + suppress + "\n"
 }
 
 func (k *fakeKernel) dropRule(prio string) {
@@ -418,25 +613,37 @@ func (k *fakeKernel) dropRoute(table string) {
 	delete(k.route, table)
 }
 
+func (k *fakeKernel) cmds() []string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return append([]string(nil), k.calls...)
+}
+
 func stubKernel(t *testing.T) *fakeKernel {
 	t.Helper()
-	k := &fakeKernel{route: map[string]string{}}
+	k := &fakeKernel{base: stockRules, route: map[string]string{}}
 	orig := run
 	t.Cleanup(func() { run = orig })
 	run = func(args ...string) (string, error) {
 		cmd := strings.Join(args, " ")
 		k.mu.Lock()
 		defer k.mu.Unlock()
+		k.calls = append(k.calls, cmd)
+		if k.fail != nil && k.fail(cmd) {
+			return "", errors.New("fake failure")
+		}
 		switch {
 		case cmd == "ip rule show":
 			return k.ruleShow(), nil
 		case strings.HasPrefix(cmd, "ip rule add fwmark "):
-			suppress := ""
-			if slices.Contains(args, "suppress_prefixlength") {
-				suppress = " suppress_prefixlength 0"
-			}
-			k.rules = append(k.rules, args[len(args)-1]+":\tfrom all fwmark "+strings.TrimSuffix(args[4], "/0xffffffff")+" lookup "+args[6]+suppress+"\n")
+			k.rules = append(k.rules, k.ruleLine(args))
 			return "", nil
+		case strings.HasPrefix(cmd, "ip rule del fwmark "):
+			if i := slices.Index(k.rules, k.ruleLine(args)); i >= 0 {
+				k.rules = slices.Delete(k.rules, i, i+1)
+				return "", nil
+			}
+			return "", errors.New("No such file or directory")
 		case len(args) == 10 && strings.HasPrefix(cmd, "ip route replace default dev "):
 			k.route[args[9]] = "default dev " + args[5] + " scope link src " + args[7] + "\n"
 			return "", nil
