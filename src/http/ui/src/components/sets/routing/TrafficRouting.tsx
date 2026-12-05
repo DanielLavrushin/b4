@@ -264,13 +264,9 @@ export const TrafficRouting = ({
     egressUnusable && (
       <B4FieldMessage key="unavailable">
         {t(
-          !routing.kill_switch
-            ? "sets.routing.unavailableWarning"
-            : shouldShowUnavailableSelected &&
-                routerTraffic === "auto" &&
-                !sourceScoped
-              ? "sets.routing.unavailableKillSwitchRouterAuto"
-              : "sets.routing.unavailableKillSwitch",
+          routing.kill_switch
+            ? "sets.routing.unavailableKillSwitch"
+            : "sets.routing.unavailableWarning",
           { iface: routing.egress_interface },
         )}
       </B4FieldMessage>

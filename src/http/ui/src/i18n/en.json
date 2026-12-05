@@ -2804,7 +2804,6 @@
       "staleIface": "unavailable",
       "unavailableWarning": "Output interface \"{{iface}}\" is down or missing. Until it is available again or another interface is selected, this set's traffic leaves by the normal uplink.",
       "unavailableKillSwitch": "Output interface \"{{iface}}\" is down or missing. The kill switch drops this set's traffic until it is available again or another interface is selected.",
-      "unavailableKillSwitchRouterAuto": "Output interface \"{{iface}}\" is down or missing. The kill switch drops this set's traffic until it is available again or another interface is selected. If b4 has not seen the interface since it started, the router's own connections take the normal route until it appears, unless Router's own traffic is set to Route it too.",
       "flowDiagramLabel": "Traffic flow for matched domains",
       "flowAnyDevice": "Any device",
       "flowInternet": "Internet",
