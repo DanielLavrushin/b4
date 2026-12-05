@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/daniellavrushin/b4/config"
 )
 
 const (
@@ -54,6 +56,7 @@ type kpolRig struct {
 	policyMAC   string
 	setPre      string
 	setMarkBase int
+	cfg         *config.Config
 }
 
 func kpolUplinkOf(name string) kpolUplink {
@@ -139,7 +142,8 @@ func kpolBuild(t *testing.T, c kpolCase) *kpolRig {
 	s := netnsGatewaySet(kpolSetID, set.link, "")
 	s.Targets.IPs = []string{kpolTarget}
 	s.Targets.IpsToMatch = []string{kpolTarget}
-	netnsGatewayInstall(t, netnsGatewayConfig(backendIPTables, s))
+	r.cfg = netnsGatewayConfig(backendIPTables, s)
+	netnsGatewayInstall(t, r.cfg)
 	st := netnsGatewayState(t, kpolSetID)
 	r.setPre = st.chainPre
 	fallback := false
@@ -342,5 +346,119 @@ func TestNetnsAKeeneticPolicyWithAnEmptyTableDropsItsDevicesTrafficAtTheBlackhol
 			}
 			t.Logf("second connection: %v; stand-in marked %d packet(s)", err, marked-markedBefore)
 		})
+	}
+}
+
+func kpolRouterDial(t *testing.T) (string, error) {
+	t.Helper()
+	c, err := net.DialTimeout("tcp4", net.JoinHostPort(kpolTarget, strconv.Itoa(kpolPort)), 3*time.Second)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(3 * time.Second))
+	buf := make([]byte, 64)
+	n, err := c.Read(buf)
+	return string(buf[:n]), err
+}
+
+func TestNetnsTheRoutersOwnConnectionForARoutedSetBeatsKeeneticOSsWANSourceRules(t *testing.T) {
+	r := kpolBuild(t, kpolCases[0])
+	counts := r.counters(t)
+
+	before := counts()
+	reply, err := kpolRouterDial(t)
+	left := counts()
+	if err != nil || reply != kpolMain {
+		netnsLogState(t, backendIPTables)
+		t.Fatalf("control: without b4's rule at 1000 the router's own connection takes the main uplink's address "+
+			"from the main table, and KeeneticOS's 'from %s lookup 16387' at 1156 sends it back there after b4 "+
+			"marks it, so the rig must show it leaving by the main uplink; it was answered by %q (%v), packets "+
+			"per uplink %v", kpolUplinkOf(kpolMain).router, reply, err, left)
+	}
+
+	stubDNSKernel(t, keeneticDNSKernel)
+	RoutingForceResync(r.cfg)
+	if router, _ := kpolSetRules(t, netnsGatewayState(t, kpolSetID)); !router {
+		t.Fatalf("on KeeneticOS a set routing the router's traffic needs the rule at 1000:\n%s", netnsRuleLines(t))
+	}
+
+	before = counts()
+	reply, err = kpolRouterDial(t)
+	after := counts()
+	for name := range after {
+		after[name] -= before[name]
+	}
+	if err != nil || reply != kpolSet || !kpolOnly(after, kpolSet) {
+		netnsLogState(t, backendIPTables)
+		t.Errorf("the router's own connection to a destination of the set must leave by the set's uplink %s once "+
+			"the rule at 1000 sits ahead of KeeneticOS's per-WAN source rules; it was answered by %q (%v), "+
+			"packets per uplink %v", kpolUplinkOf(kpolSet).link, reply, err, after)
+	}
+
+	reply, err = r.dial(r.plainHost, 3*time.Second)
+	if err != nil || reply != kpolSet {
+		t.Errorf("a LAN device must still leave by the set's uplink with the rule at 1000 in place, since it only "+
+			"matches the router's own connections; it was answered by %q (%v)", reply, err)
+	}
+	reply, err = r.dial(r.policyHost, 3*time.Second)
+	if err != nil || reply != kpolPolicy {
+		t.Errorf("a device in a KeeneticOS policy must still leave by the policy's uplink with the rule at 1000 in "+
+			"place; it was answered by %q (%v)", reply, err)
+	}
+
+	stubDNSKernel(t, unaffectedDNSKernel)
+	RoutingReconcilePolicyRules(r.cfg)
+	kpolRouterRuleGone(t, r, "with KeeneticOS no longer detected the monitor removes the rule at 1000")
+
+	stubDNSKernel(t, keeneticDNSKernel)
+	RoutingForceResync(r.cfg)
+	if router, _ := kpolSetRules(t, netnsGatewayState(t, kpolSetID)); !router {
+		t.Fatalf("a resync on KeeneticOS puts the rule at 1000 back:\n%s", netnsRuleLines(t))
+	}
+	r.cfg.Sets[0].Routing.RouterTraffic = config.RouterTrafficExclude
+	RoutingSyncConfig(r.cfg)
+	kpolRouterRuleGone(t, r, "with Router's own traffic set to leave it alone the set has no rule at 1000")
+
+	r.cfg.Sets[0].Routing.RouterTraffic = config.RouterTrafficInclude
+	RoutingSyncConfig(r.cfg)
+	if router, _ := kpolSetRules(t, netnsGatewayState(t, kpolSetID)); !router {
+		t.Fatalf("with Router's own traffic routed again the set gets its rule at 1000 back:\n%s", netnsRuleLines(t))
+	}
+	st := netnsGatewayState(t, kpolSetID)
+	RoutingClearAll()
+	if router, main := kpolSetRules(t, st); router || main {
+		t.Errorf("removing the set must take both of its rules with it, the one at 1000 included (at 1000: %v, "+
+			"the set's own: %v):\n%s", router, main, netnsRuleLines(t))
+	}
+}
+
+func kpolSetRules(t *testing.T, st routeState) (router, main bool) {
+	t.Helper()
+	want, table := routeSetMarkRule(st.mark), strconv.Itoa(st.table)
+	for _, line := range strings.Split(netnsRuleLines(t), "\n") {
+		if routeRuleField(line, "fwmark") != want || routeRuleField(line, "lookup") != table {
+			continue
+		}
+		switch prio, _ := routeRulePriority(line); {
+		case prio == 1000 && routeRuleField(line, "iif") == "lo":
+			router = true
+		case prio == 10000+st.table:
+			main = true
+		}
+	}
+	return router, main
+}
+
+func kpolRouterRuleGone(t *testing.T, r *kpolRig, why string) {
+	t.Helper()
+	st := netnsGatewayState(t, kpolSetID)
+	router, main := kpolSetRules(t, st)
+	if router || !main {
+		t.Errorf("%s, and deleting it must leave the set's own rule at %d standing (at 1000: %v, the set's own: %v):\n%s",
+			why, 10000+st.table, router, main, netnsRuleLines(t))
+	}
+	if reply, err := r.dial(r.plainHost, 3*time.Second); err != nil || reply != kpolSet {
+		t.Errorf("%s; a LAN device must still leave by the set's uplink, it was answered by %q (%v)", why, reply, err)
 	}
 }

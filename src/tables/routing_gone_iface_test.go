@@ -83,12 +83,29 @@ func TestTheGoneInterfaceWarningSaysTheKillSwitchDropsTheTraffic(t *testing.T) {
 }
 
 func TestTheNeverSeenInterfaceWarningNamesTheSet(t *testing.T) {
-	line := goneInterfaceWarning(t, false, true)
+	line := goneInterfaceWarning(t, false, false)
 
 	if !strings.Contains(line, "set 'Office VPN' routes to "+goneIfaceName+", which has never appeared") {
 		t.Errorf("the warning must name the set the way the rest of the routing log does, not by its ID: %q", line)
 	}
 	if strings.Contains(line, "c0ffee-set-id") {
 		t.Errorf("the warning shows the set's ID, which the user never sees in the web interface: %q", line)
+	}
+	if !strings.Contains(line, "leaves by the ordinary uplink until it appears") {
+		t.Errorf("without a kill switch b4 installs no rule, so the set's traffic takes the main table; the warning must say so: %q", line)
+	}
+}
+
+func TestTheNeverSeenInterfaceWarningSaysTheKillSwitchDropsTheTraffic(t *testing.T) {
+	line := goneInterfaceWarning(t, false, true)
+
+	if !strings.Contains(line, "set 'Office VPN' routes to "+goneIfaceName+", which has not appeared on this router yet") {
+		t.Errorf("the warning must name the set and say the interface has not appeared yet: %q", line)
+	}
+	if !strings.Contains(line, "the kill switch drops") || !strings.Contains(line, "until it appears") {
+		t.Errorf("with a kill switch b4 arms the blackhole for an interface it has not seen yet, so the warning must say the traffic is dropped until it appears: %q", line)
+	}
+	if strings.Contains(line, "ordinary uplink") {
+		t.Errorf("the warning says the traffic leaves by the ordinary uplink while the kill switch holds it: %q", line)
 	}
 }

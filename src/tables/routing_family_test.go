@@ -53,8 +53,8 @@ func familyResetGlobals(t *testing.T) {
 	diverted := routeWSReuseDiverted.Load()
 	collectedRoutes := routeCollectedRoutes.Load()
 	routeMu.Lock()
-	synced := routeSyncedCfg
-	routeSyncedCfg = nil
+	synced, held := routeSyncedCfg, routeRouterRuleHeld
+	routeSyncedCfg, routeRouterRuleHeld = nil, nil
 	routeMu.Unlock()
 	familyForgetGatewayWarnings()
 	forgetInstallFailures(t)
@@ -78,7 +78,7 @@ func familyResetGlobals(t *testing.T) {
 		familyForgetGatewayWarnings()
 		routeLocalGuardForgetLists()
 		routeMu.Lock()
-		routeSyncedCfg = synced
+		routeSyncedCfg, routeRouterRuleHeld = synced, held
 		routeMu.Unlock()
 		routeMarksByIface.Store(marks)
 		routeWSReuseDiverted.Store(diverted)

@@ -176,6 +176,9 @@ func routeRuleIsOwn(line string) bool {
 	if prio == proxyRulePriority {
 		return true
 	}
+	if prio == routeRouterRulePriority {
+		return routeRuleField(line, "iif") == "lo"
+	}
 	table := prio - routePolicyRuleBase
 	return table > 0 && RouteLookupMatchesTable(routeRuleField(line, "lookup"), strconv.Itoa(table))
 }
