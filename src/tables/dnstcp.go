@@ -76,6 +76,10 @@ func hasNATRedirectSupport(ipt string, port int) bool {
 	im := &IPTablesManager{}
 	supported, err := im.probeModuleInTempChain(ipt, "nat",
 		[]string{"-p", "tcp", "--dport", "53", "-j", "REDIRECT", "--to-ports", fmt.Sprintf("%d", port)})
+	if err != nil && dscpTransient(err.Error(), err) {
+		log.Debugf("IPTABLES[%s]: another program held the firewall while b4 probed nat REDIRECT (%v), b4 probes again on the next pass", ipt, err)
+		return false
+	}
 
 	natRedirectMu.Lock()
 	natRedirectCache[ipt] = supported
@@ -193,18 +197,23 @@ func (manager *IPTablesManager) buildDNSTCPManifest(ipt string) ([]Chain, []Rule
 	return chains, rules
 }
 
-func (im *IPTablesManager) teardownDNSTCPChain(ipt string) {
+func (im *IPTablesManager) teardownDNSTCPChain(ipt string) bool {
 	im.delAll(ipt, "nat", "PREROUTING", dnsTCPJumpSpec())
 	im.delAll(ipt, "nat", "OUTPUT", dnsTCPJumpSpec())
-	if im.existsChain(ipt, "nat", dnsTCPChainName) {
-		for _, iface := range im.cfg.DNSTrustedInterfaces() {
-			im.delAll(ipt, "nat", "PREROUTING", iptDNSTCPIngressSpec(iface))
-		}
-		iptDeleteMatchingJumps(ipt, "nat", "PREROUTING", "DNS over TCP: delete jump PREROUTING->"+dnsTCPChainName,
-			func(target string) bool { return target == dnsTCPChainName })
-		_, _ = run(ipt, "-w", "-t", "nat", "-F", dnsTCPChainName)
-		_, _ = run(ipt, "-w", "-t", "nat", "-X", dnsTCPChainName)
+	if present, known := iptChainPresence(ipt, "nat", dnsTCPChainName); !present {
+		return known
 	}
+	for _, iface := range im.cfg.DNSTrustedInterfaces() {
+		im.delAll(ipt, "nat", "PREROUTING", iptDNSTCPIngressSpec(iface))
+	}
+	iptDeleteMatchingJumps(ipt, "nat", "PREROUTING", "DNS over TCP: delete jump PREROUTING->"+dnsTCPChainName,
+		func(target string) bool { return target == dnsTCPChainName })
+	_, _ = run(ipt, "-w", "-t", "nat", "-F", dnsTCPChainName)
+	if _, err := run(ipt, "-w", "-t", "nat", "-X", dnsTCPChainName); err == nil {
+		return true
+	}
+	present, known := iptChainPresence(ipt, "nat", dnsTCPChainName)
+	return known && !present
 }
 
 const (
@@ -230,17 +239,22 @@ func (n *NFTablesManager) dnsTCPTableExists() bool {
 }
 
 func (n *NFTablesManager) dnsTCPFamilyExists(v6 bool) bool {
+	present, _ := n.dnsTCPFamilyPresence(v6)
+	return present
+}
+
+func (n *NFTablesManager) dnsTCPFamilyPresence(v6 bool) (present, known bool) {
 	out, err := n.runNft("list", "tables")
 	if err != nil {
-		return false
+		return false, false
 	}
 	family, table := nftDNSTCPTable(v6)
 	for _, line := range strings.Split(out, "\n") {
 		if f := strings.Fields(line); len(f) == 3 && f[0] == "table" && f[1] == family && f[2] == table {
-			return true
+			return true, true
 		}
 	}
-	return false
+	return false, true
 }
 
 func (n *NFTablesManager) dnsTCPFamilyIntact(v6 bool, mark uint, port int) bool {
@@ -271,6 +285,9 @@ func nftDNSTCPRedirectRule(port int) []string {
 }
 
 func (n *NFTablesManager) nftDNSTCPRedirects(chain string, port int) [][]string {
+	if n.dnsTCPOutputOnly && chain == nftDNSTCPPreChain {
+		return nil
+	}
 	interfaces := n.cfg.DNSTrustedInterfaces()
 	if chain == nftDNSTCPOutChain || len(interfaces) == 0 {
 		return [][]string{nftDNSTCPRedirectRule(port)}
@@ -394,9 +411,9 @@ func (n *NFTablesManager) retryFailedDNSTCP() {
 	}
 }
 
-func (n *NFTablesManager) clearDNSTCPFamily(v6 bool) {
-	if !n.dnsTCPFamilyExists(v6) {
-		return
+func (n *NFTablesManager) clearDNSTCPFamily(v6 bool) bool {
+	if present, known := n.dnsTCPFamilyPresence(v6); !present {
+		return known
 	}
 	family, table := nftDNSTCPTable(v6)
 	if _, err := n.runNft("flush", "table", family, table); err != nil {
@@ -405,7 +422,9 @@ func (n *NFTablesManager) clearDNSTCPFamily(v6 bool) {
 	time.Sleep(30 * time.Millisecond)
 	if _, err := n.runNft("delete", "table", family, table); err != nil {
 		log.Errorf("Failed to delete nftables dns nat table (%s): %v", family, err)
+		return false
 	}
+	return true
 }
 
 func (n *NFTablesManager) ClearDNSTCP() {

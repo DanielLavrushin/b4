@@ -370,7 +370,7 @@ func (p *DNSProber) ipNetwork() string {
 	case "ipv6":
 		return "ip6"
 	}
-	if p.cfg.Queue.IPv6Enabled && !p.cfg.Queue.IPv4Enabled {
+	if p.cfg.HandledNetwork() == "tcp6" {
 		return "ip6"
 	}
 	return "ip4"

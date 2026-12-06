@@ -146,10 +146,6 @@ func (ds *DiscoverySuite) fetchForDomain(di DomainInput, timeout time.Duration) 
 	return ds.fetchUsingIPForDomain(di, timeout, "")
 }
 
-// dialNetwork forces the probe address family ("tcp4"/"tcp6") so validation
-// runs over the same family b4 actually queues. An explicit IP version wins;
-// otherwise it mirrors DNSProber.ipNetwork and follows the enabled queue
-// families, leaving the choice to the resolver/OS only when both are processed.
 func (ds *DiscoverySuite) dialNetwork() string {
 	if ds.carrier {
 		return "tcp4"
@@ -160,18 +156,10 @@ func (ds *DiscoverySuite) dialNetwork() string {
 	case "ipv6":
 		return "tcp6"
 	}
-	if ds.cfg == nil {
+	if ds.cfg == nil || !ds.cfg.Queue.IPv4Enabled && !ds.cfg.Queue.IPv6Enabled {
 		return ""
 	}
-	switch {
-	case ds.cfg.Queue.IPv4Enabled && ds.cfg.Queue.IPv6Enabled:
-		return ""
-	case ds.cfg.Queue.IPv4Enabled:
-		return "tcp4"
-	case ds.cfg.Queue.IPv6Enabled:
-		return "tcp6"
-	}
-	return ""
+	return ds.cfg.HandledNetwork()
 }
 
 func (ds *DiscoverySuite) lookupNetwork() string {

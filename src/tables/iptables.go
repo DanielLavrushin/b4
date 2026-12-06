@@ -259,8 +259,11 @@ func (im *IPTablesManager) probeModuleInTempChain(ipt, table string, testSpec []
 
 func (im *IPTablesManager) probeOnce(ipt, table, tmpChain string, testSpec []string) (chainGone bool, err error) {
 	_, _ = run(ipt, "-w", "-t", table, "-F", tmpChain)
-	_, _ = run(ipt, "-w", "-t", table, "-X", tmpChain)
+	xout, xerr := run(ipt, "-w", "-t", table, "-X", tmpChain)
 	if _, err := run(ipt, "-w", "-t", table, "-N", tmpChain); err != nil {
+		if dscpTransient(xout, xerr) {
+			return false, fmt.Errorf("could not clear probe chain %s: %w", tmpChain, xerr)
+		}
 		return false, fmt.Errorf("could not create probe chain %s: %w", tmpChain, err)
 	}
 	defer func() {
@@ -289,11 +292,11 @@ func (im *IPTablesManager) existsRule(ipt, table, chain string, spec []string) b
 	return err == nil
 }
 
-func (im *IPTablesManager) delAll(ipt, table, chain string, spec []string) {
+func (im *IPTablesManager) delAll(ipt, table, chain string, spec []string) bool {
 	for {
-		_, err := run(append([]string{ipt, "-w", "-t", table, "-D", chain}, spec...)...)
+		out, err := run(append([]string{ipt, "-w", "-t", table, "-D", chain}, spec...)...)
 		if err != nil {
-			break
+			return iptReportsAbsent(out, err) || strings.Contains(iptErrText(out, err), "does a matching rule exist")
 		}
 	}
 }
@@ -602,6 +605,11 @@ func (manager *IPTablesManager) teardownBinaries() []string {
 }
 
 func (manager *IPTablesManager) usableApplyBinaries() ([]string, error) {
+	for _, bin := range []string{manager.iptablesBin(), manager.ip6tablesBin()} {
+		if manager.cfg.IPFamilyEnabled(bin == manager.ip6tablesBin()) && !hasBinary(bin) {
+			log.Warnf("IPTABLES[%s]: %s rules skipped, the %s binary was not found", bin, iptFamilyLabel(bin), bin)
+		}
+	}
 	ipts := manager.applyBinaries()
 	if len(ipts) == 0 {
 		return nil, errors.New("no valid iptables binaries found")

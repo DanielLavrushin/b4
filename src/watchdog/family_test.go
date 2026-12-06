@@ -156,17 +156,25 @@ func TestChecksFollowTheEngineAndTheIPVersionSettings(t *testing.T) {
 		name       string
 		ipv4, ipv6 bool
 		tun        bool
+		captured   []bool
 		want       string
 	}{
-		{"IPv6 support off", true, false, false, "tcp4"},
-		{"both families on", true, true, false, ""},
-		{"IPv4 support off", false, true, false, "tcp6"},
-		{"TUN with IPv6 support on", true, true, true, "tcp4"},
-		{"TUN with IPv4 support off", false, true, true, "tcp4"},
+		{"IPv6 support off", true, false, false, nil, "tcp4"},
+		{"both families on", true, true, false, nil, ""},
+		{"IPv4 support off", false, true, false, nil, "tcp6"},
+		{"TUN with IPv6 support on", true, true, true, nil, "tcp4"},
+		{"TUN with IPv4 support off", false, true, true, nil, "tcp4"},
+		{"IPv6 support on but no IPv6 rules", true, true, false, []bool{true, false}, "tcp4"},
+		{"IPv4 support on but no IPv4 rules", true, true, false, []bool{false, true}, "tcp6"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			config.SetRunningEngineTUN(tc.tun)
 			t.Cleanup(func() { config.SetRunningEngineTUN(false) })
+			config.ClearCapturedFamilies()
+			if tc.captured != nil {
+				config.SetCapturedFamilies(tc.captured[0], tc.captured[1])
+			}
+			t.Cleanup(config.ClearCapturedFamilies)
 			only := func(h *harness, step string) {
 				t.Helper()
 				got := h.check.takeNetworks()
