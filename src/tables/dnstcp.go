@@ -76,6 +76,10 @@ func hasNATRedirectSupport(ipt string, port int) bool {
 	im := &IPTablesManager{}
 	supported, err := im.probeModuleInTempChain(ipt, "nat",
 		[]string{"-p", "tcp", "--dport", "53", "-j", "REDIRECT", "--to-ports", fmt.Sprintf("%d", port)})
+	if err != nil && dscpTransient(err.Error(), err) {
+		log.Debugf("IPTABLES[%s]: another program held the firewall while b4 probed nat REDIRECT (%v), b4 probes again on the next pass", ipt, err)
+		return false
+	}
 
 	natRedirectMu.Lock()
 	natRedirectCache[ipt] = supported

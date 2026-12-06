@@ -259,8 +259,11 @@ func (im *IPTablesManager) probeModuleInTempChain(ipt, table string, testSpec []
 
 func (im *IPTablesManager) probeOnce(ipt, table, tmpChain string, testSpec []string) (chainGone bool, err error) {
 	_, _ = run(ipt, "-w", "-t", table, "-F", tmpChain)
-	_, _ = run(ipt, "-w", "-t", table, "-X", tmpChain)
+	xout, xerr := run(ipt, "-w", "-t", table, "-X", tmpChain)
 	if _, err := run(ipt, "-w", "-t", table, "-N", tmpChain); err != nil {
+		if dscpTransient(xout, xerr) {
+			return false, fmt.Errorf("could not clear probe chain %s: %w", tmpChain, xerr)
+		}
 		return false, fmt.Errorf("could not create probe chain %s: %w", tmpChain, err)
 	}
 	defer func() {
