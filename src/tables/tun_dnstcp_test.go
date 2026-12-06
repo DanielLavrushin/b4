@@ -1,12 +1,15 @@
 package tables
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/daniellavrushin/b4/config"
 )
@@ -545,6 +548,139 @@ func TestTUNDNSOverTCPMarkChangeThatFailsLeavesNoRedirectWithoutItsReturn(t *tes
 	}
 }
 
+func tunDNSTCPRunFails(args []string, out string, timeout bool) (string, error) {
+	line := strings.Join(args, " ")
+	if timeout {
+		return "", fmt.Errorf("command [%s] gave up after %v: %w", line, iptCommandTimeout, context.DeadlineExceeded)
+	}
+	return out, fmt.Errorf("command [%s] failed: exit status 4 (%s)", line, out)
+}
+
+func TestTUNMonitorKeepsAnIntactDNSOverTCPRedirectThroughAHeldLock(t *testing.T) {
+	for _, timeout := range []bool{false, true} {
+		t.Run(fmt.Sprintf("iptables timeout=%v", timeout), func(t *testing.T) {
+			h, cfg := tunDNSTCPRig(t, backendIPTables)
+			if err := RefreshTUNFirewall(cfg); err != nil {
+				t.Fatalf("refresh: %v", err)
+			}
+			held := true
+			inner := run
+			run = func(args ...string) (string, error) {
+				if len(args) > 2 && args[0] == "ip" && slices.Contains(args, "rule") && slices.Contains(args, "del") {
+					return "RTNETLINK answers: No such file or directory", errors.New("exit status 2")
+				}
+				if held && len(args) > 0 && isIPTablesBinary(args[0]) {
+					return tunDNSTCPRunFails(args, "Another app is currently holding the xtables lock.", timeout)
+				}
+				return inner(args...)
+			}
+			t.Cleanup(func() { run = inner })
+
+			m := tunDNSTCPMonitor(cfg, backendIPTables)
+			before, _ := RulesRestores()
+			for i := 0; i < 2*nftDNSTCPFailStreak; i++ {
+				m.tick(false)
+			}
+			if after, _ := RulesRestores(); after-before > 1 {
+				t.Errorf("a held lock counted %d restores of an intact redirect, want at most 1", after-before)
+			}
+			held = false
+			h.take()
+			for i := 0; i < 2; i++ {
+				m.tick(false)
+			}
+			for _, line := range iptMutations(h.take()) {
+				if strings.Contains(line, dnsTCPChainName) {
+					t.Errorf("the lock came free and the monitor changed the intact redirect: %s", line)
+				}
+			}
+			if got, want := goldenIptRules(h, backendIPTables, "nat", dnsTCPChainName), tunDNSTCPWantChain(cfg, 5453); !slices.Equal(got, want) {
+				t.Fatalf("after a held lock came free, %s = %q, want %q", dnsTCPChainName, got, want)
+			}
+			jump := goldenIptCanon(dnsTCPJumpSpec())
+			for _, hook := range []string{"PREROUTING", "OUTPUT"} {
+				if rules := goldenIptRules(h, backendIPTables, "nat", hook); !slices.Equal(rules, []string{jump}) {
+					t.Errorf("after a held lock came free, nat %s = %q, want one jump %q", hook, rules, jump)
+				}
+			}
+		})
+	}
+
+	t.Run("nftables timeout", func(t *testing.T) {
+		_, cfg := tunDNSTCPRig(t, backendNFTables)
+		nft := newTUNNftStub(t)
+		held := false
+		holdTUNDNSTCPLock(t, &held)
+		hang := strings.Replace(tunDNSTCPNftScript, "missing() {", "while [ -s \"$d/hang\" ]; do :; done\nmissing() {", 1)
+		if err := os.WriteFile(filepath.Join(nft.dir, "nft"), []byte(hang), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := RefreshTUNFirewall(cfg); err != nil {
+			t.Fatalf("refresh: %v", err)
+		}
+		prev := iptCommandTimeout
+		t.Cleanup(func() { iptCommandTimeout = prev })
+		iptCommandTimeout = 50 * time.Millisecond
+		if err := os.WriteFile(filepath.Join(nft.dir, "hang"), []byte("hang\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		m := tunDNSTCPMonitor(cfg, backendNFTables)
+		before, _ := RulesRestores()
+		for i := 0; i < 2*nftDNSTCPFailStreak; i++ {
+			m.tick(false)
+		}
+		if after, _ := RulesRestores(); after-before > 1 {
+			t.Errorf("a hung nft counted %d restores of an intact redirect, want at most 1", after-before)
+		}
+		if err := os.WriteFile(filepath.Join(nft.dir, "hang"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		iptCommandTimeout = prev
+		for i := 0; i < 2; i++ {
+			m.tick(false)
+		}
+		if got := nft.chain("ip", nftDNSTCPTableName, nftDNSTCPOutChain); len(got) != 2 {
+			t.Fatalf("after nft answered again, ip %s %s = %q, want the RETURN and the redirect", nftDNSTCPTableName, nftDNSTCPOutChain, got)
+		}
+	})
+}
+
+func TestTUNMonitorGivesADNSOverTCPFamilyUpOnlyForFailuresAHeldLockDidNotCause(t *testing.T) {
+	_, cfg := tunDNSTCPRig(t, backendIPTables)
+	busy, refused := false, 0
+	inner := run
+	run = func(args ...string) (string, error) {
+		if len(args) > 2 && args[0] == "ip" && slices.Contains(args, "rule") && slices.Contains(args, "del") {
+			return "RTNETLINK answers: No such file or directory", errors.New("exit status 2")
+		}
+		if busy && len(args) > 0 && isIPTablesBinary(args[0]) {
+			return tunDNSTCPRunFails(args, "Another app is currently holding the xtables lock.", false)
+		}
+		if strings.Contains(strings.Join(args, " "), "-A "+dnsTCPChainName) {
+			refused++
+			return tunDNSTCPRunFails(args, "iptables: No chain/target/match by that name.", false)
+		}
+		return inner(args...)
+	}
+	t.Cleanup(func() { run = inner })
+
+	if err := RefreshTUNFirewall(cfg); err == nil {
+		t.Fatal("a redirect that could not be built returned no error")
+	}
+	m := tunDNSTCPMonitor(cfg, backendIPTables)
+	busy = true
+	for i := 0; i < 2*nftDNSTCPFailStreak; i++ {
+		m.tick(false)
+	}
+	busy = false
+	for i := 0; i < 2*nftDNSTCPFailStreak; i++ {
+		m.tick(false)
+	}
+	if refused != nftDNSTCPFailStreak {
+		t.Errorf("the redirect was refused %d times, want %d: ticks under a held lock must neither use up nor stop the retries", refused, nftDNSTCPFailStreak)
+	}
+}
+
 func TestTUNMonitorRemovesARedirectItGaveUpOnOnceTheLockIsFree(t *testing.T) {
 	h, cfg := tunDNSTCPRig(t, backendIPTables)
 	if err := RefreshTUNFirewall(cfg); err != nil {
@@ -553,8 +689,14 @@ func TestTUNMonitorRemovesARedirectItGaveUpOnOnceTheLockIsFree(t *testing.T) {
 	inner := run
 	held := true
 	run = func(args ...string) (string, error) {
+		if len(args) > 2 && args[0] == "ip" && slices.Contains(args, "rule") && slices.Contains(args, "del") {
+			return "RTNETLINK answers: No such file or directory", errors.New("exit status 2")
+		}
+		if line := strings.Join(args, " "); strings.Contains(line, "-I "+dnsTCPChainName) && strings.Contains(line, "0x400000") {
+			return tunDNSTCPRunFails(args, "iptables: No chain/target/match by that name.", false)
+		}
 		if held && len(args) > 0 && args[0] == "iptables" {
-			return "Another app is currently holding the xtables lock.", errors.New("exit status 4")
+			return tunDNSTCPRunFails(args, "Another app is currently holding the xtables lock.", false)
 		}
 		return inner(args...)
 	}
@@ -595,7 +737,7 @@ func TestTUNMonitorStopsRetryingADNSOverTCPFamilyThatKeepsFailing(t *testing.T) 
 			run = func(args ...string) (string, error) {
 				if strings.Contains(strings.Join(args, " "), "-A "+dnsTCPChainName) {
 					refused++
-					return "iptables: Resource temporarily unavailable.", errors.New("exit status 4")
+					return tunDNSTCPRunFails(args, "iptables: No chain/target/match by that name.", false)
 				}
 				return inner(args...)
 			}

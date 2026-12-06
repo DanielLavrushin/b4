@@ -281,7 +281,7 @@ func reconcileTUNDNSTCP(cfg *config.Config, backend string) {
 			continue
 		}
 		if err := have.build(v6); err != nil {
-			if fails.Add(1) < nftDNSTCPFailStreak {
+			if dscpTransient(err.Error(), err) || fails.Add(1) < nftDNSTCPFailStreak {
 				log.Tracef("TUN: DNS over TCP redirect (%s): %v, the tables monitor tries again", familyLabel(v6), err)
 			} else {
 				log.Warnf("TUN: DNS over TCP redirect (%s): %v, DNS over TCP stays with the upstream resolver for this family until its settings change or b4 restarts", familyLabel(v6), err)
