@@ -603,7 +603,8 @@ func TestASharedAliasAnswersEachAddressOnceInTheAskedFamily(t *testing.T) {
 		api, i []string
 		want   string
 	}{
-		{[]string{api, both}, []string{both, i}, "[" + api + " " + both + " " + i + "]"},
+		{[]string{both, api}, []string{i, both}, "[" + both + " " + api + " " + i + "]"},
+		{[]string{"::ffff:" + both, api}, []string{both}, "[" + both + " " + api + "]"},
 		{[]string{v6}, []string{i}, "[" + i + "]"},
 	} {
 		w, _ := aliasWorker(t, map[string][]string{"api.instagram.com": {metaAlias}, "i.instagram.com": {metaAlias}})
