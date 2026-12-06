@@ -512,6 +512,36 @@ func TestPinAliasesKeepPinnedNamesOffPlainDNSWhenEverySetWithPinsUsesDoH(t *test
 	}
 }
 
+func TestPinAliasesKeepADoHSetsNamesOffPlainDNSNextToASetWithoutDoH(t *testing.T) {
+	hostLooksUpAt(t, "8.8.4.4")
+	w, f := aliasWorker(t, nil)
+	doh := pinnedSet(map[string][]string{"whatsapp.com": {"157.240.253.60"}})
+	doh.DNS.Enabled = true
+	doh.DNS.DoHURL = "https://dns.quad9.net/dns-query"
+	plain := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})
+	plain.Id = "plain"
+	plain.DNS.Enabled = true
+	plain.DNS.TargetDNS = "203.0.113.53"
+	w.pinnedAnswer(doh, dns.BuildQuery("edge-chat.whatsapp.com", 1, dnsTypeA), "edge-chat.whatsapp.com")
+
+	learnAliases(t, w.pinAliases, &config.Config{Sets: []*config.SetConfig{doh, plain}}, "")
+	servers, names := f.seen()
+	asked := map[string][]string{}
+	for i, srv := range servers {
+		asked[names[i]] = append(asked[names[i]], pinAliasServerKey(srv))
+	}
+	for _, name := range []string{"whatsapp.com", "edge-chat.whatsapp.com"} {
+		if !slices.Equal(asked[name], []string{"https://dns.quad9.net/dns-query"}) {
+			t.Errorf("%s was asked of %v, want only the DoH resolver of its set: another set's plain resolvers must not get it", name, asked[name])
+		}
+	}
+	for _, want := range []string{"203.0.113.53:53", "8.8.8.8:53", "https://dns.quad9.net/dns-query"} {
+		if !slices.Contains(asked["www.instagram.com"], want) {
+			t.Errorf("www.instagram.com was asked of %v, want %s among them", asked["www.instagram.com"], want)
+		}
+	}
+}
+
 func TestPinAliasesAskPublicResolversForASetWhoseDoHResolverIsOnTheLAN(t *testing.T) {
 	hostLooksUpAt(t)
 	set := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})

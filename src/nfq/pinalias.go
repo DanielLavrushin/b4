@@ -35,6 +35,7 @@ type pinAliasExchange func(ctx context.Context, srv dns.Server, query []byte) ([
 type pinAliasRound struct {
 	names   []string
 	servers []dns.Server
+	cfg     *config.Config
 }
 
 type pinAliasLookup struct {
@@ -185,7 +186,7 @@ func (a *pinAliases) check(cfg *config.Config) {
 			names = append(names, name)
 		}
 	}
-	round := &pinAliasRound{names: names, servers: servers}
+	round := &pinAliasRound{names: names, servers: servers, cfg: cfg}
 	if a.running {
 		a.queued = round
 		return
@@ -208,6 +209,7 @@ func (a *pinAliases) runRound(round *pinAliasRound) {
 	chains := make([][]dns.Alias, len(names)*len(round.servers))
 	var answered atomic.Bool
 	own, _ := ownNetworks()
+	only := pinAliasOnly(round.cfg, own, names)
 	outside := slices.ContainsFunc(round.servers, func(srv dns.Server) bool { return srv.UDP != nil && outsideResolver(own, srv.UDP) })
 	sem := make(chan struct{}, pinAliasParallel)
 	var wg sync.WaitGroup
@@ -224,6 +226,9 @@ func (a *pinAliases) runRound(round *pinAliasRound) {
 			for n, name := range names {
 				if a.ctx.Err() != nil {
 					return
+				}
+				if allowed := only[name]; allowed != nil && !allowed[pinAliasServerKey(srv)] {
+					continue
 				}
 				txid := uint16(rand.Uint32())
 				done := a.begin(pinAliasLookup{txid, name})
@@ -350,6 +355,37 @@ func pinAliasServerKey(srv dns.Server) string {
 	return srv.DoHURL
 }
 
+func learnsPinAliases(set *config.SetConfig) bool {
+	return set != nil && set.Enabled && len(set.DNS.Pins) > 0 && !routingBlocks(set)
+}
+
+func pinAliasOnly(cfg *config.Config, own []net.Addr, names []string) map[string]map[string]bool {
+	only := map[string]map[string]bool{}
+	for _, name := range names {
+		allowed := map[string]bool{}
+		for _, set := range cfg.Sets {
+			if !learnsPinAliases(set) {
+				continue
+			}
+			if key, _ := set.DNS.PinnedEntry(name); key == "" {
+				continue
+			}
+			servers := redirectServers(cfg, set)
+			if !outsideDoHOnly(own, servers) {
+				allowed = nil
+				break
+			}
+			for _, srv := range servers {
+				allowed[pinAliasServerKey(srv)] = true
+			}
+		}
+		if len(allowed) > 0 {
+			only[name] = allowed
+		}
+	}
+	return only
+}
+
 func outsideDoHOnly(own []net.Addr, servers []dns.Server) bool {
 	return len(servers) > 0 && !slices.ContainsFunc(servers, func(srv dns.Server) bool {
 		ip := serverAddress(srv)
@@ -370,7 +406,7 @@ func pinAliasServers(cfg *config.Config) []dns.Server {
 	own, _ := ownNetworks()
 	dohOnly := true
 	for _, set := range cfg.Sets {
-		if set != nil && set.Enabled && len(set.DNS.Pins) > 0 && !routingBlocks(set) {
+		if learnsPinAliases(set) {
 			servers := redirectServers(cfg, set)
 			dohOnly = dohOnly && outsideDoHOnly(own, servers)
 			for _, srv := range servers {
@@ -381,7 +417,7 @@ func pinAliasServers(cfg *config.Config) []dns.Server {
 	if dohOnly && len(out) > 0 {
 		return out
 	}
-	public :=netprobe.DefaultUDPServers[:min(pinAliasPublicServers, len(netprobe.DefaultUDPServers))]
+	public := netprobe.DefaultUDPServers[:min(pinAliasPublicServers, len(netprobe.DefaultUDPServers))]
 	for _, ip := range slices.Concat(systemNameservers(), public) {
 		if parsed := net.ParseIP(ip); outsideResolver(own, parsed) {
 			add(dns.Server{UDP: parsed, Port: 53, Mark: mark, Timeout: timeout})
