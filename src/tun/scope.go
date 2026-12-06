@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/tables"
 )
 
 func missingForwardRules(notrack, clientNotrack, snat bool, tunName string) []string {
@@ -44,6 +45,7 @@ func (r *routeManager) attributeSources(pool sourceAttribution) {
 		pool.EnableTUNSourceResolver(r.currentSrcIP())
 	}
 	pool.SetTUNLocalOnly(r.localOnly)
+	tables.SetTUNLocalOnly(r.localOnly)
 }
 
 func (r *routeManager) natGuardSpec() []string {

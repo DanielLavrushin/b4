@@ -439,10 +439,7 @@ func runB4(cmd *cobra.Command, args []string) error {
 				discoveryRT.Stop("")
 			}
 			tunEngine.Stop()
-			if !c.System.Tables.SkipSetup {
-				tables.ClearTUNFirewall(c)
-				tables.RevertConntrackSysctls()
-			}
+			tables.ClearTUNFirewallAtStop(c)
 		} else if !c.System.Tables.SkipSetup && !engineDown.Load() {
 			tables.ClearAppliedRules(c)
 		}
@@ -866,14 +863,11 @@ func gracefulShutdown(cfg *config.Config, pool *nfq.Pool, tunEngine *b4tun.Engin
 
 	// Clean up iptables/nftables rules
 	if tunEngine != nil {
-		if !cfg.System.Tables.SkipSetup {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				tables.ClearTUNFirewall(cfg)
-				tables.RevertConntrackSysctls()
-			}()
-		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			tables.ClearTUNFirewallAtStop(cfg)
+		}()
 	} else if engineUp && !cfg.System.Tables.SkipSetup {
 		wg.Add(1)
 		go func() {

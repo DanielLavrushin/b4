@@ -15,7 +15,7 @@ b4 intercepts DNS on port 53 and answers the names its sets target. The options 
 
 Both cover traffic forwarded from the network and the queries the router makes for itself. The queries b4 sends on a client's behalf, and its lookups through a set's resolver, carry the [queue mark](../guides/marks.md#the-queue-mark). The rules skip packets that carry it, so such a query never re-enters the queue. Lookups b4 makes through the router's own resolver carry no mark.
 
-With **Enable IPv6 Support** off, these rules cover IPv4 only. The exception is NFQUEUE mode while an enabled set has **Remove ECH keys from DNS answers** on. DNS replies over IPv6 are then queued as well, and IPv6 DNS over TCP is redirected too. b4 only removes ECH keys from them, see [ECH keys](#ech-keys).
+With **Enable IPv6 Support** off, these rules cover IPv4 only. The exception is NFQUEUE mode while an enabled set has **Remove ECH keys from DNS answers** on. DNS replies over IPv6 are then queued as well, and IPv6 DNS over TCP is redirected too. b4 only removes ECH keys from them, see [ECH keys](#ech-keys). In TUN mode UDP queries are captured over IPv4 only, while DNS over TCP is redirected over IPv6 as well when **Enable IPv6 Support** is on.
 
 TCP interception needs `REDIRECT` in the `nat` table. Where the kernel does not provide it, b4 logs a warning, and DNS over TCP stays with the client's resolver for that address family.
 
@@ -40,7 +40,7 @@ flowchart TB
     style P fill:#4caf50,color:#fff,stroke:none
 ```
 
-In TUN mode, requests to port 53 are captured, but replies are seen only when b4 carries the whole default route. Redirects and pins work either way, since b4 produces those answers itself. When b4 cannot install its NOTRACK rule, TUN captures only the device's own traffic, and the DNS of other hosts reaches b4 only when a resolver on this device handles it, see [Forwarded traffic and the raw table](./capture.md#tun-forwarded).
+In TUN mode, requests to port 53 are captured, but replies are seen only when b4 carries the whole default route. Redirects and pins work either way, since b4 produces those answers itself. When b4 cannot install its NOTRACK rule, TUN captures only the device's own traffic, and the DNS of other hosts reaches b4 only when a resolver on this device handles it, see [Forwarded traffic and the raw table](./capture.md#tun-forwarded). DNS over TCP is redirected to the listener in TUN mode as in NFQUEUE mode; while TUN captures only the device's own traffic, only the device's own queries over TCP are redirected.
 
 ### Requests and conntrack {#requests-and-conntrack}
 
@@ -170,7 +170,7 @@ A URL that names its server by IP address needs no lookup. A pin for the host na
   - An answer whose alias leads to no record of the type asked becomes empty, except an A or AAAA answer, which then passes unchanged so that a resolver can still follow the alias. A resolver that resolves names itself rather than forwarding them, and gets only an alias into another zone, therefore gets an empty answer for record types other than A and AAAA.
   - Answers without such an alias, such as the MX records of a pinned domain or an SRV record under it, pass unchanged, and so do answers for other names whose alias chain runs through a pinned name.
   - b4 takes the set from the device's request, so a device the pinning set leaves out, or that has a set of its own without pins, keeps its answers. An answer b4 cannot match to its request is left alone when the pinning set lists source devices.
-  - This covers forwarded replies, the set's own resolvers and DNS over TCP while it is intercepted, but not TUN mode while b4 sees no replies.
+  - This covers forwarded replies, the set's own resolvers and DNS over TCP while it is intercepted. In TUN mode forwarded replies over UDP are covered only while b4 sees them.
 - Pinned answers have a 60 second TTL.
 - In a set without routing, b4 connects to every pin on TCP port 443 when it starts, when a set is saved and at the **Retest interval (seconds)** of IP block detection, and leaves out of the answer the addresses that do not answer. The pins of a set with routing are not checked, since the check connects straight from the router while the set's connections leave through its route.
 - When every pin of a family fails the check, the pins are answered anyway, so a pinned host that does not listen on port 443 keeps its pin. When every pin of the family is marked unreachable by the set's IP block detection or is [banned](../sets/tcp/general.md#banned-addresses), the query goes to the resolver instead. Otherwise a banned pin is left out of the answer.

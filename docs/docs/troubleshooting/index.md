@@ -59,7 +59,7 @@ When the provider's DNS answers the site with wrong addresses, a set can send it
 
 ### 5. IPv6 {#ipv6}
 
-While **Enable IPv6 Support** is off, b4 handles IPv4 only, and a connection over IPv6 skips every set. When the router has IPv6, the dashboard shows **IPv6 traffic skips all sets** under **Needs attention**. **Force IPv4 for matched domains** removes the IPv6 addresses of the sets' domains from DNS answers. A device with encrypted DNS, or with an address it already has, still connects over IPv6. **Enable IPv6 Support** under [Settings > Core > Packet Engine](../settings/core.md#protocols) brings IPv6 into the sets. In TUN mode, IPv6 always skips b4.
+While **Enable IPv6 Support** is off, b4 handles IPv4 only, and a connection over IPv6 skips every set. When the router has IPv6, the dashboard shows **IPv6 traffic skips all sets** under **Needs attention**. **Force IPv4 for matched domains** removes the IPv6 addresses of the sets' domains from DNS answers. A device with encrypted DNS, or with an address it already has, still connects over IPv6. **Enable IPv6 Support** under [Settings > Core > Packet Engine](../settings/core.md#protocols) brings IPv6 into the sets. In TUN mode, b4 applies no strategy to IPv6.
 
 ### 6. QUIC {#quic}
 

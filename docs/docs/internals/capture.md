@@ -195,7 +195,7 @@ A cause that clears up by itself, such as a WAN link that comes up after b4, is 
 Router firmware rebuilds its firewall on events such as an interface coming up or a change of port forwarding, and removes the rules of b4 with it. At **Firewall Monitor Interval (seconds)** b4 checks its rules and puts back the missing ones. `SIGUSR1` starts the check at once.
 
 - In NFQUEUE mode, `0` turns the check off, and removed rules stay removed.
-- In TUN mode the interval is at least 10 seconds, and `0` turns nothing off. The TUN engine checks its capture chain `B4_TUN` and the jumps into it, and the monitor checks the masquerade, MSS clamp, DSCP and routing-set rules. With **Skip IPTables/NFTables Setup** on, only the capture rules are checked.
+- In TUN mode the interval is at least 10 seconds, and `0` turns nothing off. The TUN engine checks its capture chain `B4_TUN` and the jumps into it, and the monitor checks the masquerade, MSS clamp, DSCP, DNS over TCP redirect and routing-set rules. With **Skip IPTables/NFTables Setup** on, only the capture rules are checked.
 
 When TUN captures by port, the **Capture Rules** row of **System Diagnostics** compares the rules in the capture chain with the number b4 installed. After the first restore, the **Capture Rules Restored** row and, in either engine mode, the **Rules Restored by the Monitor** row count the restores and show the last one. A count that keeps growing points to another service on the router that rewrites the firewall.
 
