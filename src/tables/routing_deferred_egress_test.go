@@ -34,10 +34,10 @@ func deferredEgressCommands(t *testing.T, iface string, killSwitch bool) string 
 }
 
 func TestAbsentEgressInterfaceInstallsNoBlackhole(t *testing.T) {
-	emitted := deferredEgressCommands(t, "b4-no-such-iface0", true)
+	emitted := deferredEgressCommands(t, "b4-no-such-iface0", false)
 
 	if strings.Contains(emitted, "route replace blackhole default") {
-		t.Fatalf("a set whose egress interface has never existed installed a blackhole default route. "+
+		t.Fatalf("a set without the kill switch whose egress interface has never existed installed a blackhole default route. "+
 			"A blackhole does not fall through to the main table, it ends the lookup with EINVAL, so every "+
 			"address the set matches is dropped inside the kernel with no ICMP and no reset. With a large "+
 			"geosite set that is most of what the network browses, and the router stops forwarding:\n%s", emitted)
@@ -45,20 +45,40 @@ func TestAbsentEgressInterfaceInstallsNoBlackhole(t *testing.T) {
 }
 
 func TestAbsentEgressInterfaceInstallsNoPolicyRule(t *testing.T) {
-	emitted := deferredEgressCommands(t, "b4-no-such-iface0", true)
+	emitted := deferredEgressCommands(t, "b4-no-such-iface0", false)
 
 	if strings.Contains(emitted, "rule add fwmark") {
-		t.Fatalf("a set whose egress interface has never existed installed its fwmark rule, steering marked "+
+		t.Fatalf("a set without the kill switch whose egress interface has never existed installed its fwmark rule, steering marked "+
 			"packets into a table that cannot carry them:\n%s", emitted)
 	}
 }
 
 func TestAbsentEgressInterfaceClearsAStaleBlackhole(t *testing.T) {
-	emitted := deferredEgressCommands(t, "b4-no-such-iface0", true)
+	emitted := deferredEgressCommands(t, "b4-no-such-iface0", false)
 
 	if !strings.Contains(emitted, "route del blackhole default") {
 		t.Fatalf("a blackhole left in the table by an earlier sync must be taken out when the interface is "+
-			"gone, or it keeps dropping traffic with no rule left to explain it:\n%s", emitted)
+			"gone and the kill switch is off, or it keeps dropping traffic with no rule left to explain it:\n%s", emitted)
+	}
+}
+
+func TestAbsentEgressInterfaceWithTheKillSwitchIsHeldFromTheStart(t *testing.T) {
+	emitted := deferredEgressCommands(t, "b4-no-such-iface0", true)
+
+	blackhole := strings.Index(emitted, "route replace blackhole default")
+	rule := strings.Index(emitted, "rule add fwmark")
+	if blackhole < 0 || rule < 0 {
+		t.Fatalf("a kill-switch set whose output interface has not appeared since b4 started, as after a reboot "+
+			"before wg-quick or OpenVPN brings it up, needs its rule and its blackhole, or its traffic is marked, "+
+			"finds no rule and leaves by the ordinary uplink with the router's real address:\n%s", emitted)
+	}
+	if blackhole > rule {
+		t.Fatalf("the rule went in before the blackhole, so for a moment the set's traffic was pointed at an empty "+
+			"table and fell through to the ordinary uplink:\n%s", emitted)
+	}
+	live := "rule del fwmark " + routeSetMarkRule(loopTestState("b4-no-such-iface0", false).mark) + " "
+	if strings.Contains(emitted, live) || strings.Contains(emitted, "route del blackhole") {
+		t.Fatalf("a kill-switch set waiting for its interface took its own rule or blackhole away:\n%s", emitted)
 	}
 }
 
@@ -71,11 +91,12 @@ func TestARouteWhoseInterfaceNeverAppearedIsPublishedWithoutItsRule(t *testing.T
 		routeIfaceSeen = prevSeen
 		routeSetRoutes.Store(prevRoutes)
 	})
-	publish := func(iface string) SetRoute {
+	publish := func(iface string, killSwitch bool) SetRoute {
 		t.Helper()
-		deferredEgressCommands(t, iface, true)
+		deferredEgressCommands(t, iface, killSwitch)
 		st := loopTestState(iface, false)
 		st.setID = "deferred"
+		st.killSwitch = killSwitch
 		routeRuleCache["deferred"] = st
 		routePublishMarksLocked()
 		r, ok := RoutingSetRoute("deferred")
@@ -85,10 +106,13 @@ func TestARouteWhoseInterfaceNeverAppearedIsPublishedWithoutItsRule(t *testing.T
 		return r
 	}
 
-	if r := publish("b4-no-such-iface0"); !r.RuleMissing {
+	if r := publish("b4-no-such-iface0", false); !r.RuleMissing {
 		t.Fatal("a set whose interface never appeared has no ip rule, yet its route was published as installed, so b4's own Telegram dials took its mark and left by the uplink with no warning")
 	}
-	if r := publish("lo"); r.RuleMissing {
+	if r := publish("b4-no-such-iface0", true); r.RuleMissing {
+		t.Fatal("a kill-switch set waiting for its interface has its rule and blackhole, yet its route was published as missing, so b4's own Telegram dials skipped its mark and left by the uplink the kill switch closes")
+	}
+	if r := publish("lo", false); r.RuleMissing {
 		t.Fatal("once the interface exists and its rule is added, the route must be published as installed again")
 	}
 }

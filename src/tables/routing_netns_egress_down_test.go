@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/netif"
 )
 
 const (
@@ -52,6 +55,21 @@ var egdCounterChains = map[string]string{egdEgress: "egd_egress", egdMain: "egd_
 type egdRig struct {
 	engine string
 	lan    *gwNode
+	uplink *gwNode
+}
+
+func egdLink(t *testing.T, node *gwNode, router, inside, routerIP, nodeIP string) {
+	t.Helper()
+	node.attach(t, router, inside)
+	netnsRun(t, "ip", "addr", "add", routerIP+"/24", "dev", router)
+	netnsRun(t, "ip", "link", "set", router, "up")
+	node.run(t, "ip", "addr", "add", nodeIP+"/24", "dev", inside)
+	node.run(t, "ip", "route", "add", "default", "via", routerIP)
+}
+
+func (r *egdRig) attachEgress(t *testing.T) {
+	t.Helper()
+	egdLink(t, r.uplink, egdEgress, egdEgressNode, egdEgressIP, egdEgressPeer)
 }
 
 type egdProbe struct {
@@ -69,20 +87,9 @@ func egdStart(t *testing.T, engine string) *egdRig {
 	gwKeepSysctl(t, "net/ipv4/ip_forward", "1")
 
 	uplink, main, lan := gwStartNode(t), gwStartNode(t), gwStartNode(t)
-	for _, l := range []struct {
-		node                             *gwNode
-		router, inside, routerIP, nodeIP string
-	}{
-		{uplink, egdEgress, egdEgressNode, egdEgressIP, egdEgressPeer},
-		{main, egdMain, egdMainNode, egdMainIP, egdMainPeer},
-		{lan, egdLan, egdLanNode, egdLanIP, egdClient},
-	} {
-		l.node.attach(t, l.router, l.inside)
-		netnsRun(t, "ip", "addr", "add", l.routerIP+"/24", "dev", l.router)
-		netnsRun(t, "ip", "link", "set", l.router, "up")
-		l.node.run(t, "ip", "addr", "add", l.nodeIP+"/24", "dev", l.inside)
-		l.node.run(t, "ip", "route", "add", "default", "via", l.routerIP)
-	}
+	egdLink(t, uplink, egdEgress, egdEgressNode, egdEgressIP, egdEgressPeer)
+	egdLink(t, main, egdMain, egdMainNode, egdMainIP, egdMainPeer)
+	egdLink(t, lan, egdLan, egdLanNode, egdLanIP, egdClient)
 	uplink.run(t, "ip", "addr", "add", egdTarget+"/32", "dev", "lo")
 	for _, dst := range []string{egdTarget, egdControl} {
 		main.run(t, "ip", "addr", "add", dst+"/32", "dev", "lo")
@@ -96,7 +103,7 @@ func egdStart(t *testing.T, engine string) *egdRig {
 		netnsRun(t, "iptables", "-w", "-t", "mangle", "-N", chain)
 		t.Cleanup(func() { _, _ = run("iptables", "-w", "-t", "mangle", "-X", chain) })
 	}
-	return &egdRig{engine: engine, lan: lan}
+	return &egdRig{engine: engine, lan: lan, uplink: uplink}
 }
 
 func egdCounts(t *testing.T) map[string]int {
@@ -222,4 +229,67 @@ func TestNetnsASetWhoseInterfaceGoesDownLeavesByTheMainUplinkWithoutTheKillSwitc
 
 func TestNetnsASetWhoseInterfaceGoesDownIsDroppedWithTheKillSwitch(t *testing.T) {
 	netnsGatewayEngines(t, func(t *testing.T, engine string) { egdScenario(t, engine, true) })
+}
+
+func egdNeverSeenScenario(t *testing.T, engine string, killSwitch bool, routerTraffic string) {
+	r := egdStart(t, engine)
+	netnsRun(t, "ip", "link", "del", egdEgress)
+	netif.Forget()
+
+	set := netnsGatewaySet(egdSetID, egdEgress, "")
+	set.Targets.IPs = []string{egdTarget}
+	set.Targets.IpsToMatch = []string{egdTarget}
+	set.Routing.KillSwitch = killSwitch
+	set.Routing.RouterTraffic = routerTraffic
+	cfg := netnsGatewayConfig(engine, set)
+	netnsGatewayInstall(t, cfg)
+	t.Cleanup(netnsStartQueueListener(t, uint16(cfg.Queue.StartNum)))
+
+	waiting, why := egdByMain, "without the kill switch b4 installs no rule for an interface that was never there"
+	if killSwitch {
+		waiting, why = egdDropped, "the kill switch holds the set's traffic from the start, not only after its interface was seen once"
+	}
+
+	r.expect(t, "before the output interface has ever appeared", why, waiting)
+	if !RoutingRulesPresent(cfg) {
+		t.Errorf("the firewall monitor reads the waiting set's rules as missing, so it rebuilds them on every pass")
+	}
+	held := killSwitch && routerTraffic == config.RouterTrafficInclude
+	c, err := net.DialTimeout("tcp4", net.JoinHostPort(egdTarget, strconv.Itoa(egdPort)), egdDialTimeout)
+	if err == nil {
+		c.Close()
+	}
+	switch {
+	case held && err == nil:
+		t.Errorf("with the kill switch on and Router's own traffic set to route it too, the router's own connection to the set's destination left by the ordinary uplink while the set waits for its interface")
+	case !held && err != nil:
+		t.Errorf("with Router's own traffic %q and the kill switch %v, the router's own connection to the set's destination takes the ordinary uplink until the interface has appeared once, so a VPN client on the router can reach its server and bring the interface up; got %v", routerTraffic, killSwitch, err)
+	}
+
+	RoutingForceResync(cfg)
+	RoutingReconcilePolicyRules(cfg)
+	r.expect(t, "after a resync and a monitor pass with the interface still missing", why, waiting)
+
+	r.attachEgress(t)
+	RoutingReinstallForInterface(cfg, egdEgress)
+	r.expect(t, "after the interface appears and the link watcher reinstalls the set",
+		"the reinstall gives the set's table its route", egdBySet)
+}
+
+func TestNetnsASetWhoseInterfaceHasNeverAppearedLeavesByTheMainUplinkWithoutTheKillSwitch(t *testing.T) {
+	netnsGatewayEngines(t, func(t *testing.T, engine string) {
+		egdNeverSeenScenario(t, engine, false, config.RouterTrafficAuto)
+	})
+}
+
+func TestNetnsASetWhoseInterfaceHasNeverAppearedIsDroppedWithTheKillSwitch(t *testing.T) {
+	netnsGatewayEngines(t, func(t *testing.T, engine string) {
+		egdNeverSeenScenario(t, engine, true, config.RouterTrafficAuto)
+	})
+}
+
+func TestNetnsASetWhoseInterfaceHasNeverAppearedHoldsTheRoutersTrafficWhenRoutedToo(t *testing.T) {
+	netnsGatewayEngines(t, func(t *testing.T, engine string) {
+		egdNeverSeenScenario(t, engine, true, config.RouterTrafficInclude)
+	})
 }

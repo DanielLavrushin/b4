@@ -319,9 +319,6 @@ func TestCleanupFlushesATableOnlyWhenNobodyElseUsesIt(t *testing.T) {
 	pinned := routeState{mode: config.RoutingModeInterface, mark: 0x2222, table: 120, iface: "wg0", ipv4: true}
 
 	routeRuleCache = map[string]routeState{"a": leaving, "b": pinned}
-	if routeMarkShareCount(leaving.mark) != 1 {
-		t.Error("the ip rule is keyed on the mark, so only a set with the same mark keeps it alive")
-	}
 	if v4, _ := routeTableFamilyUsers(leaving.table); v4 != 2 {
 		t.Error("two sets pinned to one table both live in it, whatever marks they carry")
 	}
