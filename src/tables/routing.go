@@ -117,7 +117,7 @@ type routeBackend interface {
 	addEgressLoopGuard(chain, iface string, ipv4, ipv6 bool) bool
 	addGatewayEgressGuard(chain, iface string, gateways []string, ipv6 bool) bool
 	addRedirectDrop(chain, iface string)
-	addTunnelPortGuard(chain string, port uint16)
+	addTunnelPortGuard(chain string, port uint16, ipv4, ipv6 bool) bool
 	addInjectedMarkRule(chain string, v6 bool, setName string, mark, queueMark uint32, sources []config.DeviceMatch)
 	ensureJumpRule(baseChain, targetChain string, isMangle bool, atTop bool)
 	jumpPrepends(atTop bool) bool
@@ -2051,8 +2051,8 @@ func routeAddOutChainRules(be routeBackend, cfg *config.Config, set *config.SetC
 	}
 	be.addBypassRule(st.chainOut, SelfDialMark)
 	be.addClaimedBypassRule(st.chainOut, 0)
-	if st.tunnelPort != 0 {
-		be.addTunnelPortGuard(st.chainOut, st.tunnelPort)
+	if st.tunnelPort != 0 && !be.addTunnelPortGuard(st.chainOut, st.tunnelPort, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled) {
+		return fmt.Errorf("the guard that keeps %s's own packets on UDP port %d out of this set did not install, and without it they can be marked and routed back into %s", st.iface, st.tunnelPort, st.iface)
 	}
 	if cfg.Queue.IPv4Enabled {
 		be.addInjectedMarkRule(st.chainOut, false, st.setV4, st.mark, queueMark, injectSources)

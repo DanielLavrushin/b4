@@ -359,8 +359,8 @@ func (b *routeNftBackend) addBypassRule(chain string, mark uint32) {
 		"meta", "mark", "&", markHex, "==", markHex, "return")
 }
 
-func (b *routeNftBackend) addTunnelPortGuard(chain string, port uint16) {
-	runLogged("routing: add tunnel port guard "+chain,
+func (b *routeNftBackend) addTunnelPortGuard(chain string, port uint16, _, _ bool) bool {
+	return runLogged("routing: add tunnel port guard "+chain,
 		"nft", "add", "rule", "inet", routeNftTable, chain,
 		"udp", "sport", strconv.Itoa(int(port)), "return")
 }

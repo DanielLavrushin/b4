@@ -1874,8 +1874,9 @@ func (m *mockRouteBackend) addGatewayEgressGuard(chain, iface string, gateways [
 func (m *mockRouteBackend) addRedirectDrop(chain, iface string) {
 	m.recordOp(chain, "redirect-drop "+iface)
 }
-func (m *mockRouteBackend) addTunnelPortGuard(chain string, port uint16) {
+func (m *mockRouteBackend) addTunnelPortGuard(chain string, port uint16, _, _ bool) bool {
 	m.recordOp(chain, fmt.Sprintf("tunnel-port-guard %d", port))
+	return true
 }
 func (m *mockRouteBackend) addMarkFallbackRule(chain string, v6 bool, setName string, mark uint32, sourceIface string) {
 	m.recordOp(chain, "fallback")

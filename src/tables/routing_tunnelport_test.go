@@ -237,3 +237,99 @@ func TestTheMonitorRebuildsASetWhoseTunnelListensOnAnotherPort(t *testing.T) {
 			"before, or the sync keeps the old state and the monitor rebuilds the same set on every pass")
 	}
 }
+
+func TestARefusedTunnelPortGuardFailsTheSetInstall(t *testing.T) {
+	for _, engine := range []string{backendNFTables, backendIPTables} {
+		t.Run(engine, func(t *testing.T) {
+			familyResetGlobals(t)
+			gwIsolate(t)
+			fw := stubRevertFirewall(t)
+			stubBinaries(t, "ip", backendIPTables, backendIP6Tables, "ipset")
+			cfg := familyTestConfig(true, true)
+			set := gwTestSet("tunguard", "lo", "")
+			cfg.Sets = []*config.SetConfig{set}
+			st := gwResolvedState(cfg, set)
+			st.tunnel, st.tunnelPort = true, 51820
+			var be routeBackend = &routeNftBackend{}
+			guard := "udp sport 51820 return"
+			if engine == backendIPTables {
+				be = &routeIptBackend{}
+				guard = "-A " + st.chainOut + " -p udp --sport 51820 -j RETURN"
+			}
+
+			fw.refuseRules(guard)
+			if err := routeEnsureRule(be, cfg, set, st, nil); err == nil {
+				t.Fatalf("the tunnel port guard was refused, yet the install reported success and left the set marking the tunnel's own packets to its server:\n%s",
+					strings.Join(fw.chainRules(be, st.chainOut, true), "\n"))
+			}
+			for i, rules := range fw.setChains(be, st) {
+				if len(rules) != 0 {
+					t.Fatalf("the failed install left %d rules in chain %d:\n%s", len(rules), i, strings.Join(rules, "\n"))
+				}
+			}
+
+			fw.refuseRules("")
+			if err := routeEnsureRule(be, cfg, set, st, nil); err != nil {
+				t.Fatalf("routeEnsureRule with the guard accepted: %v", err)
+			}
+			if !strings.Contains(strings.Join(fw.chainRules(be, st.chainOut, true), "\n"), "51820") {
+				t.Fatalf("the accepted install has no tunnel port guard in %s", st.chainOut)
+			}
+		})
+	}
+}
+
+func TestAnIP6tablesRefusalOfTheTunnelGuardLeavesAnIPv4OnlyInstallAlone(t *testing.T) {
+	familyResetGlobals(t)
+	gwIsolate(t)
+	fw := stubRevertFirewall(t)
+	stubBinaries(t, "ip", backendIPTables, backendIP6Tables, "ipset")
+	cfg := familyTestConfig(true, false)
+	set := gwTestSet("tunguard4", "lo", "")
+	cfg.Sets = []*config.SetConfig{set}
+	st := gwResolvedState(cfg, set)
+	st.tunnel, st.tunnelPort = true, 51820
+	logged := runLogged
+	runLogged = func(op string, args ...string) bool {
+		if len(args) > 0 && args[0] == backendIP6Tables && strings.Contains(strings.Join(args, " "), "--sport 51820") {
+			return false
+		}
+		return logged(op, args...)
+	}
+	be := &routeIptBackend{}
+	if err := routeEnsureRule(be, cfg, set, st, nil); err != nil {
+		t.Fatalf("IPv6 is off and ip6tables has no usable mangle table, which ensureChain already treats as non-fatal; the guard's ip6tables copy must not fail the set: %v", err)
+	}
+	rules := strings.Join(fw.chainRules(be, st.chainOut, true), "\n")
+	if !strings.Contains(rules, backendIPTables+" -p udp --sport 51820 -j RETURN") {
+		t.Fatalf("the IPv4 tunnel guard is missing from %s:\n%s", st.chainOut, rules)
+	}
+}
+
+func TestAnIP6tablesRefusalOfTheTunnelGuardFailsTheSetWhenIPv6IsOn(t *testing.T) {
+	familyResetGlobals(t)
+	gwIsolate(t)
+	fw := stubRevertFirewall(t)
+	stubBinaries(t, "ip", backendIPTables, backendIP6Tables, "ipset")
+	cfg := familyTestConfig(true, true)
+	set := gwTestSet("tunguard6", "lo", "")
+	cfg.Sets = []*config.SetConfig{set}
+	st := gwResolvedState(cfg, set)
+	st.tunnel, st.tunnelPort = true, 51820
+	logged := runLogged
+	runLogged = func(op string, args ...string) bool {
+		if len(args) > 0 && args[0] == backendIP6Tables && strings.Contains(strings.Join(args, " "), "--sport 51820") {
+			return false
+		}
+		return logged(op, args...)
+	}
+	be := &routeIptBackend{}
+	if err := routeEnsureRule(be, cfg, set, st, nil); err == nil {
+		t.Fatalf("IPv6 is on and the ip6tables copy of the tunnel guard was refused, yet the set installed and marks the tunnel's IPv6 packets to its server:\n%s", strings.Join(fw.chainRules(be, st.chainOut, true), "\n"))
+	}
+	for i, rules := range fw.setChains(be, st) {
+		if len(rules) != 0 {
+			t.Fatalf("the failed install left %d rules in chain %d:\n%s", len(rules), i, strings.Join(rules, "\n"))
+		}
+	}
+}
