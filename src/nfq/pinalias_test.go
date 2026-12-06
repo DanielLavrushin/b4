@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"net"
 	"slices"
 	"strconv"
@@ -560,5 +561,56 @@ func TestPinAliasesStopRetryingQuicklyWhenNoReplyCanEverCount(t *testing.T) {
 	learnAliases(t, a, cfg, "")
 	if !a.due(retest) {
 		t.Fatal("an outage after an answered round must get the quick retries again")
+	}
+}
+
+func sharedAliasAnswer(t *testing.T, w *Worker, set *config.SetConfig) string {
+	t.Helper()
+	pinned := w.pinnedAnswer(set, dns.BuildQuery(metaAlias, 7, dnsTypeA), metaAlias)
+	if pinned == nil {
+		return "passed through"
+	}
+	return fmt.Sprint(dns.ParseResponseIPs(pinned))
+}
+
+func TestASharedAliasAnswersFromThePinsOfEveryNameBehindIt(t *testing.T) {
+	const api, i = "57.144.248.34", "157.240.0.174"
+	w, _ := aliasWorker(t, map[string][]string{"api.instagram.com": {metaAlias}, "i.instagram.com": {metaAlias}})
+	w.ipHealth = healWorker(t, api).ipHealth
+	set := pinnedSet(map[string][]string{"api.instagram.com": {api}, "i.instagram.com": {i}})
+	learnAliases(t, w.pinAliases, &config.Config{Sets: []*config.SetConfig{set}}, metaAlias)
+
+	if got := sharedAliasAnswer(t, w, set); got != "["+api+" "+i+"]" {
+		t.Errorf("alias -> %s, want the pins of both names behind it", got)
+	}
+	set.TCP.IPBlockDetect.Enabled = true
+	set.TCP.IPBlockDetect.SynDetect = true
+	if got := sharedAliasAnswer(t, w, set); got != "["+i+"]" {
+		t.Errorf("api's pin marked unreachable: alias -> %s, want i's pin instead of the resolver's address", got)
+	}
+	set.TCP.IPBlockDetect.Enabled = false
+	w.pinHealth = newPinHealth(func(context.Context, string, int) pinVerdict { return pinUnknown })
+	t.Cleanup(w.pinHealth.stop)
+	w.pinHealth.record([]string{api, i}, []pinVerdict{pinDead, pinAlive})
+	if got := sharedAliasAnswer(t, w, set); got != "["+i+"]" {
+		t.Errorf("api's pin dead: alias -> %s, want i's live pin", got)
+	}
+}
+
+func TestASharedAliasAnswersEachAddressOnceInTheAskedFamily(t *testing.T) {
+	const api, i, both, v6 = "57.144.248.34", "157.240.0.174", "157.240.0.1", "2a03:2880:f12d:83:face:b00c:0:25de"
+	for _, c := range []struct {
+		api, i []string
+		want   string
+	}{
+		{[]string{api, both}, []string{both, i}, "[" + api + " " + both + " " + i + "]"},
+		{[]string{v6}, []string{i}, "[" + i + "]"},
+	} {
+		w, _ := aliasWorker(t, map[string][]string{"api.instagram.com": {metaAlias}, "i.instagram.com": {metaAlias}})
+		set := pinnedSet(map[string][]string{"api.instagram.com": c.api, "i.instagram.com": c.i})
+		learnAliases(t, w.pinAliases, &config.Config{Sets: []*config.SetConfig{set}}, metaAlias)
+		if got := sharedAliasAnswer(t, w, set); got != c.want {
+			t.Errorf("api=%v i=%v: alias -> %s, want %s", c.api, c.i, got, c.want)
+		}
 	}
 }
