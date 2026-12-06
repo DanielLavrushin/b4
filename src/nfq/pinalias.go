@@ -354,7 +354,7 @@ func pinAliasServers(cfg *config.Config) []dns.Server {
 	}
 	dohOnly := true
 	for _, set := range cfg.Sets {
-		if set != nil && set.Enabled && len(set.DNS.Pins) > 0 {
+		if set != nil && set.Enabled && len(set.DNS.Pins) > 0 && !routingBlocks(set) {
 			servers := redirectServers(cfg, set)
 			dohOnly = dohOnly && len(servers) > 0 && !slices.ContainsFunc(servers, func(srv dns.Server) bool { return srv.DoHURL == "" })
 			for _, srv := range servers {

@@ -509,3 +509,19 @@ func TestPinAliasesKeepPinnedNamesOffPlainDNSWhenEverySetWithPinsUsesDoH(t *test
 		t.Error("another set with pins and no DoH lost the public resolvers")
 	}
 }
+
+func TestPinAliasesSkipABlockSetsResolver(t *testing.T) {
+	hostLooksUpAt(t)
+	block := pinnedSet(map[string][]string{"blocked.example": {"192.0.2.1"}})
+	block.Id = "block"
+	block.Routing.Enabled = true
+	block.Routing.Mode = config.RoutingModeBlock
+	block.DNS.Enabled = true
+	block.DNS.TargetDNS = "203.0.113.99"
+	cfg := &config.Config{Sets: []*config.SetConfig{block, pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})}}
+	for _, srv := range pinAliasServers(cfg) {
+		if srv.UDP.Equal(net.ParseIP("203.0.113.99")) {
+			t.Fatal("asked a block set's resolver about another set's pins: b4 never sends that set's queries there, and its aliases would answer from the other set's pins")
+		}
+	}
+}
