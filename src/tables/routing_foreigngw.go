@@ -132,12 +132,14 @@ func routeRetryNextHops(ipv4, ipv6 bool) {
 			}
 			retry.gap = min(max(2*retry.gap, 1), routeNextHopRetryMaxGap)
 			retry.wait = retry.gap
-			if found, _ := routeDefaultGatewayForIface(st.iface, table, v6); found == "" {
-				continue
-			}
 			src, gw := routeGetIfaceAddr(st.iface, v6), st.gwV4
 			if v6 {
 				gw = st.gwV6
+			}
+			if gw == "" {
+				if found, _ := routeDefaultGatewayForIface(st.iface, table, v6); found == "" {
+					continue
+				}
 			}
 			if egress := routeUsableEgressIP(st, st.iface, v6); egress != "" {
 				src = egress

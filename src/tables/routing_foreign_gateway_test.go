@@ -490,3 +490,52 @@ func TestTheNoGatewayWarningDoesNotAskToFillInAGatewayB4CouldNotUse(t *testing.T
 			"empty field; the warning has to name the address that is there and say it must be replaced: %q", warned[0])
 	}
 }
+
+func TestARefusedSetGatewayIsTriedAgainOnALinkWithoutAnotherRouter(t *testing.T) {
+	buf := captureTablesLog(t)
+	r := nextHopRetryRig(t, "", false, func(st *routeState) {
+		st.egressGW = "192.0.2.1"
+		st.gwV4 = "192.0.2.1"
+	})
+	if !strings.Contains(buf.String(), "without a gateway") || !strings.Contains(buf.String(), "holds 192.0.2.1") {
+		t.Fatalf("precondition: the kernel refused the set's Gateway and the link has no other router, so the set "+
+			"has to be on 'default dev lo' with the no-gateway warning naming its Gateway:\n%s", buf.String())
+	}
+	var setGateway []string
+	runLogged = func(op string, args ...string) bool {
+		line := strings.Join(args, " ")
+		if strings.Contains(line, " via 192.0.2.1 dev lo") {
+			setGateway = append(setGateway, line)
+		}
+		return true
+	}
+	tried := r.passes(3, func() int { return len(setGateway) })
+	if len(tried) == 0 || tried[0] != 1 {
+		t.Fatalf("the set's Gateway 192.0.2.1 passed b4's own check and only the kernel refused it; the monitor's "+
+			"next pass has to try it again even though no other router is found on the link, got attempts on "+
+			"passes %v", tried)
+	}
+	if !strings.Contains(buf.String(), "now has a gateway") {
+		t.Fatalf("the retry installed the set's Gateway, so the earlier warning has to be answered:\n%s", buf.String())
+	}
+}
+
+func TestASetGatewayTheKernelKeepsRefusingIsTriedLessAndLessOften(t *testing.T) {
+	buf := captureTablesLog(t)
+	r := nextHopRetryRig(t, "", false, func(st *routeState) {
+		st.egressGW = "192.0.2.1"
+		st.gwV4 = "192.0.2.1"
+	})
+	tried := r.passes(40, func() int { return r.viaFor })
+	want := []int{1, 3, 6, 11, 20, 37}
+	if !slices.Equal(tried, want) {
+		t.Fatalf("a set Gateway the kernel keeps refusing has to be retried, but with the same growing wait as "+
+			"an automatic one, or every pass logs a failed ip route\nwant the attempts on passes %v\ngot %v", want, tried)
+	}
+	if n := strings.Count(buf.String(), "without a gateway"); n != 1 {
+		t.Fatalf("the set still has no next hop after every attempt; it is said once, got %d:\n%s", n, buf.String())
+	}
+	if strings.Contains(buf.String(), "now has a gateway") {
+		t.Fatalf("a refused route is no gateway, yet the set was reported as having one:\n%s", buf.String())
+	}
+}
