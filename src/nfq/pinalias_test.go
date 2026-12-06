@@ -512,6 +512,22 @@ func TestPinAliasesKeepPinnedNamesOffPlainDNSWhenEverySetWithPinsUsesDoH(t *test
 	}
 }
 
+func TestPinAliasesAskPublicResolversForASetWhoseDoHResolverIsOnTheLAN(t *testing.T) {
+	hostLooksUpAt(t)
+	set := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})
+	set.DNS.Enabled = true
+	set.DNS.DoHURL = "https://192.168.77.5/dns-query"
+	a := newPinAliases(func(_ context.Context, srv dns.Server, q []byte) ([]byte, error) {
+		if srv.DoHURL != "" {
+			return aliasReply(t, q, 60), nil
+		}
+		return aliasReply(t, q, 60, metaAlias), nil
+	})
+	defer a.stop()
+
+	learnAliases(t, a, &config.Config{Sets: []*config.SetConfig{set}}, metaAlias)
+}
+
 func TestPinAliasesSkipABlockSetsResolver(t *testing.T) {
 	hostLooksUpAt(t)
 	block := pinnedSet(map[string][]string{"blocked.example": {"192.0.2.1"}})

@@ -350,6 +350,13 @@ func pinAliasServerKey(srv dns.Server) string {
 	return srv.DoHURL
 }
 
+func outsideDoHOnly(own []net.Addr, servers []dns.Server) bool {
+	return len(servers) > 0 && !slices.ContainsFunc(servers, func(srv dns.Server) bool {
+		ip := serverAddress(srv)
+		return srv.DoHURL == "" || ip != nil && !outsideResolver(own, ip)
+	})
+}
+
 func pinAliasServers(cfg *config.Config) []dns.Server {
 	mark, timeout := int(cfg.MainInjectedMark()), cfg.DNSQueryTimeout()
 	seen := map[string]bool{}
@@ -360,11 +367,12 @@ func pinAliasServers(cfg *config.Config) []dns.Server {
 			out = append(out, srv)
 		}
 	}
+	own, _ := ownNetworks()
 	dohOnly := true
 	for _, set := range cfg.Sets {
 		if set != nil && set.Enabled && len(set.DNS.Pins) > 0 && !routingBlocks(set) {
 			servers := redirectServers(cfg, set)
-			dohOnly = dohOnly && len(servers) > 0 && !slices.ContainsFunc(servers, func(srv dns.Server) bool { return srv.DoHURL == "" })
+			dohOnly = dohOnly && outsideDoHOnly(own, servers)
 			for _, srv := range servers {
 				add(srv)
 			}
@@ -373,8 +381,7 @@ func pinAliasServers(cfg *config.Config) []dns.Server {
 	if dohOnly && len(out) > 0 {
 		return out
 	}
-	own, _ := ownNetworks()
-	public := netprobe.DefaultUDPServers[:min(pinAliasPublicServers, len(netprobe.DefaultUDPServers))]
+	public :=netprobe.DefaultUDPServers[:min(pinAliasPublicServers, len(netprobe.DefaultUDPServers))]
 	for _, ip := range slices.Concat(systemNameservers(), public) {
 		if parsed := net.ParseIP(ip); outsideResolver(own, parsed) {
 			add(dns.Server{UDP: parsed, Port: 53, Mark: mark, Timeout: timeout})
