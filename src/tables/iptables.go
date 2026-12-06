@@ -293,7 +293,7 @@ func (im *IPTablesManager) delAll(ipt, table, chain string, spec []string) bool 
 	for {
 		out, err := run(append([]string{ipt, "-w", "-t", table, "-D", chain}, spec...)...)
 		if err != nil {
-			return !dscpTransient(out, err)
+			return iptReportsAbsent(out, err) || strings.Contains(iptErrText(out, err), "does a matching rule exist")
 		}
 	}
 }
