@@ -75,7 +75,7 @@ A pin answers a name with fixed addresses, with no hosts file to edit on every d
 - The pins are the whole address answer: a name pinned to IPv4 addresses only gets no IPv6 addresses.
 - The resolver's answers for a pinned name lose the name's alias (CNAME) and keep the records of the type asked under that name, so that a resolver on the network does not keep the alias and follow it past the pins.
 - An alias of a pinned name gets the pinned addresses as well when the set also targets the alias, so a resolver on the network that asks for the alias directly still gets the pins. In a set with `instagram.com`, that covers `z-p42-instagram.c10r.instagram.com`, an alias of `www.instagram.com`.
-- To find the aliases, b4 looks up the pinned names itself: through the set's resolvers, and over plain DNS through public resolvers such as 8.8.8.8. A name pinned only in sets whose **Resolvers** are all DoH goes over DoH alone ([details](internals/dns.md#pin-aliases)).
+- To find the aliases, b4 looks up the pinned names itself: through the set's resolvers, and over DoH through public resolvers such as 8.8.8.8. A name pinned only in sets whose **Resolvers** are all DoH goes to those resolvers alone ([details](internals/dns.md#pin-aliases)).
 - In a set without routing, b4 leaves out pinned addresses that do not answer on TCP port 443, checked at start, on save and at the **Retest interval (seconds)** of [IP Block Detection](settings/core.md#ip-block-detection). When none answers, the pins are used anyway.
 
 ## The IPv4 fallback
