@@ -45,8 +45,9 @@ type pinAliasMiss struct {
 }
 
 type pinAliasLookup struct {
-	txid uint16
-	name string
+	txid   uint16
+	name   string
+	server string
 }
 
 type pinAliases struct {
@@ -133,13 +134,14 @@ func (a *pinAliases) noteName(name string) {
 	}
 }
 
-func (a *pinAliases) ownLookup(txid uint16, name string) bool {
+func (a *pinAliases) ownLookup(txid uint16, name string, server net.IP, port uint16) bool {
 	if a == nil || a.inflight.Load() == 0 {
 		return false
 	}
+	lookup := pinAliasLookup{txid, strings.ToLower(name), pinAliasServerKey(dns.Server{UDP: server, Port: int(port)})}
 	a.flightMu.Lock()
 	defer a.flightMu.Unlock()
-	return a.flight[pinAliasLookup{txid, strings.ToLower(name)}] > 0
+	return a.flight[lookup] > 0
 }
 
 func (a *pinAliases) begin(lookup pinAliasLookup) func() {
@@ -255,7 +257,7 @@ func (a *pinAliases) runRound(round *pinAliasRound) {
 					continue
 				}
 				txid := uint16(rand.Uint32())
-				done := a.begin(pinAliasLookup{txid, name})
+				done := a.begin(pinAliasLookup{txid, name, key})
 				resp, err := a.exchange(a.ctx, srv, dns.BuildQuery(name, txid, dnsTypeA))
 				done()
 				if err != nil {

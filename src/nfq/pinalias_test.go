@@ -479,11 +479,80 @@ func TestTheLearnersOwnReplyReachesItUnchanged(t *testing.T) {
 		t.Fatal("control: a reply for a pinned name that b4 did not ask for must lose its alias")
 	}
 
-	done := w.pinAliases.begin(pinAliasLookup{0x5150, "www.instagram.com"})
+	done := w.pinAliases.begin(pinAliasLookup{0x5150, "www.instagram.com", pinAliasServerKey(dns.Server{UDP: net.ParseIP(rigOutside)})})
 	defer done()
 	q = newFakeModQueue()
 	handleReply(t, w, &verdictCtx{id: 2, q: q}, masqueradedReply(payload))
 	passedUnchanged(t, q.now(t), "where no connmark keeps b4's own lookups out of the queue, stripping the alias from the learner's reply leaves it nothing to learn")
+}
+
+func TestAReplyFromAnotherResolverWithTheLearnersIDLosesItsAlias(t *testing.T) {
+	const setResolver, otherResolver = "203.0.113.53", "198.51.100.53"
+	set := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})
+	set.Targets.SNIDomains = []string{"instagram.com"}
+	set.Targets.DomainsToMatch = []string{"instagram.com"}
+	set.DNS.Enabled = true
+	set.DNS.TargetDNS = setResolver
+	cfg := config.NewConfig()
+	cfg.Sets = []*config.SetConfig{set}
+	w := passiveDNSWorker(t, &cfg)
+
+	type lookup struct {
+		srv  dns.Server
+		txid uint16
+	}
+	started := make(chan lookup, 16)
+	w.pinAliases = newPinAliases(func(ctx context.Context, srv dns.Server, query []byte) ([]byte, error) {
+		started <- lookup{srv, binary.BigEndian.Uint16(query[0:2])}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	t.Cleanup(w.pinAliases.stop)
+	w.pinAliases.check(&cfg)
+
+	var plain, doh lookup
+	busy := map[uint16]bool{}
+	for range pinAliasParallel {
+		select {
+		case l := <-started:
+			busy[l.txid] = true
+			if l.srv.UDP != nil {
+				plain = l
+			} else if doh.srv.DoHURL == "" {
+				doh = l
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("the learner's lookups never started")
+		}
+	}
+	if plain.srv.UDP == nil || doh.srv.DoHURL == "" {
+		t.Fatalf("in flight: plain %+v, DoH %+v, want a plain lookup at the set's resolver and a DoH lookup at a public one", plain.srv, doh.srv)
+	}
+	idle := plain.txid + 1
+	for busy[idle] {
+		idle++
+	}
+
+	id := uint32(0)
+	feed := func(txid uint16, src string) modVerdict {
+		t.Helper()
+		id++
+		q := newFakeModQueue()
+		payload := aliasReply(t, dns.BuildQuery("www.instagram.com", txid, dnsTypeA), 3571, metaAlias)
+		handleReply(t, w, &verdictCtx{id: id, q: q}, replyRaw(payload, src, rigWAN, 40000))
+		return q.now(t)
+	}
+	strips := func(what string, txid uint16, src string) {
+		t.Helper()
+		if v := feed(txid, src); v.packet == nil || len(dns.AliasChain(v.packet[28:], "www.instagram.com")) != 0 {
+			t.Errorf("%s: the reply kept its alias, want the learner to claim only the reply its own lookup gets", what)
+		}
+	}
+
+	strips("control, an id no lookup holds", idle, setResolver)
+	strips("another resolver, same id and name as the lookup at the set's resolver", plain.txid, otherResolver)
+	strips("plain DNS from a public resolver the learner asks over DoH, same id and name", doh.txid, serverAddress(doh.srv).String())
+	passedUnchanged(t, feed(plain.txid, setResolver), "where no connmark keeps b4's own lookups out of the queue, the learner's reply from the set's resolver must keep its alias")
 }
 
 func TestPoolWorkersShareThePinAliasLearner(t *testing.T) {
