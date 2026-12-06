@@ -175,6 +175,18 @@ A URL that names its server by IP address needs no lookup. A pin for the host na
 - In a set without routing, b4 connects to every pin on TCP port 443 when it starts, when a set is saved and at the **Retest interval (seconds)** of IP block detection, and leaves out of the answer the addresses that do not answer. The pins of a set with routing are not checked, since the check connects straight from the router while the set's connections leave through its route.
 - When every pin of a family fails the check, the pins are answered anyway, so a pinned host that does not listen on port 443 keeps its pin. When every pin of the family is marked unreachable by the set's IP block detection or is [banned](../sets/tcp/general.md#banned-addresses), the query goes to the resolver instead. Otherwise a banned pin is left out of the answer.
 
+### Aliases of pinned names {#pin-aliases}
+
+A caching resolver on the network that once got a pinned name's alias asks for the alias directly while it keeps it, and that query names no pinned name. b4 learns the aliases of pinned names to answer such queries from the pins too.
+
+- b4 looks up the pinned names of the enabled sets, block sets excepted, and up to 16 subdomains of them that devices asked for recently. The lookups carry b4's own mark, so the pins do not answer them.
+- They go to the resolvers of those sets, and over plain DNS to the router's own resolvers with public addresses outside its networks and to 8.8.8.8, 1.1.1.1, 9.9.9.9, 94.140.14.14 and 77.88.8.8. A name pinned only in sets whose resolvers are all DoH, given by host name or at a public address, goes to those sets' resolvers alone.
+- A round runs at start, when a set is saved and at the **Retest interval (seconds)** of IP block detection. When no resolver gave a usable reply, another round follows within 30 seconds, up to 10 times in a row.
+- A server failure is not a usable reply. Neither is a reply without an alias from a resolver on the router's networks or at a private address, or from a DoH resolver while public resolvers are asked too: such a resolver may only pass on b4's own pinned answer.
+- Every name in the reply's CNAME chain becomes an alias of the name looked up for the CNAME's TTL, kept between 1 and 24 hours and never shorter than two retest intervals. b4 keeps up to 512 aliases with up to 64 names behind each, and a pinned name always joins.
+- A query for an alias is answered like a query for a pinned name, from the set's pins of every name behind the alias. The query has to match a set that pins one of those names, so the alias has to fall under the set's domains.
+- Another name whose answer runs through the same alias, such as `l.instagram.com` through `instagram.c10r.instagram.com`, keeps the alias's real address in its own answer. A resolver that then asks for the alias itself gets the pins.
+
 ### ECH keys {#ech-keys}
 
 **Remove ECH keys from DNS answers** acts on HTTPS and SVCB answers: forwarded ones, answers from the set's own resolvers and DNS over TCP.
