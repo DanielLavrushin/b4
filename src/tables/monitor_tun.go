@@ -15,8 +15,9 @@ import (
 const tunMonitorFloor = 10 * time.Second
 
 type tunRuleParts struct {
-	masq bool
-	mss  bool
+	masq   bool
+	mss    bool
+	dnstcp bool
 }
 
 var (
@@ -71,6 +72,20 @@ func ClearTUNFirewall(cfg *config.Config) {
 	ClearMasqueradeOnly(cfg)
 	ClearMSSClampOnly(cfg)
 	ClearDSCPOnly(cfg)
+	clearTUNDNSTCP()
+}
+
+func ClearTUNFirewallAtStop(cfg *config.Config) {
+	if !cfg.System.Tables.SkipSetup {
+		ClearTUNFirewall(cfg)
+		RevertConntrackSysctls()
+		return
+	}
+	rulesMu.Lock()
+	defer rulesMu.Unlock()
+	tunFirewallClosed.Store(true)
+	IPTablesLockBudgetReset()
+	clearTUNDNSTCP()
 }
 
 func RulesRestores() (int64, time.Time) {
@@ -173,7 +188,8 @@ func (m *Monitor) checkTUNRules() bool {
 			m.tunLost.mss = true
 		}
 	}
-	return !m.tunLost.masq && !m.tunLost.mss
+	m.tunLost.dnstcp = tunDNSTCPLost(m.config())
+	return !m.tunLost.masq && !m.tunLost.mss && !m.tunLost.dnstcp
 }
 
 func RefreshTUNFirewall(cfg *config.Config) error {
@@ -220,6 +236,9 @@ func RefreshTUNFirewall(cfg *config.Config) error {
 			errs = append(errs, fmt.Errorf("DSCP stamp: %w", err))
 		}
 	}
+	if _, err := syncTUNDNSTCP(cfg, ""); err != nil {
+		errs = append(errs, fmt.Errorf("DNS over TCP redirect: %w", err))
+	}
 	return errors.Join(errs...)
 }
 
@@ -238,6 +257,9 @@ func restoreTUNRules(backend string, lost tunRuleParts) error {
 		if err := restoreMSSClamp(c, backend); err != nil {
 			errs = append(errs, err)
 		}
+	}
+	if lost.dnstcp {
+		errs = append(errs, restoreTUNDNSTCP())
 	}
 	return errors.Join(errs...)
 }

@@ -173,15 +173,14 @@ func TestNetnsDiscoveryCarrierCarriesOnlyRemoteProbesAndLeavesNothingBehind(t *t
 	})
 
 	for _, tc := range []struct {
-		name     string
-		capture  string
-		localAt  int
-		wantRule []int
+		name    string
+		capture string
+		localAt int
 	}{
-		{"ports, local at 0", "ports", 0, []int{carrierFlowPrio}},
-		{"default, local at 0", "default", 0, []int{carrierFlowPrio, carrierInjectedMainPrio, carrierInjectedUplinkPrio}},
-		{"ports, local at 200", "ports", 200, []int{carrierGuardPrio, carrierFlowPrio}},
-		{"default, local at 200", "default", 200, []int{carrierGuardPrio, carrierFlowPrio, carrierInjectedMainPrio, carrierInjectedUplinkPrio}},
+		{"ports, local at 0", "ports", 0},
+		{"default, local at 0", "default", 0},
+		{"ports, local at 200", "ports", 200},
+		{"default, local at 200", "default", 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			netnsMoveLocalRule(t, tc.localAt)
@@ -200,11 +199,37 @@ func TestNetnsDiscoveryCarrierCarriesOnlyRemoteProbesAndLeavesNothingBehind(t *t
 				}
 			})
 
-			rules := netnsIP(t, "rule", "show")
-			for _, prio := range tc.wantRule {
-				if !strings.Contains(rules, strconv.Itoa(prio)+":") {
-					t.Errorf("no carrier rule at priority %d:\n%s", prio, rules)
+			var want []carrierRule
+			if tc.localAt == 200 {
+				want = append(want, carrierRule{prio: 79, mark: 0x8001, lookup: "local"})
+				if tc.capture == "default" {
+					want = append(want, carrierRule{prio: 79, mark: 0x8002, lookup: "local"})
 				}
+			}
+			want = append(want,
+				carrierRule{prio: 80, mark: 0x8001, lookup: "main", suppress: true},
+				carrierRule{prio: 81, mark: 0x8001, lookup: strconv.Itoa(c.table)},
+			)
+			if tc.capture == "default" {
+				want = append(want,
+					carrierRule{prio: 82, mark: 0x8002, lookup: "main", suppress: true},
+					carrierRule{prio: 83, mark: 0x8002, lookup: "97"},
+				)
+			}
+			rules := netnsIP(t, "rule", "show")
+			for _, r := range want {
+				if !r.presentIn(rules) {
+					t.Errorf("missing carrier rule %q:\n%s", strings.Join(r.args("add"), " "), rules)
+				}
+			}
+			ours := 0
+			for _, line := range strings.Split(rules, "\n") {
+				if prio, ok := rulePriority(line); ok && prio >= 79 && prio <= 83 {
+					ours++
+				}
+			}
+			if ours != len(want) {
+				t.Errorf("want exactly %d carrier rules at priorities 79-83, got %d:\n%s", len(want), ours, rules)
 			}
 			if addrs := strings.TrimSpace(netnsIP(t, "-o", "addr", "show", "dev", c.name)); addrs != "" {
 				t.Errorf("the carrier device must have no address, got %s", addrs)
@@ -244,7 +269,7 @@ func TestNetnsDiscoveryCarrierCarriesOnlyRemoteProbesAndLeavesNothingBehind(t *t
 				t.Errorf("an intact carrier reported a loss: %v", lost)
 			}
 			for _, line := range strings.Split(netnsIP(t, "rule", "show"), "\n") {
-				if prio, ok := rulePriority(line); ok && isCarrierPriority(prio) {
+				if prio, ok := rulePriority(line); ok && prio >= 79 && prio <= 83 {
 					t.Errorf("rule left after Stop: %s", line)
 				}
 			}
@@ -253,6 +278,96 @@ func TestNetnsDiscoveryCarrierCarriesOnlyRemoteProbesAndLeavesNothingBehind(t *t
 			}
 			if carrierNetnsLinkExists(c.name) {
 				t.Errorf("%s is left after Stop", c.name)
+			}
+		})
+	}
+}
+
+func carrierNetnsSource(t *testing.T, dst [4]byte, mark int) string {
+	t.Helper()
+	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_DGRAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fd)
+	if err := syscall.SetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_MARK, mark); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Connect(fd, &syscall.SockaddrInet4{Port: 53, Addr: dst}); err != nil {
+		t.Fatalf("connect %s: %v", net.IP(dst[:]), err)
+	}
+	sa, err := syscall.Getsockname(fd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = syscall.Write(fd, []byte("probe"))
+	return net.IP(sa.(*syscall.SockaddrInet4).Addr[:]).String()
+}
+
+func TestNetnsDiscoveryCarrierLeavesOwnNetworksAndVPNRoutesToMain(t *testing.T) {
+	tunNetnsRequire(t)
+	netnsIP(t, "link", "set", "lo", "up")
+	netnsDummy(t, "b4dclan0", "192.168.1.1/24")
+	netnsDummy(t, "b4dcwan0", "203.0.113.2/24")
+	netnsDummy(t, "b4dcvpn0", "10.8.0.2/24")
+	netnsDummy(t, "b4dccap0", "")
+	netnsIP(t, "route", "add", "1.2.3.0/24", "dev", "b4dcvpn0")
+	netnsIP(t, "route", "add", "default", "via", "203.0.113.1", "dev", "b4dcwan0", "table", "97")
+	t.Cleanup(func() { exec.Command("ip", "route", "flush", "table", "97").Run() })
+
+	for _, tc := range []struct {
+		capture string
+		localAt int
+	}{
+		{"ports", 0},
+		{"default", 0},
+		{"ports", 200},
+		{"default", 200},
+	} {
+		t.Run(tc.capture+", local at "+strconv.Itoa(tc.localAt), func(t *testing.T) {
+			netnsMoveLocalRule(t, tc.localAt)
+			if tc.capture == "default" {
+				netnsIP(t, "route", "replace", "default", "dev", "b4dccap0")
+			} else {
+				netnsIP(t, "route", "replace", "default", "via", "203.0.113.1", "dev", "b4dcwan0")
+			}
+			t.Cleanup(func() { exec.Command("ip", "route", "del", "default").Run() })
+			e := carrierEngine(tc.capture, "203.0.113.2")
+			e.routes.outIface = "b4dcwan0"
+			lane := &carrierNetnsLane{}
+			c, err := e.startDiscoveryCarrier(DiscoveryCarrierRequest{FlowMark: 0x8001, InjectedMark: 0x8002, Lost: func(error) {}}, lane)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(c.Stop)
+
+			for _, p := range []struct {
+				dst  [4]byte
+				src  string
+				what string
+			}{
+				{[4]byte{192, 168, 1, 53}, "192.168.1.1", "a DNS server on the LAN"},
+				{[4]byte{1, 2, 3, 4}, "10.8.0.2", "an address main routes through a VPN"},
+				{[4]byte{8, 8, 8, 8}, "203.0.113.2", "a public address, through the carrier"},
+				{[4]byte{192, 168, 1, 1}, "192.168.1.1", "the router's own address"},
+			} {
+				if got := carrierNetnsSource(t, p.dst, 0x8001); got != p.src {
+					t.Errorf("a flow-marked packet to %s (%s) leaves with source %s, want %s", net.IP(p.dst[:]), p.what, got, p.src)
+				}
+			}
+			if got := netnsRouteGet("192.168.1.1", "mark", "0x8001"); !strings.HasPrefix(got, "local ") {
+				t.Errorf("a flow-marked packet to the router's own address must stay on the router, got %q", got)
+			}
+			deadline := time.Now().Add(2 * time.Second)
+			for len(lane.packets()) < 1 && time.Now().Before(deadline) {
+				time.Sleep(10 * time.Millisecond)
+			}
+			time.Sleep(100 * time.Millisecond)
+			if got := lane.packets(); len(got) != 1 || got[0].dst != "8.8.8.8" {
+				t.Errorf("only the probe to the public address may enter the carrier, got %+v", got)
+			}
+			if err := c.check(); err != nil {
+				t.Errorf("the reconcile check fails on the real rules: %v", err)
 			}
 		})
 	}

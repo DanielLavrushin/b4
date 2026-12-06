@@ -71,6 +71,16 @@ func TestRoutingIncludesRouterTraffic(t *testing.T) {
 		}
 	})
 
+	t.Run("auto leaves the router out while the interface is missing, kill switch or not", func(t *testing.T) {
+		for _, killSwitch := range []bool{false, true} {
+			set := routedSet("b4-not-there0")
+			set.Routing.KillSwitch = killSwitch
+			if set.RoutingIncludesRouterTraffic() {
+				t.Errorf("kill switch %v: an interface that does not exist yet may be a VPN client's, which has to reach its server from the router before the interface appears, and may turn out to be a userspace tunnel; the router's own traffic waits for the interface, and Route it too is the choice that holds it from the start", killSwitch)
+			}
+		}
+	})
+
 	t.Run("include overrides the tunnel detection", func(t *testing.T) {
 		set := routedSet("xray0")
 		set.Routing.RouterTraffic = RouterTrafficInclude

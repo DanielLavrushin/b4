@@ -12,16 +12,23 @@ func resolvePinned(t *testing.T, mark uint32, table int) (uint32, int) {
 	origAuto := routeIfaceAuto
 	origForeign := routeTableForeignRoutes
 	origRun := run
+	proxyTableMu.Lock()
+	chosen, resolved := proxyTableChosen, proxyTableResolved
+	proxyTableMu.Unlock()
 	t.Cleanup(func() {
 		routeRuleCache = origCache
 		routeIfaceAuto = origAuto
 		routeTableForeignRoutes = origForeign
 		run = origRun
+		proxyTableMu.Lock()
+		proxyTableChosen, proxyTableResolved = chosen, resolved
+		proxyTableMu.Unlock()
 	})
 	routeRuleCache = make(map[string]routeState)
 	routeIfaceAuto = make(map[string]routeState)
 	routeTableForeignRoutes = func(int, string) bool { return false }
 	run = func(...string) (string, error) { return "", nil }
+	proxyTableForget()
 	stubRtTableNames(t, map[int]string{})
 
 	cfg := config.NewConfig()
@@ -51,5 +58,30 @@ func TestPinnedOrdinaryTableIsKept(t *testing.T) {
 		if mark != 0x10 || table != pinned {
 			t.Errorf("pinned 0x10/%d resolved to 0x%x/%d, want it kept", pinned, mark, table)
 		}
+	}
+}
+
+func TestPinnedTableIsKeptAfterAProxySetChoseTheProxyTable(t *testing.T) {
+	proxyTableMu.Lock()
+	chosen, resolved := proxyTableChosen, proxyTableResolved
+	proxyTableMu.Unlock()
+	pick := routePickProxyTable
+	t.Cleanup(func() {
+		routePickProxyTable = pick
+		proxyTableMu.Lock()
+		proxyTableChosen, proxyTableResolved = chosen, resolved
+		proxyTableMu.Unlock()
+	})
+	routePickProxyTable = func(map[int]bool) int { return proxyLocalDeliveryTable }
+	proxyTableForget()
+
+	cfg := config.NewConfig()
+	buildRouteState(&cfg, quicTestSet(true, false))
+	if got := proxyTableIfChosen(); got != proxyLocalDeliveryTable {
+		t.Fatalf("a proxy set's buildRouteState left the proxy table at %d, want %d", got, proxyLocalDeliveryTable)
+	}
+
+	if mark, table := resolvePinned(t, 0x10, proxyLocalDeliveryTable); mark != 0x10 || table != proxyLocalDeliveryTable {
+		t.Errorf("after a proxy set chose table %d, pinned 0x10/%d resolved to 0x%x/%d, want it kept", proxyLocalDeliveryTable, proxyLocalDeliveryTable, mark, table)
 	}
 }

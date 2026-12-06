@@ -61,7 +61,7 @@ Discovery goes by the engine b4 is running now. A new choice under **Settings > 
 
 A run for a set ends with one verdict for the whole set, above **Results per address**. The set's own strategy is tested first, as **Current strategy of the set**, and a strategy is confirmed on all addresses together.
 
-For a set with its own [DSCP value](./sets/routing.md#dscp), the probes carry that value, as the set's traffic does, and take the set's route through the router in front of b4. The progress and the results show **DSCP &lt;value&gt;, as the set's traffic**. Under the [TUN engine](#tun), such a run does not start. The probes of any other run carry the **Set DSCP** value from [Settings > Core > Firewall](./settings/core.md#dscp) while that option is on, and no value while it is off. With the NFQUEUE engine this includes probes to the addresses of such a set; under TUN those probes carry the set's own value.
+For a set with its own [DSCP value](./sets/routing.md#dscp), the probes carry that value, as the set's traffic does, and take the set's route through the router in front of b4. The progress and the results show **DSCP &lt;value&gt;, as the set's traffic**. Under the [TUN engine](#tun), such a run does not start. The probes of any other run carry the **Set DSCP** value from [Settings > Core > Firewall](./settings/core.md#dscp) while that option is on, and no value while it is off. This includes probes to the addresses of such a set.
 
 | Verdict | Meaning and what the card offers |
 | --- | --- |

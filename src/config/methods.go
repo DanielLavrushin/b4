@@ -487,10 +487,14 @@ func (c *Config) IPFamilyEnabled(v6 bool) bool {
 }
 
 func (c *Config) HandledNetwork() string {
+	v4, v6 := c.IPFamilyEnabled(false), c.IPFamilyEnabled(true)
+	if bits := capturedFamilies.Load(); bits&capturedKnown != 0 {
+		v4, v6 = v4 && bits&capturedIPv4 != 0, v6 && bits&capturedIPv6 != 0
+	}
 	switch {
-	case RunningEngineTUN() || !c.IPFamilyEnabled(true):
+	case RunningEngineTUN() || !v6:
 		return "tcp4"
-	case !c.IPFamilyEnabled(false):
+	case !v4:
 		return "tcp6"
 	}
 	return ""

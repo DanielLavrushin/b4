@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/engine"
 	"github.com/daniellavrushin/b4/log"
 )
 
@@ -21,6 +22,8 @@ type discoveryBackend interface {
 	takesSetValues(cfg *config.Config, v6 bool) (bool, error)
 	apply(flowMark uint, injectedMark uint, queueStart int, threads int, stamp *discoveryStamp) error
 	clear(flowMark uint, injectedMark uint)
+	applyStamp(stamp *discoveryStamp, marks ...uint) error
+	clearStamp() error
 }
 
 type discoveryStamp struct {
@@ -276,11 +279,35 @@ func WatchCarrierDiscoveryDSCP(cfg *config.Config, lost func(error)) (*config.DS
 	if err := discoveryCheckDSCP(nil); err != nil {
 		return nil, nil, err
 	}
-	s := &discoverySteering{cfg: cfg, path: discoveryPathFor(cfg, nil), lost: lost}
+	var be discoveryBackend
+	var stamp *discoveryStamp
+	if st := dscpApplied.Load(); st != nil {
+		if be = discoveryBackendFor(st.backend); be == nil {
+			return nil, nil, fmt.Errorf("no discovery firewall backend available")
+		}
+		var err error
+		if stamp, err = discoveryStampFor(cfg, nil, be); err != nil {
+			return nil, nil, err
+		}
+		flow, injected := cfg.DiscoveryFlowMark(), cfg.DiscoveryInjectedMark()
+		if err := be.applyStamp(stamp, flow, injected, injected|engine.ReinjectMarkBit); err != nil {
+			_ = be.clearStamp()
+			return nil, nil, err
+		}
+	}
+	s := &discoverySteering{cfg: cfg, path: discoveryPathFor(cfg, stamp), lost: lost}
 	discoveryRun.Store(s)
 	path := *s.path
 	path.Interfaces = slices.Clone(s.path.Interfaces)
-	return &path, func() { discoveryRun.CompareAndSwap(s, nil) }, nil
+	return &path, func() {
+		rulesMu.Lock()
+		defer rulesMu.Unlock()
+		if discoveryRun.CompareAndSwap(s, nil) && stamp != nil {
+			if err := be.clearStamp(); err != nil {
+				log.Warnf("Discovery: %v", err)
+			}
+		}
+	}, nil
 }
 
 func ActiveDiscoveryDSCP() (*config.DSCPProbe, *config.DSCPPath) {

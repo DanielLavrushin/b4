@@ -134,8 +134,13 @@ func (a *attributionLog) SetQueueDirectionExact(v4, _ bool) {
 	a.exact = append(a.exact, v4)
 }
 
+func resetCaptureScope() {
+	(&Engine{routes: &routeManager{}}).configureWorkers(&attributionLog{})
+}
+
 func TestTheWorkersFollowTheCaptureScope(t *testing.T) {
 	const uplink = "94.189.76.227"
+	t.Cleanup(resetCaptureScope)
 	for _, c := range []struct {
 		name       string
 		skipTables bool

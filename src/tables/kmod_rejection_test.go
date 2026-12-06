@@ -79,7 +79,7 @@ func TestDSCPRejectionIsPrintedOnce(t *testing.T) {
 		f := newFakeMangle(backendIPTables)
 		f.rejectDSCP[backendIPTables] = true
 		installFakeMangle(t, f)
-		err := discoveryIptStamp(backendIPTables, "0x8001/0xffffffff", "0x8002/0xffffffff", &discoveryStamp{value: 25, v4: true, v6: true})
+		err := discoveryIptStamp(backendIPTables, &discoveryStamp{value: 25, v4: true, v6: true}, "0x8001/0xffffffff", "0x8002/0xffffffff")
 		if err == nil {
 			t.Fatal("a rejected DSCP target must be reported")
 		}

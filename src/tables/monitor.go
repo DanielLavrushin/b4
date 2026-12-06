@@ -104,7 +104,7 @@ func (m *Monitor) Start() {
 	m.wg.Add(1)
 	go m.monitorLoop()
 	if m.tun {
-		log.Infof("Started tables monitor for TUN mode: masquerade, MSS clamp, DSCP stamp and routing rules (backend: %s, interval: %v)", m.backend, m.interval)
+		log.Infof("Started tables monitor for TUN mode: masquerade, MSS clamp, DSCP stamp, DNS over TCP redirect and routing rules (backend: %s, interval: %v)", m.backend, m.interval)
 	} else {
 		log.Infof("Started tables monitor (backend: %s, interval: %v)", m.backend, m.interval)
 	}
@@ -223,6 +223,13 @@ func (m *Monitor) reconcileRouting(restored bool) bool {
 	if routeLocalGuardListsMoved() {
 		log.Infof("Routing: this router's addresses changed while the address-type match is unavailable, so the sets that list those addresses are out of date; rebuilding the routing rules")
 		routingForceResync(cfg)
+		m.snapshotRoutingIfaces(cfg)
+		routePhaseMu.Unlock()
+		return true
+	}
+	if routeTunnelPortsToRebuild() {
+		log.Infof("Routing: a link that a set routes into now reads as WireGuard or AmneziaWG, or has another listen port, and the set's rules were not built for that; rebuilding them")
+		routingSyncConfig(cfg)
 		m.snapshotRoutingIfaces(cfg)
 		routePhaseMu.Unlock()
 		return true
@@ -605,7 +612,9 @@ func (m *Monitor) ensureRulesLocked(requested bool) (*config.Config, bool) {
 	if m.checkRules(cfg) {
 		m.pendingApply = nil
 		m.recheckOwnPacketsShield()
-		if !m.tun && m.firewallBackend() == backendNFTables {
+		if m.tun {
+			reconcileTUNDNSTCP(cfg, m.backend)
+		} else if m.firewallBackend() == backendNFTables {
 			NewNFTablesManager(cfg).retryFailedDNSTCP()
 		}
 		return cfg, false
@@ -624,6 +633,9 @@ func (m *Monitor) ensureRulesLocked(requested bool) (*config.Config, bool) {
 		log.Infof("Tables rules missing after a firewall rewrite, restoring...")
 	} else {
 		log.Warnf("Tables rules missing, restoring...")
+	}
+	if m.tun && !cfg.System.Tables.SkipSetup && !tunFirewallClosed.Load() {
+		retryTUNDNSTCPStale()
 	}
 	if err := m.restoreRules(cfg); err != nil {
 		log.Errorf("Failed to restore tables rules: %v", err)
@@ -670,7 +682,11 @@ func (m *Monitor) ForceRestore() error {
 	log.Infof("Manual rule restoration triggered")
 	rulesMu.Lock()
 	defer rulesMu.Unlock()
-	m.tunLost = tunRuleParts{masq: true, mss: true}
+	m.tunLost = tunRuleParts{masq: true, mss: true, dnstcp: true}
+	if m.tun {
+		nftDNSTCPFails(false).Store(0)
+		nftDNSTCPFails(true).Store(0)
+	}
 	err := m.restoreRules(m.config())
 	if m.tun {
 		reapplyDSCPLocked()

@@ -57,16 +57,25 @@ func onlyIPv6Names(t *testing.T) {
 
 func TestBothArmsOfTheProbeStayInTheFamilyB4Handles(t *testing.T) {
 	onlyIPv6Names(t)
-	t.Cleanup(func() { config.SetRunningEngineTUN(false) })
+	t.Cleanup(func() {
+		config.SetRunningEngineTUN(false)
+		config.ClearCapturedFamilies()
+	})
 	for _, tc := range []struct {
-		name string
-		ipv6 bool
-		tun  bool
+		name          string
+		ipv6          bool
+		tun           bool
+		ipv4RulesOnly bool
 	}{
-		{"IPv6 support off", false, false},
-		{"TUN with IPv6 support on", true, true},
+		{"IPv6 support off", false, false, false},
+		{"TUN with IPv6 support on", true, true, false},
+		{"IPv6 support on but no IPv6 rules", true, false, true},
 	} {
 		config.SetRunningEngineTUN(tc.tun)
+		config.ClearCapturedFamilies()
+		if tc.ipv4RulesOnly {
+			config.SetCapturedFamilies(true, false)
+		}
 		cfg := config.NewConfig()
 		cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled = true, tc.ipv6
 

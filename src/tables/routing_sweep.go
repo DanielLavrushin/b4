@@ -21,6 +21,7 @@ func routeSweepOwnRules() {
 		}
 		rulesSeen := make(map[string]struct{})
 		tablesSeen := make(map[string]struct{})
+		var routerRules []string
 		lines := strings.Split(out, "\n")
 		targets := make(map[string][]string)
 		for _, line := range lines {
@@ -51,6 +52,10 @@ func routeSweepOwnRules() {
 				continue
 			}
 			prio, _ := routeRulePriority(line)
+			if prio == routeRouterRulePriority {
+				routerRules = append(routerRules, line)
+				continue
+			}
 			proxy := prio == proxyRulePriority
 			if !proxy {
 				table = strconv.Itoa(prio - routePolicyRuleBase)
@@ -68,6 +73,11 @@ func routeSweepOwnRules() {
 				rulesSeen[rule] = struct{}{}
 				routeDelRuleLoop(ipv6, mark, table)
 			}
+		}
+		for _, line := range routerRules {
+			del := append(append([]string{"ip"}, fam...), "rule", "del", "fwmark", routeRuleField(line, "fwmark"),
+				"iif", "lo", "lookup", routeRuleField(line, "lookup"), "priority", strconv.Itoa(routeRouterRulePriority))
+			_, _ = run(del...)
 		}
 	}
 }

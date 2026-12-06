@@ -37,9 +37,9 @@ With a tunnel as the output interface, the set's TCP connections end with `[rout
 
 ## Kill switch and the router's own traffic
 
-Without the **Kill switch**, the set's traffic leaves through the normal uplink with the router's real address while the VPN is down. With it, that traffic is dropped until the interface returns.
+Without the **Kill switch**, the set's traffic leaves through the normal uplink with the router's real address while the VPN is down. With it, that traffic is dropped until the interface returns, and also before the VPN interface first appears after b4 starts.
 
-**Router's own traffic** decides whether connections the router opens itself follow the set. **Automatic** is the usual choice. A setup with Xray, sing-box or another proxy reading a TUN device is covered in [Using b4 with Xray or XrayUI](./xray.md).
+**Router's own traffic** decides whether connections the router opens itself follow the set. **Automatic** is the usual choice. Before the VPN interface first appears, it leaves the router's own connections on the normal route, so a VPN client on the router can reach its server. A setup with Xray, sing-box or another proxy reading a TUN device is covered in [Using b4 with Xray or XrayUI](./xray.md).
 
 ## Sites through a VPN on another device {#another-device}
 
@@ -58,6 +58,7 @@ b4 ignores a gateway outside the network of the output interface, and the log sa
 
 - **The set routes nothing.** Routing matches destination addresses, and the tab warns when the set has no domain, IP or ASN target. Source devices alone select no traffic.
 - **The output interface is marked unavailable.** The VPN is down, or its interface has another name now. Routing resumes when the interface is back.
+- **The set's sites do not open through a second uplink.** With **Gateway (optional)** empty on an Ethernet or VLAN uplink, b4 looks for the uplink's gateway in the router's routing tables. When it finds none, the log has a warning that names the set. **Gateway (optional)** then needs the address of the uplink's router.
 - **A device uses encrypted DNS.** b4 does not see that device's DNS answers, and the first connection to a new address can take the normal route. Turning off secure DNS in the browser, or Private DNS on Android, fixes it. See [DNS](../dns.md#what-b4-intercepts).
 - **Another service routes the traffic first.** VPN and proxy tools add their own `ip rule` entries, and a rule with a lower priority takes the packets before b4's. See [Using b4 with Xray or XrayUI](./xray.md).
 - **The Routing Sets row shows an error.** The firewall rejected the rules. [When the rules cannot be installed](../internals/routing.md#install-failures) lists the causes.

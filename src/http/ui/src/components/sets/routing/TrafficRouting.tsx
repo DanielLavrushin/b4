@@ -263,9 +263,12 @@ export const TrafficRouting = ({
     ),
     egressUnusable && (
       <B4FieldMessage key="unavailable">
-        {t("sets.routing.unavailableWarning", {
-          iface: routing.egress_interface,
-        })}
+        {t(
+          routing.kill_switch
+            ? "sets.routing.unavailableKillSwitch"
+            : "sets.routing.unavailableWarning",
+          { iface: routing.egress_interface },
+        )}
       </B4FieldMessage>
     ),
     strategyHandedOff && (
