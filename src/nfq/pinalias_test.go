@@ -692,3 +692,96 @@ func TestPinAliasesAskTheNamesAfterANameEveryResolverDrops(t *testing.T) {
 	learnAliases(t, a, cfg, "")
 	learnAliases(t, a, cfg, "b-edge.cdn.example.net")
 }
+
+func TestPinAliasesKeepAFailureAtOneResolverWhenAnotherAnswersTheName(t *testing.T) {
+	hostLooksUpAt(t)
+	doh := pinnedSet(map[string][]string{"b.example.com": {"192.0.2.2"}})
+	doh.DNS.Enabled = true
+	doh.DNS.DoHURL = "https://dns.quad9.net/dns-query"
+	plain := pinnedSet(map[string][]string{"a1.example.com": {"192.0.2.1"}, "a2.example.com": {"192.0.2.1"}})
+	plain.Id = "plain"
+	a := newPinAliases(func(_ context.Context, srv dns.Server, q []byte) ([]byte, error) {
+		name, _ := dns.ParseQueryDomain(q)
+		if srv.DoHURL != "" && name != "b.example.com" {
+			return nil, errors.New("i/o timeout")
+		}
+		return aliasReply(t, q, 3600, name+"-edge.cdn.example.net"), nil
+	})
+	defer a.stop()
+	cfg := &config.Config{Sets: []*config.SetConfig{doh, plain}}
+	learnAliases(t, a, cfg, "")
+	learnAliases(t, a, cfg, "")
+	learnAliases(t, a, cfg, "b.example.com-edge.cdn.example.net")
+}
+
+func TestPinAliasesOrderARoundQueuedDuringAnotherByThatRoundsFailures(t *testing.T) {
+	hostLooksUpAt(t)
+	set := pinnedSet(map[string][]string{"a.example.com": {"192.0.2.1"}, "b.example.com": {"192.0.2.2"}})
+	set.DNS.Enabled = true
+	set.DNS.DoHURL = "https://dns.quad9.net/dns-query"
+	cfg := &config.Config{Sets: []*config.SetConfig{set}}
+	asked := make(chan string, 8)
+	release := make(chan struct{})
+	a := newPinAliases(func(ctx context.Context, _ dns.Server, q []byte) ([]byte, error) {
+		name, _ := dns.ParseQueryDomain(q)
+		asked <- name
+		if name == "a.example.com" {
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+			return nil, errors.New("i/o timeout")
+		}
+		return aliasReply(t, q, 3600, "b-edge.cdn.example.net"), nil
+	})
+	defer a.stop()
+
+	a.check(cfg)
+	<-asked
+	a.check(cfg)
+	close(release)
+	if !waitFor(t, func() bool { return a.due(0) }) {
+		t.Fatal("the rounds never finished")
+	}
+	if len(a.pinsFor("b-edge.cdn.example.net")) == 0 {
+		t.Fatal("a round queued while another ran asked first the name that round had just seen fail, so b.example.com was asked in neither")
+	}
+}
+
+func TestPinAliasesRetryANameOneResolverLostOnceBeforeTheNamesThatKeepFailing(t *testing.T) {
+	hostLooksUpAt(t)
+	pins := map[string][]string{"key.example.com": {"192.0.2.1"}}
+	for _, name := range []string{"s1.example.com", "s2.example.com", "s3.example.com"} {
+		pins[name] = []string{"192.0.2.2"}
+	}
+	var mu sync.Mutex
+	round, lost := 0, ""
+	answered := map[int][]string{}
+	a := newPinAliases(func(_ context.Context, srv dns.Server, q []byte) ([]byte, error) {
+		if name, _ := dns.ParseQueryDomain(q); name != "key.example.com" {
+			return nil, errors.New("i/o timeout")
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if round == 8 && lost == "" {
+			lost = pinAliasServerKey(srv)
+			return nil, errors.New("i/o timeout")
+		}
+		answered[round] = append(answered[round], pinAliasServerKey(srv))
+		return aliasReply(t, q, 3600, "key-edge.cdn.example.net"), nil
+	})
+	defer a.stop()
+	cfg := &config.Config{Sets: []*config.SetConfig{pinnedSet(pins)}}
+	for r := 1; r <= 9; r++ {
+		mu.Lock()
+		round = r
+		mu.Unlock()
+		learnAliases(t, a, cfg, "")
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Contains(answered[9], lost) {
+		t.Fatalf("%s lost key.example.com once in round 8 and did not ask it again in round 9, behind the names that keep failing there", lost)
+	}
+}

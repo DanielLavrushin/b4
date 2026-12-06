@@ -3,7 +3,6 @@ package nfq
 import (
 	"cmp"
 	"context"
-	"maps"
 	"math/rand/v2"
 	"net"
 	"slices"
@@ -37,6 +36,12 @@ type pinAliasRound struct {
 	names   []string
 	servers []dns.Server
 	cfg     *config.Config
+	failed  map[string]pinAliasMiss
+}
+
+type pinAliasMiss struct {
+	count int
+	turn  int
 }
 
 type pinAliasLookup struct {
@@ -52,7 +57,7 @@ type pinAliases struct {
 	retest   time.Duration
 	lastRun  time.Time
 	misses   int
-	failed   map[string]int
+	failed   map[string]pinAliasMiss
 	turn     int
 	running  bool
 	queued   *pinAliasRound
@@ -74,7 +79,6 @@ func newPinAliases(exchange pinAliasExchange) *pinAliases {
 	return &pinAliases{
 		targets:  map[string]map[string]time.Time{},
 		flight:   map[pinAliasLookup]int{},
-		failed:   map[string]int{},
 		exchange: exchange,
 		ctx:      ctx,
 		cancel:   cancel,
@@ -190,7 +194,6 @@ func (a *pinAliases) check(cfg *config.Config) {
 			names = append(names, name)
 		}
 	}
-	slices.SortStableFunc(names, func(x, y string) int { return cmp.Compare(a.failed[x], a.failed[y]) })
 	round := &pinAliasRound{names: names, servers: servers, cfg: cfg}
 	if a.running {
 		a.queued = round
@@ -201,6 +204,7 @@ func (a *pinAliases) check(cfg *config.Config) {
 
 func (a *pinAliases) start(round *pinAliasRound) {
 	a.running = true
+	round.failed = a.failed
 	a.lastRun = time.Now()
 	a.wg.Add(1)
 	go func() {
@@ -213,7 +217,7 @@ func (a *pinAliases) runRound(round *pinAliasRound) {
 	names := round.names
 	chains := make([][]dns.Alias, len(names)*len(round.servers))
 	var answered atomic.Bool
-	got := make([]atomic.Int32, len(names))
+	got := make([]int8, len(chains))
 	own, _ := ownNetworks()
 	only := pinAliasOnly(round.cfg, own, names)
 	outside := slices.ContainsFunc(round.servers, func(srv dns.Server) bool { return srv.UDP != nil && outsideResolver(own, srv.UDP) })
@@ -229,11 +233,21 @@ func (a *pinAliases) runRound(round *pinAliasRound) {
 			defer wg.Done()
 			defer func() { <-sem }()
 			relay := srv.UDP == nil && outside || srv.UDP != nil && !outsideResolver(own, srv.UDP)
-			for n, name := range names {
+			key := pinAliasServerKey(srv)
+			order := make([]int, len(names))
+			for n := range order {
+				order[n] = n
+			}
+			slices.SortStableFunc(order, func(x, y int) int {
+				mx, my := round.failed[key+" "+names[x]], round.failed[key+" "+names[y]]
+				return cmp.Or(cmp.Compare(mx.count, my.count), cmp.Compare(mx.turn, my.turn))
+			})
+			for _, n := range order {
+				name := names[n]
 				if a.ctx.Err() != nil {
 					return
 				}
-				if allowed := only[name]; allowed != nil && !allowed[pinAliasServerKey(srv)] {
+				if allowed := only[name]; allowed != nil && !allowed[key] {
 					continue
 				}
 				txid := uint16(rand.Uint32())
@@ -241,10 +255,10 @@ func (a *pinAliases) runRound(round *pinAliasRound) {
 				resp, err := a.exchange(a.ctx, srv, dns.BuildQuery(name, txid, dnsTypeA))
 				done()
 				if err != nil {
-					got[n].CompareAndSwap(0, -1)
+					got[s*len(names)+n] = -1
 					return
 				}
-				got[n].Store(1)
+				got[s*len(names)+n] = 1
 				chain := dns.AliasChain(resp, name)
 				if rcode, ok := dns.ResponseRcode(resp); ok && rcode != dns.RcodeServFail && (!relay || len(chain) > 0) {
 					answered.Store(true)
@@ -267,15 +281,17 @@ func (a *pinAliases) runRound(round *pinAliasRound) {
 		a.lastRun = time.Time{}
 	}
 	a.turn++
-	for n, name := range names {
-		switch got[n].Load() {
-		case 1:
-			delete(a.failed, name)
-		case -1:
-			a.failed[name] = a.turn
+	failed := map[string]pinAliasMiss{}
+	for i, state := range got {
+		key := pinAliasServerKey(round.servers[i/len(names)]) + " " + names[i%len(names)]
+		switch miss, kept := a.failed[key]; {
+		case state == -1:
+			failed[key] = pinAliasMiss{count: miss.count + 1, turn: a.turn}
+		case state == 0 && kept:
+			failed[key] = miss
 		}
 	}
-	maps.DeleteFunc(a.failed, func(name string, _ int) bool { return !slices.Contains(names, name) })
+	a.failed = failed
 	now := time.Now()
 	for i, chain := range chains {
 		for _, alias := range chain {
