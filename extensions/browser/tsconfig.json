@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "noImplicitAny": true,
+    "types": ["chrome", "node"],
+    "paths": {
+      "@/*": ["./src/*"],
+      "@design": ["./node_modules/@b4/design/src/index.ts"],
+      "@design/tokens": ["./node_modules/@b4/design/src/tokens.ts"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
+}

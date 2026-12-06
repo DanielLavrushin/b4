@@ -1,0 +1,175 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  canReplace,
+  handlerOf,
+  pinsFor,
+  probeUrl,
+  setFor,
+  setRunUrls,
+  siteOutcomes,
+  StrategyGroup,
+  Suite,
+  toneOf,
+  VerdictStatus,
+} from "./discovery.ts";
+import { failingSites, newTab, record, SetDomainMatch } from "./hosts.ts";
+
+const suite = (over: Partial<Suite>): Suite => ({
+  id: "run",
+  status: "running",
+  total_checks: 10,
+  completed_checks: 3,
+  domains: [
+    { domain: "rr1.googlevideo.com", check_url: "https://rr1.googlevideo.com/" },
+    { domain: "cdn.example.org", check_url: "https://cdn.example.org/" },
+  ],
+  ...over,
+});
+
+void test("probeUrl probes the host of the site that failed most", () => {
+  const tab = newTab("https://www.youtube.com/");
+  record(tab, "https://a.googlevideo.com/x", "net::ERR_CONNECTION_RESET", 1);
+  for (let i = 0; i < 3; i++) record(tab, "https://rr3.googlevideo.com/x", "net::ERR_CONNECTION_RESET", 1);
+  const [group] = failingSites(tab);
+  assert.equal(probeUrl(group, tab, null), "https://rr3.googlevideo.com/");
+  assert.equal(probeUrl({ ...group, hosts: [] }, tab, null), "https://googlevideo.com/");
+  const handled: SetDomainMatch = {
+    domain: "rr3.googlevideo.com",
+    set_name: "yt",
+    set_id: "yt",
+    via: "manual",
+    relation: "exact",
+    entry: "rr3.googlevideo.com",
+    enabled: true,
+    handles: true,
+  };
+  assert.equal(probeUrl(group, tab, [handled]), "https://a.googlevideo.com/");
+});
+
+void test("siteOutcomes names each probed host by its site and waits for b4's outcome", () => {
+  const running = suite({
+    domain_discovery_results: {
+      "rr1.googlevideo.com": { best_preset: "tcp-frag", outcome: "found", unconfirmed: true },
+      "cdn.example.org": { outcome: "" },
+    },
+  });
+  assert.deepEqual(
+    siteOutcomes(running).map((o) => [o.site, o.outcome, o.preset, o.unconfirmed]),
+    [
+      ["googlevideo.com", "found", "tcp-frag", true],
+      ["example.org", "checking", "", false],
+    ],
+  );
+  const canceled = siteOutcomes({ ...running, status: "canceled" });
+  assert.equal(canceled[1].outcome, "");
+  assert.equal(siteOutcomes({ ...running, domains: undefined }).length, 0);
+  const twoOfOneSite = siteOutcomes({
+    ...running,
+    domains: [
+      { domain: "a.example.org", check_url: "https://a.example.org/" },
+      { domain: "www.example.org", check_url: "https://www.example.org/" },
+      { domain: "rr1.googlevideo.com", check_url: "https://rr1.googlevideo.com/" },
+    ],
+  });
+  assert.deepEqual(
+    twoOfOneSite.map((o) => o.site),
+    ["a.example.org", "www.example.org", "googlevideo.com"],
+  );
+});
+
+void test("setFor scopes the winning set to the sites and keeps the rest of it", () => {
+  const group: StrategyGroup = {
+    winner_preset: "tcp-frag",
+    domains: ["rr1.googlevideo.com"],
+    set: {
+      name: "rr1.googlevideo.com",
+      fragmentation: { strategy: "tcp" },
+      targets: { sni_domains: ["rr1.googlevideo.com"], ip: ["1.2.3.4"] },
+    },
+  };
+  assert.deepEqual(setFor(suite({}), group), {
+    name: "googlevideo.com",
+    fragmentation: { strategy: "tcp" },
+    targets: { sni_domains: ["googlevideo.com"], ip: ["1.2.3.4"] },
+    discovery: { urls: ["https://rr1.googlevideo.com/"] },
+  });
+});
+
+void test("a set run probes the failing host first, then the set's own addresses, once per host and five at most", () => {
+  const stored = [
+    "https://www.youtube.com/",
+    "https://rr3.googlevideo.com/videoplayback",
+    "https://i.ytimg.com/",
+    "https://yt3.ggpht.com/",
+    "https://m.youtube.com/",
+    "https://music.youtube.com/",
+  ];
+  assert.deepEqual(setRunUrls(["https://rr3.googlevideo.com/", "https://yt3.ggpht.com/"], stored), [
+    "https://rr3.googlevideo.com/",
+    "https://yt3.ggpht.com/",
+    "https://www.youtube.com/",
+    "https://i.ytimg.com/",
+    "https://m.youtube.com/",
+  ]);
+  assert.deepEqual(setRunUrls(["https://a.example/"]), ["https://a.example/"]);
+});
+
+void test("handlerOf names the set that handles the probed host, not one that only covers it", () => {
+  const base = { via: "manual", entry: "googlevideo.com", enabled: true };
+  const matches: SetDomainMatch[] = [
+    { ...base, domain: "rr3.googlevideo.com", set_name: "wide", set_id: "w", relation: "covers", handles: true },
+    { ...base, domain: "rr3.googlevideo.com", set_name: "yt", set_id: "yt", relation: "subdomain", handles: true },
+    { ...base, domain: "a.googlevideo.com", set_name: "other", set_id: "o", relation: "subdomain", handles: true },
+  ];
+  assert.equal(handlerOf("rr3.googlevideo.com", matches)?.set_id, "yt");
+  assert.equal(handlerOf("x.googlevideo.com", matches), undefined);
+});
+
+void test("pinsFor keeps the pins of the covered names and their parents only", () => {
+  const set = { dns: { pins: { "Example.org": ["1.1.1.1"], "other.net": ["2.2.2.2"] } } };
+  assert.deepEqual(pinsFor(set, ["www.example.org"]), { "example.org": ["1.1.1.1"] });
+  assert.equal(pinsFor(set, ["notexample.org"]), undefined);
+  assert.equal(pinsFor({}, ["www.example.org"]), undefined);
+});
+
+void test("canReplace offers a replace only for a confirmed new strategy that covers the whole set", () => {
+  const covered: Suite = suite({
+    status: "complete",
+    set_id: "yt",
+    set_verdict: { status: "covered", winner_preset: "tcp-frag", family: "tcp_frag", set: {}, covered: ["a"] },
+  });
+  assert.equal(canReplace(covered), true);
+  const verdict = covered.set_verdict!;
+  assert.equal(canReplace({ ...covered, set_id: undefined }), false);
+  assert.equal(canReplace({ ...covered, set_verdict: { ...verdict, status: "partial" } }), false);
+  assert.equal(canReplace({ ...covered, set_verdict: { ...verdict, winner_preset: "set-current" } }), false);
+  assert.equal(canReplace({ ...covered, set_verdict: { ...verdict, family: "alt_address" } }), false);
+  assert.equal(canReplace({ ...covered, set_verdict: { ...verdict, set: undefined } }), false);
+});
+
+void test("toneOf colours a panel the way the router UI colours the same result", () => {
+  assert.equal(toneOf(suite({})), "neutral");
+  assert.equal(toneOf(suite({ status: "failed" })), "error");
+  const verdict = { winner_preset: "tcp-frag", family: "tcp_frag" };
+  const setRun = (status: VerdictStatus) =>
+    toneOf(suite({ status: "complete", set_id: "yt", set_verdict: { ...verdict, status } }));
+  assert.deepEqual((["covered", "current_works", "partial", "not_needed", "none", "incomplete"] as const).map(setRun), [
+    "ok",
+    "ok",
+    "warning",
+    "neutral",
+    "error",
+    "neutral",
+  ]);
+  assert.equal(
+    toneOf(suite({ status: "complete", strategy_groups: [{ winner_preset: "a", domains: [], set: {} }] })),
+    "ok",
+  );
+  const nothing = {
+    "rr1.googlevideo.com": { outcome: "not_found" as const },
+    "cdn.example.org": { outcome: "works_without_bypass" as const },
+  };
+  assert.equal(toneOf(suite({ status: "complete", domain_discovery_results: nothing })), "error");
+  assert.equal(toneOf(suite({ status: "canceled" })), "neutral");
+});

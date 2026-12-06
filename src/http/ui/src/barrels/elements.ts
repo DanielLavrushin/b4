@@ -12,7 +12,7 @@ export * from "@common/B4ConnectDetails";
 export * from "@common/B4TooltipButton";
 export * from "@common/B4Badge";
 export * from "@common/IfaceBadge";
-export * from "@common/B4ResultCard";
+export { B4ResultCard, type B4ResultStatus } from "@design";
 export * from "@components/common/B4Alert";
 export * from "@components/common/B4Hint";
 export * from "@components/common/B4FormHeader";

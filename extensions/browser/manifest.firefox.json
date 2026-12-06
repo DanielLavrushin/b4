@@ -1,0 +1,11 @@
+{
+  "background": { "scripts": ["background.js"], "type": "module" },
+  "content_security_policy": { "extension_pages": "script-src 'self'" },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "b4companion@b4core.app",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["browsingActivity", "authenticationInfo"] }
+    }
+  }
+}

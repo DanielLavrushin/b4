@@ -171,6 +171,16 @@ func TestCorsRefusesCrossSiteWritesWithoutCredentials(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("a request without Origin is not a browser cross-site request, got %d", rec.Code)
 	}
+	for _, ext := range []string{"chrome-extension://pkckgbfcendjfbjmfhhhcdbeeooilbie", "moz-extension://4b1c2d3e-0000-4000-8000-000000000000"} {
+		rec = send(http.MethodPost, "/api/sets/s1/add-domain", ext, "")
+		if rec.Code != http.StatusOK || rec.Header().Get("Access-Control-Allow-Origin") != ext {
+			t.Fatalf("a write from the browser extension %q must be served with a CORS grant, got %d %q", ext, rec.Code, rec.Header().Get("Access-Control-Allow-Origin"))
+		}
+	}
+	rec = send(http.MethodPost, "/api/config", "http://chrome-extension.evil.example", "cross-site")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("a web page whose host merely names an extension scheme is still a foreign site, got %d", rec.Code)
+	}
 
 	mcpCfg := corsCfg("")
 	mcpCfg.Load().System.WebServer.MCP.Token = "mcp-secret"
@@ -196,6 +206,14 @@ func TestCorsRefusesCrossSiteWritesWithoutCredentials(t *testing.T) {
 		if rec.Code != tc.code || (rec.Header().Get("Access-Control-Allow-Origin") != "") != tc.granted {
 			t.Fatalf("mcp %s token=%q: got %d granted=%v, want %d granted=%v", tc.method, tc.token, rec.Code, rec.Header().Get("Access-Control-Allow-Origin") != "", tc.code, tc.granted)
 		}
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "http://192.168.1.1:7000"+handler.MCPEndpoint, nil)
+	req.Header.Set("Origin", "chrome-extension://pkckgbfcendjfbjmfhhhcdbeeooilbie")
+	rec = httptest.NewRecorder()
+	mcp.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("mcp from a browser extension without the MCP token must still be refused, got %d", rec.Code)
 	}
 
 	for _, auth := range []string{"bearer mcp-secret", "BEARER mcp-secret", "Bearer\tmcp-secret"} {

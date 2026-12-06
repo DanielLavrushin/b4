@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import { Box, Collapse, Stack, Typography } from "@mui/material";
-import { colors, spacing } from "@design";
+import { colors, spacing } from "../tokens";
 import { B4Card } from "./B4Card";
 
 export type B4ResultStatus = "ok" | "warning" | "error" | "neutral";

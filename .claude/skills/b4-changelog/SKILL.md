@@ -1,18 +1,20 @@
 ---
 name: b4-changelog
-description: Write or edit an entry in b4's changelog.md and its Russian mirror changelog_ru.md, or in hub/CHANGELOG.md for the b4hub service, in the Keep a Changelog format. Use whenever a change needs to be recorded for a release, when asked to "add a changelog entry", when cutting a version, when editing existing changelog wording, or after changing anything under hub/.
+description: Write or edit an entry in b4's changelog.md and its Russian mirror changelog_ru.md, or in hub/CHANGELOG.md for the b4hub service, or in extensions/browser/CHANGELOG.md for the b4 Companion browser extension, in the Keep a Changelog format. Use whenever a change needs to be recorded for a release, when asked to "add a changelog entry", when cutting a version, when editing existing changelog wording, or after changing anything under hub/ or extensions/browser/.
 ---
 
 # Changelog
 
 b4's changelogs follow [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). There
-are three files:
+are four files:
 
 - `changelog.md`: the router service, English.
 - `changelog_ru.md`: its Russian mirror. Both files have the same versions, the same sections
   and the same number of bullets in each section. An entry that lands in one and not the
   other is a bug.
 - `hub/CHANGELOG.md`: the b4hub service, English only, its own versions (see "Hub changelog").
+- `extensions/browser/CHANGELOG.md`: the b4 Companion browser extension, English only, its own
+  versions (see "Extension changelog").
 
 ## Who reads it
 
@@ -106,6 +108,9 @@ Out:
   so they reach users when they land. They get no entry and no version bump. They may be
   mentioned inside a binary release's bullet they shipped with.
 - Performance or memory changes nobody would notice.
+- A router change made only so another component works, such as b4's API accepting requests
+  from the browser extension. The component's own changelog says what users gain; the
+  router changelog gets nothing, not even a second sentence in another bullet.
 
 **Collapse the small ones.** A narrow fix that few users meet does not get its own
 bullet. Several of them in one area go into one bullet that names them briefly, keeping
@@ -352,3 +357,22 @@ differences:
 - A change that crosses both sides, such as the wire format in `src/hubwire` or the router's
   hub client together with the hub, gets a bullet in each changelog, each written for its
   reader: router users in `changelog.md`, hub operators in `hub/CHANGELOG.md`.
+
+## Extension changelog
+
+`extensions/browser/CHANGELOG.md` is the changelog of b4 Companion, the browser extension in
+`extensions/browser/`, in the same format with these differences:
+
+- English only. There is no Russian mirror.
+- Its own version, independent of b4: semver, chosen when the release is cut. New features bump
+  the minor version, fixes alone the patch.
+- Every change under `extensions/browser/` that a user of the extension would notice gets a
+  bullet under `## [Unreleased]` in the same session. Its reader installed the extension
+  from a browser store and may never have opened b4's web interface.
+- Cutting a release is the rename, in this file alone, merged to `main`. The **Extension
+  Release** workflow then takes the version as its input, refuses it while the file has no
+  `## [x.y.z]` heading for it, and sends the block to addons.mozilla.org as the release notes
+  (`extensions/browser/README.md`, "Releasing a version").
+- No link references at the bottom: extension versions get no git tag and no GitHub release
+  in this repository, because the installer and the router's update check read its releases
+  as b4 versions.

@@ -3,6 +3,9 @@ export * from "./tokens";
 export { Logo } from "./components/Logo";
 export type { LogoProps } from "./components/Logo";
 export { default as DecryptedText } from "./components/DecryptedText";
+export { B4Card } from "./components/B4Card";
+export { B4ResultCard } from "./components/B4ResultCard";
+export type { B4ResultStatus } from "./components/B4ResultCard";
 export {
   FACET_COLORS,
   FACET_ORDER,

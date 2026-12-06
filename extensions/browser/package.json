@@ -1,0 +1,37 @@
+{
+  "name": "b4-browser-extension",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && vite build",
+    "build:firefox": "tsc -p tsconfig.json && vite build --mode firefox",
+    "package": "pnpm build && pnpm build:firefox && node pack.mjs",
+    "watch": "vite build --watch",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "esbuild \"src/**/*.test.ts\" --bundle --platform=node --format=esm --outdir=.tests --out-extension:.js=.mjs --log-level=warning && node --test \".tests/**/*.test.mjs\"",
+    "lint": "oxlint --type-aware --fix --report-unused-disable-directives-severity=warn"
+  },
+  "dependencies": {
+    "@b4/design": "workspace:*",
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/icons-material": "^7.3.11",
+    "@mui/material": "^7.3.11",
+    "motion": "^12.43.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "tldts": "^7.6.4"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "@types/node": "^24.19.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "esbuild": "^0.28.2",
+    "typescript": "~7.0.2",
+    "vite": "^8.3.4",
+    "vite-tsconfig-paths": "^5.1.4"
+  }
+}

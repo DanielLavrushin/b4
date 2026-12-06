@@ -1,5 +1,5 @@
 import { Card, CardProps } from "@mui/material";
-import { colors, glows, radius, spacing } from "@design";
+import { colors, glows, radius, spacing } from "../tokens";
 
 interface B4CardProps extends Omit<CardProps, "variant"> {
   variant?: "default" | "outlined" | "elevated";

@@ -2,6 +2,7 @@ packages:
   - src/http/ui
   - hub/ui
   - shared/design
+  - extensions/browser
 
 onlyBuiltDependencies:
   - esbuild

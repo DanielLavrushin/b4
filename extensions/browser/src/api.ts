@@ -1,0 +1,99 @@
+export type Access = "open" | "token" | "login";
+
+export class B4Error extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, message: string, code = "") {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+export interface B4Set {
+  id: string;
+  name: string;
+  enabled: boolean;
+  routing?: { enabled?: boolean };
+  discovery?: { urls?: string[] };
+}
+
+export interface Moved {
+  domain: string;
+  set_name: string;
+}
+
+export async function address(): Promise<string> {
+  const { b4 = "" } = await chrome.storage.local.get<{ b4?: string }>("b4");
+  return b4;
+}
+
+export async function saveAddress(b4: string): Promise<void> {
+  if (b4 === (await address())) return;
+  await chrome.storage.local.set({ b4 });
+  await chrome.storage.local.remove("token");
+}
+
+export function normalizeAddress(raw: string): string {
+  const text = raw.trim();
+  const u = new URL(/^[a-z]+:\/\//i.test(text) ? text : `http://${text}`);
+  if (u.protocol !== "http:" && u.protocol !== "https:") throw new TypeError(u.protocol);
+  return u.origin;
+}
+
+export async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const b4 = await address();
+  if (!b4) throw new B4Error(0, "no-address");
+  const { token = "" } = await chrome.storage.local.get<{ token?: string }>("token");
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (init.body !== undefined) headers["Content-Type"] = "application/json";
+  let res: Response;
+  try {
+    res = await fetch(b4 + path, {
+      method: init.method ?? "GET",
+      headers,
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    });
+  } catch {
+    throw new B4Error(0, "unreachable");
+  }
+  const text = await res.text().catch(() => "");
+  const data = parse(text);
+  if (res.status === 401 && token) await chrome.storage.local.remove("token");
+  if (!res.ok) {
+    const err = (data ?? {}) as { error?: string; code?: string };
+    throw new B4Error(res.status, err.error || text.trim() || res.statusText, err.code);
+  }
+  return data as T;
+}
+
+export async function access(): Promise<Access> {
+  const auth = await call<{ auth_required: boolean; authenticated?: boolean }>("/api/auth/check");
+  if (!auth.auth_required) return "open";
+  if (auth.authenticated) return "token";
+  await chrome.storage.local.remove("token");
+  return "login";
+}
+
+export async function login(username: string, password: string): Promise<void> {
+  const { token } = await call<{ token: string }>("/api/auth/login", {
+    method: "POST",
+    body: { username, password },
+  });
+  await chrome.storage.local.set({ token });
+}
+
+export async function logout(): Promise<void> {
+  await call("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+  await chrome.storage.local.remove("token");
+}

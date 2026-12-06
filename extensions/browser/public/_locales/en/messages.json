@@ -1,0 +1,224 @@
+{
+  "extName": {
+    "message": "b4 Companion"
+  },
+  "extDescription": {
+    "message": "Lists the sites that failed to load on the open page, adds them to a b4 set and runs Discovery for them."
+  },
+  "optionsTitle": {
+    "message": "b4 Companion settings"
+  },
+  "addressLabel": {
+    "message": "b4 address"
+  },
+  "addressPlaceholder": {
+    "message": "http://192.168.1.1:7000"
+  },
+  "connect": {
+    "message": "Connect"
+  },
+  "username": {
+    "message": "Username"
+  },
+  "password": {
+    "message": "Password"
+  },
+  "logIn": {
+    "message": "Log in"
+  },
+  "logOut": {
+    "message": "Log out"
+  },
+  "connected": {
+    "message": "Connected to b4 $1."
+  },
+  "errAddress": {
+    "message": "Enter an http or https address."
+  },
+  "errCredentials": {
+    "message": "Wrong username or password."
+  },
+  "errNoAddress": {
+    "message": "Set the b4 address in the settings."
+  },
+  "errUnreachable": {
+    "message": "b4 does not answer at this address."
+  },
+  "errLogin": {
+    "message": "Log in to b4 in the settings."
+  },
+  "errRateLimited": {
+    "message": "Too many login attempts. Try again later."
+  },
+  "errB4": {
+    "message": "b4 answered $1: $2"
+  },
+  "settings": {
+    "message": "Settings"
+  },
+  "addTo": {
+    "message": "Add to"
+  },
+  "add": {
+    "message": "Add"
+  },
+  "badge_open": {
+    "message": "connected"
+  },
+  "badge_token": {
+    "message": "logged in"
+  },
+  "badge_login": {
+    "message": "not logged in"
+  },
+  "noFailures": {
+    "message": "No request failed on this page since it loaded."
+  },
+  "err_dns": {
+    "message": "Name not resolved"
+  },
+  "err_reset": {
+    "message": "Connection reset"
+  },
+  "err_timeout": {
+    "message": "Timed out"
+  },
+  "err_refused": {
+    "message": "Connection refused"
+  },
+  "err_protocol": {
+    "message": "QUIC or HTTP/2 error"
+  },
+  "err_tls": {
+    "message": "TLS error"
+  },
+  "err_cert": {
+    "message": "Certificate error"
+  },
+  "counts": {
+    "message": "$1 failed, $2 loaded"
+  },
+  "verdict_handled": {
+    "message": "Set \"$1\" handles it"
+  },
+  "verdict_listed": {
+    "message": "Listed in set \"$1\""
+  },
+  "verdict_disabled": {
+    "message": "Listed in set \"$1\", which is turned off"
+  },
+  "verdict_none": {
+    "message": "No set covers it"
+  },
+  "pickHint": {
+    "message": "Tick only the sites the page needs."
+  },
+  "added": {
+    "message": "Added to set \"$2\": $1."
+  },
+  "moved": {
+    "message": "$1 moved here from set \"$2\"."
+  },
+  "errNoTab": {
+    "message": "Cannot tell which tab this popup belongs to."
+  },
+  "openSettings": {
+    "message": "Open settings"
+  },
+  "errWriteRefused": {
+    "message": "This b4 version does not accept changes from the extension. Update b4."
+  },
+  "failedSites": {
+    "message": "Sites with failed requests: $1"
+  },
+  "reloadCheck": {
+    "message": "Reload and check"
+  },
+  "checkCounts": {
+    "message": "$1 → $2 failed, $3 loaded"
+  },
+  "checkWaiting": {
+    "message": "no requests yet"
+  },
+  "discovery": {
+    "message": "Discovery"
+  },
+  "discoveryProgress": {
+    "message": "Discovery: $1 of $2"
+  },
+  "discoveryFailed": {
+    "message": "Discovery failed"
+  },
+  "stop": {
+    "message": "Stop"
+  },
+  "createSet": {
+    "message": "Create set"
+  },
+  "created": {
+    "message": "Created set $1."
+  },
+  "openInB4": {
+    "message": "Open in b4"
+  },
+  "notConfirmed": {
+    "message": "not confirmed"
+  },
+  "outcome_checking": {
+    "message": "checking"
+  },
+  "outcome_works_without_bypass": {
+    "message": "no bypass needed"
+  },
+  "outcome_address_blocked": {
+    "message": "address blocked"
+  },
+  "outcome_gateway_intercepted": {
+    "message": "intercepted by the gateway"
+  },
+  "outcome_unresolved": {
+    "message": "does not resolve"
+  },
+  "outcome_bad_link": {
+    "message": "link answers $1"
+  },
+  "outcome_not_found": {
+    "message": "nothing found"
+  },
+  "applyTo": {
+    "message": "Apply to $1"
+  },
+  "replaced": {
+    "message": "Strategy in $1 replaced."
+  },
+  "presetCurrent": {
+    "message": "Current strategy of the set"
+  },
+  "setVerdict_covered": {
+    "message": "one strategy covers every address"
+  },
+  "setVerdict_current_works": {
+    "message": "current strategy works"
+  },
+  "setVerdict_partial": {
+    "message": "covers some addresses"
+  },
+  "setVerdict_not_needed": {
+    "message": "no bypass needed"
+  },
+  "setVerdict_none": {
+    "message": "nothing worked"
+  },
+  "setVerdict_incomplete": {
+    "message": "stopped before a result"
+  },
+  "close": {
+    "message": "Close"
+  },
+  "err_page": {
+    "message": "Page did not load"
+  },
+  "errHubGrouped": {
+    "message": "This strategy belongs to a community set group and is applied only with the whole group."
+  }
+}
