@@ -171,8 +171,8 @@ func FilterAnswerIPs(payload []byte, ttlCap uint32, maxSize int, drop func(net.I
 			}
 			rr.ip = net.IP(rdata)
 		case rrTypeCNAME:
-			target, _, targetOK := readName(payload, offset-rdLen)
-			if !targetOK {
+			target, targetEnd, targetOK := readName(payload, offset-rdLen)
+			if !targetOK || targetEnd != offset {
 				return nil, FilterUnchanged
 			}
 			rr.target = target
