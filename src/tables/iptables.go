@@ -289,11 +289,11 @@ func (im *IPTablesManager) existsRule(ipt, table, chain string, spec []string) b
 	return err == nil
 }
 
-func (im *IPTablesManager) delAll(ipt, table, chain string, spec []string) {
+func (im *IPTablesManager) delAll(ipt, table, chain string, spec []string) bool {
 	for {
-		_, err := run(append([]string{ipt, "-w", "-t", table, "-D", chain}, spec...)...)
+		out, err := run(append([]string{ipt, "-w", "-t", table, "-D", chain}, spec...)...)
 		if err != nil {
-			break
+			return !dscpTransient(out, err)
 		}
 	}
 }

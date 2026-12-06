@@ -23,8 +23,17 @@ type tunDNSTCP struct {
 
 var (
 	tunDNSTCPApplied atomic.Pointer[tunDNSTCP]
+	tunDNSTCPStaleV4 atomic.Pointer[tunDNSTCP]
+	tunDNSTCPStaleV6 atomic.Pointer[tunDNSTCP]
 	tunLocalOnly     atomic.Bool
 )
+
+func tunDNSTCPStale(v6 bool) *atomic.Pointer[tunDNSTCP] {
+	if v6 {
+		return &tunDNSTCPStaleV6
+	}
+	return &tunDNSTCPStaleV4
+}
 
 func SetTUNLocalOnly(localOnly bool) {
 	tunLocalOnly.Store(localOnly)
@@ -155,24 +164,47 @@ func (st *tunDNSTCP) lost(v6 bool) bool {
 	return st.has(v6) && nftDNSTCPFails(v6).Load() == 0 && !st.present(v6)
 }
 
-func (st *tunDNSTCP) removeStale(want *tunDNSTCP, v6 bool) {
+func (st *tunDNSTCP) leftover(v6 bool) (present, known bool) {
 	if st.backend == backendNFTables {
-		if !want.has(v6) {
-			st.nft().clearDNSTCPFamily(v6)
-		}
-		return
+		return st.nft().dnsTCPFamilyPresence(v6)
+	}
+	_, bin := st.ipt(v6)
+	return iptChainPresence(bin, "nat", dnsTCPChainName)
+}
+
+func (st *tunDNSTCP) removeStale(want *tunDNSTCP, v6 bool) bool {
+	if st.backend == backendNFTables {
+		return want.has(v6) || st.nft().clearDNSTCPFamily(v6)
 	}
 	im, bin, _, old := st.manifest(v6)
 	if !want.has(v6) {
-		im.teardownDNSTCPChain(bin)
-		return
+		return im.teardownDNSTCPChain(bin)
 	}
 	_, _, _, keep := want.manifest(v6)
+	gone := true
 	for _, r := range old {
 		if !slices.ContainsFunc(keep, func(k Rule) bool {
 			return k.Table == r.Table && k.Chain == r.Chain && slices.Equal(k.Spec, r.Spec)
-		}) {
-			r.Remove()
+		}) && !im.delAll(r.IPT, r.Table, r.Chain, r.Spec) {
+			gone = false
+		}
+	}
+	return gone
+}
+
+func retryTUNDNSTCPStale() {
+	for _, v6 := range []bool{false, true} {
+		slot := tunDNSTCPStale(v6)
+		st := slot.Load()
+		if st == nil {
+			continue
+		}
+		want := tunDNSTCPApplied.Load()
+		if want != nil && want.backend != st.backend {
+			want = nil
+		}
+		if present, known := st.leftover(v6); known && (!present || st.removeStale(want, v6)) {
+			slot.CompareAndSwap(st, nil)
 		}
 	}
 }
@@ -202,8 +234,8 @@ func applyTUNDNSTCP(want, have *tunDNSTCP) error {
 		}
 	}
 	for _, v6 := range []bool{false, true} {
-		if have.has(v6) {
-			have.removeStale(want, v6)
+		if have.has(v6) && !have.removeStale(want, v6) && tunDNSTCPStale(v6).CompareAndSwap(nil, have) {
+			log.Warnf("TUN: the DNS over TCP redirect b4 no longer wants (%s) could not be removed yet, b4 tries again", familyLabel(v6))
 		}
 	}
 	if names := want.working(); names != "" {
@@ -235,6 +267,7 @@ func reconcileTUNDNSTCP(cfg *config.Config, backend string) {
 	if cfg.System.Tables.SkipSetup || tunFirewallClosed.Load() {
 		return
 	}
+	retryTUNDNSTCPStale()
 	if applied, err := syncTUNDNSTCP(cfg, backend); applied {
 		if err != nil {
 			log.Warnf("TUN: DNS over TCP redirect: %v, the tables monitor tries again", err)
@@ -298,5 +331,11 @@ func restoreTUNDNSTCP() error {
 func clearTUNDNSTCP() {
 	if have := tunDNSTCPApplied.Load(); have != nil {
 		_ = applyTUNDNSTCP(nil, have)
+	}
+	retryTUNDNSTCPStale()
+	for _, v6 := range []bool{false, true} {
+		if tunDNSTCPStale(v6).Swap(nil) != nil {
+			log.Warnf("TUN: the DNS over TCP redirect (%s) could not be removed", familyLabel(v6))
+		}
 	}
 }
