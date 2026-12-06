@@ -159,8 +159,9 @@ func routeNoteNextHop(st routeState, iface, src string, hop routeNextHop, v6, in
 		}
 		return
 	}
-	if hop != routeNextHopMissing || src == "" {
-		if _, warned := routeGatewayWarned.LoadAndDelete(key); warned && hop == routeNextHopVia {
+	if hop != routeNextHopMissing {
+		held, _ := routeGatewayWarned.LoadAndDelete(key)
+		if prev, _ := held.(*routeNextHopRetry); hop == routeNextHopVia && prev != nil && prev.advice != "" {
 			log.Infof("Routing: set '%s' now has a gateway for its %s traffic on %s", routeStateSetName(st), family, iface)
 		}
 		return
@@ -168,6 +169,10 @@ func routeNoteNextHop(st routeState, iface, src string, hop routeNextHop, v6, in
 	held, _ := routeGatewayWarned.Load(key)
 	prev, warned := held.(*routeNextHopRetry)
 	if warned && !installed {
+		return
+	}
+	if src == "" {
+		routeGatewayWarned.Store(key, &routeNextHopRetry{iface: iface})
 		return
 	}
 	advice := "fill in the set's Gateway (routing.egress_gateway) with that router's address"

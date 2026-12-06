@@ -539,3 +539,98 @@ func TestASetGatewayTheKernelKeepsRefusingIsTriedLessAndLessOften(t *testing.T) 
 		t.Fatalf("a refused route is no gateway, yet the set was reported as having one:\n%s", buf.String())
 	}
 }
+
+func TestALateIPv6GatewayOnALinkWithOnlyALinkLocalAddressIsPickedUp(t *testing.T) {
+	if src := routeGetIfaceAddr("lo", true); src != "" {
+		t.Skipf("lo carries %s on this host; the probe needs a link whose IPv6 addresses are not global", src)
+	}
+	gwIsolate(t)
+	stubRtTableNames(t, map[int]string{})
+	buf := captureTablesLog(t)
+	prevRun, prevLogged, prevDel, prevProto, prevLines, prevCache := run, runLogged, routeDelRuleLoop, routeIPSupportsProto, routeRuleLines, routeRuleCache
+	t.Cleanup(func() {
+		routeMu.Lock()
+		run, runLogged, routeDelRuleLoop, routeIPSupportsProto, routeRuleLines, routeRuleCache = prevRun, prevLogged, prevDel, prevProto, prevLines, prevCache
+		routeMu.Unlock()
+	})
+
+	raArrived := false
+	var shows int
+	run = func(args ...string) (string, error) {
+		line := strings.Join(args, " ")
+		if strings.Contains(line, " rule del ") || strings.Contains(line, " -D ") || strings.Contains(line, " route del ") {
+			return "", errors.New("stub: no such entry")
+		}
+		if line == "ip -6 route show table all" {
+			shows++
+		}
+		if raArrived && line == "ip -6 route show default dev lo" {
+			return "default via fe80::1 dev lo proto ra metric 1024 expires 1790sec hoplimit 64 pref medium\n", nil
+		}
+		return "", nil
+	}
+	var routes []string
+	runLogged = func(op string, args ...string) bool {
+		routes = append(routes, strings.Join(args, " "))
+		return true
+	}
+	routeDelRuleLoop = func(bool, string, string) {}
+	routeIPSupportsProto = func() bool { return false }
+	routeRuleLines = func(routeFamily) ([]string, bool) {
+		return []string{"0:\tfrom all lookup local", "32766:\tfrom all lookup main"}, true
+	}
+
+	cfg := config.NewConfig()
+	cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled = false, true
+	st := loopTestState("lo", false)
+	st.setID = "c0ffee-ll6"
+	st.set = &config.SetConfig{Id: st.setID, Name: "PD-only WAN"}
+	st.ipv6 = true
+
+	routeMu.Lock()
+	routeRuleCache = map[string]routeState{st.setID: st}
+	routeEnsurePolicyRouting(st, false, true)
+	routeMu.Unlock()
+
+	direct := false
+	for _, r := range routes {
+		if strings.HasPrefix(r, "ip -6 route replace default dev lo ") {
+			direct = true
+		}
+		if strings.Contains(r, " via ") {
+			t.Fatalf("the rig has no IPv6 router yet, but the install already took one: %q", r)
+		}
+	}
+	if !direct {
+		t.Fatalf("with no IPv6 router on the link the set's table has to get 'default dev lo' first:\n%s", strings.Join(routes, "\n"))
+	}
+
+	raArrived = true
+	routes = nil
+	for pass := 0; pass < 3; pass++ {
+		RoutingReconcilePolicyRules(&cfg)
+	}
+	via := ""
+	for _, r := range routes {
+		if strings.HasPrefix(r, "ip -6 route replace default via fe80::1 dev lo") {
+			via = r
+		}
+	}
+	if via == "" {
+		t.Fatalf("the link's only IPv6 address is link-local, so routeGetIfaceAddr gives no source; the router "+
+			"announced afterwards changes no address, so no resync comes, and only the monitor's next-hop retry can "+
+			"replace 'default dev lo' with the router. Three monitor passes installed no route via fe80::1:\n%s",
+			strings.Join(routes, "\n"))
+	}
+	if strings.Contains(via, " src ") {
+		t.Fatalf("the link has no global IPv6 address, so the route via the router must leave src unset: %q", via)
+	}
+	if strings.Contains(buf.String(), "without a gateway") || strings.Contains(buf.String(), "now has a gateway") {
+		t.Fatalf("an fe80-only link reads like a link without IPv6, so the silent retry says nothing either way:\n%s", buf.String())
+	}
+	before := shows
+	RoutingReconcilePolicyRules(&cfg)
+	if shows != before {
+		t.Fatalf("the router was taken, so the retry has to stop; a later pass still searched every table")
+	}
+}

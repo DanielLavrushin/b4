@@ -94,7 +94,7 @@ An IPv4 egress IP rewrites IPv4 only. With **Enable IPv6 Support** on, the set's
 2. The main table's default gateway, when it lies in the prefix of one of the interface's addresses and is not a link-local address.
 3. On an Ethernet-type interface, a default route through the interface in another routing table, such as the table KeeneticOS keeps for each WAN connection. The table that a rule for one of the interface's own addresses looks up comes first; otherwise every such table has to name the same gateway. b4's own tables do not count.
 
-When it finds none, the route is `default dev <interface>`, which is all a tunnel needs. On an Ethernet-type interface with an address in that family, such a route reaches only the devices on the link, and b4 logs a warning that names the set. It then looks again on the firewall monitor's passes, less often each time, with at most 64 passes between two looks, and logs when it finds a gateway.
+When it finds none, the route is `default dev <interface>`, which is all a tunnel needs. On an Ethernet-type interface, b4 looks again on the firewall monitor's passes, less often each time, with at most 64 passes between two looks. When the interface also has an address in that family, such a route reaches only the devices on the link: b4 logs a warning that names the set, and logs again when it finds a gateway.
 
 A gateway changes the route of its own family only: with an IPv4 gateway, the set's IPv6 route is the one it has without a gateway, and the other way round. A gateway in a family whose support is off is ignored, and b4 logs a warning.
 
