@@ -220,7 +220,10 @@ func (a *pinAliases) runRound(round *pinAliasRound) {
 	got := make([]int8, len(chains))
 	own, _ := ownNetworks()
 	only := pinAliasOnly(round.cfg, own, names)
-	outside := slices.ContainsFunc(round.servers, func(srv dns.Server) bool { return srv.UDP != nil && outsideResolver(own, srv.UDP) })
+	outside := slices.ContainsFunc(round.servers, func(srv dns.Server) bool {
+		ip := serverAddress(srv)
+		return ip != nil && outsideResolver(own, ip)
+	})
 	sem := make(chan struct{}, pinAliasParallel)
 	var wg sync.WaitGroup
 	for s, srv := range round.servers {
@@ -232,7 +235,8 @@ func (a *pinAliases) runRound(round *pinAliasRound) {
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			relay := srv.UDP == nil && outside || srv.UDP != nil && !outsideResolver(own, srv.UDP)
+			ip := serverAddress(srv)
+			relay := ip == nil && outside || ip != nil && !outsideResolver(own, ip)
 			key := pinAliasServerKey(srv)
 			order := make([]int, len(names))
 			for n := range order {
@@ -451,11 +455,8 @@ func pinAliasServers(cfg *config.Config) []dns.Server {
 	if dohOnly && len(out) > 0 {
 		return out
 	}
-	public := netprobe.DefaultUDPServers[:min(pinAliasPublicServers, len(netprobe.DefaultUDPServers))]
-	for _, ip := range slices.Concat(systemNameservers(), public) {
-		if parsed := net.ParseIP(ip); outsideResolver(own, parsed) {
-			add(dns.Server{UDP: parsed, Port: 53, Mark: mark, Timeout: timeout})
-		}
+	for _, ip := range netprobe.DefaultUDPServers[:min(pinAliasPublicServers, len(netprobe.DefaultUDPServers))] {
+		add(dns.Server{DoHURL: "https://" + ip + "/dns-query", Mark: mark, Timeout: timeout})
 	}
 	return out
 }

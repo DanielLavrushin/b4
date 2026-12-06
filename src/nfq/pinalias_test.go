@@ -76,7 +76,7 @@ func (f *fakeAliasResolver) exchange(ctx context.Context, srv dns.Server, query 
 	f.mu.Lock()
 	f.asked = append(f.asked, srv)
 	f.names = append(f.names, name)
-	chain, fail, release := f.chains[name], f.fail[srv.UDP.String()], f.release
+	chain, fail, release := f.chains[name], f.fail[pinAliasServerKey(srv)], f.release
 	f.mu.Unlock()
 	if release != nil {
 		select {
@@ -225,27 +225,27 @@ func TestPinAliasesAskTheSetsAndPublicResolversWithTheirOwnMark(t *testing.T) {
 	set.DNS.TargetDNS = "203.0.113.53"
 	cfg := &config.Config{Sets: []*config.SetConfig{set}}
 	cfg.System.IPHealth.RetestIntervalSec = 7200
-	f.fail["8.8.8.8"] = true
+	f.fail["https://8.8.8.8/dns-query"] = true
 
 	learnAliases(t, a, cfg, metaAlias)
 	servers, _ := f.seen()
 	asked := map[string]int{}
 	marks := map[string]int{}
 	for _, srv := range servers {
-		asked[srv.UDP.String()]++
-		marks[srv.UDP.String()] = srv.Mark
+		asked[pinAliasServerKey(srv)]++
+		marks[pinAliasServerKey(srv)] = srv.Mark
 	}
-	if asked["203.0.113.53"] == 0 {
+	if asked["203.0.113.53:53"] == 0 {
 		t.Errorf("asked %v, want the set's own resolver among them", asked)
 	}
-	if asked["127.0.0.1"] != 0 {
+	if asked["127.0.0.1:53"] != 0 {
 		t.Error("the router's own resolver answers the pinned name from the pin and shows no alias")
 	}
-	if asked["1.1.1.1"] != 2 || marks["1.1.1.1"] != int(cfg.MainInjectedMark()) {
+	if asked["https://1.1.1.1/dns-query"] != 2 || marks["https://1.1.1.1/dns-query"] != int(cfg.MainInjectedMark()) {
 		t.Errorf("asked %v with marks %v, want each pinned name asked of the public resolvers with b4's own mark, so the lookup is not answered from the pin", asked, marks)
 	}
-	if asked["8.8.8.8"] != 1 {
-		t.Errorf("a resolver that timed out was asked %d times in one round, want once", asked["8.8.8.8"])
+	if asked["https://8.8.8.8/dns-query"] != 1 {
+		t.Errorf("a resolver that timed out was asked %d times in one round, want once", asked["https://8.8.8.8/dns-query"])
 	}
 	if len(a.pinsFor("www.c10r.instagram.com")) == 0 {
 		t.Error("every hop of the chain is an alias")
@@ -262,11 +262,12 @@ func TestPinAliasesAskTheSetsAndPublicResolversWithTheirOwnMark(t *testing.T) {
 func TestPinAliasesAskASetsPublicResolverOnce(t *testing.T) {
 	set := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})
 	set.DNS.Enabled = true
-	set.DNS.TargetDNS = "1.1.1.1"
+	set.DNS.TargetDNS = "203.0.113.53"
+	set.DNS.Upstreams = []string{"https://1.1.1.1/dns-query"}
 	cfg := &config.Config{Sets: []*config.SetConfig{set}}
 	n := 0
 	for _, srv := range pinAliasServers(cfg) {
-		if srv.UDP != nil && srv.UDP.String() == "1.1.1.1" {
+		if pinAliasServerKey(srv) == "https://1.1.1.1/dns-query" {
 			n++
 		}
 	}
@@ -275,18 +276,37 @@ func TestPinAliasesAskASetsPublicResolverOnce(t *testing.T) {
 	}
 }
 
+func TestPinAliasesSendNoPlainDNSBeyondTheSetsOwnResolver(t *testing.T) {
+	hostLooksUpAt(t, "8.8.4.4")
+	set := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})
+	set.DNS.Enabled = true
+	set.DNS.TargetDNS = "203.0.113.53"
+	var doh []string
+	for _, srv := range pinAliasServers(&config.Config{Sets: []*config.SetConfig{set}}) {
+		if srv.UDP != nil && !srv.UDP.Equal(net.ParseIP("203.0.113.53")) {
+			t.Errorf("asked %s in plain DNS, want pinned names and the subdomains devices asked sent in the clear only to the set's own resolver", srv.UDP)
+		}
+		if srv.DoHURL != "" {
+			doh = append(doh, srv.DoHURL)
+		}
+	}
+	if !slices.Contains(doh, "https://8.8.8.8/dns-query") || !slices.Contains(doh, "https://77.88.8.8/dns-query") {
+		t.Errorf("asked %v over DoH, want the public resolvers 8.8.8.8 and 77.88.8.8 among them", doh)
+	}
+}
+
 func TestPinAliasesRetryARoundNoResolverAnswered(t *testing.T) {
 	hostLooksUpAt(t)
 	set := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})
 	set.DNS.Enabled = true
 	set.DNS.TargetDNS = "192.168.77.2"
-	set.DNS.Upstreams = []string{"2a02:6b8:0:77::53", "https://dns.home.example/dns-query"}
+	set.DNS.Upstreams = []string{"2a02:6b8:0:77::53", "https://dns.home.example/dns-query", "https://192.168.77.5/dns-query"}
 	cfg := &config.Config{Sets: []*config.SetConfig{set}}
 	unreachable := errors.New("network is unreachable")
-	lan := map[string]bool{"192.168.77.2": true, "2a02:6b8:0:77::53": true}
+	lan := map[string]bool{"192.168.77.2:53": true, "[2a02:6b8:0:77::53]:53": true, "https://dns.home.example/dns-query": true, "https://192.168.77.5/dns-query": true}
 	forwarder := func(reply func(query []byte) []byte) func(dns.Server, []byte) ([]byte, error) {
 		return func(srv dns.Server, q []byte) ([]byte, error) {
-			if srv.UDP != nil && !lan[srv.UDP.String()] {
+			if !lan[pinAliasServerKey(srv)] {
 				return nil, unreachable
 			}
 			return reply(q), nil
@@ -507,7 +527,7 @@ func TestPinAliasesKeepPinnedNamesOffPlainDNSWhenEverySetWithPinsUsesDoH(t *test
 
 	plain := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})
 	plain.Id = "plain"
-	if !slices.ContainsFunc(pinAliasServers(&config.Config{Sets: []*config.SetConfig{set, plain}}), func(srv dns.Server) bool { return srv.UDP.Equal(net.ParseIP("8.8.8.8")) }) {
+	if !slices.ContainsFunc(pinAliasServers(&config.Config{Sets: []*config.SetConfig{set, plain}}), func(srv dns.Server) bool { return srv.DoHURL == "https://8.8.8.8/dns-query" }) {
 		t.Error("another set with pins and no DoH lost the public resolvers")
 	}
 }
@@ -535,7 +555,7 @@ func TestPinAliasesKeepADoHSetsNamesOffPlainDNSNextToASetWithoutDoH(t *testing.T
 			t.Errorf("%s was asked of %v, want only the DoH resolver of its set: another set's plain resolvers must not get it", name, asked[name])
 		}
 	}
-	for _, want := range []string{"203.0.113.53:53", "8.8.8.8:53", "https://dns.quad9.net/dns-query"} {
+	for _, want := range []string{"203.0.113.53:53", "https://8.8.8.8/dns-query", "https://dns.quad9.net/dns-query"} {
 		if !slices.Contains(asked["www.instagram.com"], want) {
 			t.Errorf("www.instagram.com was asked of %v, want %s among them", asked["www.instagram.com"], want)
 		}
@@ -548,7 +568,7 @@ func TestPinAliasesAskPublicResolversForASetWhoseDoHResolverIsOnTheLAN(t *testin
 	set.DNS.Enabled = true
 	set.DNS.DoHURL = "https://192.168.77.5/dns-query"
 	a := newPinAliases(func(_ context.Context, srv dns.Server, q []byte) ([]byte, error) {
-		if srv.DoHURL != "" {
+		if srv.DoHURL == "https://192.168.77.5/dns-query" {
 			return aliasReply(t, q, 60), nil
 		}
 		return aliasReply(t, q, 60, metaAlias), nil
@@ -583,7 +603,7 @@ func TestPinAliasesStopRetryingQuicklyWhenNoReplyCanEverCount(t *testing.T) {
 	retest := cfg.System.IPHealth.RetestInterval()
 	var up atomic.Bool
 	a := newPinAliases(func(_ context.Context, srv dns.Server, q []byte) ([]byte, error) {
-		if srv.UDP.String() != "192.168.77.2" && !up.Load() {
+		if pinAliasServerKey(srv) != "192.168.77.2:53" && !up.Load() {
 			return nil, context.DeadlineExceeded
 		}
 		return aliasReply(t, q, 60), nil
@@ -598,7 +618,7 @@ func TestPinAliasesStopRetryingQuicklyWhenNoReplyCanEverCount(t *testing.T) {
 		learnAliases(t, a, cfg, "")
 	}
 	if a.due(retest) {
-		t.Fatal("with UDP 53 blocked and a LAN forwarder that shows no alias, every 30 s tick starts another round for as long as b4 runs")
+		t.Fatal("with the public resolvers unreachable and a LAN forwarder that shows no alias, every 30 s tick starts another round for as long as b4 runs")
 	}
 
 	up.Store(true)
@@ -702,7 +722,7 @@ func TestPinAliasesKeepAFailureAtOneResolverWhenAnotherAnswersTheName(t *testing
 	plain.Id = "plain"
 	a := newPinAliases(func(_ context.Context, srv dns.Server, q []byte) ([]byte, error) {
 		name, _ := dns.ParseQueryDomain(q)
-		if srv.DoHURL != "" && name != "b.example.com" {
+		if srv.DoHURL == "https://dns.quad9.net/dns-query" && name != "b.example.com" {
 			return nil, errors.New("i/o timeout")
 		}
 		return aliasReply(t, q, 3600, name+"-edge.cdn.example.net"), nil
