@@ -23,17 +23,9 @@ type tunDNSTCP struct {
 
 var (
 	tunDNSTCPApplied atomic.Pointer[tunDNSTCP]
-	tunDNSTCPStaleV4 atomic.Pointer[tunDNSTCP]
-	tunDNSTCPStaleV6 atomic.Pointer[tunDNSTCP]
+	tunDNSTCPStale   = map[bool][]*tunDNSTCP{}
 	tunLocalOnly     atomic.Bool
 )
-
-func tunDNSTCPStale(v6 bool) *atomic.Pointer[tunDNSTCP] {
-	if v6 {
-		return &tunDNSTCPStaleV6
-	}
-	return &tunDNSTCPStaleV4
-}
 
 func SetTUNLocalOnly(localOnly bool) {
 	tunLocalOnly.Store(localOnly)
@@ -193,19 +185,21 @@ func (st *tunDNSTCP) removeStale(want *tunDNSTCP, v6 bool) bool {
 }
 
 func retryTUNDNSTCPStale() {
+	applied := tunDNSTCPApplied.Load()
 	for _, v6 := range []bool{false, true} {
-		slot := tunDNSTCPStale(v6)
-		st := slot.Load()
-		if st == nil {
-			continue
-		}
-		want := tunDNSTCPApplied.Load()
-		if want != nil && want.backend != st.backend {
-			want = nil
-		}
-		if present, known := st.leftover(v6); known && (!present || st.removeStale(want, v6)) {
-			slot.CompareAndSwap(st, nil)
-		}
+		busy := map[string]bool{}
+		tunDNSTCPStale[v6] = slices.DeleteFunc(tunDNSTCPStale[v6], func(st *tunDNSTCP) bool {
+			if busy[st.backend] {
+				return false
+			}
+			want := applied
+			if want != nil && want.backend != st.backend {
+				want = nil
+			}
+			present, known := st.leftover(v6)
+			busy[st.backend] = !known
+			return known && (!present || st.removeStale(want, v6))
+		})
 	}
 }
 
@@ -234,7 +228,8 @@ func applyTUNDNSTCP(want, have *tunDNSTCP) error {
 		}
 	}
 	for _, v6 := range []bool{false, true} {
-		if have.has(v6) && !have.removeStale(want, v6) && tunDNSTCPStale(v6).CompareAndSwap(nil, have) {
+		if have.has(v6) && !have.removeStale(want, v6) && !slices.ContainsFunc(tunDNSTCPStale[v6], have.same) {
+			tunDNSTCPStale[v6] = append(tunDNSTCPStale[v6], have)
 			log.Warnf("TUN: the DNS over TCP redirect b4 no longer wants (%s) could not be removed yet, b4 tries again", familyLabel(v6))
 		}
 	}
@@ -334,8 +329,9 @@ func clearTUNDNSTCP() {
 	}
 	retryTUNDNSTCPStale()
 	for _, v6 := range []bool{false, true} {
-		if tunDNSTCPStale(v6).Swap(nil) != nil {
+		if len(tunDNSTCPStale[v6]) > 0 {
 			log.Warnf("TUN: the DNS over TCP redirect (%s) could not be removed", familyLabel(v6))
 		}
+		tunDNSTCPStale[v6] = nil
 	}
 }
