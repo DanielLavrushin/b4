@@ -784,6 +784,7 @@ type runtimeState struct {
 	flowDrops    *flowDropPersistence
 	ipHealth     *iphealth.Tracker
 	pinHealth    *pinHealth
+	pinAliases   *pinAliases
 	goodIPs      *iphealth.KnownGood
 	bans         *ipBans
 	telegram     *telegramFlows
@@ -804,6 +805,7 @@ func newRuntimeState() *runtimeState {
 		flowDrops:    newFlowDropPersistence(),
 		ipHealth:     iphealth.NewTracker(nil),
 		pinHealth:    newPinHealth(nil),
+		pinAliases:   newPinAliases(nil),
 		goodIPs:      iphealth.NewKnownGood(),
 		tlsCache: &tlsInfoCache{
 			conns: make(map[string]*tlsInfo),

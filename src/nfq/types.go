@@ -110,6 +110,7 @@ type Worker struct {
 	flowDrops        *flowDropPersistence
 	ipHealth         *iphealth.Tracker
 	pinHealth        *pinHealth
+	pinAliases       *pinAliases
 	goodIPs          *iphealth.KnownGood
 	bans             *ipBans
 	srcResolver      *tunSrcResolver

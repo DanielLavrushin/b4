@@ -21,6 +21,7 @@ All notable changes to b4 are recorded in this file.
 - In TUN mode on kernels without `/proc/net/nf_conntrack`, as on Ubuntu or in the MikroTik container, and with **Skip IPTables/NFTables Setup** on where the router's own rules masquerade traffic into the TUN device, b4 could not tell the router's devices apart: a set that answers DNS left their queries unanswered, connections a set blocked hung instead of failing at once, and logs showed the router's address. [#523](https://github.com/DanielLavrushin/b4/issues/523)
 - In TUN mode without `xt_connbytes`, b4's own connections went back through its sets: a set's resolver was asked each name about 65 times, a set with **Fail closed when no resolver is reachable** left its names unresolved, the router's own lookups included, and the **MCP** baseline test of a site ran through b4. [#629](https://github.com/DanielLavrushin/b4/issues/629)
 - The **Traffic** page and the log showed a proxy set as matching a site's domain when only another set listed it, though the set took the connection by its address.
+- Devices behind a resolver on the network could bypass a set's **Pinned addresses** when that resolver asked for the alias (CNAME) of a pinned name directly.
 
 ### Security
 

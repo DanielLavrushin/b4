@@ -226,8 +226,15 @@ func pinnedAddresses(cfg *config.Config) []string {
 }
 
 func (p *Pool) checkDNSPins(cfg *config.Config) {
-	if p == nil || p.state == nil || p.state.pinHealth == nil || cfg == nil || cfg.Queue.IsDiscovery {
+	if p == nil || p.state == nil || cfg == nil || cfg.Queue.IsDiscovery {
 		return
 	}
 	p.state.pinHealth.check(pinnedAddresses(cfg), int(cfg.MainInjectedMark()))
+}
+
+func (p *Pool) learnPinAliases(cfg *config.Config) {
+	if p == nil || p.state == nil || cfg == nil || cfg.Queue.IsDiscovery {
+		return
+	}
+	p.state.pinAliases.check(cfg)
 }
