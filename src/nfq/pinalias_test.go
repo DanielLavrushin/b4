@@ -614,3 +614,20 @@ func TestASharedAliasAnswersEachAddressOnceInTheAskedFamily(t *testing.T) {
 		}
 	}
 }
+
+func TestPinAliasesKeepAtMostMaxNamesPerAlias(t *testing.T) {
+	a := newPinAliases(nil)
+	t.Cleanup(a.stop)
+	a.keys = []string{"facebook.com"}
+	now := time.Now()
+	for i := range pinAliasMaxNames + 100 {
+		a.learn("x"+strconv.Itoa(i)+".facebook.com", dns.Alias{Name: "star-mini.c10r.facebook.com", TTL: 86400}, now)
+	}
+	if n := len(a.targets["star-mini.c10r.facebook.com"]); n != pinAliasMaxNames {
+		t.Fatalf("names = %d, want %d: subdomains devices ask for under a wildcard CNAME must not grow an alias without bound", n, pinAliasMaxNames)
+	}
+	a.learn("facebook.com", dns.Alias{Name: "star-mini.c10r.facebook.com", TTL: 86400}, now)
+	if _, ok := a.targets["star-mini.c10r.facebook.com"]["facebook.com"]; !ok {
+		t.Fatal("a pinned name stopped being learned once devices filled its alias")
+	}
+}

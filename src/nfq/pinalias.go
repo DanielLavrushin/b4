@@ -23,6 +23,7 @@ const (
 	pinAliasMinKeep       = time.Hour
 	pinAliasMaxKeep       = 24 * time.Hour
 	pinAliasMaxTargets    = 512
+	pinAliasMaxNames      = 64
 	pinAliasNotedNames    = 16
 	pinAliasPublicServers = 5
 	pinAliasParallel      = 4
@@ -287,6 +288,9 @@ func (a *pinAliases) learn(name string, alias dns.Alias, now time.Time) {
 		a.targets[alias.Name] = names
 	}
 	if _, had := names[name]; !had {
+		if len(names) >= pinAliasMaxNames && !slices.Contains(a.keys, name) {
+			return
+		}
 		log.Infof("DNS pin: %s is an alias of %s, answering it from the pin", dns.SafeName(alias.Name), dns.SafeName(name))
 	}
 	keep := min(max(time.Duration(alias.TTL)*time.Second, pinAliasMinKeep), pinAliasMaxKeep)
