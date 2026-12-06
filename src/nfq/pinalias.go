@@ -205,6 +205,7 @@ func (a *pinAliases) runRound(round *pinAliasRound) {
 	chains := make([][]dns.Alias, len(names)*len(round.servers))
 	var answered atomic.Bool
 	own, _ := ownNetworks()
+	outside := slices.ContainsFunc(round.servers, func(srv dns.Server) bool { return srv.UDP != nil && outsideResolver(own, srv.UDP) })
 	sem := make(chan struct{}, pinAliasParallel)
 	var wg sync.WaitGroup
 	for s, srv := range round.servers {
@@ -216,7 +217,7 @@ func (a *pinAliases) runRound(round *pinAliasRound) {
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			relay := srv.UDP == nil || !outsideResolver(own, srv.UDP)
+			relay := srv.UDP == nil && outside || srv.UDP != nil && !outsideResolver(own, srv.UDP)
 			for n, name := range names {
 				if a.ctx.Err() != nil {
 					return
@@ -351,12 +352,18 @@ func pinAliasServers(cfg *config.Config) []dns.Server {
 			out = append(out, srv)
 		}
 	}
+	dohOnly := true
 	for _, set := range cfg.Sets {
 		if set != nil && set.Enabled && len(set.DNS.Pins) > 0 {
-			for _, srv := range redirectServers(cfg, set) {
+			servers := redirectServers(cfg, set)
+			dohOnly = dohOnly && len(servers) > 0 && !slices.ContainsFunc(servers, func(srv dns.Server) bool { return srv.DoHURL == "" })
+			for _, srv := range servers {
 				add(srv)
 			}
 		}
+	}
+	if dohOnly && len(out) > 0 {
+		return out
 	}
 	own, _ := ownNetworks()
 	public := netprobe.DefaultUDPServers[:min(pinAliasPublicServers, len(netprobe.DefaultUDPServers))]

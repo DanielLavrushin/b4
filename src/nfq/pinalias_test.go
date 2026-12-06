@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -475,5 +477,35 @@ func TestPoolWorkersShareThePinAliasLearner(t *testing.T) {
 		if w.pinAliases != pool.state.pinAliases {
 			t.Fatalf("worker %d does not share the pool's alias learner, its answers never see a learned alias", i)
 		}
+	}
+}
+
+func TestPinAliasesKeepPinnedNamesOffPlainDNSWhenEverySetWithPinsUsesDoH(t *testing.T) {
+	hostLooksUpAt(t, "8.8.4.4")
+	w, f := aliasWorker(t, nil)
+	set := pinnedSet(map[string][]string{"whatsapp.com": {"157.240.253.60"}})
+	set.DNS.Enabled = true
+	set.DNS.DoHURL = "https://dns.quad9.net/dns-query"
+	cfg := &config.Config{Sets: []*config.SetConfig{set}}
+	w.pinnedAnswer(set, dns.BuildQuery("edge-chat.whatsapp.com", 1, dnsTypeA), "edge-chat.whatsapp.com")
+
+	learnAliases(t, w.pinAliases, cfg, "")
+	servers, names := f.seen()
+	if len(servers) == 0 {
+		t.Fatal("the set's DoH resolver was never asked")
+	}
+	for i, srv := range servers {
+		if srv.DoHURL == "" {
+			t.Errorf("asked %s for %s over plain DNS, want only the DoH resolver of the set: its user chose DoH to keep names off the wire", srv.UDP, names[i])
+		}
+	}
+	if w.pinAliases.due(cfg.System.IPHealth.RetestInterval()) {
+		t.Error("a DoH answer without an alias made the learner ask again on the next 30 s tick, though no other resolver is asked")
+	}
+
+	plain := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})
+	plain.Id = "plain"
+	if !slices.ContainsFunc(pinAliasServers(&config.Config{Sets: []*config.SetConfig{set, plain}}), func(srv dns.Server) bool { return srv.UDP.Equal(net.ParseIP("8.8.8.8")) }) {
+		t.Error("another set with pins and no DoH lost the public resolvers")
 	}
 }
