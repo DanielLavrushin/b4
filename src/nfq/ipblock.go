@@ -37,7 +37,18 @@ func (w *Worker) pinnedAnswer(set *config.SetConfig, query []byte, domain string
 	if set == nil || len(query) == 0 {
 		return nil
 	}
-	pins := set.DNS.PinnedAddresses(domain)
+	key, pins := set.DNS.PinnedEntry(domain)
+	if asked := config.NormalizePinDomain(domain); key != "" && key != asked {
+		w.pinAliases.noteName(asked)
+	}
+	if len(pins) == 0 && len(set.DNS.Pins) > 0 {
+		for _, name := range w.pinAliases.pinsFor(domain) {
+			if pins = set.DNS.PinnedAddresses(name); len(pins) > 0 {
+				log.Tracef("DNS pin: %s is an alias of %s, answering it from that pin (set: %s)", dns.SafeName(domain), dns.SafeName(name), set.Name)
+				break
+			}
+		}
+	}
 	if len(pins) == 0 {
 		return nil
 	}

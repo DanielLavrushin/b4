@@ -122,6 +122,54 @@ func WithoutPinnedAlias(payload []byte, pinned func(name string) bool, ttl uint3
 	return out
 }
 
+const maxAliasHops = 8
+
+type Alias struct {
+	Name string
+	TTL  uint32
+}
+
+func AliasChain(payload []byte, asked string) []Alias {
+	if len(payload) < 12 || payload[2]&0x80 == 0 || (payload[2]>>3)&0x0F != 0 || payload[3]&0x0F != 0 {
+		return nil
+	}
+	if binary.BigEndian.Uint16(payload[4:6]) != 1 {
+		return nil
+	}
+	qName, offset, ok := readName(payload, 12)
+	if !ok || offset+4 > len(payload) || !strings.EqualFold(qName, strings.TrimSuffix(asked, ".")) {
+		return nil
+	}
+	offset += 4
+
+	next := map[string]Alias{}
+	for range binary.BigEndian.Uint16(payload[6:8]) {
+		rr, end, ok := readRawRR(payload, offset)
+		if !ok {
+			return nil
+		}
+		if rr.typ == rrTypeCNAME {
+			if target, _, ok := readName(payload, end-len(rr.rdata)); ok && target != "" {
+				next[strings.ToLower(rr.name)] = Alias{Name: strings.ToLower(target), TTL: rr.ttl}
+			}
+		}
+		offset = end
+	}
+
+	var chain []Alias
+	seen := map[string]bool{strings.ToLower(qName): true}
+	for name := strings.ToLower(qName); len(chain) < maxAliasHops; {
+		alias, ok := next[name]
+		if !ok || seen[alias.Name] {
+			break
+		}
+		seen[alias.Name] = true
+		chain = append(chain, alias)
+		name = alias.Name
+	}
+	return chain
+}
+
 func readRawRR(payload []byte, offset int) (answerRR, int, bool) {
 	name, next, ok := readName(payload, offset)
 	if !ok || next+10 > len(payload) {

@@ -1,0 +1,479 @@
+package nfq
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/dns"
+	"github.com/daniellavrushin/b4/log"
+	"golang.org/x/net/dns/dnsmessage"
+)
+
+const metaAlias = "z-p42-instagram.c10r.instagram.com"
+
+func aliasReply(t *testing.T, query []byte, ttl uint32, chain ...string) []byte {
+	t.Helper()
+	var p dnsmessage.Parser
+	h, err := p.Start(query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := p.Question()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := dnsmessage.NewBuilder(nil, dnsmessage.Header{ID: h.ID, Response: true, RecursionDesired: true, RecursionAvailable: true})
+	if err := b.StartQuestions(); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Question(q); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.StartAnswers(); err != nil {
+		t.Fatal(err)
+	}
+	owner := q.Name
+	for _, target := range chain {
+		name := dnsmessage.MustNewName(target + ".")
+		if err := b.CNAMEResource(dnsmessage.ResourceHeader{Name: owner, Type: dnsmessage.TypeCNAME, Class: dnsmessage.ClassINET, TTL: ttl}, dnsmessage.CNAMEResource{CNAME: name}); err != nil {
+			t.Fatal(err)
+		}
+		owner = name
+	}
+	if err := b.AResource(dnsmessage.ResourceHeader{Name: owner, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET, TTL: 31}, dnsmessage.AResource{A: [4]byte{31, 13, 72, 174}}); err != nil {
+		t.Fatal(err)
+	}
+	msg, err := b.Finish()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return msg
+}
+
+type fakeAliasResolver struct {
+	t       *testing.T
+	mu      sync.Mutex
+	chains  map[string][]string
+	asked   []dns.Server
+	names   []string
+	fail    map[string]bool
+	release chan struct{}
+}
+
+func (f *fakeAliasResolver) exchange(ctx context.Context, srv dns.Server, query []byte) ([]byte, error) {
+	name, _ := dns.ParseQueryDomain(query)
+	f.mu.Lock()
+	f.asked = append(f.asked, srv)
+	f.names = append(f.names, name)
+	chain, fail, release := f.chains[name], f.fail[srv.UDP.String()], f.release
+	f.mu.Unlock()
+	if release != nil {
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	if fail {
+		select {
+		case <-time.After(100 * time.Millisecond):
+		case <-ctx.Done():
+		}
+		return nil, errors.New("no answer")
+	}
+	return aliasReply(f.t, query, 3571, chain...), nil
+}
+
+func (f *fakeAliasResolver) seen() ([]dns.Server, []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]dns.Server(nil), f.asked...), append([]string(nil), f.names...)
+}
+
+func aliasWorker(t *testing.T, chains map[string][]string) (*Worker, *fakeAliasResolver) {
+	t.Helper()
+	f := &fakeAliasResolver{t: t, chains: chains, fail: map[string]bool{}}
+	w := healWorker(t)
+	w.pinAliases = newPinAliases(f.exchange)
+	t.Cleanup(w.pinAliases.stop)
+	return w, f
+}
+
+func learnAliases(t *testing.T, a *pinAliases, cfg *config.Config, target string) {
+	t.Helper()
+	a.check(cfg)
+	if !waitFor(t, func() bool { return a.due(0) }) {
+		t.Fatal("the learning round never finished")
+	}
+	if target != "" && len(a.pinsFor(target)) == 0 {
+		t.Fatalf("%s was never learned as an alias", target)
+	}
+}
+
+func TestAQueryForALearnedAliasIsAnsweredFromThePin(t *testing.T) {
+	w, _ := aliasWorker(t, map[string][]string{"www.instagram.com": {metaAlias}})
+	set := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34", "157.240.0.174"}})
+
+	query := dns.BuildQuery(metaAlias, 0x1234, dnsTypeA)
+	if w.pinnedAnswer(set, query, metaAlias) != nil {
+		t.Fatal("an alias nobody learned yet must pass through")
+	}
+	learnAliases(t, w.pinAliases, &config.Config{Sets: []*config.SetConfig{set}}, metaAlias)
+
+	pinned := w.pinnedAnswer(set, query, metaAlias)
+	if pinned == nil {
+		t.Fatal("a resolver on the network asking for the pinned name's alias got the resolver's address, the pin is bypassed")
+	}
+	ips := dns.ParseResponseIPs(pinned)
+	if len(ips) != 2 || ips[0].String() != "57.144.248.34" || ips[1].String() != "157.240.0.174" {
+		t.Fatalf("addresses = %v, want the pinned ones", ips)
+	}
+	if name, _ := dns.ParseQueryDomain(pinned); name != metaAlias {
+		t.Errorf("question = %q, want the asked alias kept", name)
+	}
+
+	aaaa := dns.BuildQuery(metaAlias, 2, dnsTypeAAAA)
+	expectEmptyPinnedAnswer(t, w.pinnedAnswer(set, aaaa, metaAlias), aaaa, "AAAA query for the alias of IPv4-only pins")
+	https := dns.BuildQuery(metaAlias, 3, dnsTypeHTTPS)
+	expectEmptyPinnedAnswer(t, w.pinnedAnswer(set, https, metaAlias), https, "HTTPS query for the alias, its address hints would bypass the pin")
+
+	for _, other := range []string{"i.instagram.com", "b.i.instagram.com", "c10r.instagram.com", "x." + metaAlias} {
+		if w.pinnedAnswer(set, dns.BuildQuery(other, 4, dnsTypeA), other) != nil {
+			t.Errorf("%s is no alias of a pinned name and must pass through", other)
+		}
+	}
+}
+
+func TestALearnedAliasOutsideThePinningSetPassesThrough(t *testing.T) {
+	w, _ := aliasWorker(t, map[string][]string{"www.instagram.com": {metaAlias}})
+	pinning := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})
+	other := pinnedSet(map[string][]string{"whatsapp.com": {"157.240.253.60"}})
+	other.Id = "other"
+	bare := pinnedSet(nil)
+	bare.Id = "bare"
+	learnAliases(t, w.pinAliases, &config.Config{Sets: []*config.SetConfig{pinning, other, bare}}, metaAlias)
+
+	query := dns.BuildQuery(metaAlias, 1, dnsTypeA)
+	if w.pinnedAnswer(other, query, metaAlias) != nil || w.pinnedAnswer(bare, query, metaAlias) != nil {
+		t.Fatal("an alias matched by a set that does not pin its name must pass through")
+	}
+}
+
+func TestALearnedAliasStopsAnsweringOnceThePinIsRemoved(t *testing.T) {
+	w, _ := aliasWorker(t, map[string][]string{"www.instagram.com": {metaAlias}, "www.whatsapp.com": {"mmx-ds.cdn.whatsapp.net"}})
+	set := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}, "www.whatsapp.com": {"157.240.253.60"}})
+	learnAliases(t, w.pinAliases, &config.Config{Sets: []*config.SetConfig{set}}, metaAlias)
+
+	kept := pinnedSet(map[string][]string{"www.whatsapp.com": {"157.240.253.60"}})
+	w.pinAliases.check(&config.Config{Sets: []*config.SetConfig{kept}})
+	if names := w.pinAliases.pinsFor(metaAlias); len(names) != 0 {
+		t.Fatalf("the alias still answers for %v after its pin was removed", names)
+	}
+	if len(w.pinAliases.pinsFor("mmx-ds.cdn.whatsapp.net")) == 0 {
+		t.Fatal("the alias of a pin that stays must stay")
+	}
+}
+
+func TestASubdomainAnsweredByASuffixPinLearnsItsAlias(t *testing.T) {
+	w, f := aliasWorker(t, map[string][]string{"www.whatsapp.com": {"mmx-ds.cdn.whatsapp.net"}})
+	set := pinnedSet(map[string][]string{"whatsapp.com": {"157.240.253.60"}})
+	cfg := &config.Config{Sets: []*config.SetConfig{set}}
+
+	if w.pinnedAnswer(set, dns.BuildQuery("WWW.whatsapp.com", 1, dnsTypeA), "WWW.whatsapp.com") == nil {
+		t.Fatal("the subdomain must get the suffix pin")
+	}
+	w.pinnedAnswer(set, dns.BuildQuery("whatsapp.com", 2, dnsTypeA), "whatsapp.com")
+	learnAliases(t, w.pinAliases, cfg, "mmx-ds.cdn.whatsapp.net")
+
+	query := dns.BuildQuery("mmx-ds.cdn.whatsapp.net", 3, dnsTypeA)
+	pinned := w.pinnedAnswer(set, query, "mmx-ds.cdn.whatsapp.net")
+	if ips := dns.ParseResponseIPs(pinned); len(ips) != 1 || ips[0].String() != "157.240.253.60" {
+		t.Fatalf("addresses = %v, want the suffix pin: the alias of a subdomain a pin covers bypassed it", ips)
+	}
+	_, names := f.seen()
+	for _, name := range names {
+		if name != "whatsapp.com" && name != "www.whatsapp.com" {
+			t.Errorf("looked up %s, want only the pin and the subdomain devices asked for", name)
+		}
+	}
+
+	w.pinAliases.check(&config.Config{Sets: []*config.SetConfig{pinnedSet(map[string][]string{"example.com": {"93.184.216.34"}})}})
+	if !waitFor(t, func() bool { return w.pinAliases.due(0) }) {
+		t.Fatal("the round never finished")
+	}
+	if got := w.pinAliases.pinsFor("mmx-ds.cdn.whatsapp.net"); len(got) != 0 {
+		t.Fatalf("the alias still answers for %v once no pin covers the subdomain", got)
+	}
+}
+
+func TestPinAliasesAskTheSetsAndPublicResolversWithTheirOwnMark(t *testing.T) {
+	w, f := aliasWorker(t, map[string][]string{"www.instagram.com": {"www.c10r.instagram.com", metaAlias}})
+	a := w.pinAliases
+	set := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}, "web.whatsapp.com": {"157.240.253.60"}})
+	set.DNS.Enabled = true
+	set.DNS.TargetDNS = "203.0.113.53"
+	cfg := &config.Config{Sets: []*config.SetConfig{set}}
+	cfg.System.IPHealth.RetestIntervalSec = 7200
+	f.fail["8.8.8.8"] = true
+
+	learnAliases(t, a, cfg, metaAlias)
+	servers, _ := f.seen()
+	asked := map[string]int{}
+	marks := map[string]int{}
+	for _, srv := range servers {
+		asked[srv.UDP.String()]++
+		marks[srv.UDP.String()] = srv.Mark
+	}
+	if asked["203.0.113.53"] == 0 {
+		t.Errorf("asked %v, want the set's own resolver among them", asked)
+	}
+	if asked["127.0.0.1"] != 0 {
+		t.Error("the router's own resolver answers the pinned name from the pin and shows no alias")
+	}
+	if asked["1.1.1.1"] != 2 || marks["1.1.1.1"] != int(cfg.MainInjectedMark()) {
+		t.Errorf("asked %v with marks %v, want each pinned name asked of the public resolvers with b4's own mark, so the lookup is not answered from the pin", asked, marks)
+	}
+	if asked["8.8.8.8"] != 1 {
+		t.Errorf("a resolver that timed out was asked %d times in one round, want once", asked["8.8.8.8"])
+	}
+	if len(a.pinsFor("www.c10r.instagram.com")) == 0 {
+		t.Error("every hop of the chain is an alias")
+	}
+
+	a.mu.Lock()
+	expires := a.targets[metaAlias]["www.instagram.com"]
+	a.mu.Unlock()
+	if left := time.Until(expires); left < 2*7200*time.Second-time.Minute {
+		t.Errorf("the alias expires in %v, want it to outlive the next round two hours away: a resolver keeps the alias for its own TTL and asks for it directly meanwhile", left)
+	}
+}
+
+func TestPinAliasesAskASetsPublicResolverOnce(t *testing.T) {
+	set := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})
+	set.DNS.Enabled = true
+	set.DNS.TargetDNS = "1.1.1.1"
+	cfg := &config.Config{Sets: []*config.SetConfig{set}}
+	n := 0
+	for _, srv := range pinAliasServers(cfg) {
+		if srv.UDP != nil && srv.UDP.String() == "1.1.1.1" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("1.1.1.1 is listed %d times, want once: the set's resolver and the public one are the same server", n)
+	}
+}
+
+func TestPinAliasesRetryARoundNoResolverAnswered(t *testing.T) {
+	hostLooksUpAt(t)
+	set := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})
+	set.DNS.Enabled = true
+	set.DNS.TargetDNS = "192.168.77.2"
+	set.DNS.Upstreams = []string{"2a02:6b8:0:77::53", "https://dns.home.example/dns-query"}
+	cfg := &config.Config{Sets: []*config.SetConfig{set}}
+	unreachable := errors.New("network is unreachable")
+	lan := map[string]bool{"192.168.77.2": true, "2a02:6b8:0:77::53": true}
+	forwarder := func(reply func(query []byte) []byte) func(dns.Server, []byte) ([]byte, error) {
+		return func(srv dns.Server, q []byte) ([]byte, error) {
+			if srv.UDP != nil && !lan[srv.UDP.String()] {
+				return nil, unreachable
+			}
+			return reply(q), nil
+		}
+	}
+	cases := []struct {
+		what  string
+		reply func(srv dns.Server, query []byte) ([]byte, error)
+		retry bool
+	}{
+		{"no route before the uplink is up", func(dns.Server, []byte) ([]byte, error) { return nil, unreachable }, true},
+		{"resolvers that lost their upstream", func(_ dns.Server, q []byte) ([]byte, error) {
+			resp := aliasReply(t, q, 60)
+			resp[3] |= dns.RcodeServFail
+			return resp, nil
+		}, true},
+		{"a forwarder relaying the pinned answer b4 gave it", forwarder(func(q []byte) []byte { return aliasReply(t, q, 60) }), true},
+		{"a forwarder with an encrypted upstream", forwarder(func(q []byte) []byte { return aliasReply(t, q, 60, metaAlias) }), false},
+		{"an answer without an alias", func(_ dns.Server, q []byte) ([]byte, error) { return aliasReply(t, q, 60), nil }, false},
+	}
+	for _, c := range cases {
+		a := newPinAliases(func(_ context.Context, srv dns.Server, q []byte) ([]byte, error) { return c.reply(srv, q) })
+		learnAliases(t, a, cfg, "")
+		if got := a.due(cfg.System.IPHealth.RetestInterval()); got != c.retry {
+			t.Errorf("%s: due again on the next tick = %v, want %v", c.what, got, c.retry)
+		}
+		a.stop()
+	}
+}
+
+func TestPinAliasLogsEscapeTheAskedName(t *testing.T) {
+	logs := captureLog(t)
+	log.SetLevel(log.LevelTrace)
+	w, _ := aliasWorker(t, nil)
+	a := w.pinAliases
+	now := time.Now()
+	a.mu.Lock()
+	a.keys = []string{"example.com"}
+	a.learn("a\nforged line.example.com", dns.Alias{Name: "edge.example.net", TTL: 60}, now)
+	a.mu.Unlock()
+	set := pinnedSet(map[string][]string{"example.com": {"93.184.216.34"}})
+	if w.pinnedAnswer(set, dns.BuildQuery("edge.example.net", 1, dnsTypeA), "edge.example.net") == nil {
+		t.Fatal("the alias was not answered from the pin")
+	}
+	a.mu.Lock()
+	a.prune(now.Add(2 * pinAliasMaxKeep))
+	a.mu.Unlock()
+	got := logs.String()
+	for _, line := range []string{"answering it from the pin", "answering it from that pin", "no longer an alias"} {
+		if !strings.Contains(got, line) {
+			t.Errorf("log = %q, want a line %q", got, line)
+		}
+	}
+	if strings.Contains(got, "\nforged") {
+		t.Errorf("log = %q, want the name a device asked for escaped in every line", got)
+	}
+}
+
+func TestPinAliasesRunARoundQueuedWhileAnotherRan(t *testing.T) {
+	w, f := aliasWorker(t, map[string][]string{"www.whatsapp.com": {"mmx-ds.cdn.whatsapp.net"}})
+	f.release = make(chan struct{})
+	a := w.pinAliases
+	a.check(&config.Config{Sets: []*config.SetConfig{pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})}})
+	a.check(&config.Config{Sets: []*config.SetConfig{pinnedSet(map[string][]string{"www.whatsapp.com": {"157.240.253.60"}})}})
+	close(f.release)
+	if !waitFor(t, func() bool { return len(a.pinsFor("mmx-ds.cdn.whatsapp.net")) > 0 }) {
+		t.Fatal("a pin saved while a round ran waited for the next retest interval: the queued round never started")
+	}
+}
+
+func TestPinAliasesKeepAtMostMaxTargets(t *testing.T) {
+	a := newPinAliases(nil)
+	t.Cleanup(a.stop)
+	a.keys = []string{"instagram.com"}
+	now := time.Now()
+	for i := range pinAliasMaxTargets + 100 {
+		a.learn("www.instagram.com", dns.Alias{Name: "t" + strconv.Itoa(i) + ".example.net", TTL: 86400}, now)
+	}
+	if len(a.targets) != pinAliasMaxTargets {
+		t.Fatalf("targets = %d, want %d: forged answers must not grow the table without bound", len(a.targets), pinAliasMaxTargets)
+	}
+	a.learn("instagram.com", dns.Alias{Name: "t0.example.net", TTL: 86400}, now)
+	if _, ok := a.targets["t0.example.net"]["instagram.com"]; !ok {
+		t.Fatal("a known target stopped learning names at the cap")
+	}
+}
+
+func TestPinAliasesDropAQueuedRoundOnceThePinsAreGone(t *testing.T) {
+	w, f := aliasWorker(t, nil)
+	f.release = make(chan struct{})
+	a := w.pinAliases
+
+	a.check(&config.Config{Sets: []*config.SetConfig{pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})}})
+	a.check(&config.Config{Sets: []*config.SetConfig{pinnedSet(map[string][]string{"www.whatsapp.com": {"157.240.253.60"}})}})
+	a.check(&config.Config{Sets: []*config.SetConfig{pinnedSet(nil)}})
+	close(f.release)
+	time.Sleep(50 * time.Millisecond)
+	if !waitFor(t, func() bool { return a.due(0) }) {
+		t.Fatal("the round never finished")
+	}
+	_, names := f.seen()
+	for _, name := range names {
+		if name == "www.whatsapp.com" {
+			t.Fatal("a round queued before every pin was removed still looked its names up")
+		}
+	}
+}
+
+func TestPinAliasesSkipBlockSetsAndDiscovery(t *testing.T) {
+	w, f := aliasWorker(t, map[string][]string{"www.instagram.com": {metaAlias}})
+	block := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})
+	block.Routing.Enabled = true
+	block.Routing.Mode = config.RoutingModeBlock
+	pool := &Pool{state: &runtimeState{pinAliases: w.pinAliases}}
+
+	pool.learnPinAliases(&config.Config{Sets: []*config.SetConfig{block}})
+	discovery := &config.Config{Sets: []*config.SetConfig{pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})}}
+	discovery.Queue.IsDiscovery = true
+	pool.learnPinAliases(discovery)
+	time.Sleep(20 * time.Millisecond)
+	if servers, _ := f.seen(); len(servers) != 0 {
+		t.Fatalf("asked %d lookups, want none for a block set's pins or in a discovery pool", len(servers))
+	}
+}
+
+func TestPinAliasesStopCancelsALookupInFlight(t *testing.T) {
+	started := make(chan struct{}, 16)
+	a := newPinAliases(func(ctx context.Context, _ dns.Server, _ []byte) ([]byte, error) {
+		started <- struct{}{}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	a.check(&config.Config{Sets: []*config.SetConfig{pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})}})
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("no lookup started")
+	}
+	done := make(chan struct{})
+	go func() {
+		a.stop()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("stop must cancel the lookups in flight instead of waiting for them")
+	}
+}
+
+func TestTheLearnersOwnReplyReachesItUnchanged(t *testing.T) {
+	set := pinnedSet(map[string][]string{"www.instagram.com": {"57.144.248.34"}})
+	set.Targets.SNIDomains = []string{"instagram.com"}
+	set.Targets.DomainsToMatch = []string{"instagram.com"}
+	cfg := config.NewConfig()
+	cfg.Sets = []*config.SetConfig{set}
+	w := passiveDNSWorker(t, &cfg)
+	w.pinAliases = newPinAliases(func(context.Context, dns.Server, []byte) ([]byte, error) { return nil, errors.New("unused") })
+	t.Cleanup(w.pinAliases.stop)
+
+	query := dns.BuildQuery("www.instagram.com", 0x5150, dnsTypeA)
+	payload := aliasReply(t, query, 3571, metaAlias)
+	if binary.BigEndian.Uint16(payload[0:2]) != 0x5150 {
+		t.Fatal("the reply lost the query's id")
+	}
+
+	q := newFakeModQueue()
+	handleReply(t, w, &verdictCtx{id: 1, q: q}, masqueradedReply(payload))
+	if v := q.now(t); v.packet == nil || len(dns.AliasChain(v.packet[28:], "www.instagram.com")) != 0 {
+		t.Fatal("control: a reply for a pinned name that b4 did not ask for must lose its alias")
+	}
+
+	done := w.pinAliases.begin(pinAliasLookup{0x5150, "www.instagram.com"})
+	defer done()
+	q = newFakeModQueue()
+	handleReply(t, w, &verdictCtx{id: 2, q: q}, masqueradedReply(payload))
+	passedUnchanged(t, q.now(t), "where no connmark keeps b4's own lookups out of the queue, stripping the alias from the learner's reply leaves it nothing to learn")
+}
+
+func TestPoolWorkersShareThePinAliasLearner(t *testing.T) {
+	cfg := config.NewConfig()
+	cfg.ConfigPath = t.TempDir() + "/b4.json"
+	cfg.Queue.Threads = 2
+	pool := NewPool(&cfg)
+	t.Cleanup(pool.Stop)
+	if pool.state.pinAliases == nil {
+		t.Fatal("the pool has no alias learner")
+	}
+	for i, w := range pool.Workers {
+		if w.pinAliases != pool.state.pinAliases {
+			t.Fatalf("worker %d does not share the pool's alias learner, its answers never see a learned alias", i)
+		}
+	}
+}
