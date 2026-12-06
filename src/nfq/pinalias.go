@@ -26,6 +26,7 @@ const (
 	pinAliasNotedNames    = 16
 	pinAliasPublicServers = 5
 	pinAliasParallel      = 4
+	pinAliasQuickRetries  = 10
 )
 
 type pinAliasExchange func(ctx context.Context, srv dns.Server, query []byte) ([]byte, error)
@@ -47,6 +48,7 @@ type pinAliases struct {
 	noted    []string
 	retest   time.Duration
 	lastRun  time.Time
+	misses   int
 	running  bool
 	queued   *pinAliasRound
 	exchange pinAliasExchange
@@ -245,7 +247,9 @@ func (a *pinAliases) runRound(round *pinAliasRound) {
 	if a.ctx.Err() != nil {
 		return
 	}
-	if !answered.Load() {
+	if answered.Load() {
+		a.misses = 0
+	} else if a.misses++; a.misses <= pinAliasQuickRetries {
 		a.lastRun = time.Time{}
 	}
 	now := time.Now()

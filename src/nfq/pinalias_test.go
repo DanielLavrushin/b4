@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -523,5 +524,41 @@ func TestPinAliasesSkipABlockSetsResolver(t *testing.T) {
 		if srv.UDP.Equal(net.ParseIP("203.0.113.99")) {
 			t.Fatal("asked a block set's resolver about another set's pins: b4 never sends that set's queries there, and its aliases would answer from the other set's pins")
 		}
+	}
+}
+
+func TestPinAliasesStopRetryingQuicklyWhenNoReplyCanEverCount(t *testing.T) {
+	hostLooksUpAt(t)
+	set := pinnedSet(map[string][]string{"rutracker.org": {"104.21.32.39"}})
+	set.DNS.Enabled = true
+	set.DNS.TargetDNS = "192.168.77.2"
+	cfg := &config.Config{Sets: []*config.SetConfig{set}}
+	retest := cfg.System.IPHealth.RetestInterval()
+	var up atomic.Bool
+	a := newPinAliases(func(_ context.Context, srv dns.Server, q []byte) ([]byte, error) {
+		if srv.UDP.String() != "192.168.77.2" && !up.Load() {
+			return nil, context.DeadlineExceeded
+		}
+		return aliasReply(t, q, 60), nil
+	})
+	defer a.stop()
+
+	learnAliases(t, a, cfg, "")
+	if !a.due(retest) {
+		t.Fatal("a round nobody answered must retry on the next tick, the uplink may come up after b4")
+	}
+	for tick := 0; tick < 40 && a.due(retest); tick++ {
+		learnAliases(t, a, cfg, "")
+	}
+	if a.due(retest) {
+		t.Fatal("with UDP 53 blocked and a LAN forwarder that shows no alias, every 30 s tick starts another round for as long as b4 runs")
+	}
+
+	up.Store(true)
+	learnAliases(t, a, cfg, "")
+	up.Store(false)
+	learnAliases(t, a, cfg, "")
+	if !a.due(retest) {
+		t.Fatal("an outage after an answered round must get the quick retries again")
 	}
 }
