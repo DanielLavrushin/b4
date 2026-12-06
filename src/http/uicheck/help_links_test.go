@@ -28,7 +28,6 @@ var (
 )
 
 var topicsWithoutFacts = map[string]bool{
-	"dns.pins":           true,
 	"mss_clamp":          true,
 	"tcp.http_methodeol": true,
 }

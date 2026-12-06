@@ -37,7 +37,20 @@ func (w *Worker) pinnedAnswer(set *config.SetConfig, query []byte, domain string
 	if set == nil || len(query) == 0 {
 		return nil
 	}
-	pins := set.DNS.PinnedAddresses(domain)
+	key, pins := set.DNS.PinnedEntry(domain)
+	if asked := config.NormalizePinDomain(domain); key != "" && key != asked {
+		w.pinAliases.noteName(asked)
+	}
+	if len(pins) == 0 && len(set.DNS.Pins) > 0 {
+		var merged []string
+		for _, name := range w.pinAliases.pinsFor(domain) {
+			if named := set.DNS.PinnedAddresses(name); len(named) > 0 {
+				log.Tracef("DNS pin: %s is an alias of %s, answering it from that pin (set: %s)", dns.SafeName(domain), dns.SafeName(name), set.Name)
+				merged = append(merged, named...)
+			}
+		}
+		pins = merged
+	}
 	if len(pins) == 0 {
 		return nil
 	}
@@ -62,7 +75,7 @@ func (w *Worker) pinnedAnswer(set *config.SetConfig, query []byte, domain string
 		if ip == nil {
 			continue
 		}
-		if (ip.To4() == nil) != want6 {
+		if (ip.To4() == nil) != want6 || slices.ContainsFunc(family, ip.Equal) {
 			continue
 		}
 		family = append(family, ip)

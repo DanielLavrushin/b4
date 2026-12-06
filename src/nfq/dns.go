@@ -613,6 +613,9 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 				log.Tracef("DNS answer to %s: b4 does not serve this client, passing the answer on unchanged", pkt.dstStr)
 				return vc.accept()
 			}
+			if w.pinAliases.ownLookup(txid, domain, dnsServerIP, sport) {
+				return vc.accept()
+			}
 
 			routed := false
 			var routeWaits []<-chan struct{}

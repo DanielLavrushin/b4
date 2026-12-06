@@ -48,11 +48,14 @@ var (
 func lookedUpOutside() bool {
 	own, err := ownNetworks()
 	return err == nil && !slices.ContainsFunc(systemNameservers(), func(server string) bool {
-		ip := net.ParseIP(server)
-		return !netprobe.PublicAddress(ip) || slices.ContainsFunc(own, func(a net.Addr) bool {
-			n, ok := a.(*net.IPNet)
-			return ok && n.Contains(ip)
-		})
+		return !outsideResolver(own, net.ParseIP(server))
+	})
+}
+
+func outsideResolver(own []net.Addr, ip net.IP) bool {
+	return netprobe.PublicAddress(ip) && !slices.ContainsFunc(own, func(a net.Addr) bool {
+		n, ok := a.(*net.IPNet)
+		return ok && n.Contains(ip)
 	})
 }
 

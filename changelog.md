@@ -29,6 +29,7 @@ All notable changes to b4 are recorded in this file.
 - With iptables and **Enable IPv6 Support** on, where `ip6tables` was missing or b4 could not use it, **Discovery**, the **Watchdog** and **MCP** checks could connect to sites over IPv6, which b4 did not process, so the **Watchdog** could heal a set that worked. [#700](https://github.com/DanielLavrushin/b4/issues/700)
 - Under the TUN engine, **Discovery** probes and DNS queries to addresses on the router's own networks or behind a VPN route left with the uplink's address as their source, so a resolver on the LAN or a site reached through a VPN could fail the run. [#643](https://github.com/DanielLavrushin/b4/issues/643)
 - Under the TUN engine, **Discovery** probes to the addresses of a set with its own DSCP value carried that value while b4 recorded them as tested without it, so the run's strategy could be applied to a path it was not tested on. [#641](https://github.com/DanielLavrushin/b4/issues/641)
+- Devices behind a resolver on the network could bypass a set's **Pinned addresses** when that resolver asked for the alias (CNAME) of a pinned name directly.
 
 ### Security
 

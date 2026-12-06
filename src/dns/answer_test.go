@@ -225,6 +225,28 @@ func TestFilterAnswerIPsBailsOnDNSSEC(t *testing.T) {
 	}
 }
 
+func TestFilterAnswerIPsReadsTheCNAMETargetOnlyFromItsOwnData(t *testing.T) {
+	for _, c := range []struct {
+		what  string
+		rdata []byte
+		want  int
+	}{
+		{"an empty target", nil, FilterUnchanged},
+		{"a target cut short", []byte{4, 'e', 'd', 'g', 'e'}, FilterUnchanged},
+		{"a full target", encodeName("cdn.example.net"), FilterRewritten},
+		{"a compressed target", []byte{0xC0, 0x10}, FilterRewritten},
+	} {
+		resp := buildResponse("www.example.com", rrTypeA, []testRR{
+			{name: "www.example.com", typ: rrTypeCNAME, ttl: 300, rdata: c.rdata},
+			{name: "cdn.example.net", typ: rrTypeA, ttl: 300, rdata: net.ParseIP("1.1.1.1").To4()},
+			{name: "cdn.example.net", typ: rrTypeA, ttl: 300, rdata: net.ParseIP("2.2.2.2").To4()},
+		}, false, false)
+		if _, verdict := FilterAnswerIPs(resp, 60, 0, dropList("2.2.2.2")); verdict != c.want {
+			t.Errorf("%s: verdict = %d, want %d", c.what, verdict, c.want)
+		}
+	}
+}
+
 func TestFilterAnswerIPsBailsOnUnsafeInput(t *testing.T) {
 	base := buildResponse("example.com", rrTypeA, []testRR{
 		aRecord("1.1.1.1"),

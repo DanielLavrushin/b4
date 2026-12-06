@@ -127,6 +127,7 @@ func NewPool(cfg *config.Config) *Pool {
 		w.flowDrops = state.flowDrops
 		w.ipHealth = state.ipHealth
 		w.pinHealth = state.pinHealth
+		w.pinAliases = state.pinAliases
 		w.goodIPs = state.goodIPs
 		w.bans = state.bans
 		w.telegramFlows = state.telegram
@@ -189,6 +190,7 @@ func NewPool(cfg *config.Config) *Pool {
 		defer collectedTimer.Stop()
 		collectedWake := pool.state.destState.CollectedWake()
 		pool.checkDNSPins(pool.GetFirstWorkerConfig())
+		pool.learnPinAliases(pool.GetFirstWorkerConfig())
 		for {
 			collectedDue := pool.state.destState.resetCollectedTimer(collectedTimer)
 			select {
@@ -209,6 +211,9 @@ func NewPool(cfg *config.Config) *Pool {
 				pool.state.goodIPs.Cleanup()
 				if pool.state.pinHealth.due(retest) {
 					pool.checkDNSPins(pool.GetFirstWorkerConfig())
+				}
+				if pool.state.pinAliases.due(retest) {
+					pool.learnPinAliases(pool.GetFirstWorkerConfig())
 				}
 				pool.state.bans.tick(pool.GetFirstWorkerConfig())
 			case <-escalationTicker.C:
@@ -371,6 +376,7 @@ func (p *Pool) Stop() {
 
 	if p.state != nil {
 		p.state.pinHealth.stop()
+		p.state.pinAliases.stop()
 		p.state.ipHealth.Stop()
 		p.state.bans.stop()
 	}
@@ -543,6 +549,7 @@ func (p *Pool) UpdateConfig(newCfg *config.Config) {
 
 	p.reconcileDNSTCP(newCfg)
 	p.checkDNSPins(newCfg)
+	p.learnPinAliases(newCfg)
 	if p.state != nil {
 		p.state.direction.noteChange(time.Now())
 		p.state.flowDrops.settingsChanged()
