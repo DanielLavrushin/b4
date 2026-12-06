@@ -1,6 +1,7 @@
 package dns
 
 import (
+	"encoding/binary"
 	"testing"
 
 	"golang.org/x/net/dns/dnsmessage"
@@ -79,5 +80,41 @@ func TestAliasChainStopsAtALoop(t *testing.T) {
 	got := AliasChain(resp, "a.example")
 	if len(got) != 1 || got[0].Name != "b.example" {
 		t.Fatalf("chain = %v, want only b.example before the loop closes", got)
+	}
+}
+
+func rawCNAMEReply(asked string, rdata []byte) []byte {
+	b := make([]byte, 12)
+	binary.BigEndian.PutUint16(b[0:2], 0x1234)
+	b[2], b[3] = 0x81, 0x80
+	binary.BigEndian.PutUint16(b[4:6], 1)
+	binary.BigEndian.PutUint16(b[6:8], 2)
+	b = append(b, encodeName(asked)...)
+	b = append(b, 0, 1, 0, 1)
+	b = append(b, 0xC0, 0x0C, 0, 5, 0, 1, 0, 0, 0x0E, 0x10)
+	b = binary.BigEndian.AppendUint16(b, uint16(len(rdata)))
+	b = append(b, rdata...)
+	b = append(b, encodeName("unrelated.example")...)
+	return append(b, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 1, 2, 3, 4)
+}
+
+func TestAliasChainReadsTheTargetOnlyFromTheCNAMEsOwnData(t *testing.T) {
+	for _, c := range []struct {
+		what  string
+		rdata []byte
+		want  string
+	}{
+		{"an empty target", nil, ""},
+		{"a target cut short", []byte{4, 'e', 'd', 'g', 'e'}, ""},
+		{"a full target", encodeName("edge.example"), "edge.example"},
+		{"a compressed target", []byte{0xC0, 0x10}, "instagram.com"},
+	} {
+		got := AliasChain(rawCNAMEReply("www.instagram.com", c.rdata), "www.instagram.com")
+		if c.want == "" && len(got) != 0 {
+			t.Errorf("%s: chain = %v, want none", c.what, got)
+		}
+		if c.want != "" && (len(got) != 1 || got[0].Name != c.want) {
+			t.Errorf("%s: chain = %v, want %s", c.what, got, c.want)
+		}
 	}
 }

@@ -149,7 +149,7 @@ func AliasChain(payload []byte, asked string) []Alias {
 			return nil
 		}
 		if rr.typ == rrTypeCNAME {
-			if target, _, ok := readName(payload, end-len(rr.rdata)); ok && target != "" {
+			if target, nameEnd, ok := readName(payload, end-len(rr.rdata)); ok && nameEnd == end && target != "" {
 				next[strings.ToLower(rr.name)] = Alias{Name: strings.ToLower(target), TTL: rr.ttl}
 			}
 		}
