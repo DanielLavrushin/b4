@@ -627,6 +627,9 @@ func (m *Monitor) ensureRulesLocked(requested bool) (*config.Config, bool) {
 	} else {
 		log.Warnf("Tables rules missing, restoring...")
 	}
+	if m.tun && !cfg.System.Tables.SkipSetup && !tunFirewallClosed.Load() {
+		retryTUNDNSTCPStale()
+	}
 	if err := m.restoreRules(cfg); err != nil {
 		log.Errorf("Failed to restore tables rules: %v", err)
 	} else {
