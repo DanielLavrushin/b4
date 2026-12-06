@@ -3,6 +3,7 @@ package nfq
 import (
 	"cmp"
 	"context"
+	"maps"
 	"math/rand/v2"
 	"net"
 	"slices"
@@ -51,6 +52,8 @@ type pinAliases struct {
 	retest   time.Duration
 	lastRun  time.Time
 	misses   int
+	failed   map[string]int
+	turn     int
 	running  bool
 	queued   *pinAliasRound
 	exchange pinAliasExchange
@@ -71,6 +74,7 @@ func newPinAliases(exchange pinAliasExchange) *pinAliases {
 	return &pinAliases{
 		targets:  map[string]map[string]time.Time{},
 		flight:   map[pinAliasLookup]int{},
+		failed:   map[string]int{},
 		exchange: exchange,
 		ctx:      ctx,
 		cancel:   cancel,
@@ -186,6 +190,7 @@ func (a *pinAliases) check(cfg *config.Config) {
 			names = append(names, name)
 		}
 	}
+	slices.SortStableFunc(names, func(x, y string) int { return cmp.Compare(a.failed[x], a.failed[y]) })
 	round := &pinAliasRound{names: names, servers: servers, cfg: cfg}
 	if a.running {
 		a.queued = round
@@ -208,6 +213,7 @@ func (a *pinAliases) runRound(round *pinAliasRound) {
 	names := round.names
 	chains := make([][]dns.Alias, len(names)*len(round.servers))
 	var answered atomic.Bool
+	got := make([]atomic.Int32, len(names))
 	own, _ := ownNetworks()
 	only := pinAliasOnly(round.cfg, own, names)
 	outside := slices.ContainsFunc(round.servers, func(srv dns.Server) bool { return srv.UDP != nil && outsideResolver(own, srv.UDP) })
@@ -235,8 +241,10 @@ func (a *pinAliases) runRound(round *pinAliasRound) {
 				resp, err := a.exchange(a.ctx, srv, dns.BuildQuery(name, txid, dnsTypeA))
 				done()
 				if err != nil {
+					got[n].CompareAndSwap(0, -1)
 					return
 				}
+				got[n].Store(1)
 				chain := dns.AliasChain(resp, name)
 				if rcode, ok := dns.ResponseRcode(resp); ok && rcode != dns.RcodeServFail && (!relay || len(chain) > 0) {
 					answered.Store(true)
@@ -258,6 +266,16 @@ func (a *pinAliases) runRound(round *pinAliasRound) {
 	} else if a.misses++; a.misses <= pinAliasQuickRetries {
 		a.lastRun = time.Time{}
 	}
+	a.turn++
+	for n, name := range names {
+		switch got[n].Load() {
+		case 1:
+			delete(a.failed, name)
+		case -1:
+			a.failed[name] = a.turn
+		}
+	}
+	maps.DeleteFunc(a.failed, func(name string, _ int) bool { return !slices.Contains(names, name) })
 	now := time.Now()
 	for i, chain := range chains {
 		for _, alias := range chain {

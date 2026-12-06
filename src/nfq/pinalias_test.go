@@ -678,3 +678,17 @@ func TestPinAliasesKeepAtMostMaxNamesPerAlias(t *testing.T) {
 		t.Fatal("a pinned name stopped being learned once devices filled its alias")
 	}
 }
+
+func TestPinAliasesAskTheNamesAfterANameEveryResolverDrops(t *testing.T) {
+	hostLooksUpAt(t)
+	a := newPinAliases(func(_ context.Context, _ dns.Server, q []byte) ([]byte, error) {
+		if name, _ := dns.ParseQueryDomain(q); name == "a.example.com" {
+			return nil, errors.New("i/o timeout")
+		}
+		return aliasReply(t, q, 3600, "b-edge.cdn.example.net"), nil
+	})
+	defer a.stop()
+	cfg := &config.Config{Sets: []*config.SetConfig{pinnedSet(map[string][]string{"a.example.com": {"192.0.2.1"}, "b.example.com": {"192.0.2.2"}})}}
+	learnAliases(t, a, cfg, "")
+	learnAliases(t, a, cfg, "b-edge.cdn.example.net")
+}
