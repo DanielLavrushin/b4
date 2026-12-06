@@ -9,5 +9,6 @@ export function describeError(e: unknown): string {
   if (e.status === 401) return t("errLogin");
   if (e.status === 403) return t("errWriteRefused");
   if (e.status === 429) return t("errRateLimited");
+  if (e.code === "hub_grouped") return t("errHubGrouped");
   return t("errB4", [String(e.status), e.message]);
 }

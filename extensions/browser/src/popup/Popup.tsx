@@ -289,7 +289,7 @@ export function Popup() {
         method: "POST",
         body: { domains },
       });
-      setResult({ ok: true, text: resultText(t("added", [String(domains.length), setName]), moved), before });
+      setResult({ ok: true, text: resultText(t("added", [domains.join(", "), setName]), moved), before });
       setPicked(new Set());
     } catch (e) {
       setResult({ ok: false, text: describeError(e) });

@@ -36,7 +36,7 @@ The Go module root is `src/`, not the repo root. `go.mod` is at `src/go.mod`, mo
 | `src/netprobe/`, `src/iphealth/`, `src/stun/` | Reachability probing, per-IP health tracking, STUN.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `installer/`                                  | POSIX shell installer, assembled into the top-level `install.sh`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `docs/`                                       | Docusaurus site, EN under `docs/docs/`, RU mirror under `docs/i18n/ru/docusaurus-plugin-content-docs/current/`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `extensions/browser/`                         | b4 Companion, a Chrome MV3 browser extension (vite + React 19 + MUI 7, `@design`): it records the hosts whose requests failed in a tab, groups them by site, and over b4's API adds a site to a set, runs Discovery for it and creates a set from the result, or re-runs Discovery for the set that handles a still-failing site and replaces that set's strategy. `pnpm -C extensions/browser build` writes `dist/`, loaded unpacked; `pnpm -C extensions/browser test` runs its helper tests. Never part of the router binary. |
+| `extensions/browser/`                         | b4 Companion, an MV3 browser extension for Chromium and Firefox (vite + React 19 + MUI 7, `@design`): it records the hosts whose requests failed in a tab, groups them by site, and over b4's API adds a site to a set, runs Discovery for it and creates a set from the result, or re-runs Discovery for the set that handles a still-failing site and replaces that set's strategy. `pnpm -C extensions/browser build` writes `dist/` (Chromium, loaded unpacked), `build:firefox` writes `dist-firefox/` with the keys of `manifest.firefox.json`, `package` writes the Chromium, Firefox and source zips for the stores to `out/`; the **Extension Release** workflow (`.github/workflows/extension-release.yml`) builds them with the version it is given and submits them to the stores. `pnpm -C extensions/browser test` runs its helper tests. Never part of the router binary. |
 | `toolkit/`                                    | Shell helpers for tests on a real router (a deadman timer, a firewall diagnostics collector), `b4-mcp.mjs`, a command-line client for b4's MCP server (list and call tools, snapshot and restore the configuration around a write test), and `toolkit/labs/`: the `lab` script and its QEMU guests with old kernels, for tests the development machine's kernel cannot run.                                                                                                                                                                                                                      |
 
 ## Build and test
@@ -79,8 +79,9 @@ pnpm lint           # oxlint --type-aware --fix: rewrites files; pnpm exec oxlin
 ```
 
 No workflow runs on pull requests. `go test ./...` (src and hub) and the router UI's vite build
-run only in the release workflow, the docs build after a push to main, and nothing runs tsc,
-`pnpm test`, oxlint or `make test-netns`, so a type error merges silently. The `b4-check`
+run only in the release workflow, the docs build after a push to main, the extension's type check and tests only in its
+release workflow, and nothing runs the other tsc and `pnpm test` runs, oxlint or
+`make test-netns`, so a type error merges silently. The `b4-check`
 skill runs all of it for the areas a diff touches.
 
 `make gen-defaults` regenerates the UI's set defaults (`NewSetConfig()`) from the Go structs
@@ -136,8 +137,11 @@ binary: `go -C src list -deps . | grep goleak` prints nothing.
   strings and changelog bullets avoid the patterns in `docs/STYLE.md`, "Signs of generated
   text": the test is whether a sentence could stand unchanged in another product's text.
 - **Changelogs.** Keep a Changelog format. Router changes: `changelog.md` and `changelog_ru.md`.
-  Anything under `hub/`: `hub/CHANGELOG.md`, English only, its own semver. Both collect changes
-  under `## [Unreleased]` until a release renames it. Installer-only changes: no
+  Anything under `hub/`: `hub/CHANGELOG.md`, English only, its own semver. The browser
+  extension: `extensions/browser/CHANGELOG.md`, English only, its own semver, released by the
+  **Extension Release** workflow (`extensions/browser/README.md`) and never as a GitHub release
+  or tag of this repository. All of them collect changes under `## [Unreleased]` until a release renames it.
+  Installer-only changes: no
   entry and no version bump, because `install.sh` is served from `main` the moment it
   lands. Always write entries with the `b4-changelog` skill.
 - **Marks reference.** `docs/docs/guides/marks.md` and its RU mirror list every mark bit, ip

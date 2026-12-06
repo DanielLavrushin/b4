@@ -1,6 +1,6 @@
 import { getDomain } from "tldts";
 
-export type ErrorClass = "dns" | "reset" | "timeout" | "refused" | "protocol" | "tls" | "cert";
+export type ErrorClass = "dns" | "reset" | "timeout" | "refused" | "protocol" | "tls" | "cert" | "page";
 
 export interface HostStats {
   ok: number;
@@ -56,7 +56,13 @@ const ERROR_CLASSES: Record<string, ErrorClass> = {
   "net::ERR_ADDRESS_UNREACHABLE": "refused",
   "net::ERR_QUIC_PROTOCOL_ERROR": "protocol",
   "net::ERR_HTTP2_PROTOCOL_ERROR": "protocol",
+  NS_ERROR_UNKNOWN_HOST: "dns",
+  NS_ERROR_NET_RESET: "reset",
+  NS_ERROR_CONNECTION_REFUSED: "refused",
+  NS_ERROR_NET_TIMEOUT: "timeout",
 };
+
+const ABORTED = new Set(["net::ERR_ABORTED", "NS_BINDING_ABORTED"]);
 
 export const CHECK_DOMAIN_LIMIT = 32;
 
@@ -70,8 +76,14 @@ export function isCatchAll(entry = ""): boolean {
 export function errorClass(error: string): ErrorClass | null {
   if (ERROR_CLASSES[error]) return ERROR_CLASSES[error];
   if (error.startsWith("net::ERR_CERT_")) return "cert";
-  if (error.startsWith("net::ERR_SSL_")) return "tls";
+  if (error.startsWith("net::ERR_SSL_") || error.startsWith("SSL ")) return "tls";
   return null;
+}
+
+export function failureClass(error: string, mainFrame: boolean): ErrorClass | null {
+  const cls = errorClass(error);
+  if (cls || !mainFrame || ABORTED.has(error)) return cls;
+  return "page";
 }
 
 export function hostOf(url: string): string {
@@ -91,10 +103,16 @@ export function newTab(page: string, started = 0): TabState {
   return { page, started, hosts: {} };
 }
 
-export function record(tab: TabState, url: string, error: string | undefined, now: number): ErrorClass | "ok" | null {
+export function record(
+  tab: TabState,
+  url: string,
+  error: string | undefined,
+  now: number,
+  mainFrame = false,
+): ErrorClass | "ok" | null {
   const host = hostOf(url);
   if (!host) return null;
-  const cls = error === undefined ? "ok" : errorClass(error);
+  const cls = error === undefined ? "ok" : failureClass(error, mainFrame);
   if (!cls) return null;
   const h = (tab.hosts[host] ??= { ok: 0, fail: 0, error: "", last: 0 });
   if (cls === "ok") {

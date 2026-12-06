@@ -4,6 +4,7 @@ import {
   chunks,
   errorClass,
   failingSites,
+  failureClass,
   hostOf,
   isCatchAll,
   newTab,
@@ -34,6 +35,30 @@ void test("errorClass keeps network failures and drops cancellations and blocker
   assert.equal(errorClass("net::ERR_ABORTED"), null);
   assert.equal(errorClass("net::ERR_BLOCKED_BY_CLIENT"), null);
   assert.equal(errorClass("net::ERR_SOMETHING_NEW"), null);
+});
+
+void test("errorClass reads the Firefox strings measured in Firefox 161", () => {
+  assert.equal(errorClass("NS_ERROR_NET_RESET"), "reset");
+  assert.equal(errorClass("NS_ERROR_CONNECTION_REFUSED"), "refused");
+  assert.equal(errorClass("NS_ERROR_UNKNOWN_HOST"), "dns");
+  assert.equal(errorClass("NS_ERROR_NET_TIMEOUT"), "timeout");
+  assert.equal(errorClass("SSL received a record that exceeded the maximum permissible length."), "tls");
+  assert.equal(errorClass("NS_BINDING_ABORTED"), null);
+  assert.equal(errorClass("NS_ERROR_DOM_NETWORK_ERR"), null);
+});
+
+void test("failureClass counts any failed page load except a cancellation, and only known errors below it", () => {
+  assert.equal(failureClass("net::ERR_TUNNEL_CONNECTION_FAILED", true), "page");
+  assert.equal(failureClass("net::ERR_TUNNEL_CONNECTION_FAILED", false), null);
+  assert.equal(failureClass("net::ERR_CONNECTION_RESET", true), "reset");
+  assert.equal(failureClass("net::ERR_ABORTED", true), null);
+  assert.equal(failureClass("NS_BINDING_ABORTED", true), null);
+  const tab = newTab("https://blocked.example/");
+  assert.equal(record(tab, "https://blocked.example/", "net::ERR_TUNNEL_CONNECTION_FAILED", 1, true), "page");
+  assert.deepEqual(
+    failingSites(tab).map((g) => [g.site, g.fail, g.errors]),
+    [["blocked.example", 1, ["page"]]],
+  );
 });
 
 void test("hostOf takes web hosts only", () => {

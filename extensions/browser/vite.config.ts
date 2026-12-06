@@ -4,22 +4,24 @@ import { join } from "node:path";
 import react from "@vitejs/plugin-react";
 import tsconfigPaths from "vite-tsconfig-paths";
 
-const ROUTER_PUBLIC = join(import.meta.dirname, "..", "..", "src", "http", "ui", "public");
-const ROUTER_ICONS = ["favicon-96x96.png", "web-app-manifest-192x192.png"];
+const read = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, name), "utf8"));
 
-const routerIcons = (): Plugin => ({
-  name: "b4-router-icons",
+const manifest = (target: string): Plugin => ({
+  name: "b4-manifest",
   generateBundle() {
-    for (const name of ROUTER_ICONS) {
-      this.emitFile({ type: "asset", fileName: `icons/${name}`, source: readFileSync(join(ROUTER_PUBLIC, name)) });
-    }
+    const source = {
+      ...read("manifest.json"),
+      version: read("package.json").version,
+      ...(target === "firefox" ? read("manifest.firefox.json") : {}),
+    };
+    this.emitFile({ type: "asset", fileName: "manifest.json", source: JSON.stringify(source, null, 2) });
   },
 });
 
-export default defineConfig({
-  plugins: [tsconfigPaths({ projects: ["./tsconfig.json"] }), react(), routerIcons()],
+export default defineConfig(({ mode }) => ({
+  plugins: [tsconfigPaths({ projects: ["./tsconfig.json"] }), react(), manifest(mode)],
   build: {
-    outDir: "dist",
+    outDir: mode === "firefox" ? "dist-firefox" : "dist",
     emptyOutDir: true,
     rollupOptions: {
       input: {
@@ -33,4 +35,4 @@ export default defineConfig({
     },
     chunkSizeWarningLimit: 800,
   },
-});
+}));

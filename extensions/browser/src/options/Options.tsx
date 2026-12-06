@@ -71,9 +71,6 @@ export function Options() {
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Stack spacing={2}>
             <Typography variant="h6">{t("addressLabel")}</Typography>
-            <Typography variant="body2" color="text.secondary">
-              {t("optionsIntro")}
-            </Typography>
             <form onSubmit={(e) => void connect(e)}>
               <Stack direction="row" spacing={1} alignItems="flex-start">
                 <TextField

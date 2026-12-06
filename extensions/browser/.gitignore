@@ -1,2 +1,4 @@
 dist/
+dist-firefox/
+out/
 .tests/

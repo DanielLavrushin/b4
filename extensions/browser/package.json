@@ -1,10 +1,12 @@
 {
   "name": "b4-browser-extension",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json && vite build",
+    "build:firefox": "tsc -p tsconfig.json && vite build --mode firefox",
+    "package": "pnpm build && pnpm build:firefox && node pack.mjs",
     "watch": "vite build --watch",
     "typecheck": "tsc -p tsconfig.json",
     "test": "esbuild \"src/**/*.test.ts\" --bundle --platform=node --format=esm --outdir=.tests --out-extension:.js=.mjs --log-level=warning && node --test \".tests/**/*.test.mjs\"",

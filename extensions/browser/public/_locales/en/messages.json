@@ -3,13 +3,10 @@
     "message": "b4 Companion"
   },
   "extDescription": {
-    "message": "Shows which hosts failed to load on a page and which b4 set covers them, and adds hosts to a set."
+    "message": "Lists the sites that failed to load on the open page, adds them to a b4 set and runs Discovery for them."
   },
   "optionsTitle": {
     "message": "b4 Companion settings"
-  },
-  "optionsIntro": {
-    "message": "The address of the b4 web interface, as you open it in the browser, for example http://192.168.1.1:7000."
   },
   "addressLabel": {
     "message": "b4 address"
@@ -117,7 +114,7 @@
     "message": "Tick only the sites the page needs."
   },
   "added": {
-    "message": "Added $1 to set \"$2\"."
+    "message": "Added to set \"$2\": $1."
   },
   "moved": {
     "message": "$1 moved here from set \"$2\"."
@@ -217,5 +214,11 @@
   },
   "close": {
     "message": "Close"
+  },
+  "err_page": {
+    "message": "Page did not load"
+  },
+  "errHubGrouped": {
+    "message": "This strategy belongs to a community set group and is applied only with the whole group."
   }
 }

@@ -10,7 +10,6 @@ All notable changes to b4 are recorded in this file.
 - A set's **Source Devices** tab, renamed **Sources**, also takes **Source IPs / networks**: addresses, networks and ranges that tell apart clients behind another router without adding each one as a device. ([#735](https://github.com/DanielLavrushin/b4/pull/735), thanks [@tsorokin](https://github.com/tsorokin))
 - **Route through a set** in the **AI Assistant**'s advanced settings sends the assistant's requests to its provider through a chosen proxy set, which needs no targets. [#728](https://github.com/DanielLavrushin/b4/issues/728)
 - When a proxy set takes a site's TCP connection by address while a set higher in the list has the site's domain, the log names both sets and, when the proxy set's targets cover the address, that range.
-- **b4 Companion**, a browser extension for Chromium-based browsers, lists the sites whose requests failed on the open page, adds them to a set and runs **Discovery** for them. When no web login is set, b4 accepts changes from any browser extension as it does from its own web interface. [#758](https://github.com/DanielLavrushin/b4/issues/758)
 
 ### Fixed
 

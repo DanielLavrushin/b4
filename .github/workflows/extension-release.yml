@@ -1,0 +1,201 @@
+name: Extension Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Extension version (e.g., 0.2.0)"
+        required: true
+      chrome:
+        description: "Publish to the Chrome Web Store"
+        type: boolean
+        default: true
+      edge:
+        description: "Publish to Microsoft Edge Add-ons"
+        type: boolean
+        default: true
+      firefox:
+        description: "Publish to addons.mozilla.org"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extension-release
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  package:
+    name: Build and package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check inputs
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::run the extension release from main, not $GITHUB_REF"
+            exit 1
+          fi
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::version must be x.y.z, got '$VERSION'"
+            exit 1
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup PNPM
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.18.2
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: "pnpm"
+          cache-dependency-path: |
+            ./pnpm-lock.yaml
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Set version
+        working-directory: extensions/browser
+        run: npm pkg set version="$VERSION"
+
+      - name: Test
+        run: |
+          pnpm -C extensions/browser typecheck
+          pnpm -C extensions/browser test
+
+      - name: Package
+        run: pnpm -C extensions/browser package
+
+      - name: Release notes
+        working-directory: extensions/browser
+        run: |
+          awk -v h="## [$VERSION] - " 'index($0, "## [") == 1 { if (found) exit; if (index($0, h) == 1) { found = 1; next } } found { print }' CHANGELOG.md \
+            | sed -e 's/^### //' -e 's/\*\*//g' -e 's/\[\([^]]*\)\]([^)]*)/\1/g' \
+            | awk 'NF || seen { seen = 1; print }' > out/notes.txt
+          cat out/notes.txt
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: b4-companion-${{ inputs.version }}
+          path: extensions/browser/out/*
+          retention-days: 30
+
+  chrome:
+    name: Chrome Web Store
+    needs: package
+    if: inputs.chrome
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v8
+        with:
+          name: b4-companion-${{ inputs.version }}
+
+      - name: Upload and publish
+        env:
+          SERVICE_ACCOUNT_KEY: ${{ secrets.CWS_SERVICE_ACCOUNT_KEY }}
+          ITEM: publishers/${{ vars.CWS_PUBLISHER_ID }}/items/${{ vars.CWS_EXTENSION_ID }}
+        run: |
+          b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+          printf '%s' "$SERVICE_ACCOUNT_KEY" | jq -r .private_key > "$RUNNER_TEMP/cws.pem"
+          now=$(date +%s)
+          header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64)
+          claims=$(printf '%s' "$SERVICE_ACCOUNT_KEY" | jq -c --argjson iat "$now" '{iss: .client_email, scope: "https://www.googleapis.com/auth/chromewebstore", aud: "https://oauth2.googleapis.com/token", iat: $iat, exp: ($iat + 600)}' | b64)
+          sig=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$RUNNER_TEMP/cws.pem" | b64)
+          rm -f "$RUNNER_TEMP/cws.pem"
+          TOKEN=$(curl -fsS https://oauth2.googleapis.com/token --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer --data-urlencode "assertion=$header.$claims.$sig" | jq -r .access_token)
+          echo "::add-mask::$TOKEN"
+          api=https://chromewebstore.googleapis.com
+          upload=$(curl -fsS -H "Authorization: Bearer $TOKEN" -X POST -T "b4-companion-$VERSION-chromium.zip" "$api/upload/v2/$ITEM:upload")
+          echo "$upload"
+          state=$(printf '%s' "$upload" | jq -r .uploadState)
+          for _ in $(seq 1 30); do
+            [ "$state" = IN_PROGRESS ] || break
+            sleep 10
+            state=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$api/v2/$ITEM:fetchStatus" | jq -r .lastAsyncUploadState)
+          done
+          if [ "$state" != SUCCEEDED ]; then
+            echo "::error::Chrome Web Store upload ended in state $state"
+            exit 1
+          fi
+          curl -fsS -H "Authorization: Bearer $TOKEN" -X POST "$api/v2/$ITEM:publish"
+
+  edge:
+    name: Microsoft Edge Add-ons
+    needs: package
+    if: inputs.edge
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v8
+        with:
+          name: b4-companion-${{ inputs.version }}
+
+      - name: Upload and publish
+        env:
+          API_KEY: ${{ secrets.EDGE_API_KEY }}
+          CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          PRODUCT: ${{ vars.EDGE_PRODUCT_ID }}
+        run: |
+          api="https://api.addons.microsoftedge.microsoft.com/v1/products/$PRODUCT/submissions"
+          edge() { curl -fsS -H "Authorization: ApiKey $API_KEY" -H "X-ClientID: $CLIENT_ID" "$@"; }
+          operation() { awk 'tolower($1) == "location:" { print $2 }' | tr -d '\r' | sed 's|.*/||'; }
+          wait_for() {
+            for _ in $(seq 1 60); do
+              status=$(edge "$1" | tee /tmp/edge-operation.json | jq -r .status)
+              [ "$status" = InProgress ] || break
+              sleep 10
+            done
+            cat /tmp/edge-operation.json
+            if [ "$status" != Succeeded ]; then
+              echo "::error::Edge Add-ons $2 ended in status $status"
+              exit 1
+            fi
+          }
+          op=$(edge -D - -o /dev/null -H "Content-Type: application/zip" -X POST -T "b4-companion-$VERSION-chromium.zip" "$api/draft/package" | operation)
+          wait_for "$api/draft/package/operations/$op" upload
+          op=$(edge -D - -o /dev/null -H "Content-Type: application/json" -X POST -d '{}' "$api" | operation)
+          wait_for "$api/operations/$op" publish
+
+  firefox:
+    name: addons.mozilla.org
+    needs: package
+    if: inputs.firefox
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v8
+        with:
+          name: b4-companion-${{ inputs.version }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Submit
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+        run: |
+          mkdir firefox
+          unzip -q "b4-companion-$VERSION-firefox.zip" -d firefox
+          jq -n --rawfile notes notes.txt '{version: {release_notes: {"en-US": $notes}}}' > amo-metadata.json
+          npx --yes web-ext@10.9.0 sign \
+            --channel listed \
+            --source-dir firefox \
+            --artifacts-dir web-ext-artifacts \
+            --upload-source-code "b4-companion-$VERSION-source.zip" \
+            --amo-metadata amo-metadata.json \
+            --approval-timeout 0

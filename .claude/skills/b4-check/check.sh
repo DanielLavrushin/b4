@@ -79,6 +79,13 @@ if command -v node >/dev/null 2>&1; then
       fi
     fi
   done
+  locales=extensions/browser/public/_locales
+  if [ -f "$locales/en/messages.json" ] && [ -f "$locales/ru/messages.json" ]; then
+    if ! node "$skill_dir/i18n-keys.mjs" "$locales/en/messages.json" "$locales/ru/messages.json" > "$tmp/i18n" 2>&1; then
+      fail "$locales: en and ru messages.json do not carry the same keys:"
+      detail "$tmp/i18n"
+    fi
+  fi
 else
   note "node not found: skipped the en/ru key comparison"
 fi
@@ -134,11 +141,21 @@ if has '^hub/CHANGELOG\.md$'; then
     detail "$tmp/hub_changelog_lint"
   fi
 fi
+if has '^extensions/browser/CHANGELOG\.md$'; then
+  awk -v mode=lint -f "$skill_dir/changelog.awk" extensions/browser/CHANGELOG.md > "$tmp/ext_changelog_lint"
+  if [ -s "$tmp/ext_changelog_lint" ]; then
+    fail "extensions/browser/CHANGELOG.md format (Keep a Changelog, /b4-changelog):"
+    detail "$tmp/ext_changelog_lint"
+  fi
+fi
 if grep -E '^src/' "$tmp/changed" | grep -Evq '_test\.go$' && [ "$changelog_en" = 0 ]; then
   note "router code changed with no changelog entry; a change users can see gets one (/b4-changelog)"
 fi
 if grep -E '^hub/' "$tmp/changed" | grep -Evq '^hub/CHANGELOG\.md$|_test\.go$' && ! has '^hub/CHANGELOG\.md$'; then
   note "hub/ changed with no hub/CHANGELOG.md bullet (English only, its own version)"
+fi
+if grep -E '^extensions/browser/' "$tmp/changed" | grep -Evq '^extensions/browser/CHANGELOG\.md$|\.test\.ts$' && ! has '^extensions/browser/CHANGELOG\.md$'; then
+  note "extensions/browser changed with no extensions/browser/CHANGELOG.md bullet (English only, its own version)"
 fi
 if has '^src/(hubwire|asnorigin)/'; then
   note "src/hubwire or src/asnorigin changed: the router and the hub both run it, so changelog.md and hub/CHANGELOG.md each get a bullet"
@@ -263,6 +280,12 @@ fi
 if has '^(hub/ui|shared/design)/|^pnpm-lock\.yaml$'; then
   suite "pnpm -C hub/ui build"
   suite "pnpm -C hub/ui exec oxlint --type-aware --report-unused-disable-directives-severity=warn"
+fi
+if has '^(extensions/browser|shared/design)/|^pnpm-lock\.yaml$'; then
+  suite "pnpm -C extensions/browser typecheck"
+  suite "pnpm -C extensions/browser test"
+  suite "pnpm -C extensions/browser exec oxlint --type-aware --report-unused-disable-directives-severity=warn"
+  suite "pnpm -C extensions/browser build && pnpm -C extensions/browser build:firefox"
 fi
 if has '^docs/'; then
   suite "pnpm -C docs build"
