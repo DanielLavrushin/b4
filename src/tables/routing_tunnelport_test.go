@@ -138,6 +138,29 @@ func TestAnUnreadableTunnelPortIsWarnedAboutOncePerSetAndTheLastKnownPortIsKept(
 		t.Errorf("a set that leaves the router's traffic alone still gets the guard, so it needs the port too, "+
 			"got tunnel=%v port=%d", alone.tunnel, alone.tunnelPort)
 	}
+
+	stubTunnelPort(t, 0, errors.New("stub: unreadable"))
+	alone = loopTestState("wg0", false)
+	alone.setID = "alone-set"
+	routeResolveTunnelPort(&alone)
+	if !strings.Contains(buf.String(), "out of set 'alone-set'") {
+		t.Errorf("a set that leaves the router's traffic alone still marks b4's re-sent copies of the tunnel's "+
+			"packets, so its missing guard is warned about too:\n%s", buf.String())
+	}
+	stubDNSKernel(t, keeneticDNSKernel)
+	quiet := loopTestState("wg0", false)
+	quiet.setID = "keenetic-alone-set"
+	routeResolveTunnelPort(&quiet)
+	if strings.Contains(buf.String(), "keenetic-alone-set") {
+		t.Errorf("on KeeneticOS the WAN source rules keep the tunnel's packets on the WAN for a set that gets no "+
+			"rule at 1000, so there is nothing to warn about:\n%s", buf.String())
+	}
+	stubTunnelPort(t, 51823, nil)
+	routeResolveTunnelPort(&quiet)
+	if !quiet.tunnel || quiet.tunnelPort != 51823 {
+		t.Errorf("on KeeneticOS too, a set that leaves the router's traffic alone gets the guard, so it needs the "+
+			"port, got tunnel=%v port=%d", quiet.tunnel, quiet.tunnelPort)
+	}
 }
 
 func TestTheMonitorRebuildsASetWhoseTunnelListensOnAnotherPort(t *testing.T) {

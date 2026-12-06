@@ -136,7 +136,7 @@ func routeResolveTunnelPort(st *routeState) {
 		return
 	}
 	st.tunnelPort, st.tunnel = routeTunnelPortOf(st.iface)
-	if !st.routerOut {
+	if !st.routerOut && KeeneticOS() {
 		return
 	}
 	if st.tunnelPort != 0 || !st.tunnel {
@@ -152,7 +152,7 @@ func routeResolveTunnelPort(st *routeState) {
 			st.iface, netif.Describe(st.iface), routeStateSetName(*st))
 		return
 	}
-	log.Warnf("Routing: b4 could not read the listen port of %s, %s, so it cannot keep the tunnel's own packets out of set '%s': if the set's addresses include the tunnel's server, the tunnel sends its own packets into itself and stops passing traffic",
+	log.Warnf("Routing: b4 could not read the listen port of %s, %s, so it cannot keep the tunnel's own packets out of set '%s': if the set's addresses include the tunnel's server, the tunnel can send its own packets into itself and stop passing traffic",
 		st.iface, netif.Describe(st.iface), routeStateSetName(*st))
 }
 

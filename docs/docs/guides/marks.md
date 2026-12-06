@@ -377,8 +377,8 @@ the link's listen port above every rule that gives the set's mark, the one for b
 queue-marked packets included. The tunnel's own packets to its server keep their route that
 way, also when the server's address is one of the set's destinations. b4 reads the port from
 the kernel, keeps the last port it read while the link is gone, and rebuilds the set's rules
-when the port changes. While it has read none, the return is missing, and for a set that
-carries the router's own traffic b4 logs a warning.
+when the port changes. While it has read none, the return is missing and b4 logs a warning,
+on KeeneticOS only for a set that carries the router's own traffic.
 
 On a router whose firmware overwrites the connection mark b4 writes, the restore never
 matches. b4 on iptables notices this while the firewall monitor runs: when several
