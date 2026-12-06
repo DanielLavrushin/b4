@@ -156,7 +156,7 @@ const sidebars: SidebarsConfig = {
       type: "category",
       label: "Reference",
       link: { type: "generated-index", slug: "/reference" },
-      items: ["advanced/config", "advanced/cli", "advanced/api"],
+      items: ["advanced/config", "advanced/cli", "advanced/api", "advanced/companion-privacy"],
     },
     {
       type: "category",
