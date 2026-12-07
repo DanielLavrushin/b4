@@ -47,8 +47,16 @@ export function mergeAddresses(...lists: (readonly string[] | undefined)[]): str
   return [...new Set(lists.flatMap((list) => list ?? []))].slice(0, MAX_HOST_IPS);
 }
 
+function originText({ id, name }: AsnOrigin): string {
+  const tag = `AS${id}`;
+  const holder = name.trim();
+  if (!holder) return tag;
+  const tagged = holder.toUpperCase().startsWith(tag) && !/\d/.test(holder.charAt(tag.length));
+  return tagged ? holder : `${tag} ${holder}`;
+}
+
 export function asnText(lookup: AsnLookup): string {
-  const origins = lookup.asns.map((o) => (o.name ? `AS${o.id} ${o.name}` : `AS${o.id}`)).join(", ");
+  const origins = lookup.asns.map(originText).join(", ");
   return [origins, lookup.prefix].filter(Boolean).join(" · ");
 }
 

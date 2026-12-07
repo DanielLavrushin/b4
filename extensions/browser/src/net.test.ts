@@ -81,6 +81,17 @@ void test("asnText shows every origin and the prefix", () => {
   assert.equal(asnText({ ip: "10.0.0.1", prefix: "", asns: [] }), "");
 });
 
+void test("asnText does not repeat an AS number the name already starts with", () => {
+  assert.equal(
+    asnText({ ip: "8.6.112.0", prefix: "8.6.112.0/24", asns: [{ id: "13335", name: "AS13335 Cloudflare, Inc." }] }),
+    "AS13335 Cloudflare, Inc. · 8.6.112.0/24",
+  );
+  assert.equal(
+    asnText({ ip: "1.2.3.4", prefix: "", asns: [{ id: "1", name: "AS10 Other" }] }),
+    "AS1 AS10 Other",
+  );
+});
+
 void test("placeText joins the IPInfo place and host name", () => {
   assert.equal(
     placeText({ city: "Frankfurt am Main", region: "Hesse", country: "DE", hostname: "edge.example.net" }),
