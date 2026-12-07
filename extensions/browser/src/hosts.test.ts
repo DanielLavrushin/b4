@@ -8,11 +8,16 @@ import {
   hostOf,
   isCatchAll,
   newTab,
+  nextDeadline,
+  NO_ANSWER_MS,
   record,
+  settle,
+  since,
   SetDomainMatch,
   siteOf,
   sites,
   siteVerdict,
+  start,
   verdict,
 } from "./hosts.ts";
 
@@ -96,7 +101,7 @@ void test("failingSites groups hosts by site with site-wide counts, most failure
   );
   assert.deepEqual(
     sites(tab).find((g) => g.site === "youtube.com"),
-    { site: "youtube.com", hosts: [], fail: 0, ok: 1, errors: [] },
+    { site: "youtube.com", hosts: [], fail: 0, ok: 1, waiting: false, errors: [] },
   );
   assert.deepEqual(failingSites(undefined), []);
 });
@@ -107,13 +112,14 @@ void test("siteVerdict reports the first host no set handles, and nothing to add
     hosts: ["a.googlevideo.com", "b.googlevideo.com"],
     fail: 2,
     ok: 0,
+    waiting: false,
     errors: [],
   };
   const handlesA = match({ domain: "a.googlevideo.com", set_name: "yt", relation: "covered", handles: true });
   assert.deepEqual(siteVerdict(group, [handlesA]), { kind: "none", set: "", addable: true });
   const handlesB = { ...handlesA, domain: "b.googlevideo.com" };
   assert.deepEqual(siteVerdict(group, [handlesA, handlesB]), { kind: "handled", set: "yt", addable: false });
-  const ip = { site: "10.0.0.1", hosts: ["10.0.0.1"], fail: 1, ok: 0, errors: [] };
+  const ip = { site: "10.0.0.1", hosts: ["10.0.0.1"], fail: 1, ok: 0, waiting: false, errors: [] };
   assert.deepEqual(siteVerdict(ip, []), { kind: "none", set: "", addable: false });
 });
 
@@ -148,4 +154,62 @@ void test("a catch-all entry names a set only when that set handles the host", (
   assert.equal(isCatchAll("regexp: ^.+$ "), true);
   assert.equal(isCatchAll("regexp:.*\\.ru$"), false);
   assert.equal(isCatchAll("example.com"), false);
+});
+
+void test("a host whose request has no answer for NO_ANSWER_MS is listed as waiting until it answers or fails", () => {
+  const tab = newTab("https://news.example/");
+  start(tab, "https://img.stalled.example/a.png", "1", 1000);
+  start(tab, "https://img.stalled.example/b.png", "2", 3000);
+  const due = 1000 + NO_ANSWER_MS;
+  assert.deepEqual(failingSites(tab, due - 1), []);
+  assert.equal(nextDeadline(tab, due - 1), due);
+  assert.deepEqual(
+    failingSites(tab, due).map((g) => [g.site, g.hosts, g.fail, g.waiting]),
+    [["stalled.example", ["img.stalled.example"], 0, true]],
+  );
+  assert.equal(nextDeadline(tab, due), 3000 + NO_ANSWER_MS);
+  record(tab, "https://img.stalled.example/a.png", "net::ERR_CONNECTION_TIMED_OUT", due + 5000);
+  settle(tab, "https://img.stalled.example/a.png", "1", false);
+  assert.deepEqual(
+    failingSites(tab, due + 5000).map((g) => [g.site, g.fail, g.waiting, g.errors]),
+    [["stalled.example", 1, false, ["timeout"]]],
+  );
+});
+
+void test("a host that answered once is never waiting, and a redirect moves the wait to its target", () => {
+  const tab = newTab("https://news.example/");
+  start(tab, "https://cdn.example/x.css", "1", 0);
+  assert.equal(settle(tab, "https://cdn.example/x.css", "1", true), true);
+  start(tab, "https://cdn.example/slow.css", "2", 0);
+  start(tab, "http://short.example/go", "3", 0);
+  settle(tab, "http://short.example/go", "3", true);
+  start(tab, "https://target.example/img.png", "3", 0);
+  assert.equal(settle(tab, "https://cdn.example/x.css", "1", true), false);
+  assert.deepEqual(
+    failingSites(tab, NO_ANSWER_MS).map((g) => [g.site, g.waiting]),
+    [["target.example", true]],
+  );
+  assert.equal(tab.hosts["short.example"].open, undefined);
+  assert.equal(nextDeadline(tab, NO_ANSWER_MS), undefined);
+});
+
+void test("since shows a reload that kept the old state only through the requests started after it", () => {
+  const tab = newTab("https://meduza.example/", 0);
+  record(tab, "https://meduza.example/", undefined, 100, true);
+  record(tab, "https://cdn.meduza.example/a.js", "net::ERR_CONNECTION_RESET", 100);
+  start(tab, "https://cdn.meduza.example/old.js", "1", 100);
+  start(tab, "https://meduza.example/", "2", 5000);
+  assert.equal(since(tab, 0), tab);
+  const view = since(tab, 4000);
+  assert.deepEqual(
+    sites(view, 4000 + NO_ANSWER_MS).map((g) => [g.site, g.fail, g.ok, g.waiting]),
+    [["meduza.example", 0, 0, false]],
+  );
+  assert.deepEqual(
+    sites(view, 5000 + NO_ANSWER_MS).map((g) => [g.site, g.hosts, g.waiting]),
+    [["meduza.example", ["meduza.example"], true]],
+  );
+  assert.equal(nextDeadline(tab, 4000), 100 + NO_ANSWER_MS);
+  assert.equal(nextDeadline(tab, 100 + NO_ANSWER_MS), 5000 + NO_ANSWER_MS);
+  assert.deepEqual(sites(since(tab, 6000)), []);
 });

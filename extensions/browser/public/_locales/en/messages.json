@@ -95,6 +95,9 @@
   "err_cert": {
     "message": "Certificate error"
   },
+  "noAnswer": {
+    "message": "No answer yet"
+  },
   "partlyFailed": {
     "message": "$1 of $2 failed"
   },

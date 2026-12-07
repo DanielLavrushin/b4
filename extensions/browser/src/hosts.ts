@@ -8,6 +8,8 @@ export interface HostStats {
   error: ErrorClass | "";
   last: number;
   ips?: string[];
+  open?: Record<string, number>;
+  answered?: boolean;
 }
 
 export interface TabState {
@@ -21,6 +23,7 @@ export interface SiteGroup {
   hosts: string[];
   fail: number;
   ok: number;
+  waiting: boolean;
   errors: ErrorClass[];
 }
 
@@ -69,6 +72,10 @@ export const CHECK_DOMAIN_LIMIT = 32;
 
 export const MAX_HOST_IPS = 4;
 
+export const NO_ANSWER_MS = 10_000;
+
+export const WATCHED_TYPES = ["main_frame", "sub_frame", "stylesheet", "script", "image", "font"] as const;
+
 const CATCH_ALL_PATTERNS = new Set([".*", "^.*$", ".+", "^.+$", "(.*)", "^(.*)$"]);
 
 export function isCatchAll(entry = ""): boolean {
@@ -106,6 +113,49 @@ export function newTab(page: string, started = 0): TabState {
   return { page, started, hosts: {} };
 }
 
+function statsOf(tab: TabState, host: string): HostStats {
+  return (tab.hosts[host] ??= { ok: 0, fail: 0, error: "", last: 0 });
+}
+
+export function start(tab: TabState, url: string, id: string, now: number): boolean {
+  const host = hostOf(url);
+  if (!host) return false;
+  (statsOf(tab, host).open ??= {})[id] = now;
+  return true;
+}
+
+export function settle(tab: TabState, url: string, id: string, answered: boolean): boolean {
+  const h = tab.hosts[hostOf(url)];
+  if (!h?.open || !(id in h.open)) return false;
+  delete h.open[id];
+  if (!Object.keys(h.open).length) delete h.open;
+  if (answered) h.answered = true;
+  return true;
+}
+
+export function isWaiting(h: HostStats, now: number): boolean {
+  if (h.ok || h.fail || h.answered) return false;
+  return Object.values(h.open ?? {}).some((t) => t + NO_ANSWER_MS <= now);
+}
+
+export function nextDeadline(tab: TabState | undefined, now: number): number | undefined {
+  const due = Object.values(tab?.hosts ?? {})
+    .flatMap((h) => Object.values(h.open ?? {}))
+    .map((t) => t + NO_ANSWER_MS)
+    .filter((at) => at > now);
+  return due.length ? Math.min(...due) : undefined;
+}
+
+export function since(tab: TabState | undefined, from: number): TabState | undefined {
+  if (!tab || (tab.started ?? 0) >= from) return tab;
+  const hosts: Record<string, HostStats> = {};
+  for (const [host, h] of Object.entries(tab.hosts)) {
+    const open = Object.entries(h.open ?? {}).filter(([, t]) => t >= from);
+    if (open.length) hosts[host] = { ok: 0, fail: 0, error: "", last: 0, open: Object.fromEntries(open) };
+  }
+  return { ...tab, started: from, hosts };
+}
+
 export function record(
   tab: TabState,
   url: string,
@@ -118,7 +168,7 @@ export function record(
   if (!host) return null;
   const cls = error === undefined ? "ok" : failureClass(error, mainFrame);
   if (!cls) return null;
-  const h = (tab.hosts[host] ??= { ok: 0, fail: 0, error: "", last: 0 });
+  const h = statsOf(tab, host);
   if (cls === "ok") {
     h.ok++;
   } else {
@@ -134,23 +184,25 @@ export function siteOf(host: string): string {
   return getDomain(host, { allowPrivateDomains: true }) ?? host;
 }
 
-export function sites(tab: TabState | undefined): SiteGroup[] {
+export function sites(tab: TabState | undefined, now = Date.now()): SiteGroup[] {
   const groups = new Map<string, SiteGroup>();
   for (const [host, h] of Object.entries(tab?.hosts ?? {})) {
     const site = siteOf(host);
     let g = groups.get(site);
-    if (!g) groups.set(site, (g = { site, hosts: [], fail: 0, ok: 0, errors: [] }));
+    if (!g) groups.set(site, (g = { site, hosts: [], fail: 0, ok: 0, waiting: false, errors: [] }));
     g.fail += h.fail;
     g.ok += h.ok;
-    if (h.fail > 0) g.hosts.push(host);
+    const waiting = isWaiting(h, now);
+    g.waiting ||= waiting;
+    if (h.fail > 0 || waiting) g.hosts.push(host);
     if (h.error && !g.errors.includes(h.error)) g.errors.push(h.error);
   }
   return [...groups.values()];
 }
 
-export function failingSites(tab: TabState | undefined): SiteGroup[] {
-  return sites(tab)
-    .filter((g) => g.fail > 0)
+export function failingSites(tab: TabState | undefined, now = Date.now()): SiteGroup[] {
+  return sites(tab, now)
+    .filter((g) => g.fail > 0 || g.waiting)
     .map((g) => ({ ...g, hosts: g.hosts.sort() }))
     .sort((a, b) => b.fail - a.fail || a.site.localeCompare(b.site));
 }

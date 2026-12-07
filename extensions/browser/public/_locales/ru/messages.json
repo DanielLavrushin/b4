@@ -95,6 +95,9 @@
   "err_cert": {
     "message": "Ошибка сертификата"
   },
+  "noAnswer": {
+    "message": "Ответа пока нет"
+  },
   "partlyFailed": {
     "message": "ошибок: $1 из $2"
   },

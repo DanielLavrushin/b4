@@ -7,6 +7,7 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 ### Added
 
 - **IP and AS** under a failing site lists the addresses b4 saw for its hosts, with their network (AS) and address range, and their country and city when b4 has an **IPinfo** token.
+- A site whose requests get no answer for 10 seconds is listed and counted on the toolbar badge with **No answer yet**, without waiting for the browser's own timeout.
 
 ## [1.0.0] - 2026-12-06
 

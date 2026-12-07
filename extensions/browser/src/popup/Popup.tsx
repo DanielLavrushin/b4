@@ -37,7 +37,18 @@ import {
   setRunUrls,
   StrategyGroup,
 } from "@/discovery";
-import { hostOf, SiteGroup, siteOf, sites, siteVerdict, TabState, Verdict, VerdictKind } from "@/hosts";
+import {
+  hostOf,
+  nextDeadline,
+  since,
+  SiteGroup,
+  siteOf,
+  sites,
+  siteVerdict,
+  TabState,
+  Verdict,
+  VerdictKind,
+} from "@/hosts";
 import { describeError, t } from "@/i18n";
 import { Header } from "@/ui/Header";
 import { LoginForm } from "@/ui/LoginForm";
@@ -148,7 +159,16 @@ function SiteRow({ group, v, tickable, picked, onToggle, rerun, net }: Readonly<
               sx={{ height: 20, fontSize: "0.7rem" }}
             />
           ))}
-          {group.ok > 0 && (
+          {group.waiting && (
+            <Chip
+              size="small"
+              color="warning"
+              variant="outlined"
+              label={t("noAnswer")}
+              sx={{ height: 20, fontSize: "0.7rem" }}
+            />
+          )}
+          {group.fail > 0 && group.ok > 0 && (
             <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>
               {t("partlyFailed", [String(group.fail), String(group.fail + group.ok)])}
             </Typography>
@@ -198,14 +218,14 @@ function SiteRow({ group, v, tickable, picked, onToggle, rerun, net }: Readonly<
 }
 
 function CheckPanel({ check, tab, onClose }: Readonly<{ check: Check; tab?: TabState; onClose: () => void }>) {
-  const now = tab && (tab.started ?? 0) >= check.since ? sites(tab) : [];
+  const now = sites(since(tab, check.since));
   const rows = Object.entries(check.before).map(([site, before]) => ({
     site,
     before,
-    after: now.find((g) => g.site === site) ?? { fail: 0, ok: 0 },
+    after: now.find((g) => g.site === site) ?? { fail: 0, ok: 0, waiting: false },
   }));
   let status: "error" | "ok" | "neutral" = "neutral";
-  if (rows.some((r) => r.after.fail > 0)) status = "error";
+  if (rows.some((r) => r.after.fail > 0 || r.after.waiting)) status = "error";
   else if (rows.every((r) => r.after.ok > 0)) status = "ok";
   return (
     <ResultCard
@@ -217,13 +237,17 @@ function CheckPanel({ check, tab, onClose }: Readonly<{ check: Check; tab?: TabS
           <Box component="span" sx={{ fontFamily: fonts.mono, color: colors.text.primary }}>
             {site}
           </Box>{" "}
-          {after.fail + after.ok === 0
-            ? t("checkWaiting")
-            : t("checkCounts", [String(before.fail), String(after.fail), String(after.ok)])}
+          {checkText(before, after)}
         </Box>
       ))}
     />
   );
+}
+
+function checkText(before: Counts[string], after: Pick<SiteGroup, "fail" | "ok" | "waiting">): string {
+  if (after.waiting && after.fail === 0) return t("noAnswer");
+  if (after.fail + after.ok === 0) return t("checkWaiting");
+  return t("checkCounts", [String(before.fail), String(after.fail), String(after.ok)]);
 }
 
 function useTabLoading(tabId: number | null): boolean {
@@ -310,6 +334,15 @@ export function Popup() {
       chrome.storage.onChanged.removeListener(onChange);
     };
   }, [tabId, update]);
+
+  useEffect(() => {
+    const at = nextDeadline(data?.tab, data?.asOf ?? 0);
+    if (!tabId || at === undefined) return undefined;
+    const timer = setTimeout(() => {
+      void update(async (current) => (current ? withTab(current, current.tab) : loadPopup(tabId)));
+    }, at - Date.now());
+    return () => clearTimeout(timer);
+  }, [data, tabId, update]);
 
   const toggleNet = (site: string) =>
     setNetOpen((current) => {
