@@ -9,6 +9,7 @@ import {
   setRunUrls,
   siteOutcomes,
   stopAction,
+  stopKey,
   StrategyGroup,
   Suite,
   toneOf,
@@ -190,6 +191,16 @@ void test("stopAction confirms what was found first and cancels only once b4 is 
     label: "stop",
     now: false,
   });
+});
+
+void test("stopKey offers Stop again once a stopped search reaches the page host checks", () => {
+  const search = stopKey(suite({ current_phase: "strategy_detection" }));
+  const confirm = stopKey(suite({ current_phase: "strategy_detection", domain_discovery_results: found }));
+  assert.equal(stopKey(suite({ current_phase: "strategy_detection" })), search);
+  assert.notEqual(stopKey(suite({ current_phase: "strategy_detection", stopped_early: true })), search);
+  const hosts = stopKey(suite({ current_phase: "page_hosts", stopped_early: true, domain_discovery_results: found }));
+  assert.notEqual(hosts, search);
+  assert.notEqual(hosts, confirm);
 });
 
 void test("unappliedNote says why a run that found a strategy offers no set", () => {

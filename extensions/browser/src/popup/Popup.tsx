@@ -460,7 +460,7 @@ export function Popup() {
     setBusy(false);
   };
 
-  const stop = async (id: string, now: boolean) => {
+  const stop = async (id: string, now: boolean): Promise<boolean> => {
     const run = encodeURIComponent(id);
     const finishing =
       !now &&
@@ -468,9 +468,13 @@ export function Popup() {
         (r) => !!r?.success,
         () => false,
       ));
-    if (finishing) return;
-    await call(`/api/discovery/cancel/${run}`, { method: "DELETE" }).catch(
-      (e: unknown) => setResult({ ok: false, text: describeError(e) }),
+    if (finishing) return true;
+    return call(`/api/discovery/cancel/${run}`, { method: "DELETE" }).then(
+      () => true,
+      (e: unknown) => {
+        setResult({ ok: false, text: describeError(e) });
+        return false;
+      },
     );
   };
 
@@ -554,7 +558,7 @@ export function Popup() {
             created={discovery.run.created}
             busy={busy}
             setName={runSetName}
-            onStop={(now) => discovery.run && void stop(discovery.run.id, now)}
+            onStop={(now) => (discovery.run ? stop(discovery.run.id, now) : Promise.resolve(false))}
             onCreate={(g) => void create(g)}
             onReplace={() => void replace()}
             onOpen={openDiscovery}
@@ -568,7 +572,7 @@ export function Popup() {
             error=""
             created={{}}
             busy={busy}
-            onStop={(now) => void stop(other.id, now)}
+            onStop={(now) => stop(other.id, now)}
             onCreate={() => undefined}
             onReplace={() => undefined}
             onOpen={openDiscovery}

@@ -10,6 +10,7 @@ import {
   SiteOutcome,
   siteOutcomes,
   stopAction,
+  stopKey,
   StrategyGroup,
   Suite,
   toneOf,
@@ -24,7 +25,7 @@ interface Props {
   created: Record<string, string>;
   busy: boolean;
   setName?: string;
-  onStop: (now: boolean) => void;
+  onStop: (now: boolean) => Promise<boolean>;
   onCreate: (group: StrategyGroup) => void;
   onReplace: () => void;
   onOpen: () => void;
@@ -78,7 +79,7 @@ export function DiscoveryPanel({
   onOpen,
   onClose,
 }: Readonly<Props>) {
-  const [asked, setAsked] = useState<"" | "finish" | "now">("");
+  const [asked, setAsked] = useState("");
   if (!suite) {
     return error ? (
       <Alert severity="warning" onClose={onClose}>
@@ -98,10 +99,10 @@ export function DiscoveryPanel({
   const sameAsRow = rows.length === 1 && (verdict?.status === "not_needed" || verdict?.status === "none");
   const note = unappliedNote(suite);
   const action = stopAction(suite);
-  const stopBusy = asked === "now" || (asked === "finish" && !action.now);
+  const key = stopKey(suite);
   const stop = () => {
-    setAsked(action.now ? "now" : "finish");
-    onStop(action.now);
+    setAsked(key);
+    void onStop(action.now).then((ok) => ok || setAsked(""));
   };
   let title = t("discoveryProgress", [String(suite.completed_checks), String(suite.total_checks)]);
   if (done) title = failed ? t("discoveryFailed") : t("discovery");
@@ -174,7 +175,7 @@ export function DiscoveryPanel({
             variant="outlined"
             color="inherit"
             startIcon={<StopIcon />}
-            disabled={stopBusy}
+            disabled={asked === key}
             onClick={stop}
           >
             {t(action.label)}

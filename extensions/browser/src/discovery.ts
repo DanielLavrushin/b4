@@ -162,6 +162,8 @@ export function stopAction(suite: Suite): { label: "stop" | "stopConfirm" | "sto
   return { label: found && !inHosts ? "stopConfirm" : "stop", now: false };
 }
 
+export const stopKey = (suite: Suite): string => `${suite.current_phase ?? ""}:${stopAction(suite).label}`;
+
 export function unappliedNote(suite: Suite): "rulesChanged" | "noSet" | "" {
   if (!ended(suite)) return "";
   if (suite.rules_changed) return "rulesChanged";
