@@ -104,10 +104,6 @@ func KeeneticOS() bool {
 	return dnsKernelFacts().KeeneticOS
 }
 
-func DNSQueryCopyKernel() bool {
-	return dnsKernelFacts().TwinDropped
-}
-
 func KernelDropsHeldTwin() bool {
 	return dnsKernelFacts().TwinDropped
 }

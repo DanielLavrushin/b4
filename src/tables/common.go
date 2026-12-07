@@ -620,7 +620,7 @@ func ReloadKernelModules() {
 	if hashlimit {
 		loadKernelModuleList("xt_hashlimit")
 	}
-	if nflog && DNSQueryCopyKernel() {
+	if nflog && KernelDropsHeldTwin() {
 		loadKernelModuleList(dnsCopyLogModule, dnsCopyModule)
 	}
 	ctnl.Retest()

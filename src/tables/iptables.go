@@ -1082,7 +1082,7 @@ func (manager *IPTablesManager) buildManifestFor(ipts []string, teardown bool) M
 		case placement == dnsCopied:
 			chains = append(chains, Chain{manager: manager, IPT: ipt, Table: "mangle", Name: iptDNSCopyChainName})
 			rules = append(rules, iptDNSCopyRules(manager, ipt, ownPacket, uint16(dnsCopyGroup.Load()))...)
-		case teardown && DNSQueryCopyKernel():
+		case teardown && KernelDropsHeldTwin():
 			chains = append(chains, Chain{manager: manager, IPT: ipt, Table: "mangle", Name: iptDNSCopyChainName})
 			rules = append(rules, iptDNSCopyJumps(manager, ipt)...)
 		}
