@@ -462,9 +462,8 @@ export function Popup() {
 
   const stop = async (id: string, now: boolean) => {
     const run = encodeURIComponent(id);
-    const request = now
-      ? call(`/api/discovery/cancel/${run}`, { method: "DELETE" })
-      : call(`/api/discovery/finish/${run}`, { method: "POST", body: {} });
+    const cancel = () => call(`/api/discovery/cancel/${run}`, { method: "DELETE" });
+    const request = now ? cancel() : call(`/api/discovery/finish/${run}`, { method: "POST", body: {} }).catch(cancel);
     await request.catch(
       (e: unknown) => setResult({ ok: false, text: describeError(e) }),
     );
