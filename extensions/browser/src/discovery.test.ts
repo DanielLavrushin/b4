@@ -180,11 +180,11 @@ const found = { "rr1.googlevideo.com": { outcome: "found" as const, best_preset:
 
 void test("stopAction confirms what was found first and cancels only once b4 is confirming", () => {
   assert.deepEqual(stopAction(suite({ current_phase: "cached" })), { label: "stop", now: false });
-  assert.deepEqual(stopAction(suite({ current_phase: "strategy", domain_discovery_results: found })), {
+  assert.deepEqual(stopAction(suite({ current_phase: "strategy_detection", domain_discovery_results: found })), {
     label: "stopConfirm",
     now: false,
   });
-  assert.deepEqual(stopAction(suite({ current_phase: "strategy", stopped_early: true })), { label: "stopNow", now: true });
+  assert.deepEqual(stopAction(suite({ current_phase: "strategy_detection", stopped_early: true })), { label: "stopNow", now: true });
   assert.deepEqual(stopAction(suite({ current_phase: "confirmation" })), { label: "stopNow", now: true });
   assert.deepEqual(stopAction(suite({ current_phase: "page_hosts", stopped_early: true, domain_discovery_results: found })), {
     label: "stop",
