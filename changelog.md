@@ -4,6 +4,8 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+## [1.95.0] - 2026-12-07
+
 ### Added
 
 - The **Group actions** menu of a set group has **Delete group**, which deletes the group with all its sets after a confirmation.
