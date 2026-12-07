@@ -254,6 +254,7 @@ func (s *dnsTCPServer) handle(client net.Conn) {
 	}
 
 	relayed := func(cfg *config.Config, set *config.SetConfig, domain string, resp []byte, scope *ingressScope) []byte {
+		dns.Seen.Record(domain, dns.ParseResponseIPs(resp))
 		matcher := s.worker.matcherIn(scope)
 		if set != nil && cfg.IPFamilyEnabled(v6) {
 			s.worker.learnAnswerAddresses(cfg, set, matcher, clientIP, domain, dns.ParseResponseIPs(resp), scope.learns(domain), s.ctx.Done())

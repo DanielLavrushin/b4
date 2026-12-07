@@ -616,6 +616,9 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 			if w.pinAliases.ownLookup(txid, domain, dnsServerIP, sport) {
 				return vc.accept()
 			}
+			if domain != "" {
+				dns.Seen.Record(domain, dns.ParseResponseIPs(payload))
+			}
 
 			routed := false
 			var routeWaits []<-chan struct{}

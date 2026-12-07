@@ -96,3 +96,24 @@ func TestPinnedAnswersStayOutOfTheNameCache(t *testing.T) {
 		t.Fatalf("a pinned answer was recorded, so another proxy set could send the pinned name: %+v", got)
 	}
 }
+
+func TestEveryServedDNSAnswerIsKeptByName(t *testing.T) {
+	withDNSNames(t, false)
+	prev := dns.Seen
+	dns.Seen = dns.NewSeenAnswers()
+	t.Cleanup(func() { dns.Seen = prev })
+	cfg, _, _ := passiveDNSPair(t, 5)
+	w := passiveDNSWorker(t, cfg)
+
+	feedDNSQuery(t, w, 1, "api.ipify.org")
+	feedDNSResponse(t, w, buildDNSResponse(1, "api.ipify.org", []net.IP{net.ParseIP("104.26.12.205")}))
+	feedDNSQuery(t, w, 2, "www.youtube.com")
+	feedDNSResponse(t, w, buildDNSResponse(2, "www.youtube.com", []net.IP{net.ParseIP("142.250.74.14")}))
+
+	if got := dns.Seen.Lookup("api.ipify.org"); !reflect.DeepEqual(got, []string{"104.26.12.205"}) {
+		t.Fatalf("a name that matches no set: got %v", got)
+	}
+	if got := dns.Seen.Lookup("www.youtube.com"); !reflect.DeepEqual(got, []string{"142.250.74.14"}) {
+		t.Fatalf("a name that matches a set: got %v", got)
+	}
+}
