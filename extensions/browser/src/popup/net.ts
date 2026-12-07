@@ -24,23 +24,29 @@ async function feedUrl(): Promise<string> {
   return `${b4.replace(/^http/, "ws")}/api/ws/connections${query}`;
 }
 
-async function lookup(ip: string): Promise<NetLookup> {
+async function lookup(ip: string, update: (part: NetLookup) => void): Promise<void> {
   const key = CACHE + ip;
   const stored = (await chrome.storage.session.get<Record<string, NetLookup>>(key))[key];
-  if (stored) return stored;
+  if (stored) return update(stored);
   const q = encodeURIComponent(ip);
-  const [asn, place] = await Promise.allSettled([
-    call<AsnLookup>(`/api/asn/lookup?ip=${q}`),
-    call<IpInfo>(`/api/integration/ipinfo?ip=${q}`),
+  const out: NetLookup = {};
+  await Promise.all([
+    call<AsnLookup>(`/api/asn/lookup?ip=${q}`).then(
+      (asn) => {
+        out.asn = asn;
+        update({ asn });
+      },
+      (e: unknown) => update({ error: describeError(e) }),
+    ),
+    call<IpInfo>(`/api/integration/ipinfo?ip=${q}`).then(
+      ({ hostname, city, region, country }) => {
+        out.place = { hostname, city, region, country };
+        update({ place: out.place });
+      },
+      () => undefined,
+    ),
   ]);
-  if (asn.status === "rejected") return { error: describeError(asn.reason) };
-  const out: NetLookup = { asn: asn.value };
-  if (place.status === "fulfilled") {
-    const { hostname, city, region, country } = place.value;
-    out.place = { hostname, city, region, country };
-  }
-  await chrome.storage.session.set({ [key]: out });
-  return out;
+  if (out.asn) await chrome.storage.session.set({ [key]: out });
 }
 
 function useFeed(active: boolean) {
@@ -137,9 +143,8 @@ export function useNetwork(tab: TabState | undefined, hosts: readonly string[]) 
     for (const ip of new Set(hosts.flatMap((h) => addresses(h) ?? []))) {
       if (asked.current.has(ip)) continue;
       asked.current.add(ip);
-      void lookup(ip)
-        .catch((e: unknown): NetLookup => ({ error: describeError(e) }))
-        .then((result) => setLookups((current) => ({ ...current, [ip]: result })));
+      const merge = (part: NetLookup) => setLookups((current) => ({ ...current, [ip]: { ...current[ip], ...part } }));
+      void lookup(ip, merge).catch((e: unknown) => merge({ error: describeError(e) }));
     }
   }, [hosts, addresses]);
 

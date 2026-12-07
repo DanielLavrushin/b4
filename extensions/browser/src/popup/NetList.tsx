@@ -16,7 +16,7 @@ function AddressLine({ ip, lookup }: Readonly<{ ip: string; lookup?: NetLookup }
   return (
     <Box>
       <Typography sx={{ fontFamily: fonts.mono, fontSize: "0.75rem", wordBreak: "break-all" }}>{ip}</Typography>
-      {!lookup && <Pending />}
+      {!lookup?.asn && !lookup?.error && <Pending />}
       {lookup?.error && (
         <Typography variant="caption" color="text.secondary" title={lookup.error} sx={caption}>
           {t("asnFailed")}
