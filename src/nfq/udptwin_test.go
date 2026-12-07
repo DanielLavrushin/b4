@@ -573,6 +573,21 @@ func TestUDPTwinReinjectsAnUnmarkedForwardedDatagram(t *testing.T) {
 	}
 }
 
+func TestUDPTwinKeepsTheDatagramWhenTheResendFails(t *testing.T) {
+	stubUDPTwinKernel(t, true)
+	now := stubUDPTwinClock(t, time.Unix(1700000000, 0))
+	w, _ := newUDPTwinWorker(t)
+	w.sock = sock.NewSenderWithFDs(-1, -1)
+	q := &verdictLog{}
+	flow := newSplitQUICHello(t, []byte{0xa3, 1, 2, 3, 4, 5, 6, 7}, []byte{0xa4, 1, 2, 3, 4, 5, 6, 7}, "quic.nginx.org")
+
+	queueTwin(w, q, 1, makeUDPTwinV4Packet(flow.first, 50202, 443))
+	*now = now.Add(time.Millisecond)
+	queueTwin(w, q, 2, makeUDPTwinV4Packet(flow.completing, 50202, 443))
+
+	wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
+}
+
 func TestUDPTwinLeavesNonQUICDatagramsAlone(t *testing.T) {
 	stubUDPTwinKernel(t, true)
 	now := stubUDPTwinClock(t, time.Unix(1700000000, 0))

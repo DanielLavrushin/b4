@@ -176,13 +176,15 @@ func (w *Worker) acceptUDP(vc *verdictCtx, pkt *pktInfo, cfg *config.Config, con
 	if rebuilt == nil || w.udpTwinLeavesElsewhere(vc, pkt, cfg) {
 		return vc.accept()
 	}
-	if !vc.drop() {
-		return 0
-	}
+	var err error
 	if pkt.ver == IPv4 {
-		_ = w.sock.SendIPv4(rebuilt, pkt.dst)
+		err = w.sock.SendIPv4(rebuilt, pkt.dst)
 	} else {
-		_ = w.sock.SendIPv6(rebuilt, pkt.dst)
+		err = w.sock.SendIPv6(rebuilt, pkt.dst)
 	}
+	if err != nil {
+		return vc.accept()
+	}
+	vc.drop()
 	return 0
 }
