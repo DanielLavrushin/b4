@@ -460,8 +460,12 @@ export function Popup() {
     setBusy(false);
   };
 
-  const stop = async (id: string) => {
-    await call(`/api/discovery/cancel/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(
+  const stop = async (id: string, now: boolean) => {
+    const run = encodeURIComponent(id);
+    const request = now
+      ? call(`/api/discovery/cancel/${run}`, { method: "DELETE" })
+      : call(`/api/discovery/finish/${run}`, { method: "POST", body: {} });
+    await request.catch(
       (e: unknown) => setResult({ ok: false, text: describeError(e) }),
     );
   };
@@ -540,12 +544,13 @@ export function Popup() {
         {data.access === "login" && <LoginForm onDone={() => void reload(tabId)} />}
         {discovery.run && (
           <DiscoveryPanel
+            key={discovery.run.id}
             suite={discovery.suite}
             error={discovery.error}
             created={discovery.run.created}
             busy={busy}
             setName={runSetName}
-            onStop={() => discovery.run && void stop(discovery.run.id)}
+            onStop={(now) => discovery.run && void stop(discovery.run.id, now)}
             onCreate={(g) => void create(g)}
             onReplace={() => void replace()}
             onOpen={openDiscovery}
@@ -554,11 +559,12 @@ export function Popup() {
         )}
         {other && (
           <DiscoveryPanel
+            key={other.id}
             suite={other}
             error=""
             created={{}}
             busy={busy}
-            onStop={() => void stop(other.id)}
+            onStop={(now) => void stop(other.id, now)}
             onCreate={() => undefined}
             onReplace={() => undefined}
             onOpen={openDiscovery}

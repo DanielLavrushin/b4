@@ -45,6 +45,9 @@ export interface Suite {
   dscp_path?: unknown;
   set_id?: string;
   set_verdict?: SetVerdict;
+  current_phase?: string;
+  stopped_early?: boolean;
+  rules_changed?: boolean;
 }
 
 export interface Run {
@@ -150,6 +153,20 @@ export function siteOutcomes(suite: Suite): SiteOutcome[] {
       linkStatus: r?.link_status ?? 0,
     };
   });
+}
+
+export function stopAction(suite: Suite): { label: "stop" | "stopConfirm" | "stopNow"; now: boolean } {
+  const inHosts = suite.current_phase === "page_hosts";
+  if (!inHosts && (suite.stopped_early || suite.current_phase === "confirmation")) return { label: "stopNow", now: true };
+  const found = siteOutcomes(suite).some((o) => o.outcome === "found");
+  return { label: found && !inHosts ? "stopConfirm" : "stop", now: false };
+}
+
+export function unappliedNote(suite: Suite): "rulesChanged" | "noSet" | "" {
+  if (!ended(suite)) return "";
+  if (suite.rules_changed) return "rulesChanged";
+  if (suite.set_id || (suite.strategy_groups ?? []).some((g) => g.set)) return "";
+  return siteOutcomes(suite).some((o) => o.outcome === "found") ? "noSet" : "";
 }
 
 export const groupSites = (group: StrategyGroup): string[] => [...new Set(group.domains.map(siteOf))];

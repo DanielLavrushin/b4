@@ -235,5 +235,17 @@
   },
   "asnFailed": {
     "message": "AS lookup failed"
+  },
+  "stopConfirm": {
+    "message": "Stop and confirm"
+  },
+  "stopNow": {
+    "message": "Stop now"
+  },
+  "rulesChanged": {
+    "message": "The firewall rules changed while the search ran, so this result could come from another network path. Run it again to apply."
+  },
+  "noSet": {
+    "message": "The run did not keep a set for this strategy. Run it again to apply."
   }
 }
