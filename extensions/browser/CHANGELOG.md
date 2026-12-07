@@ -12,6 +12,7 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 ### Changed
 
 - **Stop and confirm** in a **Discovery** run that has found a strategy ends the search and confirms what it found, so it can still become a set; **Stop now** ends the run at once.
+- The toolbar and store icon is the b4 mark without the square background, as in b4's web interface.
 
 ### Fixed
 
