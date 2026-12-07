@@ -6,6 +6,7 @@
       "id": "b4companion@b4core.app",
       "strict_min_version": "140.0",
       "data_collection_permissions": { "required": ["browsingActivity", "authenticationInfo"] }
-    }
+    },
+    "gecko_android": { "strict_min_version": "142.0" }
   }
 }
