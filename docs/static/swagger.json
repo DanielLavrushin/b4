@@ -11111,6 +11111,9 @@
                 "can_restart": {
                     "type": "boolean"
                 },
+                "companion_seen": {
+                    "type": "boolean"
+                },
                 "engine_failure": {
                     "$ref": "#/definitions/metrics.EngineFailure"
                 },

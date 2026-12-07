@@ -66,6 +66,7 @@ import { ApplyDialog, ReplaceOptions } from "./ApplyDialog";
 import { DiscoveryLogDialog, DiscoveryLogLine } from "./LogPanel";
 import { SetPicker, SetUrlHints } from "./SetPicker";
 import { VerdictApply } from "./SetVerdictCard";
+import { CompanionHint } from "./CompanionHint";
 
 const URL_SEPARATORS = /\s+|,(?=\s|$)/;
 
@@ -732,6 +733,7 @@ export const DiscoveryRunner = () => {
         icon={<DiscoveryIcon />}
         action={<B4NotifyToggle hint={t("discovery.notify.hint")} />}
       >
+        <CompanionHint />
         {tunEngine && (
           <B4Alert severity="info">{t("discovery.tunNote")}</B4Alert>
         )}

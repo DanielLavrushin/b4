@@ -107,6 +107,30 @@ func corsCfg(username string) *atomic.Pointer[config.Config] {
 	return ptr
 }
 
+func TestCorsNotesTheCompanionExtensionByItsOrigin(t *testing.T) {
+	t.Cleanup(func() { handler.CompanionSeen.Store(false) })
+	h := cors(corsCfg(""), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	send := func(origin string) {
+		req := httptest.NewRequest(http.MethodPost, "http://192.168.1.1:7000/api/discovery/start", nil)
+		req.Header.Set("Origin", origin)
+		h.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	for _, extension := range []string{"chrome-extension://kjbongobknnnepbmahpllnaikijlmplb", "moz-extension://4c1f0d2e-7a51-4c3e-9f1d-2b6a8e0c5d11"} {
+		handler.CompanionSeen.Store(false)
+		send("http://evil.example")
+		send("http://192.168.1.1:7000")
+		if handler.CompanionSeen.Load() {
+			t.Fatal("a web page's request was taken for the extension")
+		}
+		send(extension)
+		if !handler.CompanionSeen.Load() {
+			t.Fatalf("a request from %s went unnoticed", extension)
+		}
+	}
+}
+
 func TestCorsRefusesCrossSiteWritesWithoutCredentials(t *testing.T) {
 	served := 0
 	guarded := cors(corsCfg(""), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
