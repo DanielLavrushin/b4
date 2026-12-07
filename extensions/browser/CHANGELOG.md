@@ -4,6 +4,10 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 
 ## [Unreleased]
 
+### Added
+
+- **IP and AS** under a failing site lists the addresses b4 saw for its hosts, with their network (AS) and address range, and their country and city when b4 has an **IPinfo** token.
+
 ## [1.0.0] - 2026-12-06
 
 ### Added

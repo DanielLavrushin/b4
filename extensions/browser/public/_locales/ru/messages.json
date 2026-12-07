@@ -220,5 +220,17 @@
   },
   "errHubGrouped": {
     "message": "Эта стратегия входит в группу сетов сообщества и применяется только вместе со всей группой."
+  },
+  "network": {
+    "message": "IP и AS"
+  },
+  "netLoading": {
+    "message": "Загрузка"
+  },
+  "netUnknown": {
+    "message": "Адрес неизвестен"
+  },
+  "asnFailed": {
+    "message": "Не удалось определить AS"
   }
 }

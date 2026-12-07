@@ -220,5 +220,17 @@
   },
   "errHubGrouped": {
     "message": "This strategy belongs to a community set group and is applied only with the whole group."
+  },
+  "network": {
+    "message": "IP and AS"
+  },
+  "netLoading": {
+    "message": "Loading"
+  },
+  "netUnknown": {
+    "message": "Address unknown"
+  },
+  "asnFailed": {
+    "message": "AS lookup failed"
   }
 }

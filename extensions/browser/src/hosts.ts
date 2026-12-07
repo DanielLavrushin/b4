@@ -7,6 +7,7 @@ export interface HostStats {
   fail: number;
   error: ErrorClass | "";
   last: number;
+  ips?: string[];
 }
 
 export interface TabState {
@@ -66,6 +67,8 @@ const ABORTED = new Set(["net::ERR_ABORTED", "NS_BINDING_ABORTED"]);
 
 export const CHECK_DOMAIN_LIMIT = 32;
 
+export const MAX_HOST_IPS = 4;
+
 const CATCH_ALL_PATTERNS = new Set([".*", "^.*$", ".+", "^.+$", "(.*)", "^(.*)$"]);
 
 export function isCatchAll(entry = ""): boolean {
@@ -109,6 +112,7 @@ export function record(
   error: string | undefined,
   now: number,
   mainFrame = false,
+  ip = "",
 ): ErrorClass | "ok" | null {
   const host = hostOf(url);
   if (!host) return null;
@@ -122,6 +126,7 @@ export function record(
     h.error = cls;
     h.last = now;
   }
+  if (ip && !h.ips?.includes(ip)) h.ips = [ip, ...(h.ips ?? [])].slice(0, MAX_HOST_IPS);
   return cls;
 }
 

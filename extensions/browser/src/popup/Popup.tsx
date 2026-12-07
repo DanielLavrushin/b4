@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -16,6 +16,8 @@ import {
   Add as AddIcon,
   CheckCircle as SuccessIcon,
   ErrorOutline as UncoveredIcon,
+  ExpandLess as ExpandLessIcon,
+  ExpandMore as ExpandMoreIcon,
   InfoOutlined as InfoOutlinedIcon,
   Refresh as RefreshIcon,
   Science as DiscoveryIcon,
@@ -42,6 +44,8 @@ import { LoginForm } from "@/ui/LoginForm";
 import { ResultCard } from "@/ui/ResultCard";
 import { DiscoveryPanel } from "./DiscoveryPanel";
 import { currentTabId, loadPopup, PopupData, readTab, tabKey, withTab } from "./load";
+import { NetLookup, useNetwork } from "./net";
+import { NetList } from "./NetList";
 import { useRun } from "./run";
 
 const LIVE_MS = 300;
@@ -93,10 +97,17 @@ interface SiteRowProps {
   picked: boolean;
   onToggle: () => void;
   rerun?: { disabled: boolean; onClick: () => void };
+  net?: {
+    open: boolean;
+    onToggle: () => void;
+    addresses: (host: string) => string[] | undefined;
+    lookups: Record<string, NetLookup>;
+  };
 }
 
-function SiteRow({ group, v, tickable, picked, onToggle, rerun }: Readonly<SiteRowProps>) {
+function SiteRow({ group, v, tickable, picked, onToggle, rerun, net }: Readonly<SiteRowProps>) {
   const id = `site-${group.site}`;
+  const netId = `net-${group.site}`;
   const hosts = hostsLine(group);
   return (
     <ListItem disableGutters divider alignItems="flex-start" sx={{ py: 1 }}>
@@ -140,6 +151,19 @@ function SiteRow({ group, v, tickable, picked, onToggle, rerun }: Readonly<SiteR
           <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>
             {t("counts", [String(group.fail), String(group.ok)])}
           </Typography>
+          {net && (
+            <Button
+              size="small"
+              color="inherit"
+              endIcon={net.open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+              aria-expanded={net.open}
+              aria-controls={netId}
+              sx={{ ml: "auto", py: 0, minHeight: 24, color: "text.secondary", whiteSpace: "nowrap" }}
+              onClick={net.onToggle}
+            >
+              {t("network")}
+            </Button>
+          )}
         </Stack>
         {v && (
           <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
@@ -156,6 +180,15 @@ function SiteRow({ group, v, tickable, picked, onToggle, rerun }: Readonly<SiteR
               </Button>
             )}
           </Stack>
+        )}
+        {net?.open && (
+          <NetList
+            id={netId}
+            site={group.site}
+            hosts={group.hosts}
+            addresses={net.addresses}
+            lookups={net.lookups}
+          />
         )}
       </Box>
     </ListItem>
@@ -226,10 +259,16 @@ export function Popup() {
   const [result, setResult] = useState<Result | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [busy, setBusy] = useState(false);
+  const [netOpen, setNetOpen] = useState<ReadonlySet<string>>(new Set());
   const queue = useRef<Promise<void>>(Promise.resolve());
   const latest = useRef<PopupData | null>(null);
   const discovery = useRun(tabId, data?.access === "token" || data?.access === "open");
   const loading = useTabLoading(tabId);
+  const openHosts = useMemo(
+    () => (data?.sites ?? []).filter((g) => netOpen.has(g.site)).flatMap((g) => g.hosts),
+    [data, netOpen],
+  );
+  const network = useNetwork(data?.tab, openHosts);
 
   const update = useCallback((step: (current: PopupData | null) => Promise<PopupData>) => {
     const run = queue.current.then(async () => {
@@ -269,6 +308,13 @@ export function Popup() {
       chrome.storage.onChanged.removeListener(onChange);
     };
   }, [tabId, update]);
+
+  const toggleNet = (site: string) =>
+    setNetOpen((current) => {
+      const next = new Set(current);
+      if (!next.delete(site)) next.add(site);
+      return next;
+    });
 
   const toggle = (site: string) =>
     setPicked((current) => {
@@ -517,6 +563,16 @@ export function Popup() {
                     rerun={
                       canWrite && v?.kind === "handled" && !pending.has(g.site) && rerunSet(g)
                         ? { disabled: busy || running, onClick: () => rerun(g) }
+                        : undefined
+                    }
+                    net={
+                      data.matches
+                        ? {
+                            open: netOpen.has(g.site),
+                            onToggle: () => toggleNet(g.site),
+                            addresses: network.addresses,
+                            lookups: network.lookups,
+                          }
                         : undefined
                     }
                   />

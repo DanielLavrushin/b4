@@ -73,6 +73,7 @@ interface RequestDetails {
   url: string;
   type: string;
   documentLifecycle?: string;
+  ip?: string;
 }
 
 function prerender(details: RequestDetails, fresh: boolean): TabState {
@@ -89,13 +90,13 @@ function onRequestEnd(details: RequestDetails, error?: string) {
   const mainFrame = details.type === "main_frame";
   void ready().then(() => {
     if (details.documentLifecycle === "prerender") {
-      record(prerender(details, false), details.url, error, Date.now(), mainFrame);
+      record(prerender(details, false), details.url, error, Date.now(), mainFrame, details.ip);
       return;
     }
     let tab = tabs.get(details.tabId);
     if (mainFrame && error !== undefined && failureClass(error, true)) tab = restart(details.tabId, details.url);
     tab ??= restart(details.tabId, "");
-    const cls = record(tab, details.url, error, Date.now(), mainFrame);
+    const cls = record(tab, details.url, error, Date.now(), mainFrame, details.ip);
     if (cls) changed(details.tabId, cls !== "ok");
   });
 }
