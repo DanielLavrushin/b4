@@ -243,9 +243,9 @@
     "message": "Stop now"
   },
   "rulesChanged": {
-    "message": "Firewall rules changed during the search. Run it again to apply."
+    "message": "Firewall rules changed during the search."
   },
   "noSet": {
-    "message": "The run did not keep a set for this strategy. Run it again to apply."
+    "message": "The run did not keep a set for this strategy."
   }
 }
