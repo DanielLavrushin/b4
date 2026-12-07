@@ -47,6 +47,13 @@ export function mergeAddresses(...lists: (readonly string[] | undefined)[]): str
   return [...new Set(lists.flatMap((list) => list ?? []))].slice(0, MAX_HOST_IPS);
 }
 
+export function hostsToAsk(asked: Set<string>, hosts: readonly string[]): string[] {
+  for (const host of asked) if (!hosts.includes(host)) asked.delete(host);
+  const fresh = hosts.filter((host) => !asked.has(host));
+  for (const host of fresh) asked.add(host);
+  return fresh;
+}
+
 function originText({ id, name }: AsnOrigin): string {
   const tag = `AS${id}`;
   const holder = name.trim();

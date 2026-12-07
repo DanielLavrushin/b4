@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { address, call } from "@/api";
 import { TabState } from "@/hosts";
 import { describeError } from "@/i18n";
-import { AsnLookup, IpInfo, mergeAddresses, remember } from "@/net";
+import { AsnLookup, hostsToAsk, IpInfo, mergeAddresses, remember } from "@/net";
 
 const QUIET_MS = 400;
 const SETTLE_MS = 1500;
@@ -108,10 +108,9 @@ function useAnswers(hosts: readonly string[]) {
   const asked = useRef(new Set<string>());
 
   useEffect(() => {
-    const fresh = hosts.filter((h) => !asked.current.has(h));
+    const fresh = hostsToAsk(asked.current, hosts);
     for (let i = 0; i < fresh.length; i += ANSWERS_BATCH) {
       const batch = fresh.slice(i, i + ANSWERS_BATCH);
-      batch.forEach((h) => asked.current.add(h));
       void call<Record<string, string[]> | null>(`/api/dns/answers?domain=${encodeURIComponent(batch.join(","))}`)
         .catch(() => null)
         .then((found) =>

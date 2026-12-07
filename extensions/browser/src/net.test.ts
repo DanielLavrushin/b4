@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { newTab, record } from "./hosts.ts";
-import { asnText, connectionAddress, mergeAddresses, placeText, remember, splitHostPort } from "./net.ts";
+import { asnText, connectionAddress, hostsToAsk, mergeAddresses, placeText, remember, splitHostPort } from "./net.ts";
 
 const line = (domain: string, destination: string, protocol = "TCP") =>
   `2026/12/07 10:00:00.000000,${protocol},,${domain},192.168.1.20:51000,,${destination},aa:bb:cc:dd:ee:ff,1.3`;
@@ -67,6 +67,14 @@ void test("record keeps the browser's address of a host, newest first and once e
 
 void test("mergeAddresses joins the lists without repeats", () => {
   assert.deepEqual(mergeAddresses(["1.1.1.1"], undefined, ["1.1.1.1", "2.2.2.2"]), ["1.1.1.1", "2.2.2.2"]);
+});
+
+void test("hostsToAsk asks again for a host whose section was closed and reopened", () => {
+  const asked = new Set<string>();
+  assert.deepEqual(hostsToAsk(asked, ["a.example.com", "b.example.com"]), ["a.example.com", "b.example.com"]);
+  assert.deepEqual(hostsToAsk(asked, ["a.example.com", "b.example.com"]), []);
+  assert.deepEqual(hostsToAsk(asked, ["a.example.com"]), []);
+  assert.deepEqual(hostsToAsk(asked, ["a.example.com", "b.example.com"]), ["b.example.com"]);
 });
 
 void test("asnText shows every origin and the prefix", () => {
