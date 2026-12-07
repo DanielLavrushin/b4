@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -114,11 +115,17 @@ func TestAnIPv4FallbackReplyIsRewrittenInPlace(t *testing.T) {
 	sent := captureSends(t)
 	q := newFakeModQueue()
 	raw := masqueradedReply(buildTestMixedResponse("www.example.com", dnsTypeA, "203.0.113.11", "2001:db8::11"))
+	prev := dns.Seen
+	dns.Seen = dns.NewSeenAnswers()
+	t.Cleanup(func() { dns.Seen = prev })
 
 	handleReply(t, w, &verdictCtx{id: 2, q: q}, raw)
 
 	onlyAddress(t, keepsItsPacket(t, q.now(t), raw), "203.0.113.11")
 	sent.none(t, 30*time.Millisecond, "b4 sent a packet of its own although it rewrote the reply in place")
+	if got := dns.Seen.Lookup("www.example.com"); !slices.Equal(got, []string{"203.0.113.11"}) {
+		t.Fatalf("kept answer for the rewritten reply: %v, want only the address the device got", got)
+	}
 }
 
 func TestARewrittenReplyWaitsInTheQueueForItsRoutes(t *testing.T) {

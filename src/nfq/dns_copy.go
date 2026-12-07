@@ -663,6 +663,7 @@ func (w *Worker) replaceClaimedReply(vc *verdictCtx, pkt *pktInfo, dport uint16,
 func (w *Worker) releaseClaimedReply(vc *verdictCtx, raw []byte, ver byte, server, client net.IP, dport uint16, resp []byte) {
 	l := w.dnsCopy
 	if raw != nil && vc.replace(raw) {
+		dns.Seen.Record(replyDomain(resp), dns.ParseResponseIPs(resp))
 		l.stats.repliesReplaced.Add(1)
 		return
 	}
