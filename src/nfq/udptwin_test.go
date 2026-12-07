@@ -45,7 +45,7 @@ func newUDPTwinWorker(t *testing.T, sets ...*config.SetConfig) (*Worker, func() 
 }
 
 func queueTwin(w *Worker, q verdictSetter, id uint32, raw []byte) {
-	w.dispatch(&verdictCtx{id: id, q: q, outDev: udpTwinOutDev}, raw)
+	w.dispatch(&verdictCtx{id: id, q: q, outDev: udpTwinOutDev, hooked: true, hook: nfHookPostRouting}, raw)
 }
 
 func zeroRTTDatagram(dcid []byte) []byte {
@@ -287,9 +287,9 @@ func TestUDPTwinGuardRails(t *testing.T) {
 		w, sent := newUDPTwinWorker(t)
 		q := &verdictLog{}
 
-		w.dispatch(&verdictCtx{id: 1, q: q, tunnel: "wg0"}, makeUDPTwinV4Packet(flow.first, 50162, 443))
+		w.dispatch(&verdictCtx{id: 1, q: q, hooked: true, hook: nfHookPostRouting, tunnel: "wg0"}, makeUDPTwinV4Packet(flow.first, 50162, 443))
 		*now = now.Add(time.Millisecond)
-		w.dispatch(&verdictCtx{id: 2, q: q, tunnel: "wg0"}, makeUDPTwinV4Packet(flow.completing, 50162, 443))
+		w.dispatch(&verdictCtx{id: 2, q: q, hooked: true, hook: nfHookPostRouting, tunnel: "wg0"}, makeUDPTwinV4Packet(flow.completing, 50162, 443))
 
 		wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
 		if got := sent(); len(got) != 0 {
@@ -304,9 +304,9 @@ func TestUDPTwinGuardRails(t *testing.T) {
 		stubInjectRoute(t, 2, true)
 		q := &verdictLog{}
 
-		w.dispatch(&verdictCtx{id: 1, q: q, foreignMark: 0x100, outDev: 7}, makeUDPTwinV4Packet(flow.first, 50163, 443))
+		w.dispatch(&verdictCtx{id: 1, q: q, hooked: true, hook: nfHookPostRouting, foreignMark: 0x100, outDev: 7}, makeUDPTwinV4Packet(flow.first, 50163, 443))
 		*now = now.Add(time.Millisecond)
-		w.dispatch(&verdictCtx{id: 2, q: q, foreignMark: 0x100, outDev: 7}, makeUDPTwinV4Packet(flow.completing, 50163, 443))
+		w.dispatch(&verdictCtx{id: 2, q: q, hooked: true, hook: nfHookPostRouting, foreignMark: 0x100, outDev: 7}, makeUDPTwinV4Packet(flow.completing, 50163, 443))
 
 		wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
 		if got := sent(); len(got) != 0 {
@@ -320,9 +320,9 @@ func TestUDPTwinGuardRails(t *testing.T) {
 		w, sent := newUDPTwinWorker(t)
 		q := &verdictLog{}
 
-		w.dispatch(&verdictCtx{id: 1, q: q, foreignMark: 0x100, outDev: 7}, makeUDPTwinV4Packet(flow.first, 50164, 443))
+		w.dispatch(&verdictCtx{id: 1, q: q, hooked: true, hook: nfHookPostRouting, foreignMark: 0x100, outDev: 7}, makeUDPTwinV4Packet(flow.first, 50164, 443))
 		*now = now.Add(time.Millisecond)
-		w.dispatch(&verdictCtx{id: 2, q: q, foreignMark: 0x100, outDev: 7}, makeUDPTwinV4Packet(flow.completing, 50164, 443))
+		w.dispatch(&verdictCtx{id: 2, q: q, hooked: true, hook: nfHookPostRouting, foreignMark: 0x100, outDev: 7}, makeUDPTwinV4Packet(flow.completing, 50164, 443))
 
 		wantVerdicts(t, q.list(), acceptOf(1), dropOf(2))
 		if got := sent(); len(got) != 1 {
@@ -354,9 +354,9 @@ func TestUDPTwinGuardRails(t *testing.T) {
 		stubInjectRoute(t, 0, false)
 		q := &verdictLog{}
 
-		w.dispatch(&verdictCtx{id: 1, q: q, foreignMark: 0x100, outDev: 7}, makeUDPTwinV4Packet(flow.first, 50168, 443))
+		w.dispatch(&verdictCtx{id: 1, q: q, hooked: true, hook: nfHookPostRouting, foreignMark: 0x100, outDev: 7}, makeUDPTwinV4Packet(flow.first, 50168, 443))
 		*now = now.Add(time.Millisecond)
-		w.dispatch(&verdictCtx{id: 2, q: q, foreignMark: 0x100, outDev: 7}, makeUDPTwinV4Packet(flow.completing, 50168, 443))
+		w.dispatch(&verdictCtx{id: 2, q: q, hooked: true, hook: nfHookPostRouting, foreignMark: 0x100, outDev: 7}, makeUDPTwinV4Packet(flow.completing, 50168, 443))
 
 		wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
 		if got := sent(); len(got) != 0 {
@@ -370,9 +370,9 @@ func TestUDPTwinGuardRails(t *testing.T) {
 		w, sent := newUDPTwinWorker(t)
 		q := &verdictLog{}
 
-		queueTo(w, q, 1, makeUDPTwinV4Packet(flow.first, 50169, 443))
+		w.dispatch(&verdictCtx{id: 1, q: q, hooked: true, hook: nfHookPostRouting}, makeUDPTwinV4Packet(flow.first, 50169, 443))
 		*now = now.Add(time.Millisecond)
-		queueTo(w, q, 2, makeUDPTwinV4Packet(flow.completing, 50169, 443))
+		w.dispatch(&verdictCtx{id: 2, q: q, hooked: true, hook: nfHookPostRouting}, makeUDPTwinV4Packet(flow.completing, 50169, 443))
 
 		wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
 		if got := sent(); len(got) != 0 {
@@ -380,15 +380,50 @@ func TestUDPTwinGuardRails(t *testing.T) {
 		}
 	})
 
+	for _, c := range []struct {
+		name   string
+		hooked bool
+		hook   uint8
+		sport  uint16
+		resend bool
+	}{
+		{"queued in FORWARD before the filter table", true, nfHookForward, 50172, false},
+		{"no hook reported", false, 0, 50173, false},
+		{"the router's own packet at OUTPUT", true, nfHookLocalOut, 50174, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			stubUDPTwinKernel(t, true)
+			now := stubUDPTwinClock(t, time.Unix(1700000000, 0))
+			w, sent := newUDPTwinWorker(t)
+			q := &verdictLog{}
+
+			w.dispatch(&verdictCtx{id: 1, q: q, hooked: c.hooked, hook: c.hook, outDev: udpTwinOutDev}, makeUDPTwinV4Packet(flow.first, c.sport, 443))
+			*now = now.Add(time.Millisecond)
+			w.dispatch(&verdictCtx{id: 2, q: q, hooked: c.hooked, hook: c.hook, outDev: udpTwinOutDev}, makeUDPTwinV4Packet(flow.completing, c.sport, 443))
+
+			if c.resend {
+				wantVerdicts(t, q.list(), acceptOf(1), dropOf(2))
+				if got := sent(); len(got) != 1 {
+					t.Fatalf("re-sent packets = %d, want 1", len(got))
+				}
+				return
+			}
+			wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
+			if got := sent(); len(got) != 0 {
+				t.Fatalf("a datagram that still has firewall rules ahead of it must not be re-sent past them, got %d", len(got))
+			}
+		})
+	}
+
 	t.Run("self-dialed", func(t *testing.T) {
 		stubUDPTwinKernel(t, true)
 		now := stubUDPTwinClock(t, time.Unix(1700000000, 0))
 		w, sent := newUDPTwinWorker(t)
 		q := &verdictLog{}
 
-		w.dispatch(&verdictCtx{id: 1, q: q, outDev: udpTwinOutDev, selfDialed: true}, makeUDPTwinV4Packet(flow.first, 50171, 443))
+		w.dispatch(&verdictCtx{id: 1, q: q, hooked: true, hook: nfHookPostRouting, outDev: udpTwinOutDev, selfDialed: true}, makeUDPTwinV4Packet(flow.first, 50171, 443))
 		*now = now.Add(time.Millisecond)
-		w.dispatch(&verdictCtx{id: 2, q: q, outDev: udpTwinOutDev, selfDialed: true}, makeUDPTwinV4Packet(flow.completing, 50171, 443))
+		w.dispatch(&verdictCtx{id: 2, q: q, hooked: true, hook: nfHookPostRouting, outDev: udpTwinOutDev, selfDialed: true}, makeUDPTwinV4Packet(flow.completing, 50171, 443))
 
 		wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
 		if got := sent(); len(got) != 0 {
@@ -528,7 +563,7 @@ func TestUDPTwinReinjectsAnUnmarkedForwardedDatagram(t *testing.T) {
 	for i, payload := range [][]byte{flow.first, flow.completing} {
 		id := uint32(i + 1)
 		raw := makeUDPTwinV4Packet(payload, 50192, 443)
-		w.handleQueued(&verdictCtx{id: id, q: q}, nfqueue.Attribute{PacketID: &id, Payload: &raw, OutDev: &out}, uint(w.getConfig().Queue.Mark))
+		w.handleQueued(&verdictCtx{id: id, q: q}, nfqueue.Attribute{PacketID: &id, Payload: &raw, OutDev: &out, Hook: hookAt(nfHookPostRouting)}, uint(w.getConfig().Queue.Mark))
 		*now = now.Add(time.Millisecond)
 	}
 

@@ -137,6 +137,9 @@ func (w *Worker) tracksUDPTwins(vc *verdictCtx, pkt *pktInfo, cfg *config.Config
 	if vc == nil || vc.tunEntry || vc.q == nil || vc.selfDialed || vc.selfDial {
 		return false
 	}
+	if !vc.hooked || (vc.hook != nfHookPostRouting && vc.hook != nfHookLocalOut) {
+		return false
+	}
 	if w.udpTwins == nil || w.sock == nil || cfg == nil || cfg.Queue.Mark == 0 {
 		return false
 	}
