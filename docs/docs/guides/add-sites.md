@@ -4,7 +4,7 @@ title: Adding sites to a set
 description: Adding domains, GeoSite categories, addresses, GeoIP categories and networks to a set, from the set editor, the Traffic page or the dashboard.
 ---
 
-A set acts only on the traffic its targets name. Sites are added on the set's **Targets** tab, or with the **+** buttons on the **Traffic** page and the dashboard, which add one domain or address at a time.
+A set acts only on the traffic its targets name. Sites are added on the set's **Targets** tab, or with the **+** buttons on the **Traffic** page and the dashboard, which add one domain or address at a time. The [b4 Companion](./companion.md) browser extension adds the sites that fail on the open page.
 
 ## Requirements
 

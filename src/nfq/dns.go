@@ -721,6 +721,9 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 				return 0
 			}
 
+			if domain != "" {
+				dns.Seen.Record(domain, dns.ParseResponseIPs(payload))
+			}
 			if w.holdForRoutes(vc, routeWaits, domain, func() { vc.accept() }) {
 				return 0
 			}
@@ -740,6 +743,7 @@ func inPlaceReply(vc *verdictCtx, pkt *pktInfo, resp []byte) []byte {
 func (w *Worker) releaseFilteredReply(vc *verdictCtx, raw []byte, ver byte, server, client net.IP, dport uint16, resp []byte) {
 	if raw != nil {
 		if vc.replace(raw) {
+			dns.Seen.Record(replyDomain(resp), dns.ParseResponseIPs(resp))
 			return
 		}
 		if !vc.drop() {
@@ -855,6 +859,7 @@ func (w *Worker) sendDNSPacket(ipVersion byte, originalDst, clientIP net.IP, cli
 	if dnsReplyObserver != nil {
 		dnsReplyObserver(resp)
 	}
+	dns.Seen.Record(replyDomain(resp), dns.ParseResponseIPs(resp))
 	sender := dnsAnswerSenderFor(w)
 	if sender == nil {
 		return

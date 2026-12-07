@@ -2509,6 +2509,55 @@
                 }
             }
         },
+        "/dns/answers": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For each listed name that a DNS answer passing through b4 resolved in the last 30 minutes, the addresses that answer carried, newest first. Names without such an answer are left out.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "DNS"
+                ],
+                "summary": "Addresses of recent DNS answers",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Names separated by commas, at most 32",
+                        "name": "domain",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "domain parameter required",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/escalations/clear": {
             "post": {
                 "security": [
@@ -3762,7 +3811,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Relays the IPInfo record of one address using the token under Settings. The token never appears in the response or in the log.",
+                "description": "Relays the IPInfo record of one address using the token under Settings. The token never appears in the response or in the log. Private and reserved addresses are answered with IPInfo's own record for them, {\"ip\": ..., \"bogon\": true}, and never sent out.",
                 "produces": [
                     "application/json"
                 ],
@@ -6265,6 +6314,9 @@
                 },
                 "timeout_sec": {
                     "type": "integer"
+                },
+                "upstream_set": {
+                    "type": "string"
                 }
             }
         },
@@ -6401,6 +6453,12 @@
                 },
                 "tcp_port": {
                     "type": "integer"
+                },
+                "trusted_interfaces": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -7567,6 +7625,12 @@
                 },
                 "source_devices_exclude": {
                     "type": "boolean"
+                },
+                "source_ips": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "tls": {
                     "description": "\"1.2\", \"1.3\", or \"\" (match any)",
@@ -11045,6 +11109,9 @@
                     "type": "string"
                 },
                 "can_restart": {
+                    "type": "boolean"
+                },
+                "companion_seen": {
                     "type": "boolean"
                 },
                 "engine_failure": {

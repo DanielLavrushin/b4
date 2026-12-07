@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Alert, Box, Button, LinearProgress, Stack, Typography } from "@mui/material";
 import { CheckCircle as SuccessIcon, OpenInNew as OpenInNewIcon, Stop as StopIcon } from "@mui/icons-material";
 import { colors, fonts } from "@design";
@@ -8,9 +9,12 @@ import {
   groupSites,
   SiteOutcome,
   siteOutcomes,
+  stopAction,
+  stopKey,
   StrategyGroup,
   Suite,
   toneOf,
+  unappliedNote,
 } from "@/discovery";
 import { t } from "@/i18n";
 import { ResultCard } from "@/ui/ResultCard";
@@ -21,7 +25,7 @@ interface Props {
   created: Record<string, string>;
   busy: boolean;
   setName?: string;
-  onStop: () => void;
+  onStop: (now: boolean) => Promise<boolean>;
   onCreate: (group: StrategyGroup) => void;
   onReplace: () => void;
   onOpen: () => void;
@@ -75,6 +79,7 @@ export function DiscoveryPanel({
   onOpen,
   onClose,
 }: Readonly<Props>) {
+  const [asked, setAsked] = useState("");
   if (!suite) {
     return error ? (
       <Alert severity="warning" onClose={onClose}>
@@ -92,6 +97,13 @@ export function DiscoveryPanel({
   const replace = !!verdict && !!setName && canReplace(suite);
   const rows = siteOutcomes(suite);
   const sameAsRow = rows.length === 1 && (verdict?.status === "not_needed" || verdict?.status === "none");
+  const note = unappliedNote(suite);
+  const action = stopAction(suite);
+  const key = stopKey(suite);
+  const stop = () => {
+    setAsked(key);
+    void onStop(action.now).then((ok) => ok || setAsked(""));
+  };
   let title = t("discoveryProgress", [String(suite.completed_checks), String(suite.total_checks)]);
   if (done) title = failed ? t("discoveryFailed") : t("discovery");
 
@@ -113,6 +125,11 @@ export function DiscoveryPanel({
           <OutcomeText o={o} />
         </Box>
       ))}
+      {note && (
+        <Typography variant="body2" sx={{ mt: 1 }}>
+          {t(note)}
+        </Typography>
+      )}
       {groups.map((g) => {
         const name = created[g.winner_preset];
         return (
@@ -153,8 +170,15 @@ export function DiscoveryPanel({
       )}
       <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
         {!done && (
-          <Button size="small" variant="outlined" color="inherit" startIcon={<StopIcon />} onClick={onStop}>
-            {t("stop")}
+          <Button
+            size="small"
+            variant="outlined"
+            color="inherit"
+            startIcon={<StopIcon />}
+            disabled={asked === key}
+            onClick={stop}
+          >
+            {t(action.label)}
           </Button>
         )}
         <Button size="small" color="inherit" startIcon={<OpenInNewIcon />} onClick={onOpen}>

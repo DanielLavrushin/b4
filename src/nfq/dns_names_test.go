@@ -96,3 +96,47 @@ func TestPinnedAnswersStayOutOfTheNameCache(t *testing.T) {
 		t.Fatalf("a pinned answer was recorded, so another proxy set could send the pinned name: %+v", got)
 	}
 }
+
+func TestEveryServedDNSAnswerIsKeptByName(t *testing.T) {
+	withDNSNames(t, false)
+	prev := dns.Seen
+	dns.Seen = dns.NewSeenAnswers()
+	t.Cleanup(func() { dns.Seen = prev })
+	cfg, _, _ := passiveDNSPair(t, 5)
+	w := passiveDNSWorker(t, cfg)
+
+	feedDNSQuery(t, w, 1, "api.ipify.org")
+	feedDNSResponse(t, w, buildDNSResponse(1, "api.ipify.org", []net.IP{net.ParseIP("104.26.12.205")}))
+	feedDNSQuery(t, w, 2, "www.youtube.com")
+	feedDNSResponse(t, w, buildDNSResponse(2, "www.youtube.com", []net.IP{net.ParseIP("142.250.74.14")}))
+
+	if got := dns.Seen.Lookup("api.ipify.org"); !reflect.DeepEqual(got, []string{"104.26.12.205"}) {
+		t.Fatalf("a name that matches no set: got %v", got)
+	}
+	if got := dns.Seen.Lookup("www.youtube.com"); !reflect.DeepEqual(got, []string{"142.250.74.14"}) {
+		t.Fatalf("a name that matches a set: got %v", got)
+	}
+}
+
+func TestTheAnswersASetsResolverGivesAreKeptByName(t *testing.T) {
+	prev := dns.Seen
+	t.Cleanup(func() { dns.Seen = prev })
+	w, cfg, set := listWorker(t)
+	set.DNS.Upstreams = []string{dscpDoHServer(t, w, "203.0.113.31")}
+
+	dns.Seen = dns.NewSeenAnswers()
+	replies := watchReplies(t)
+	askOverUDP(w, cfg, set, 31)
+	onlyAddress(t, oneReply(t, replies), "203.0.113.31")
+	if got := dns.Seen.Lookup("www.example.com"); !reflect.DeepEqual(got, []string{"203.0.113.31"}) {
+		t.Fatalf("an answer b4 sent over UDP from the set's resolver: got %v", got)
+	}
+
+	dns.Seen = dns.NewSeenAnswers()
+	tcpDNSUpstream(t)
+	resp := dscpWithin(t, dscpTCPAsk(t, w, dns.BuildQuery("www.example.com", 32, dnsTypeA)), "the TCP answer never came")
+	onlyAddress(t, resp, "203.0.113.31")
+	if got := dns.Seen.Lookup("www.example.com"); !reflect.DeepEqual(got, []string{"203.0.113.31"}) {
+		t.Fatalf("an answer b4 sent over TCP from the set's resolver: got %v", got)
+	}
+}

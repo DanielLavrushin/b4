@@ -88,6 +88,22 @@ func TestHandleSystemInfo(t *testing.T) {
 		}
 	})
 
+	t.Run("says whether b4 Companion has connected", func(t *testing.T) {
+		t.Cleanup(func() { CompanionSeen.Store(false) })
+		for _, seen := range []bool{false, true} {
+			CompanionSeen.Store(seen)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/system/info", nil))
+			var info SystemInfoResponse
+			if err := json.NewDecoder(rec.Body).Decode(&info); err != nil {
+				t.Fatal(err)
+			}
+			if info.CompanionSeen != seen {
+				t.Errorf("companion_seen = %v, want %v", info.CompanionSeen, seen)
+			}
+		}
+	})
+
 	t.Run("POST not allowed", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/api/system/info", nil)
 		rec := httptest.NewRecorder()

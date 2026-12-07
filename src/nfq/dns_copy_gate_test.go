@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"net"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -21,6 +22,9 @@ func TestCopiedPinRewritesTheRouterResolversReply(t *testing.T) {
 	stubRouteAwait(t)
 	r := newCopyRig(t, nil, copyPinSet())
 	replies := watchReplies(t)
+	prev := dns.Seen
+	dns.Seen = dns.NewSeenAnswers()
+	t.Cleanup(func() { dns.Seen = prev })
 
 	r.read(copyOf(copyHookInput, rigDevice, rigRouter, 40000, dns.BuildQuery("pin.example.com", 0x101, dnsTypeA)))
 	q := newFakeModQueue()
@@ -31,6 +35,9 @@ func TestCopiedPinRewritesTheRouterResolversReply(t *testing.T) {
 	noReply(t, replies, 30*time.Millisecond, "b4 sent a packet of its own although it rewrote the resolver's reply")
 	if got := r.l.stats.repliesReplaced.Load(); got != 1 {
 		t.Fatalf("replies_replaced = %d, want 1", got)
+	}
+	if got := dns.Seen.Lookup("pin.example.com"); !slices.Equal(got, []string{"203.0.113.12"}) {
+		t.Fatalf("kept answer for the rewritten reply: %v, want the pinned address the device got", got)
 	}
 }
 

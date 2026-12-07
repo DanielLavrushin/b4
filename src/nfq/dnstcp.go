@@ -248,6 +248,7 @@ func (s *dnsTCPServer) handle(client net.Conn) {
 	slots := make(chan struct{}, dnsTCPRelayParallel)
 	var writeMu sync.Mutex
 	answer := func(resp []byte, timeout time.Duration) bool {
+		dns.Seen.Record(replyDomain(resp), dns.ParseResponseIPs(resp))
 		writeMu.Lock()
 		defer writeMu.Unlock()
 		return writeDNSTCPMessage(client, resp, timeout) == nil

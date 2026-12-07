@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -16,6 +16,8 @@ import {
   Add as AddIcon,
   CheckCircle as SuccessIcon,
   ErrorOutline as UncoveredIcon,
+  ExpandLess as ExpandLessIcon,
+  ExpandMore as ExpandMoreIcon,
   InfoOutlined as InfoOutlinedIcon,
   Refresh as RefreshIcon,
   Science as DiscoveryIcon,
@@ -35,13 +37,26 @@ import {
   setRunUrls,
   StrategyGroup,
 } from "@/discovery";
-import { hostOf, SiteGroup, siteOf, sites, siteVerdict, TabState, Verdict, VerdictKind } from "@/hosts";
+import {
+  hostOf,
+  nextDeadline,
+  since,
+  SiteGroup,
+  siteOf,
+  sites,
+  siteVerdict,
+  TabState,
+  Verdict,
+  VerdictKind,
+} from "@/hosts";
 import { describeError, t } from "@/i18n";
 import { Header } from "@/ui/Header";
 import { LoginForm } from "@/ui/LoginForm";
 import { ResultCard } from "@/ui/ResultCard";
 import { DiscoveryPanel } from "./DiscoveryPanel";
 import { currentTabId, loadPopup, PopupData, readTab, tabKey, withTab } from "./load";
+import { NetLookup, useNetwork } from "./net";
+import { NetList } from "./NetList";
 import { useRun } from "./run";
 
 const LIVE_MS = 300;
@@ -93,10 +108,17 @@ interface SiteRowProps {
   picked: boolean;
   onToggle: () => void;
   rerun?: { disabled: boolean; onClick: () => void };
+  net?: {
+    open: boolean;
+    onToggle: () => void;
+    addresses: (host: string) => string[] | undefined;
+    lookups: Record<string, NetLookup>;
+  };
 }
 
-function SiteRow({ group, v, tickable, picked, onToggle, rerun }: Readonly<SiteRowProps>) {
+function SiteRow({ group, v, tickable, picked, onToggle, rerun, net }: Readonly<SiteRowProps>) {
   const id = `site-${group.site}`;
+  const netId = `net-${group.site}`;
   const hosts = hostsLine(group);
   return (
     <ListItem disableGutters divider alignItems="flex-start" sx={{ py: 1 }}>
@@ -137,9 +159,33 @@ function SiteRow({ group, v, tickable, picked, onToggle, rerun }: Readonly<SiteR
               sx={{ height: 20, fontSize: "0.7rem" }}
             />
           ))}
-          <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>
-            {t("counts", [String(group.fail), String(group.ok)])}
-          </Typography>
+          {group.waiting && (
+            <Chip
+              size="small"
+              color="warning"
+              variant="outlined"
+              label={t("noAnswer")}
+              sx={{ height: 20, fontSize: "0.7rem" }}
+            />
+          )}
+          {group.fail > 0 && group.ok > 0 && (
+            <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>
+              {t("partlyFailed", [String(group.fail), String(group.fail + group.ok)])}
+            </Typography>
+          )}
+          {net && (
+            <Button
+              size="small"
+              color="inherit"
+              endIcon={net.open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+              aria-expanded={net.open}
+              aria-controls={netId}
+              sx={{ ml: "auto", py: 0, minHeight: 24, color: "text.secondary", whiteSpace: "nowrap" }}
+              onClick={net.onToggle}
+            >
+              {t("network")}
+            </Button>
+          )}
         </Stack>
         {v && (
           <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
@@ -157,20 +203,29 @@ function SiteRow({ group, v, tickable, picked, onToggle, rerun }: Readonly<SiteR
             )}
           </Stack>
         )}
+        {net?.open && (
+          <NetList
+            id={netId}
+            site={group.site}
+            hosts={group.hosts}
+            addresses={net.addresses}
+            lookups={net.lookups}
+          />
+        )}
       </Box>
     </ListItem>
   );
 }
 
 function CheckPanel({ check, tab, onClose }: Readonly<{ check: Check; tab?: TabState; onClose: () => void }>) {
-  const now = tab && (tab.started ?? 0) >= check.since ? sites(tab) : [];
+  const now = sites(since(tab, check.since));
   const rows = Object.entries(check.before).map(([site, before]) => ({
     site,
     before,
-    after: now.find((g) => g.site === site) ?? { fail: 0, ok: 0 },
+    after: now.find((g) => g.site === site) ?? { fail: 0, ok: 0, waiting: false },
   }));
   let status: "error" | "ok" | "neutral" = "neutral";
-  if (rows.some((r) => r.after.fail > 0)) status = "error";
+  if (rows.some((r) => r.after.fail > 0 || r.after.waiting)) status = "error";
   else if (rows.every((r) => r.after.ok > 0)) status = "ok";
   return (
     <ResultCard
@@ -182,13 +237,17 @@ function CheckPanel({ check, tab, onClose }: Readonly<{ check: Check; tab?: TabS
           <Box component="span" sx={{ fontFamily: fonts.mono, color: colors.text.primary }}>
             {site}
           </Box>{" "}
-          {after.fail + after.ok === 0
-            ? t("checkWaiting")
-            : t("checkCounts", [String(before.fail), String(after.fail), String(after.ok)])}
+          {checkText(before, after)}
         </Box>
       ))}
     />
   );
+}
+
+function checkText(before: Counts[string], after: Pick<SiteGroup, "fail" | "ok" | "waiting">): string {
+  if (after.waiting && after.fail === 0) return t("noAnswer");
+  if (after.fail + after.ok === 0) return t("checkWaiting");
+  return t("checkCounts", [String(before.fail), String(after.fail), String(after.ok)]);
 }
 
 function useTabLoading(tabId: number | null): boolean {
@@ -226,10 +285,16 @@ export function Popup() {
   const [result, setResult] = useState<Result | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [busy, setBusy] = useState(false);
+  const [netOpen, setNetOpen] = useState<ReadonlySet<string>>(new Set());
   const queue = useRef<Promise<void>>(Promise.resolve());
   const latest = useRef<PopupData | null>(null);
   const discovery = useRun(tabId, data?.access === "token" || data?.access === "open");
   const loading = useTabLoading(tabId);
+  const openHosts = useMemo(
+    () => (data?.sites ?? []).filter((g) => netOpen.has(g.site)).flatMap((g) => g.hosts),
+    [data, netOpen],
+  );
+  const network = useNetwork(data?.tab, openHosts);
 
   const update = useCallback((step: (current: PopupData | null) => Promise<PopupData>) => {
     const run = queue.current.then(async () => {
@@ -269,6 +334,22 @@ export function Popup() {
       chrome.storage.onChanged.removeListener(onChange);
     };
   }, [tabId, update]);
+
+  useEffect(() => {
+    const at = nextDeadline(data?.tab, data?.asOf ?? 0);
+    if (!tabId || at === undefined) return undefined;
+    const timer = setTimeout(() => {
+      void update(async (current) => (current ? withTab(current, current.tab) : loadPopup(tabId)));
+    }, at - Date.now());
+    return () => clearTimeout(timer);
+  }, [data, tabId, update]);
+
+  const toggleNet = (site: string) =>
+    setNetOpen((current) => {
+      const next = new Set(current);
+      if (!next.delete(site)) next.add(site);
+      return next;
+    });
 
   const toggle = (site: string) =>
     setPicked((current) => {
@@ -379,9 +460,21 @@ export function Popup() {
     setBusy(false);
   };
 
-  const stop = async (id: string) => {
-    await call(`/api/discovery/cancel/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(
-      (e: unknown) => setResult({ ok: false, text: describeError(e) }),
+  const stop = async (id: string, now: boolean): Promise<boolean> => {
+    const run = encodeURIComponent(id);
+    const finishing =
+      !now &&
+      (await call<{ success?: boolean } | null>(`/api/discovery/finish/${run}`, { method: "POST", body: {} }).then(
+        (r) => !!r?.success,
+        () => false,
+      ));
+    if (finishing) return true;
+    return call(`/api/discovery/cancel/${run}`, { method: "DELETE" }).then(
+      () => true,
+      (e: unknown) => {
+        setResult({ ok: false, text: describeError(e) });
+        return false;
+      },
     );
   };
 
@@ -459,12 +552,13 @@ export function Popup() {
         {data.access === "login" && <LoginForm onDone={() => void reload(tabId)} />}
         {discovery.run && (
           <DiscoveryPanel
+            key={discovery.run.id}
             suite={discovery.suite}
             error={discovery.error}
             created={discovery.run.created}
             busy={busy}
             setName={runSetName}
-            onStop={() => discovery.run && void stop(discovery.run.id)}
+            onStop={(now) => (discovery.run ? stop(discovery.run.id, now) : Promise.resolve(false))}
             onCreate={(g) => void create(g)}
             onReplace={() => void replace()}
             onOpen={openDiscovery}
@@ -473,11 +567,12 @@ export function Popup() {
         )}
         {other && (
           <DiscoveryPanel
+            key={other.id}
             suite={other}
             error=""
             created={{}}
             busy={busy}
-            onStop={() => void stop(other.id)}
+            onStop={(now) => stop(other.id, now)}
             onCreate={() => undefined}
             onReplace={() => undefined}
             onOpen={openDiscovery}
@@ -517,6 +612,16 @@ export function Popup() {
                     rerun={
                       canWrite && v?.kind === "handled" && !pending.has(g.site) && rerunSet(g)
                         ? { disabled: busy || running, onClick: () => rerun(g) }
+                        : undefined
+                    }
+                    net={
+                      data.matches
+                        ? {
+                            open: netOpen.has(g.site),
+                            onToggle: () => toggleNet(g.site),
+                            addresses: network.addresses,
+                            lookups: network.lookups,
+                          }
                         : undefined
                     }
                   />

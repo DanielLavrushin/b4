@@ -1,6 +1,6 @@
 import { colors } from "@design/tokens";
 import { runKey } from "./discovery";
-import { failingSites, failureClass, newTab, record, TabState } from "./hosts";
+import { failingSites, failureClass, newTab, nextDeadline, record, settle, start, TabState, WATCHED_TYPES } from "./hosts";
 
 const KEY = "tab:";
 const PRE = "pre:";
@@ -9,6 +9,7 @@ const tabs = new Map<number, TabState>();
 const prerenders = new Map<number, Map<number, TabState>>();
 const dirty = new Set<number>();
 const staged = new Set<number>();
+const timers = new Map<number, ReturnType<typeof setTimeout>>();
 let restored: Promise<void> | undefined;
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -33,6 +34,7 @@ function flush() {
   for (const id of dirty) {
     const tab = tabs.get(id);
     if (tab) put[KEY + id] = tab;
+    showBadge(id);
   }
   for (const id of staged) {
     const frames = prerenders.get(id);
@@ -50,15 +52,28 @@ function stage(tabId: number) {
   flushTimer ??= setTimeout(flush, FLUSH_MS);
 }
 
-function showBadge(tabId: number) {
-  const n = failingSites(tabs.get(tabId)).length;
+function showBadge(tabId: number, now = Date.now()) {
+  const n = failingSites(tabs.get(tabId), now).length;
   void chrome.action.setBadgeText({ tabId, text: n ? String(n) : "" });
 }
 
-function changed(tabId: number, badge: boolean) {
+function arm(tabId: number, now = Date.now()) {
+  if (timers.has(tabId)) return;
+  const at = nextDeadline(tabs.get(tabId), now);
+  if (at === undefined) return;
+  const fire = () => {
+    timers.delete(tabId);
+    const checked = Date.now();
+    showBadge(tabId, checked);
+    arm(tabId, checked);
+  };
+  timers.set(tabId, setTimeout(fire, at - Date.now()));
+}
+
+function changed(tabId: number) {
   dirty.add(tabId);
   flushTimer ??= setTimeout(flush, FLUSH_MS);
-  if (badge) showBadge(tabId);
+  arm(tabId);
 }
 
 function restart(tabId: number, url: string): TabState {
@@ -68,11 +83,13 @@ function restart(tabId: number, url: string): TabState {
 }
 
 interface RequestDetails {
+  requestId: string;
   tabId: number;
   frameId: number;
   url: string;
   type: string;
   documentLifecycle?: string;
+  ip?: string;
 }
 
 function prerender(details: RequestDetails, fresh: boolean): TabState {
@@ -89,15 +106,30 @@ function onRequestEnd(details: RequestDetails, error?: string) {
   const mainFrame = details.type === "main_frame";
   void ready().then(() => {
     if (details.documentLifecycle === "prerender") {
-      record(prerender(details, false), details.url, error, Date.now(), mainFrame);
+      const tab = prerender(details, false);
+      settle(tab, details.url, details.requestId, false);
+      record(tab, details.url, error, Date.now(), mainFrame, details.ip);
       return;
     }
     let tab = tabs.get(details.tabId);
     if (mainFrame && error !== undefined && failureClass(error, true)) tab = restart(details.tabId, details.url);
     tab ??= restart(details.tabId, "");
-    const cls = record(tab, details.url, error, Date.now(), mainFrame);
-    if (cls) changed(details.tabId, cls !== "ok");
+    const settled = settle(tab, details.url, details.requestId, false);
+    if (record(tab, details.url, error, Date.now(), mainFrame, details.ip) || settled) changed(details.tabId);
   });
+}
+
+function edit(details: RequestDetails, apply: (tab: TabState) => boolean) {
+  if (details.tabId < 0) return;
+  void ready().then(() => {
+    if (details.documentLifecycle === "prerender") apply(prerender(details, false));
+    else if (apply(tabs.get(details.tabId) ?? restart(details.tabId, ""))) changed(details.tabId);
+  });
+}
+
+function answered(details: RequestDetails) {
+  edit(details, (tab) => settle(tab, details.url, details.requestId, true));
+  return undefined;
 }
 
 function onMainFrame(details: RequestDetails, keepSamePage: boolean) {
@@ -110,7 +142,7 @@ function onMainFrame(details: RequestDetails, keepSamePage: boolean) {
     if (keepSamePage && tabs.get(details.tabId)?.page === details.url) return;
     if (prerenders.delete(details.tabId)) stage(details.tabId);
     restart(details.tabId, details.url);
-    changed(details.tabId, true);
+    changed(details.tabId);
   });
 }
 
@@ -120,16 +152,19 @@ function activated(tabId: number, url: string) {
   prerenders.delete(tabId);
   stage(tabId);
   tabs.set(tabId, next);
-  changed(tabId, true);
+  changed(tabId);
 }
 
-chrome.webRequest.onBeforeRequest.addListener(
-  (details) => {
-    onMainFrame(details, true);
-    return undefined;
-  },
-  { urls: ["<all_urls>"], types: ["main_frame"] },
-);
+const watched = { urls: ["<all_urls>"], types: [...WATCHED_TYPES] };
+
+chrome.webRequest.onBeforeRequest.addListener((details) => {
+  if (details.type === "main_frame") onMainFrame(details, true);
+  edit(details, (tab) => start(tab, details.url, details.requestId, Date.now()));
+  return undefined;
+}, watched);
+
+chrome.webRequest.onHeadersReceived.addListener(answered, watched);
+chrome.webRequest.onBeforeRedirect.addListener(answered, watched);
 
 chrome.webRequest.onResponseStarted.addListener((details) => onMainFrame(details, false), {
   urls: ["<all_urls>"],
@@ -153,6 +188,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   void ready().then(() => {
     tabs.delete(tabId);
     prerenders.delete(tabId);
+    clearTimeout(timers.get(tabId));
+    timers.delete(tabId);
     dirty.delete(tabId);
     staged.delete(tabId);
     void chrome.storage.session.remove([KEY + tabId, PRE + tabId, runKey(tabId)]);

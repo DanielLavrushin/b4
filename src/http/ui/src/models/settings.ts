@@ -77,6 +77,7 @@ export interface SystemInfo {
   host_has_global_ipv6?: boolean;
   ipv6_bypasses_sets?: boolean;
   engine_failure?: EngineFailure;
+  companion_seen?: boolean;
 }
 
 export type AddressScope = "public" | "private" | "cgnat" | "ula" | "other";

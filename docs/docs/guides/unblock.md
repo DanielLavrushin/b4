@@ -4,7 +4,7 @@ title: Unblocking a site
 description: Find a bypass strategy for a blocked site with Discovery, apply it as a set, and check that it works.
 ---
 
-[Discovery](../discovery.md) searches for a bypass strategy that makes a blocked site load and turns it into a [set](../sets/index.md). When no strategy helps, the site can go through a VPN or a proxy instead.
+[Discovery](../discovery.md) searches for a bypass strategy that makes a blocked site load and turns it into a [set](../sets/index.md). When no strategy helps, the site can go through a VPN or a proxy instead. The [b4 Companion](./companion.md) browser extension starts the same search for the sites that fail on the open page.
 
 ## Requirements
 

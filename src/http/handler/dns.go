@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+
+	"github.com/daniellavrushin/b4/dns"
 )
 
 type PublicDNSServer struct {
@@ -19,7 +21,35 @@ type PublicDNSServer struct {
 
 func (api *API) RegisterDnsApi() {
 	api.mux.HandleFunc("/api/dns", api.getPublicDNSServers)
+	api.mux.HandleFunc("/api/dns/answers", api.getSeenDNSAnswers)
+}
 
+// @Summary Addresses of recent DNS answers
+// @Description For each listed name that a DNS answer passing through b4 resolved in the last 30 minutes, the addresses that answer carried, newest first. Names without such an answer are left out.
+// @Tags DNS
+// @Produce json
+// @Param domain query string true "Names separated by commas, at most 32"
+// @Success 200 {object} map[string][]string
+// @Failure 400 {object} map[string]string "domain parameter required"
+// @Security BearerAuth
+// @Router /dns/answers [get]
+func (api *API) getSeenDNSAnswers(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	names, _ := parseCheckDomains(r.URL.Query().Get("domain"))
+	if len(names) == 0 {
+		writeJsonError(w, http.StatusBadRequest, "domain parameter required")
+		return
+	}
+	out := make(map[string][]string, len(names))
+	for _, name := range names {
+		if ips := dns.Seen.Lookup(name); len(ips) > 0 {
+			out[name] = ips
+		}
+	}
+	sendResponse(w, out)
 }
 
 // @Summary Get public DNS servers by country

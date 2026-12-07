@@ -3391,6 +3391,10 @@
     "skippingHosts": "Skipping...",
     "finishing": "The previous run is still releasing its firewall rules. Start becomes available in a moment.",
     "reconnecting": "Reconnecting to the running search...",
+    "companion": {
+      "text": "The <guide>b4 Companion</guide> browser extension lists the sites that fail on the open page and runs Discovery for them.",
+      "install": "Install"
+    },
     "tunNote": "The TUN engine is running, so Discovery sends its probes through it. Under TUN the probes use IPv4 only, strategies that act on replies (Incoming Mode, RST Injection Protection) are not tested, and a set with its own DSCP value cannot be tested.",
     "source": {
       "watchdog": "The watchdog started this search to heal a set. It cannot be stopped from here.",

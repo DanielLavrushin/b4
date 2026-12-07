@@ -8,9 +8,12 @@ import {
   setFor,
   setRunUrls,
   siteOutcomes,
+  stopAction,
+  stopKey,
   StrategyGroup,
   Suite,
   toneOf,
+  unappliedNote,
   VerdictStatus,
 } from "./discovery.ts";
 import { failingSites, newTab, record, SetDomainMatch } from "./hosts.ts";
@@ -172,4 +175,41 @@ void test("toneOf colours a panel the way the router UI colours the same result"
   };
   assert.equal(toneOf(suite({ status: "complete", domain_discovery_results: nothing })), "error");
   assert.equal(toneOf(suite({ status: "canceled" })), "neutral");
+});
+
+const found = { "rr1.googlevideo.com": { outcome: "found" as const, best_preset: "cached-2-desync", unconfirmed: true } };
+
+void test("stopAction confirms what was found first and cancels only once b4 is confirming", () => {
+  assert.deepEqual(stopAction(suite({ current_phase: "cached" })), { label: "stop", now: false });
+  assert.deepEqual(stopAction(suite({ current_phase: "strategy_detection", domain_discovery_results: found })), {
+    label: "stopConfirm",
+    now: false,
+  });
+  assert.deepEqual(stopAction(suite({ current_phase: "strategy_detection", stopped_early: true })), { label: "stopNow", now: true });
+  assert.deepEqual(stopAction(suite({ current_phase: "confirmation" })), { label: "stopNow", now: true });
+  assert.deepEqual(stopAction(suite({ current_phase: "page_hosts", stopped_early: true, domain_discovery_results: found })), {
+    label: "stop",
+    now: false,
+  });
+});
+
+void test("stopKey offers Stop again once a stopped search reaches the page host checks", () => {
+  const search = stopKey(suite({ current_phase: "strategy_detection" }));
+  const confirm = stopKey(suite({ current_phase: "strategy_detection", domain_discovery_results: found }));
+  assert.equal(stopKey(suite({ current_phase: "strategy_detection" })), search);
+  assert.notEqual(stopKey(suite({ current_phase: "strategy_detection", stopped_early: true })), search);
+  const hosts = stopKey(suite({ current_phase: "page_hosts", stopped_early: true, domain_discovery_results: found }));
+  assert.notEqual(hosts, search);
+  assert.notEqual(hosts, confirm);
+});
+
+void test("unappliedNote says why a run that found a strategy offers no set", () => {
+  const done = (over: Partial<Suite>) => suite({ status: "canceled", domain_discovery_results: found, ...over });
+  assert.equal(unappliedNote(done({ rules_changed: true })), "rulesChanged");
+  assert.equal(unappliedNote(done({ strategy_groups: [{ winner_preset: "cached-2-desync", domains: [] }] })), "noSet");
+  assert.equal(unappliedNote(done({ strategy_groups: [{ winner_preset: "cached-2-desync", domains: [], set: {} }] })), "");
+  assert.equal(unappliedNote(done({ set_id: "yt" })), "");
+  assert.equal(unappliedNote(done({ domain_discovery_results: {} })), "");
+  assert.equal(unappliedNote(suite({ domain_discovery_results: found })), "");
+  assert.equal(unappliedNote(suite({ rules_changed: true })), "");
 });

@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -152,11 +153,14 @@ func writeUpdateLog(path, format string, args ...interface{}) {
 	fmt.Fprintf(f, "%s [HANDLER] %s\n", ts, fmt.Sprintf(format, args...))
 }
 
+var CompanionSeen atomic.Bool
+
 type SystemInfoResponse struct {
 	SystemInfo
 	HostHasGlobalIPv6 bool                   `json:"host_has_global_ipv6"`
 	IPv6BypassesSets  bool                   `json:"ipv6_bypasses_sets"`
 	EngineFailure     *metrics.EngineFailure `json:"engine_failure,omitempty"`
+	CompanionSeen     bool                   `json:"companion_seen,omitempty"`
 }
 
 // @Summary Get system information
@@ -189,6 +193,7 @@ func (api *API) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
 		HostHasGlobalIPv6: hostIPv6,
 		IPv6BypassesSets:  hostIPv6 && cfg != nil && !cfg.Queue.IPv6Enabled,
 		EngineFailure:     GetMetricsCollector().GetEngineFailure(),
+		CompanionSeen:     CompanionSeen.Load(),
 	}
 
 	setJsonHeader(w)

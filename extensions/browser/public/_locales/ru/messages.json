@@ -95,8 +95,11 @@
   "err_cert": {
     "message": "Ошибка сертификата"
   },
-  "counts": {
-    "message": "ошибок: $1, загрузок: $2"
+  "noAnswer": {
+    "message": "Ответа пока нет"
+  },
+  "partlyFailed": {
+    "message": "ошибок: $1 из $2"
   },
   "verdict_handled": {
     "message": "Обрабатывается сетом «$1»"
@@ -220,5 +223,29 @@
   },
   "errHubGrouped": {
     "message": "Эта стратегия входит в группу сетов сообщества и применяется только вместе со всей группой."
+  },
+  "network": {
+    "message": "IP и AS"
+  },
+  "netLoading": {
+    "message": "Загрузка"
+  },
+  "netUnknown": {
+    "message": "Адрес неизвестен"
+  },
+  "asnFailed": {
+    "message": "Не удалось определить AS"
+  },
+  "stopConfirm": {
+    "message": "Остановить и подтвердить"
+  },
+  "stopNow": {
+    "message": "Остановить сейчас"
+  },
+  "rulesChanged": {
+    "message": "Правила файрвола изменились во время поиска."
+  },
+  "noSet": {
+    "message": "Запуск не сохранил сет для этой стратегии."
   }
 }

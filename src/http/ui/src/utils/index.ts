@@ -25,3 +25,4 @@ export * from "./firstByte";
 export * from "./setNotices";
 export * from "./capabilities";
 export * from "./setChoice";
+export * from "./companion";

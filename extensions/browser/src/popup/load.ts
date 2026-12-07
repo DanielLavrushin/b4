@@ -6,6 +6,7 @@ export interface PopupData {
   address: string;
   access?: Access;
   tab?: TabState;
+  asOf: number;
   sites: SiteGroup[];
   matches: SetDomainMatch[] | null;
   queried: ReadonlySet<string>;
@@ -38,10 +39,12 @@ async function lookup(hosts: string[]): Promise<SetDomainMatch[]> {
 
 export async function loadPopup(tabId: number): Promise<PopupData> {
   const tab = await readTab(tabId);
+  const asOf = Date.now();
   const data: PopupData = {
     address: await address(),
     tab,
-    sites: failingSites(tab),
+    asOf,
+    sites: failingSites(tab, asOf),
     matches: null,
     queried: new Set(),
     sets: [],
@@ -62,7 +65,8 @@ export async function loadPopup(tabId: number): Promise<PopupData> {
 }
 
 export async function withTab(data: PopupData, tab: TabState | undefined): Promise<PopupData> {
-  const next = { ...data, tab, sites: failingSites(tab) };
+  const asOf = Date.now();
+  const next = { ...data, tab, asOf, sites: failingSites(tab, asOf) };
   const fresh = next.sites.flatMap((s) => s.hosts).filter((h) => !data.queried.has(h));
   if (!data.matches || !fresh.length) return next;
   try {

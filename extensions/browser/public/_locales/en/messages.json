@@ -95,8 +95,11 @@
   "err_cert": {
     "message": "Certificate error"
   },
-  "counts": {
-    "message": "$1 failed, $2 loaded"
+  "noAnswer": {
+    "message": "No answer yet"
+  },
+  "partlyFailed": {
+    "message": "$1 of $2 failed"
   },
   "verdict_handled": {
     "message": "Set \"$1\" handles it"
@@ -220,5 +223,29 @@
   },
   "errHubGrouped": {
     "message": "This strategy belongs to a community set group and is applied only with the whole group."
+  },
+  "network": {
+    "message": "IP and AS"
+  },
+  "netLoading": {
+    "message": "Loading"
+  },
+  "netUnknown": {
+    "message": "Address unknown"
+  },
+  "asnFailed": {
+    "message": "AS lookup failed"
+  },
+  "stopConfirm": {
+    "message": "Stop and confirm"
+  },
+  "stopNow": {
+    "message": "Stop now"
+  },
+  "rulesChanged": {
+    "message": "Firewall rules changed during the search."
+  },
+  "noSet": {
+    "message": "The run did not keep a set for this strategy."
   }
 }

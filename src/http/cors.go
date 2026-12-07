@@ -27,6 +27,9 @@ var crossSiteRefusals struct {
 func cors(cfgPtr *atomic.Pointer[config.Config], next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
+		if browserExtension(origin) {
+			handler.CompanionSeen.Store(true)
+		}
 		foreign := origin != "" && cfgPtr != nil && !trustedCaller(cfgPtr.Load(), r, origin)
 		if origin != "" && !foreign {
 			w.Header().Set("Access-Control-Allow-Origin", origin)

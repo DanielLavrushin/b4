@@ -1,0 +1,73 @@
+import { MAX_HOST_IPS } from "./hosts";
+
+export interface AsnOrigin {
+  id: string;
+  name: string;
+}
+
+export interface AsnLookup {
+  ip: string;
+  prefix: string;
+  asns: AsnOrigin[];
+}
+
+export interface IpInfo {
+  hostname?: string;
+  city?: string;
+  region?: string;
+  country?: string;
+}
+
+const DNS_PORT = "53";
+
+export function splitHostPort(value: string): { ip: string; port: string } | null {
+  const m = /^\[([^\]]+)\]:(\d+)$/.exec(value) ?? /^([^:\s]+):(\d+)$/.exec(value);
+  return m ? { ip: m[1], port: m[2] } : null;
+}
+
+export function connectionAddress(line: string): { host: string; ip: string } | null {
+  const fields = line.split(",");
+  if (fields.length < 7) return null;
+  const host = fields[3].trim().toLowerCase().replace(/\.$/, "");
+  const dest = splitHostPort(fields[6].trim());
+  if (!host || !dest || dest.port === DNS_PORT) return null;
+  return { host, ip: dest.ip };
+}
+
+export function remember(known: Map<string, string[]>, line: string): boolean {
+  const seen = connectionAddress(line);
+  if (!seen) return false;
+  const list = known.get(seen.host) ?? [];
+  if (list[0] === seen.ip) return false;
+  known.set(seen.host, [seen.ip, ...list.filter((ip) => ip !== seen.ip)].slice(0, MAX_HOST_IPS));
+  return true;
+}
+
+export function mergeAddresses(...lists: (readonly string[] | undefined)[]): string[] {
+  return [...new Set(lists.flatMap((list) => list ?? []))].slice(0, MAX_HOST_IPS);
+}
+
+export function hostsToAsk(asked: Set<string>, hosts: readonly string[]): string[] {
+  for (const host of asked) if (!hosts.includes(host)) asked.delete(host);
+  const fresh = hosts.filter((host) => !asked.has(host));
+  for (const host of fresh) asked.add(host);
+  return fresh;
+}
+
+function originText({ id, name }: AsnOrigin): string {
+  const tag = `AS${id}`;
+  const holder = name.trim();
+  if (!holder) return tag;
+  const tagged = holder.toUpperCase().startsWith(tag) && !/\d/.test(holder.charAt(tag.length));
+  return tagged ? holder : `${tag} ${holder}`;
+}
+
+export function asnText(lookup: AsnLookup): string {
+  const origins = lookup.asns.map(originText).join(", ");
+  return [origins, lookup.prefix].filter(Boolean).join(" · ");
+}
+
+export function placeText(info: IpInfo): string {
+  const place = [info.city, info.region, info.country].filter(Boolean).join(", ");
+  return [place, info.hostname].filter(Boolean).join(" · ");
+}

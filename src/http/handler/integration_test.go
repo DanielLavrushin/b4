@@ -56,6 +56,32 @@ func TestIPInfoRelaysTheRecordWithAnEscapedToken(t *testing.T) {
 	}
 }
 
+func TestIPInfoNeverReceivesAPrivateOrReservedAddress(t *testing.T) {
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		_, _ = w.Write([]byte(`{"city":"Somewhere"}`))
+	}))
+	defer srv.Close()
+	useIPInfo(t, srv.URL, srv.Client())
+	mux := ipinfoAPI(t, testIPInfoToken)
+
+	for _, ip := range []string{"192.168.1.20", "10.0.0.1", "198.18.0.5", "127.0.0.1", "fd00::20", "fe80::1"} {
+		rec := getJSON(t, mux, "/api/integration/ipinfo?ip="+ip)
+		var got struct {
+			IP    string `json:"ip"`
+			Bogon bool   `json:"bogon"`
+		}
+		decodeInto(t, rec, &got)
+		if rec.Code != http.StatusOK || got.IP != ip || !got.Bogon {
+			t.Errorf("%s: %d %s, want the bogon record IPinfo itself gives", ip, rec.Code, rec.Body.String())
+		}
+	}
+	if n := asked.Load(); n != 0 {
+		t.Errorf("IPinfo was asked %d times about private or reserved addresses", n)
+	}
+}
+
 func TestIPInfoTransportFailureNeverLeaksTheToken(t *testing.T) {
 	buf := captureLog(t)
 	useIPInfo(t, deadServerURL(t), &http.Client{})

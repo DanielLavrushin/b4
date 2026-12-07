@@ -4,6 +4,20 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 
 ## [Unreleased]
 
+### Added
+
+- **IP and AS** under a failing site lists the addresses b4 saw for its hosts, with their network (AS) and address range, and their country and city when b4 has an **IPinfo** token.
+- A site whose requests get no answer for 10 seconds is listed and counted on the toolbar badge with **No answer yet**, without waiting for the browser's own timeout.
+
+### Changed
+
+- **Stop and confirm** in a **Discovery** run that has found a strategy ends the search and confirms what it found, so it can still become a set; **Stop now** ends the run at once.
+- The toolbar and store icon is the b4 mark without the square background, as in b4's web interface.
+
+### Fixed
+
+- A **Discovery** run that b4 dropped because the firewall rules changed during the search showed only **Open in b4**, with no reason why no set was offered.
+
 ## [1.0.0] - 2026-12-06
 
 ### Added
