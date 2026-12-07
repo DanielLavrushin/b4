@@ -12,6 +12,7 @@ import (
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/engine"
 	"github.com/daniellavrushin/b4/sock"
+	"github.com/florianl/go-nfqueue"
 )
 
 func stubUDPTwinKernel(t *testing.T, drops bool) {
@@ -30,6 +31,8 @@ func stubUDPTwinClock(t *testing.T, start time.Time) *time.Time {
 	return &now
 }
 
+const udpTwinOutDev = 7
+
 func newUDPTwinWorker(t *testing.T, sets ...*config.SetConfig) (*Worker, func() [][]byte) {
 	t.Helper()
 	cfg := newUDPGateConfig(t, sets...)
@@ -37,7 +40,16 @@ func newUDPTwinWorker(t *testing.T, sets ...*config.SetConfig) (*Worker, func() 
 	w := newTestWorker(t, &cfg)
 	sent := captureInjected(t, w)
 	t.Cleanup(w.pendingHello.ReleaseHolds)
+	stubInjectRoute(t, udpTwinOutDev, true)
 	return w, sent
+}
+
+func queueTwin(w *Worker, q verdictSetter, id uint32, raw []byte) {
+	w.dispatch(&verdictCtx{id: id, q: q, outDev: udpTwinOutDev}, raw)
+}
+
+func zeroRTTDatagram(dcid []byte) []byte {
+	return append(append([]byte{0xd1, 0, 0, 0, 1, byte(len(dcid))}, dcid...), make([]byte, 41)...)
 }
 
 func udpTwinOnesSum(data []byte) uint16 {
@@ -111,9 +123,9 @@ func TestUDPTwinReinjectsBackToBackQUICInitialOnPre418Kernel(t *testing.T) {
 	p2 := makeUDPTwinV4Packet(flow.completing, 50149, 443)
 	p2Padded := append(append([]byte(nil), p2...), 0xde, 0xad, 0xbe, 0xef)
 
-	queueTo(w, q, 1, p1)
+	queueTwin(w, q, 1, p1)
 	*now = now.Add(1250 * time.Microsecond)
-	queueTo(w, q, 2, p2Padded)
+	queueTwin(w, q, 2, p2Padded)
 
 	wantVerdicts(t, q.list(), acceptOf(1), dropOf(2))
 
@@ -148,9 +160,9 @@ func TestUDPTwinDisabledOnModernKernel(t *testing.T) {
 	q := &verdictLog{}
 	flow := newSplitQUICHello(t, []byte{0x21, 1, 2, 3, 4, 5, 6, 7}, []byte{0x22, 1, 2, 3, 4, 5, 6, 7}, "quic.nginx.org")
 
-	queueTo(w, q, 1, makeUDPTwinV4Packet(flow.first, 50150, 443))
+	queueTwin(w, q, 1, makeUDPTwinV4Packet(flow.first, 50150, 443))
 	*now = now.Add(time.Millisecond)
-	queueTo(w, q, 2, makeUDPTwinV4Packet(flow.completing, 50150, 443))
+	queueTwin(w, q, 2, makeUDPTwinV4Packet(flow.completing, 50150, 443))
 
 	wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
 	if got := sent(); len(got) != 0 {
@@ -166,13 +178,13 @@ func TestUDPTwinClashWindowDoesNotResetUntilFlowTTLExpires(t *testing.T) {
 	q := &verdictLog{}
 	flow := newSplitQUICHello(t, []byte{0x31, 1, 2, 3, 4, 5, 6, 7}, []byte{0x32, 1, 2, 3, 4, 5, 6, 7}, "quic.nginx.org")
 
-	queueTo(w, q, 1, makeUDPTwinV4Packet(flow.first, 50151, 443))
+	queueTwin(w, q, 1, makeUDPTwinV4Packet(flow.first, 50151, 443))
 
-	*now = now.Add(udpTwinClashWindow + time.Millisecond)
-	queueTo(w, q, 2, makeUDPTwinV4Packet(flow.completing, 50151, 443))
+	*now = now.Add(300 * time.Millisecond)
+	queueTwin(w, q, 2, makeUDPTwinV4Packet(flow.completing, 50151, 443))
 
 	*now = now.Add(time.Millisecond)
-	queueTo(w, q, 3, makeUDPTwinV4Packet(flow.oneRTT, 50151, 443))
+	queueTwin(w, q, 3, makeUDPTwinV4Packet(flow.oneRTT, 50151, 443))
 
 	wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2), acceptOf(3))
 	if got := sent(); len(got) != 0 {
@@ -180,9 +192,9 @@ func TestUDPTwinClashWindowDoesNotResetUntilFlowTTLExpires(t *testing.T) {
 	}
 
 	*now = now.Add(udpTwinFlowTTL + time.Second)
-	queueTo(w, q, 4, makeUDPTwinV4Packet(flow.first, 50151, 443))
+	queueTwin(w, q, 4, makeUDPTwinV4Packet(flow.first, 50151, 443))
 	*now = now.Add(time.Millisecond)
-	queueTo(w, q, 5, makeUDPTwinV4Packet(flow.completing, 50151, 443))
+	queueTwin(w, q, 5, makeUDPTwinV4Packet(flow.completing, 50151, 443))
 
 	wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2), acceptOf(3), acceptOf(4), dropOf(5))
 	if got := sent(); len(got) != 1 {
@@ -213,9 +225,9 @@ func TestUDPTwinMatchedStopForgetsFlowWithoutReinjection(t *testing.T) {
 			q := &verdictLog{}
 			flow := newSplitQUICHello(t, []byte{0x41, 1, 2, 3, 4, 5, 6, 7}, []byte{0x42, 1, 2, 3, 4, 5, 6, 7}, "www.blocked.example")
 
-			queueTo(w, q, 1, makeUDPTwinV4Packet(flow.first, 50152, 443))
+			queueTwin(w, q, 1, makeUDPTwinV4Packet(flow.first, 50152, 443))
 			*now = now.Add(time.Millisecond)
-			queueTo(w, q, 2, makeUDPTwinV4Packet(flow.completing, 50152, 443))
+			queueTwin(w, q, 2, makeUDPTwinV4Packet(flow.completing, 50152, 443))
 
 			wantVerdicts(t, q.list(), acceptOf(1), dropOf(2))
 			if got := sent(); len(got) != 0 {
@@ -259,9 +271,9 @@ func TestUDPTwinGuardRails(t *testing.T) {
 		w.cfg.Store(&cfg)
 		q := &verdictLog{}
 
-		queueTo(w, q, 1, makeUDPTwinV4Packet(flow.first, 50161, 443))
+		queueTwin(w, q, 1, makeUDPTwinV4Packet(flow.first, 50161, 443))
 		*now = now.Add(time.Millisecond)
-		queueTo(w, q, 2, makeUDPTwinV4Packet(flow.completing, 50161, 443))
+		queueTwin(w, q, 2, makeUDPTwinV4Packet(flow.completing, 50161, 443))
 
 		wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
 		if got := sent(); len(got) != 0 {
@@ -288,8 +300,8 @@ func TestUDPTwinGuardRails(t *testing.T) {
 	t.Run("foreign mark routed to another OIF", func(t *testing.T) {
 		stubUDPTwinKernel(t, true)
 		now := stubUDPTwinClock(t, time.Unix(1700000000, 0))
-		stubInjectRoute(t, 2, true)
 		w, sent := newUDPTwinWorker(t)
+		stubInjectRoute(t, 2, true)
 		q := &verdictLog{}
 
 		w.dispatch(&verdictCtx{id: 1, q: q, foreignMark: 0x100, outDev: 7}, makeUDPTwinV4Packet(flow.first, 50163, 443))
@@ -305,7 +317,6 @@ func TestUDPTwinGuardRails(t *testing.T) {
 	t.Run("foreign mark routed to same OIF still re-injects", func(t *testing.T) {
 		stubUDPTwinKernel(t, true)
 		now := stubUDPTwinClock(t, time.Unix(1700000000, 0))
-		stubInjectRoute(t, 7, true)
 		w, sent := newUDPTwinWorker(t)
 		q := &verdictLog{}
 
@@ -316,6 +327,72 @@ func TestUDPTwinGuardRails(t *testing.T) {
 		wantVerdicts(t, q.list(), acceptOf(1), dropOf(2))
 		if got := sent(); len(got) != 1 {
 			t.Fatalf("foreign mark leaving by the same OIF must re-inject datagram 2, got %d", len(got))
+		}
+	})
+
+	t.Run("unmarked packet a source rule sends out another interface", func(t *testing.T) {
+		stubUDPTwinKernel(t, true)
+		now := stubUDPTwinClock(t, time.Unix(1700000000, 0))
+		w, sent := newUDPTwinWorker(t)
+		stubInjectRoute(t, 2, true)
+		q := &verdictLog{}
+
+		queueTwin(w, q, 1, makeUDPTwinV4Packet(flow.first, 50167, 443))
+		*now = now.Add(time.Millisecond)
+		queueTwin(w, q, 2, makeUDPTwinV4Packet(flow.completing, 50167, 443))
+
+		wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
+		if got := sent(); len(got) != 0 {
+			t.Fatalf("a datagram b4's own packets would send out another interface must not be re-sent, got %d", len(got))
+		}
+	})
+
+	t.Run("route lookup fails", func(t *testing.T) {
+		stubUDPTwinKernel(t, true)
+		now := stubUDPTwinClock(t, time.Unix(1700000000, 0))
+		w, sent := newUDPTwinWorker(t)
+		stubInjectRoute(t, 0, false)
+		q := &verdictLog{}
+
+		w.dispatch(&verdictCtx{id: 1, q: q, foreignMark: 0x100, outDev: 7}, makeUDPTwinV4Packet(flow.first, 50168, 443))
+		*now = now.Add(time.Millisecond)
+		w.dispatch(&verdictCtx{id: 2, q: q, foreignMark: 0x100, outDev: 7}, makeUDPTwinV4Packet(flow.completing, 50168, 443))
+
+		wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
+		if got := sent(); len(got) != 0 {
+			t.Fatalf("an unknown route must not re-send, got %d", len(got))
+		}
+	})
+
+	t.Run("unknown output interface", func(t *testing.T) {
+		stubUDPTwinKernel(t, true)
+		now := stubUDPTwinClock(t, time.Unix(1700000000, 0))
+		w, sent := newUDPTwinWorker(t)
+		q := &verdictLog{}
+
+		queueTo(w, q, 1, makeUDPTwinV4Packet(flow.first, 50169, 443))
+		*now = now.Add(time.Millisecond)
+		queueTo(w, q, 2, makeUDPTwinV4Packet(flow.completing, 50169, 443))
+
+		wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
+		if got := sent(); len(got) != 0 {
+			t.Fatalf("a datagram with no output interface must not be re-sent, got %d", len(got))
+		}
+	})
+
+	t.Run("self-dialed", func(t *testing.T) {
+		stubUDPTwinKernel(t, true)
+		now := stubUDPTwinClock(t, time.Unix(1700000000, 0))
+		w, sent := newUDPTwinWorker(t)
+		q := &verdictLog{}
+
+		w.dispatch(&verdictCtx{id: 1, q: q, outDev: udpTwinOutDev, selfDialed: true}, makeUDPTwinV4Packet(flow.first, 50171, 443))
+		*now = now.Add(time.Millisecond)
+		w.dispatch(&verdictCtx{id: 2, q: q, outDev: udpTwinOutDev, selfDialed: true}, makeUDPTwinV4Packet(flow.completing, 50171, 443))
+
+		wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
+		if got := sent(); len(got) != 0 {
+			t.Fatalf("b4's own dial must not be re-sent, got %d", len(got))
 		}
 	})
 
@@ -336,9 +413,9 @@ func TestUDPTwinGuardRails(t *testing.T) {
 		w.sock = sock.NewSenderWithFDs(fds[0], -1)
 		q := &verdictLog{}
 
-		queueTo(w, q, 1, makeUDPTwinV6Packet(flow.first, 50165, 443))
+		queueTwin(w, q, 1, makeUDPTwinV6Packet(flow.first, 50165, 443))
 		*now = now.Add(time.Millisecond)
-		queueTo(w, q, 2, makeUDPTwinV6Packet(flow.completing, 50165, 443))
+		queueTwin(w, q, 2, makeUDPTwinV6Packet(flow.completing, 50165, 443))
 
 		wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
 		buf := make([]byte, 2048)
@@ -354,9 +431,9 @@ func TestUDPTwinGuardRails(t *testing.T) {
 		q := &verdictLog{}
 		ext := []byte{17, 0, 0, 0, 0, 0, 0, 0}
 
-		queueTo(w, q, 1, makeV6UDPPacketWithExt(flow.first, 50166, 443, 0, ext))
+		queueTwin(w, q, 1, makeV6UDPPacketWithExt(flow.first, 50166, 443, 0, ext))
 		*now = now.Add(time.Millisecond)
-		queueTo(w, q, 2, makeV6UDPPacketWithExt(flow.completing, 50166, 443, 0, ext))
+		queueTwin(w, q, 2, makeV6UDPPacketWithExt(flow.completing, 50166, 443, 0, ext))
 
 		wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
 		if got := sent(); len(got) != 0 {
@@ -376,9 +453,9 @@ func TestUDPTwinReinjectsIPv6SplitQUICInitial(t *testing.T) {
 	p1 := makeUDPTwinV6Packet(flow.first, 50170, 443)
 	p2 := makeUDPTwinV6Packet(flow.completing, 50170, 443)
 
-	queueTo(w, q, 1, p1)
+	queueTwin(w, q, 1, p1)
 	*now = now.Add(time.Millisecond)
-	queueTo(w, q, 2, p2)
+	queueTwin(w, q, 2, p2)
 
 	wantVerdicts(t, q.list(), acceptOf(1), dropOf(2))
 
@@ -415,11 +492,11 @@ func TestUDPTwinCoalesceFirstDatagramProtectsFollowUp(t *testing.T) {
 
 			odcid := []byte{0x71, 1, 2, 3, 4, 5, 6, 7}
 			hello := buildQUICInitialWithSNI(t, odcid, "quic.nginx.org")
-			followUp := append(append([]byte{0x41}, odcid...), make([]byte, 40)...)
+			followUp := zeroRTTDatagram(odcid)
 
-			queueTo(w, q, 1, makeUDPTwinV4Packet(hello, 50180, 443))
+			queueTwin(w, q, 1, makeUDPTwinV4Packet(hello, 50180, 443))
 			*now = now.Add(time.Millisecond)
-			queueTo(w, q, 2, makeUDPTwinV4Packet(followUp, 50180, 443))
+			queueTwin(w, q, 2, makeUDPTwinV4Packet(followUp, 50180, 443))
 
 			wantVerdicts(t, q.list(), dropOf(1), dropOf(2))
 
@@ -437,6 +514,83 @@ func TestUDPTwinCoalesceFirstDatagramProtectsFollowUp(t *testing.T) {
 				t.Fatal("re-injected follow-up packet has invalid checksum")
 			}
 		})
+	}
+}
+
+func TestUDPTwinReinjectsAnUnmarkedForwardedDatagram(t *testing.T) {
+	stubUDPTwinKernel(t, true)
+	now := stubUDPTwinClock(t, time.Unix(1700000000, 0))
+	w, sent := newUDPTwinWorker(t)
+	q := &verdictLog{}
+	flow := newSplitQUICHello(t, []byte{0x98, 1, 2, 3, 4, 5, 6, 7}, []byte{0x99, 1, 2, 3, 4, 5, 6, 7}, "quic.nginx.org")
+
+	out := uint32(udpTwinOutDev)
+	for i, payload := range [][]byte{flow.first, flow.completing} {
+		id := uint32(i + 1)
+		raw := makeUDPTwinV4Packet(payload, 50192, 443)
+		w.handleQueued(&verdictCtx{id: id, q: q}, nfqueue.Attribute{PacketID: &id, Payload: &raw, OutDev: &out}, uint(w.getConfig().Queue.Mark))
+		*now = now.Add(time.Millisecond)
+	}
+
+	wantVerdicts(t, q.list(), acceptOf(1), dropOf(2))
+	if got := sent(); len(got) != 1 {
+		t.Fatalf("an unmarked datagram leaving by the raw socket's route must be re-sent, got %d", len(got))
+	}
+}
+
+func TestUDPTwinLeavesNonQUICDatagramsAlone(t *testing.T) {
+	stubUDPTwinKernel(t, true)
+	now := stubUDPTwinClock(t, time.Unix(1700000000, 0))
+	w, sent := newUDPTwinWorker(t)
+	q := &verdictLog{}
+
+	payload := bytes.Repeat([]byte{0x5a}, 1200)
+	queueTwin(w, q, 1, makeUDPTwinV4Packet(payload, 50190, 443))
+	*now = now.Add(time.Millisecond)
+	queueTwin(w, q, 2, makeUDPTwinV4Packet(payload, 50190, 443))
+
+	wantVerdicts(t, q.list(), acceptOf(1), acceptOf(2))
+	if got := sent(); len(got) != 0 {
+		t.Fatalf("a datagram that is not a QUIC long header must not be re-sent, got %d", len(got))
+	}
+}
+
+func TestUDPTwinFakeModeDoesNotOvertakeTheHeldHello(t *testing.T) {
+	stubUDPTwinKernel(t, true)
+	now := stubUDPTwinClock(t, time.Unix(1700000000, 0))
+
+	set := newDomainOnlyQUICSet(config.UDPModeFake)
+	set.Targets.SNIDomains = []string{"quic.nginx.org"}
+	set.UDP.FakeSeqLength = 1
+	set.UDP.Seg2Delay = 50
+	w, sent := newUDPTwinWorker(t, &set)
+	q := &verdictLog{}
+
+	added := 0
+	for len(injectInflight) < cap(injectInflight)-1 {
+		injectInflight <- struct{}{}
+		added++
+	}
+	t.Cleanup(func() {
+		for i := 0; i < added; i++ {
+			<-injectInflight
+		}
+	})
+
+	odcid := []byte{0x97, 1, 2, 3, 4, 5, 6, 7}
+	hello := buildQUICInitialWithSNI(t, odcid, "quic.nginx.org")
+	followUp := zeroRTTDatagram(odcid)
+
+	queueTwin(w, q, 1, makeUDPTwinV4Packet(hello, 50191, 443))
+	*now = now.Add(time.Millisecond)
+	queueTwin(w, q, 2, makeUDPTwinV4Packet(followUp, 50191, 443))
+	w.wg.Wait()
+
+	wantVerdicts(t, q.list(), dropOf(1), acceptOf(2))
+	for _, p := range sent() {
+		if len(p) >= 28 && bytes.Equal(p[28:], followUp) {
+			t.Fatal("datagram 2 was re-sent ahead of the hello the fake path still holds")
+		}
 	}
 }
 

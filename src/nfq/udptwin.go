@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/quic"
 	"github.com/daniellavrushin/b4/sock"
 	"github.com/daniellavrushin/b4/tables"
 )
@@ -122,14 +123,11 @@ func (c *udpTwinCache) evictLocked(now time.Time) {
 }
 
 func (w *Worker) udpTwinLeavesElsewhere(vc *verdictCtx, pkt *pktInfo, cfg *config.Config) bool {
-	if vc.tunnel != "" {
+	if vc.tunnel != "" || vc.outDev == 0 {
 		return true
 	}
-	if vc.foreignMark == 0 || vc.outDev == 0 {
-		return false
-	}
 	oif, ok := injectRouteOIF(pkt.dst, uint32(injectorMark(cfg)), vc.outDev)
-	return ok && oif != vc.outDev
+	return !ok || oif != vc.outDev
 }
 
 func (w *Worker) tracksUDPTwins(vc *verdictCtx, pkt *pktInfo, cfg *config.Config) bool {
@@ -145,13 +143,10 @@ func (w *Worker) tracksUDPTwins(vc *verdictCtx, pkt *pktInfo, cfg *config.Config
 	if pkt == nil || (pkt.ver != IPv4 && pkt.ver != IPv6) {
 		return false
 	}
-	if pkt.ver == IPv6 && !w.sock.IPv6Ready() {
-		return false
-	}
-	return !w.udpTwinLeavesElsewhere(vc, pkt, cfg)
+	return pkt.ver != IPv6 || w.sock.IPv6Ready()
 }
 
-func rebuildUDPDatagram(pkt *pktInfo) []byte {
+func udpDatagramPayload(pkt *pktInfo) []byte {
 	if pkt.ihl < 0 || len(pkt.raw) < pkt.ihl+UDPHeaderLen {
 		return nil
 	}
@@ -160,11 +155,12 @@ func rebuildUDPDatagram(pkt *pktInfo) []byte {
 	if udpLen < UDPHeaderLen || udpLen > len(udp) {
 		return nil
 	}
-	return sock.ReplaceUDPPayload(pkt.raw, pkt.ihl, udp[UDPHeaderLen:udpLen])
+	return udp[UDPHeaderLen:udpLen]
 }
 
 func (w *Worker) acceptUDP(vc *verdictCtx, pkt *pktInfo, cfg *config.Config, connKey string) int {
-	if !w.tracksUDPTwins(vc, pkt, cfg) {
+	payload := udpDatagramPayload(pkt)
+	if !quic.LooksLikeVersionedLongHeader(payload) || !w.tracksUDPTwins(vc, pkt, cfg) {
 		return vc.accept()
 	}
 	now := udpTwinNow()
@@ -173,8 +169,8 @@ func (w *Worker) acceptUDP(vc *verdictCtx, pkt *pktInfo, cfg *config.Config, con
 		w.udpTwins.NoteConfirmed(connKey, now)
 		return ret
 	}
-	rebuilt := rebuildUDPDatagram(pkt)
-	if rebuilt == nil {
+	rebuilt := sock.ReplaceUDPPayload(pkt.raw, pkt.ihl, payload)
+	if rebuilt == nil || w.udpTwinLeavesElsewhere(vc, pkt, cfg) {
 		return vc.accept()
 	}
 	if !vc.drop() {

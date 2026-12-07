@@ -146,9 +146,10 @@ func (w *Worker) handleQueued(vc *verdictCtx, a nfqueue.Attribute, mark uint) in
 		vc.ifaceFiltered = true
 	}
 	vc.tunnel = tunnelEgress(a)
-	if a.Mark != nil && *a.Mark != 0 {
-		if idx, role := packetIfaceIndex(a); role == ifaceLeaving {
-			vc.foreignMark, vc.outDev = *a.Mark, idx
+	if idx, role := packetIfaceIndex(a); role == ifaceLeaving {
+		vc.outDev = idx
+		if a.Mark != nil {
+			vc.foreignMark = *a.Mark
 		}
 	}
 
@@ -1636,9 +1637,6 @@ func (w *Worker) handleUDPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 		if !vc.drop() {
 			injectRelease()
 			return 0
-		}
-		if w.tracksUDPTwins(vc, pkt, cfg) {
-			w.udpTwins.NoteConfirmed(connKey, udpTwinNow())
 		}
 
 		v := pkt.ver
