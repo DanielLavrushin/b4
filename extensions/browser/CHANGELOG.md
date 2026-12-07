@@ -11,7 +11,7 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 
 ### Changed
 
-- **Stop** during **Discovery** confirms the strategies found so far before the run ends, so they can still become a set; **Stop now** ends the run at once.
+- **Stop and confirm** in a **Discovery** run that has found a strategy ends the search and confirms what it found, so it can still become a set; **Stop now** ends the run at once.
 
 ### Fixed
 
