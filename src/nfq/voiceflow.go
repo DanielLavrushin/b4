@@ -104,7 +104,7 @@ func (w *Worker) voiceFlowSet(matcher *sni.SuffixSet, connKey string, pkt *pktIn
 	return matcher.UDPL7Owner(w.voiceFlows.Lookup(connKey), dport, pkt.srcMac, pkt.ver, keep)
 }
 
-func (w *Worker) passVoiceFlow(vc *verdictCtx, pkt *pktInfo, cfg *config.Config, set *config.SetConfig, sport, dport uint16) int {
+func (w *Worker) passVoiceFlow(vc *verdictCtx, pkt *pktInfo, cfg *config.Config, set *config.SetConfig, sport, dport uint16, connKey string) int {
 	blocks := routingBlocks(set)
 	reason := voiceExemptReason
 	if blocks {
@@ -114,8 +114,8 @@ func (w *Worker) passVoiceFlow(vc *verdictCtx, pkt *pktInfo, cfg *config.Config,
 		log.LogConnection("UDP", "", "", pkt.srcStr, sport, set.Name, pkt.dstStr, dport, pkt.srcMac, "", reason)
 	}
 	if !blocks {
-		return vc.accept()
+		return w.acceptUDP(vc, pkt, cfg, connKey)
 	}
 	observeFlow(cfg, pkt, sport, dport, set, "")
-	return w.blockUDP(vc, pkt, cfg, set, sport, dport, "", "", set.Name, "", false)
+	return w.blockUDP(vc, pkt, cfg, set, sport, dport, "", "", set.Name, "", false, connKey)
 }

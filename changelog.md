@@ -30,6 +30,7 @@ All notable changes to b4 are recorded in this file.
 - Under the TUN engine, **Discovery** probes and DNS queries to addresses on the router's own networks or behind a VPN route left with the uplink's address as their source, so a resolver on the LAN or a site reached through a VPN could fail the run. [#643](https://github.com/DanielLavrushin/b4/issues/643)
 - Under the TUN engine, **Discovery** probes to the addresses of a set with its own DSCP value carried that value while b4 recorded them as tested without it, so the run's strategy could be applied to a path it was not tested on. [#641](https://github.com/DanielLavrushin/b4/issues/641)
 - Devices behind a resolver on the network could bypass a set's **Pinned addresses** when that resolver asked for the alias (CNAME) of a pinned name directly.
+- On routers with an older kernel, sites that use QUIC (HTTP/3) opened more slowly or fell back to HTTP/2 even with no sets, because the kernel dropped the second of two packets sent back to back. ([#771](https://github.com/DanielLavrushin/b4/pull/771), thanks [@mvanhorn](https://github.com/mvanhorn); [#682](https://github.com/DanielLavrushin/b4/issues/682))
 
 ### Security
 

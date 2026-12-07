@@ -106,6 +106,7 @@ type Worker struct {
 	hostHints        *hostHintCache
 	quicFlows        *quicFlowCache
 	voiceFlows       *voiceFlowCache
+	udpTwins         *udpTwinCache
 	direction        *queueDirectionState
 	flowDrops        *flowDropPersistence
 	ipHealth         *iphealth.Tracker

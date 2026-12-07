@@ -596,7 +596,7 @@ func (im *IPTablesManager) dropUnusedDNSQueryPlacement(placements map[string]dns
 			iptRemoveRawDNSJumps(ipt)
 			Chain{manager: im, IPT: ipt, Table: "raw", Name: iptRawChainName}.Remove()
 		}
-		if placement != dnsCopied && DNSQueryCopyKernel() {
+		if placement != dnsCopied && KernelDropsHeldTwin() {
 			for _, r := range iptDNSCopyJumps(im, ipt) {
 				r.Remove()
 			}

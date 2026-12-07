@@ -123,6 +123,7 @@ func NewPool(cfg *config.Config) *Pool {
 		w.hostHints = state.hostHints
 		w.quicFlows = state.quicFlows
 		w.voiceFlows = state.voiceFlows
+		w.udpTwins = state.udpTwins
 		w.direction = state.direction
 		w.flowDrops = state.flowDrops
 		w.ipHealth = state.ipHealth
@@ -207,6 +208,7 @@ func NewPool(cfg *config.Config) *Pool {
 				pool.state.hostHints.Cleanup()
 				pool.state.quicFlows.Cleanup()
 				pool.state.voiceFlows.Cleanup()
+				pool.state.udpTwins.Cleanup(time.Now())
 				pool.state.ipHealth.Cleanup(retest)
 				pool.state.goodIPs.Cleanup()
 				if pool.state.pinHealth.due(retest) {
