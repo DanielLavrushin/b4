@@ -117,3 +117,26 @@ func TestEveryServedDNSAnswerIsKeptByName(t *testing.T) {
 		t.Fatalf("a name that matches a set: got %v", got)
 	}
 }
+
+func TestTheAnswersASetsResolverGivesAreKeptByName(t *testing.T) {
+	prev := dns.Seen
+	t.Cleanup(func() { dns.Seen = prev })
+	w, cfg, set := listWorker(t)
+	set.DNS.Upstreams = []string{dscpDoHServer(t, w, "203.0.113.31")}
+
+	dns.Seen = dns.NewSeenAnswers()
+	replies := watchReplies(t)
+	askOverUDP(w, cfg, set, 31)
+	onlyAddress(t, oneReply(t, replies), "203.0.113.31")
+	if got := dns.Seen.Lookup("www.example.com"); !reflect.DeepEqual(got, []string{"203.0.113.31"}) {
+		t.Fatalf("an answer b4 sent over UDP from the set's resolver: got %v", got)
+	}
+
+	dns.Seen = dns.NewSeenAnswers()
+	tcpDNSUpstream(t)
+	resp := dscpWithin(t, dscpTCPAsk(t, w, dns.BuildQuery("www.example.com", 32, dnsTypeA)), "the TCP answer never came")
+	onlyAddress(t, resp, "203.0.113.31")
+	if got := dns.Seen.Lookup("www.example.com"); !reflect.DeepEqual(got, []string{"203.0.113.31"}) {
+		t.Fatalf("an answer b4 sent over TCP from the set's resolver: got %v", got)
+	}
+}

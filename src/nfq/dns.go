@@ -858,6 +858,7 @@ func (w *Worker) sendDNSPacket(ipVersion byte, originalDst, clientIP net.IP, cli
 	if dnsReplyObserver != nil {
 		dnsReplyObserver(resp)
 	}
+	dns.Seen.Record(replyDomain(resp), dns.ParseResponseIPs(resp))
 	sender := dnsAnswerSenderFor(w)
 	if sender == nil {
 		return
