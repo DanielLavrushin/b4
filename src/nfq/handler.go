@@ -1306,7 +1306,7 @@ func (w *Worker) handleUDPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 	keep := w.blockScope(vc, pkt, matcher)
 	voiceSet := w.voiceFlowSet(matcher, connKey, pkt, dport, keep)
 	if voiceSet != nil && !voiceSet.SelectsL7Class(udpL7Class(payload)) {
-		return w.passVoiceFlow(vc, pkt, cfg, voiceSet, sport, dport)
+		return w.passVoiceFlow(vc, pkt, cfg, voiceSet, sport, dport, connKey)
 	}
 
 	matchedIP := st != nil
@@ -1529,12 +1529,12 @@ func (w *Worker) handleUDPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 	}
 
 	if isVoiceMedia && !matchedL7 && set != nil && set.UDP.FilterSTUN {
-		return vc.accept()
+		return w.acceptUDP(vc, pkt, cfg, connKey)
 	}
 
 	if !shouldHandle {
 		observeFlow(cfg, pkt, sport, dport, nil, host)
-		return vc.accept()
+		return w.acceptUDP(vc, pkt, cfg, connKey)
 	}
 
 	if !udpViaTProxy(set) {
@@ -1549,9 +1549,9 @@ func (w *Worker) handleUDPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 
 	if set.Routing.Enabled && config.RoutingIsBlock(set.Routing.Mode) {
 		if matchedQUIC || matchedFlow || (matchedIP && !matchedLearned) || matchedL7 {
-			return w.blockUDP(vc, pkt, cfg, set, sport, dport, sniTarget, host, ipTarget, udpTLS, quicFlow)
+			return w.blockUDP(vc, pkt, cfg, set, sport, dport, sniTarget, host, ipTarget, udpTLS, quicFlow, connKey)
 		}
-		return vc.accept()
+		return w.acceptUDP(vc, pkt, cfg, connKey)
 	}
 
 	if udpForeignEgress {
@@ -1559,37 +1559,38 @@ func (w *Worker) handleUDPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 	}
 
 	if bannedQUIC {
-		return w.rejectDatagram(vc, pkt, quicFlow)
+		return w.rejectDatagram(vc, pkt, quicFlow, connKey)
 	}
 
 	switch set.UDP.Mode {
 	case config.ConfigOff:
-		return vc.accept()
+		return w.acceptUDP(vc, pkt, cfg, connKey)
 
 	case "drop":
 		vc.drop()
 		if quicFlow {
 			vc.dropFlow()
+			w.udpTwins.Forget(connKey)
 		}
 		return 0
 
 	case "reject":
-		return w.rejectDatagram(vc, pkt, quicFlow)
+		return w.rejectDatagram(vc, pkt, quicFlow, connKey)
 
 	case config.UDPModeCoalesce:
 		if !config.RoutingUsesTProxy(set.RoutingModeOrDefault()) && set.RoutingHandsOffPackets() {
 			return vc.accept()
 		}
 		if !helloDatagram {
-			return vc.accept()
+			return w.acceptUDP(vc, pkt, cfg, connKey)
 		}
 		if w.quicFlows.NoteCoalesced(connKey) > maxCoalescedHellos {
 			log.Tracef("QUIC ClientHello to %s repeated past %d coalesced datagrams, sending it unchanged", pkt.dstStr, maxCoalescedHellos)
-			return vc.accept()
+			return w.acceptUDP(vc, pkt, cfg, connKey)
 		}
 		coalesced, ok := quic.CoalesceInitial(payload, 0)
 		if !ok {
-			return vc.accept()
+			return w.acceptUDP(vc, pkt, cfg, connKey)
 		}
 		var out []byte
 		if pkt.ver == IPv4 {
@@ -1598,7 +1599,7 @@ func (w *Worker) handleUDPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 			out = sock.BuildUDPPacketV6(pkt.src, pkt.dst, sport, dport, coalesced)
 		}
 		if out == nil {
-			return vc.accept()
+			return w.acceptUDP(vc, pkt, cfg, connKey)
 		}
 		if !vc.drop() {
 			return 0
@@ -1609,18 +1610,21 @@ func (w *Worker) handleUDPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 		} else {
 			_ = w.sock.SendIPv6(out, pkt.dst)
 		}
+		if w.tracksUDPTwins(vc, pkt, cfg) {
+			w.udpTwins.NoteConfirmed(connKey, udpTwinNow())
+		}
 		return 0
 
 	case "fake":
 		if voiceSet != nil {
-			return vc.accept()
+			return w.acceptUDP(vc, pkt, cfg, connKey)
 		}
 		if !config.RoutingUsesTProxy(set.RoutingModeOrDefault()) && set.RoutingHandsOffPackets() {
 			return vc.accept()
 		}
 
 		if !injectAcquire() {
-			return vc.accept()
+			return w.acceptUDP(vc, pkt, cfg, connKey)
 		}
 
 		packetCopy := make([]byte, len(pkt.raw))
@@ -1632,6 +1636,9 @@ func (w *Worker) handleUDPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 		if !vc.drop() {
 			injectRelease()
 			return 0
+		}
+		if w.tracksUDPTwins(vc, pkt, cfg) {
+			w.udpTwins.NoteConfirmed(connKey, udpTwinNow())
 		}
 
 		v := pkt.ver
@@ -1650,7 +1657,7 @@ func (w *Worker) handleUDPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 		return 0
 
 	default:
-		return vc.accept()
+		return w.acceptUDP(vc, pkt, cfg, connKey)
 	}
 }
 
@@ -1669,18 +1676,19 @@ func (w *Worker) rejectToClient(pkt *pktInfo) {
 	}
 }
 
-func (w *Worker) rejectDatagram(vc *verdictCtx, pkt *pktInfo, quicFlow bool) int {
+func (w *Worker) rejectDatagram(vc *verdictCtx, pkt *pktInfo, quicFlow bool, connKey string) int {
 	if !vc.drop() {
 		return 0
 	}
 	w.rejectToClient(pkt)
 	if quicFlow {
 		vc.dropFlow()
+		w.udpTwins.Forget(connKey)
 	}
 	return 0
 }
 
-func (w *Worker) blockUDP(vc *verdictCtx, pkt *pktInfo, cfg *config.Config, set *config.SetConfig, sport, dport uint16, sniTarget, host, ipTarget, udpTLS string, quicFlow bool) int {
+func (w *Worker) blockUDP(vc *verdictCtx, pkt *pktInfo, cfg *config.Config, set *config.SetConfig, sport, dport uint16, sniTarget, host, ipTarget, udpTLS string, quicFlow bool, connKey string) int {
 	if config.NormalizeBlockAction(set.Routing.BlockAction) != config.BlockActionDrop {
 		w.rejectToClient(pkt)
 	}
@@ -1695,6 +1703,7 @@ func (w *Worker) blockUDP(vc *verdictCtx, pkt *pktInfo, cfg *config.Config, set 
 	vc.drop()
 	if quicFlow {
 		vc.dropFlow()
+		w.udpTwins.Forget(connKey)
 	}
 	return 0
 }

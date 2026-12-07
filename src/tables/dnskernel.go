@@ -108,6 +108,10 @@ func DNSQueryCopyKernel() bool {
 	return dnsKernelFacts().TwinDropped
 }
 
+func KernelDropsHeldTwin() bool {
+	return dnsKernelFacts().TwinDropped
+}
+
 func RawTablePresent(ipt string) bool {
 	return !dnsKernelFacts().KeeneticOS || kmodLoaded(iptRawTableModule(ipt))
 }

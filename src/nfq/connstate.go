@@ -780,6 +780,7 @@ type runtimeState struct {
 	hostHints    *hostHintCache
 	quicFlows    *quicFlowCache
 	voiceFlows   *voiceFlowCache
+	udpTwins     *udpTwinCache
 	direction    *queueDirectionState
 	flowDrops    *flowDropPersistence
 	ipHealth     *iphealth.Tracker
@@ -801,6 +802,7 @@ func newRuntimeState() *runtimeState {
 		hostHints:    newHostHintCache(),
 		quicFlows:    newQUICFlowCache(),
 		voiceFlows:   newVoiceFlowCache(),
+		udpTwins:     newUDPTwinCache(),
 		direction:    newQueueDirectionState(time.Now()),
 		flowDrops:    newFlowDropPersistence(),
 		ipHealth:     iphealth.NewTracker(nil),
