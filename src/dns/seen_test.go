@@ -42,6 +42,36 @@ func TestSeenAnswersForgetOldAnswers(t *testing.T) {
 	}
 }
 
+func TestSeenAnswersForgetEachAddressAfterItsOwnAnswer(t *testing.T) {
+	s, now := testSeenAnswers()
+	s.Record("a.test", ips("1.1.1.1"))
+	*now = now.Add(20 * time.Minute)
+	s.Record("a.test", ips("2.2.2.2"))
+	*now = now.Add(11 * time.Minute)
+	if got := s.Lookup("a.test"); !reflect.DeepEqual(got, []string{"2.2.2.2"}) {
+		t.Fatalf("an address last answered 31 minutes ago was returned: %v", got)
+	}
+	s.Record("a.test", ips("3.3.3.3"))
+	if got := s.Lookup("a.test"); !reflect.DeepEqual(got, []string{"3.3.3.3", "2.2.2.2"}) {
+		t.Fatalf("an expired address was carried into a fresh answer: %v", got)
+	}
+}
+
+func TestSeenAnswersDropExpiredNamesFromMemory(t *testing.T) {
+	s, now := testSeenAnswers()
+	s.Record("old.test", ips("1.1.1.1"))
+	*now = now.Add(seenAnswersTTL + time.Second)
+	s.Record("new.test", ips("2.2.2.2"))
+	if _, kept := s.entries["old.test"]; kept || s.lru.Len() != 1 {
+		t.Fatalf("a recording left an expired name in memory: %d names", s.lru.Len())
+	}
+	*now = now.Add(seenAnswersTTL + time.Second)
+	s.Lookup("other.test")
+	if len(s.entries) != 0 || s.lru.Len() != 0 {
+		t.Fatalf("a lookup left %d expired names in memory", len(s.entries))
+	}
+}
+
 func TestSeenAnswersAreBounded(t *testing.T) {
 	s, _ := testSeenAnswers()
 	s.limit = 3
