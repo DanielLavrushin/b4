@@ -3811,7 +3811,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Relays the IPInfo record of one address using the token under Settings. The token never appears in the response or in the log.",
+                "description": "Relays the IPInfo record of one address using the token under Settings. The token never appears in the response or in the log. Private and reserved addresses are answered with IPInfo's own record for them, {\"ip\": ..., \"bogon\": true}, and never sent out.",
                 "produces": [
                     "application/json"
                 ],

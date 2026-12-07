@@ -54,7 +54,7 @@ func scrubIPInfoError(err error, secret string) error {
 }
 
 // @Summary Query IPInfo API for IP details
-// @Description Relays the IPInfo record of one address using the token under Settings. The token never appears in the response or in the log.
+// @Description Relays the IPInfo record of one address using the token under Settings. The token never appears in the response or in the log. Private and reserved addresses are answered with IPInfo's own record for them, {"ip": ..., "bogon": true}, and never sent out.
 // @Tags Integration
 // @Produce json
 // @Param ip query string true "IP address, optionally with a port"
@@ -83,6 +83,10 @@ func (a *API) getIpInfo(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ip := addr.String()
+	if !asnprefix.IsPublicAddr(addr) {
+		sendResponse(w, map[string]any{"ip": ip, "bogon": true})
+		return
+	}
 	target := ipinfoBaseURL + "/" + url.PathEscape(ip) + "?token=" + url.QueryEscape(token)
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, target, nil)
 	if err != nil {
