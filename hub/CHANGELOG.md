@@ -4,6 +4,8 @@ All notable changes to the b4hub community hub service are recorded in this file
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-07
+
 ### Added
 
 - Telegram notifications can go to one topic of a forum group, set with the new **Topic id** field next to **Chat id**.
