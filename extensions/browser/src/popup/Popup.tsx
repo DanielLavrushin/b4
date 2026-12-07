@@ -148,9 +148,11 @@ function SiteRow({ group, v, tickable, picked, onToggle, rerun, net }: Readonly<
               sx={{ height: 20, fontSize: "0.7rem" }}
             />
           ))}
-          <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>
-            {t("counts", [String(group.fail), String(group.ok)])}
-          </Typography>
+          {group.ok > 0 && (
+            <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>
+              {t("partlyFailed", [String(group.fail), String(group.fail + group.ok)])}
+            </Typography>
+          )}
           {net && (
             <Button
               size="small"
