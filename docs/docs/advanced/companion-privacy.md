@@ -3,7 +3,7 @@ title: b4 Companion privacy policy
 description: What the b4 Companion browser extension records, where it keeps it and where it sends it.
 ---
 
-b4 Companion is the browser extension for b4, published in the Chrome Web Store, Microsoft Edge Add-ons and addons.mozilla.org. It talks only to the b4 address entered on its options page, which is a router or server of the person who installs it. The b4 developers receive nothing from it.
+b4 Companion is the browser extension for b4, published in the Chrome Web Store, Microsoft Edge Add-ons and addons.mozilla.org. It talks only to the b4 address entered on its options page, which is a router or server of the person who installs it. The b4 developers receive nothing from it. How the extension is set up and used is described in [b4 Companion browser extension](../guides/companion.md).
 
 ## What the extension records
 
