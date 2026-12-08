@@ -465,6 +465,61 @@ func TestAServerAnswerOnlyConntrackSawDuringTheInstallTakesTheAddressBack(t *tes
 	}
 }
 
+func TestAServerCloseWithoutDataAfterTheCountKeepsTheAddress(t *testing.T) {
+	serverCloses := func(t *testing.T, r *collectCountRig, flags byte, sports ...uint16) {
+		t.Helper()
+		for _, sport := range sports {
+			if !r.watched(sport) {
+				t.Fatalf("connection %d must still wait before the server closes it, or this test proves nothing", sport)
+			}
+			r.serverSends(t, sport, flags, nil)
+			if r.watched(sport) {
+				t.Fatalf("the server's close must end the watch of connection %d, or this test proves nothing", sport)
+			}
+		}
+	}
+	for _, closing := range []struct {
+		name  string
+		flags byte
+	}{{"FIN", 0x11}, {"RST", 0x14}} {
+		t.Run(closing.name+" during the install", func(t *testing.T) {
+			r := newCollectCountRig(t)
+			r.silent(t, 42000)
+			r.sweep(4 * time.Second)
+			r.silent(t, 42001)
+			r.installing = func() {
+				if r.installs == 1 {
+					serverCloses(t, r, closing.flags, 42000, 42001)
+				}
+			}
+			r.sweep(5 * time.Second)
+
+			if ports := resetsTo(r.sent()); r.collected() != 1 || r.installs != 1 || len(ports) != 0 {
+				t.Fatalf("the server ended both counted connections with a %s and no data while the address was installed, so the address must stay with one install and no reset: candidates=%d installs=%d resets=%v", closing.name, r.collected(), r.installs, ports)
+			}
+		})
+
+		t.Run(closing.name+" before the add", func(t *testing.T) {
+			r := newCollectCountRig(t)
+			r.silent(t, 42000)
+			r.sweep(4 * time.Second)
+			r.silent(t, 42001)
+			r.at(5 * time.Second)
+			now := r.start.Add(5 * time.Second)
+			completed := r.w.countDueCollected(r.w.getConfig(), now)
+			if len(completed) != 1 {
+				t.Fatalf("the second silent connection must complete the count, got %d completed, so this test proves nothing", len(completed))
+			}
+			serverCloses(t, r, closing.flags, 42001)
+			r.p.applyCollected(r.w, completed, now)
+
+			if ports := resetsTo(r.sent()); r.collected() != 1 || r.installs != 1 || !slices.Equal(ports, []uint16{42000}) {
+				t.Fatalf("the server ended the connection that completed the count with a %s and no data before the address was added: candidates=%d installs=%d resets=%v, want the address collected with one install and the still waiting 42000 reset", closing.name, r.collected(), r.installs, ports)
+			}
+		})
+	}
+}
+
 const servedDevice, otherDevice = "aa:aa:aa:aa:aa:01", "aa:aa:aa:aa:aa:02"
 
 func newDeviceScopedRig(t *testing.T) (*collectCountRig, func(mac string)) {
