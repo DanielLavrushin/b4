@@ -18,14 +18,15 @@ import (
 )
 
 type collectCountRig struct {
-	w        *Worker
-	p        *Pool
-	sent     func() [][]byte
-	installs int
-	flows    map[ctnl.Tuple]*ctnl.Flow
-	start    time.Time
-	now      time.Duration
-	stamped  uint64
+	w          *Worker
+	p          *Pool
+	sent       func() [][]byte
+	installs   int
+	installing func()
+	flows      map[ctnl.Tuple]*ctnl.Flow
+	start      time.Time
+	now        time.Duration
+	stamped    uint64
 }
 
 const collectRigTimeout = time.Second
@@ -35,6 +36,9 @@ func newCollectCountRig(t *testing.T, extra ...*config.SetConfig) *collectCountR
 	r := &collectCountRig{flows: make(map[ctnl.Tuple]*ctnl.Flow), start: time.Now()}
 	r.w, r.p, r.sent = unseededCollectedRig(t, func(context.Context, *config.Config) error {
 		r.installs++
+		if r.installing != nil {
+			r.installing()
+		}
 		return nil
 	}, extra...)
 	r.w.bans = newTestIPBans(t, nil)
@@ -284,6 +288,262 @@ func TestASilentConnectionItsClientClosedStillCountsAsTheFirst(t *testing.T) {
 
 	if ports := resetsTo(r.sent()); r.collected() != 1 || !slices.Equal(ports, []uint16{42001}) {
 		t.Fatalf("a silent connection the client closed after its timeout still counts, so the next silent one must collect the address and be reset: candidates=%d resets=%v", r.collected(), ports)
+	}
+}
+
+func TestAClientThatGivesUpBeforeTheDetectionTimeoutIsCountedOnlyUnderAShorterTimeout(t *testing.T) {
+	const givesUp = 900 * time.Millisecond
+	for _, closing := range []struct {
+		name  string
+		flags byte
+	}{{"FIN", 0x11}, {"RST", 0x14}} {
+		for _, tc := range []struct {
+			timeout   time.Duration
+			collected int
+		}{{time.Second, 0}, {500 * time.Millisecond, 1}} {
+			t.Run(closing.name+"/"+tc.timeout.String(), func(t *testing.T) {
+				r := newCollectCountRig(t)
+				r.detectionTimeout(tc.timeout)
+				for i := range 2 {
+					sport := uint16(42000 + i)
+					start := time.Duration(i) * 2 * time.Second
+					r.at(start)
+					r.silent(t, sport)
+					if tc.timeout < givesUp {
+						r.sweep(start + tc.timeout)
+					}
+					if r.collected() == 0 {
+						if !r.watched(sport) {
+							t.Fatalf("connection %d is not watched when its client gives up, so this test proves nothing", sport)
+						}
+						r.at(start + givesUp)
+						r.w.ProcessPacket(clientPacket(sport, afterHello(), closing.flags, nil))
+						if r.watched(sport) {
+							t.Fatalf("the client's %s must end the watch of connection %d", closing.name, sport)
+						}
+					}
+					r.sweep(start + max(tc.timeout, givesUp) + 100*time.Millisecond)
+				}
+				if r.collected() != tc.collected {
+					t.Fatalf("a client that gives up %v after its ClientHello, with a Detection Timeout of %v: candidates=%d, want %d", givesUp, tc.timeout, r.collected(), tc.collected)
+				}
+			})
+		}
+	}
+}
+
+func TestAnAddressStaysCollectedWhenTheAppClosesItsConnectionsDuringTheInstall(t *testing.T) {
+	for _, closing := range []struct {
+		name  string
+		flags byte
+	}{{"FIN", 0x11}, {"RST", 0x14}} {
+		t.Run(closing.name, func(t *testing.T) {
+			r := newCollectCountRig(t)
+			r.silent(t, 42000)
+			r.sweep(4 * time.Second)
+			r.silent(t, 42001)
+			r.installing = func() {
+				for _, sport := range []uint16{42000, 42001} {
+					if !r.watched(sport) {
+						t.Fatalf("connection %d must still wait during the install, or this test proves nothing", sport)
+					}
+					r.w.ProcessPacket(clientPacket(sport, afterHello(), closing.flags, nil))
+					if r.watched(sport) {
+						t.Fatalf("the app's %s must end the watch of connection %d, or this test proves nothing", closing.name, sport)
+					}
+				}
+			}
+			r.sweep(5 * time.Second)
+
+			if ports := resetsTo(r.sent()); r.collected() != 1 || r.installs != 1 || len(ports) != 0 {
+				t.Fatalf("the app closed both unanswered counted connections while the address was installed, so the address must stay with one install and no reset: candidates=%d installs=%d resets=%v", r.collected(), r.installs, ports)
+			}
+			if r.watched(42000) || r.watched(42001) {
+				t.Fatal("connections their app closed must not stay watched")
+			}
+		})
+	}
+}
+
+func TestAnAddressIsCollectedWhenTheAppClosesTheConnectionThatCompletedTheCountBeforeItIsAdded(t *testing.T) {
+	r := newCollectCountRig(t)
+	r.silent(t, 42000)
+	r.sweep(4 * time.Second)
+	r.silent(t, 42001)
+	r.at(5 * time.Second)
+	now := r.start.Add(5 * time.Second)
+	completed := r.w.countDueCollected(r.w.getConfig(), now)
+	if len(completed) != 1 {
+		t.Fatalf("the second silent connection must complete the count, got %d completed, so this test proves nothing", len(completed))
+	}
+	for _, sport := range []uint16{42000, 42001} {
+		r.w.ProcessPacket(clientPacket(sport, afterHello(), 0x11, nil))
+		if r.watched(sport) {
+			t.Fatalf("the app's FIN must end the watch of connection %d, or this test proves nothing", sport)
+		}
+	}
+	r.p.applyCollected(r.w, completed, now)
+
+	if ports := resetsTo(r.sent()); r.collected() != 1 || r.installs != 1 || len(ports) != 0 {
+		t.Fatalf("the app closed the connection that completed the count before the address was added: candidates=%d installs=%d resets=%v, want the address collected with one install and no reset", r.collected(), r.installs, ports)
+	}
+}
+
+func TestAnAddressWhoseConnectionsTheAppClosedStaysOnlyWhileAConsumerTakesIt(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		consumer bool
+	}{{"consumer takes it", true}, {"no consumer takes it", false}} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newCollectCountRig(t)
+			r.silent(t, 42000)
+			var counted helloWatch
+			r.w.destState.watchMu.RLock()
+			for _, h := range r.w.destState.watches {
+				counted = *h
+			}
+			r.w.destState.watchMu.RUnlock()
+			r.w.ProcessPacket(clientPacket(42000, afterHello(), 0x11, nil))
+			if r.watched(42000) {
+				t.Fatal("the app's FIN must end the watch, or this test proves nothing")
+			}
+			seedEarlierSilentConnection(r.w, counted.dst, counted.port)
+			s := r.p.newCollectedSettler()
+			s.cfg = s.cfg.WithCollectedIPs([]string{"1.2.3.4"})
+			s.cfg.GetSetById("arbitrary-consumer").Enabled = c.consumer
+			s.matcher = buildMatcher(s.cfg)
+			addr := netip.MustParseAddr("1.2.3.4")
+
+			kept, gone := s.settle(r.w, []collectedTarget{{addr: addr, port: 443, added: true, counted: []helloWatch{counted}}})
+			if c.consumer && (len(kept) != 1 || len(gone) != 0) || !c.consumer && (len(kept) != 0 || len(gone) != 1) {
+				t.Fatalf("%s: kept=%v gone=%v", c.name, kept, gone)
+			}
+		})
+	}
+}
+
+func TestAnAnswerDuringTheInstallStillTakesTheAddressBack(t *testing.T) {
+	r := newCollectCountRig(t)
+	r.silent(t, 42000)
+	r.sweep(4 * time.Second)
+	r.silent(t, 42001)
+	r.installing = func() {
+		if r.installs == 1 {
+			r.serverSends(t, 42001, 0x18, []byte{0x16, 3, 3, 0, 1, 2})
+			r.w.ProcessPacket(clientPacket(42000, afterHello(), 0x11, nil))
+		}
+	}
+	r.sweep(5 * time.Second)
+
+	if ports := resetsTo(r.sent()); r.collected() != 0 || r.installs != 2 || len(ports) != 0 {
+		t.Fatalf("the server answered a counted connection while the address was installed, so the address must be installed, then taken back, even though the app closed the other one: candidates=%d installs=%d resets=%v", r.collected(), r.installs, ports)
+	}
+}
+
+func TestAServerAnswerOnlyConntrackSawDuringTheInstallTakesTheAddressBack(t *testing.T) {
+	r := newCollectCountRig(t)
+	r.silent(t, 42000)
+	r.sweep(4 * time.Second)
+	r.silent(t, 42001)
+	r.installing = func() {
+		if r.installs != 1 {
+			return
+		}
+		if !r.watched(42000) || !r.watched(42001) {
+			t.Fatal("both counted connections must still wait during the install, or this test proves nothing")
+		}
+		for _, sport := range []uint16{42000, 42001} {
+			f := r.flow(t, sport)
+			f.ReplyPackets++
+			f.ReplyBytes += 1400
+		}
+	}
+	r.sweep(5 * time.Second)
+
+	if ports := resetsTo(r.sent()); r.collected() != 0 || r.installs != 2 || len(ports) != 0 {
+		t.Fatalf("the server answered both counted connections during the install where only conntrack saw it, so the address must be taken back without a reset: candidates=%d installs=%d resets=%v", r.collected(), r.installs, ports)
+	}
+}
+
+const servedDevice, otherDevice = "aa:aa:aa:aa:aa:01", "aa:aa:aa:aa:aa:02"
+
+func newDeviceScopedRig(t *testing.T) (*collectCountRig, func(mac string)) {
+	t.Helper()
+	consumer := readyConsumer(true)
+	consumer.Targets.SourceDevices = []string{servedDevice}
+	r := newCollectReadyRig(t, consumer, readyProducer())
+	return r, func(mac string) { r.w.ipToMac.Store(map[string]string{"10.0.0.1": mac}) }
+}
+
+func TestAnotherDevicesWaitingConnectionDoesNotDecideWhetherTheAddressStays(t *testing.T) {
+	for _, appCloses := range []bool{false, true} {
+		t.Run(map[bool]string{false: "app keeps it open", true: "app closes it"}[appCloses], func(t *testing.T) {
+			r, device := newDeviceScopedRig(t)
+			device(otherDevice)
+			r.silent(t, 42000)
+			r.sweep(4 * time.Second)
+			device(servedDevice)
+			r.silent(t, 42001)
+			if appCloses {
+				r.installing = func() { r.w.ProcessPacket(clientPacket(42001, afterHello(), 0x11, nil)) }
+			}
+			r.sweep(5 * time.Second)
+
+			want := []uint16{42001}
+			if appCloses {
+				want = nil
+			}
+			if ports := resetsTo(r.sent()); r.collected() != 1 || r.installs != 1 || !slices.Equal(ports, want) {
+				t.Fatalf("a device the consumer does not serve left its silent connection waiting: candidates=%d installs=%d resets=%v, want the address kept with one install and resets %v", r.collected(), r.installs, ports, want)
+			}
+			if !r.watched(42000) {
+				t.Fatal("the other device's connection must still wait after the settle, or this test proves nothing")
+			}
+		})
+	}
+}
+
+func TestAnAddressIsSettledOnlyOnTheConnectionsToTheCollectedPort(t *testing.T) {
+	addr := netip.MustParseAddr("1.2.3.4")
+	p := &Pool{collected: map[netip.Addr]collectedCandidate{addr: {port: 443}}, collectedPublished: []string{"1.2.3.4"}}
+	batch := []collectedEntry{
+		{addr: addr, watch: helloWatch{port: 443}, added: true},
+		{addr: addr, watch: helloWatch{port: 8443}},
+	}
+	var added []collectedTarget
+	for _, target := range p.collectedSettleTargetsLocked(nil, batch) {
+		if target.added {
+			added = append(added, target)
+		}
+	}
+	if len(added) != 1 || added[0].port != 443 || len(added[0].counted) != 1 || added[0].counted[0].port != 443 {
+		t.Fatalf("the address was collected on port 443 and a count to port 8443 completed in the same pass: added targets %+v, want one on 443 holding only the connection to 443", added)
+	}
+}
+
+func TestTheOrderOfTheDevicesThatCompleteTheCountDoesNotDecideWhetherTheAddressStays(t *testing.T) {
+	for _, order := range [][2]string{{servedDevice, otherDevice}, {otherDevice, servedDevice}} {
+		t.Run(order[0]+" first", func(t *testing.T) {
+			r, device := newDeviceScopedRig(t)
+			device(servedDevice)
+			r.silent(t, 42000)
+			r.sweep(4 * time.Second)
+			device(order[0])
+			r.silent(t, 42001)
+			r.at(4500 * time.Millisecond)
+			device(order[1])
+			r.silent(t, 42002)
+			r.installing = func() {
+				for _, sport := range []uint16{42000, 42001, 42002} {
+					r.w.ProcessPacket(clientPacket(sport, afterHello(), 0x11, nil))
+				}
+			}
+			r.sweep(6 * time.Second)
+
+			if ports := resetsTo(r.sent()); r.collected() != 1 || r.installs != 1 || len(ports) != 0 {
+				t.Fatalf("two devices completed the count in one pass and every app closed its connection during the install: candidates=%d installs=%d resets=%v, want the address kept with one install and no reset", r.collected(), r.installs, ports)
+			}
+		})
 	}
 }
 

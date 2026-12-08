@@ -132,9 +132,10 @@ type collectedEntry struct {
 }
 
 type collectedTarget struct {
-	addr  netip.Addr
-	port  uint16
-	added bool
+	addr    netip.Addr
+	port    uint16
+	added   bool
+	counted []helloWatch
 }
 
 type collectedOutcome int
@@ -555,7 +556,7 @@ func (p *Pool) addCollectedLocked(w *Worker, completed []helloWatch, now time.Ti
 			w.destState.EndWatch(h)
 			continue
 		}
-		if !w.destState.parkCompletedCollected(h) {
+		if !w.destState.parkCompletedCollected(h) && !w.destState.collectRunOpen(h.dst, h.port) {
 			continue
 		}
 		if !existed {
@@ -604,6 +605,11 @@ func (p *Pool) collectedSettleTargetsLocked(before []string, batch []collectedEn
 	for _, ip := range before {
 		was[ip] = true
 	}
+	counted := make(map[netip.AddrPort][]helloWatch, len(batch))
+	for _, e := range batch {
+		key := netip.AddrPortFrom(e.addr, e.watch.port)
+		counted[key] = append(counted[key], e.watch)
+	}
 	var targets []collectedTarget
 	seen := make(map[netip.AddrPort]bool)
 	for _, ip := range p.publishedCollected() {
@@ -612,8 +618,9 @@ func (p *Pool) collectedSettleTargetsLocked(before []string, batch []collectedEn
 		if was[ip] || err != nil || !pooled {
 			continue
 		}
-		seen[netip.AddrPortFrom(addr, candidate.port)] = true
-		targets = append(targets, collectedTarget{addr: addr, port: candidate.port, added: true})
+		key := netip.AddrPortFrom(addr, candidate.port)
+		seen[key] = true
+		targets = append(targets, collectedTarget{addr: addr, port: candidate.port, added: true, counted: counted[key]})
 	}
 	for _, e := range batch {
 		key := netip.AddrPortFrom(e.addr, e.watch.port)
@@ -725,8 +732,13 @@ func (p *Pool) newCollectedSettler() *collectedSettler {
 	return s
 }
 
+func (s *collectedSettler) owned(h helloWatch) bool {
+	_, owned := collectedOwner(s.cfg, s.matcher, h)
+	return owned
+}
+
 func (s *collectedSettler) resettable(h helloWatch) bool {
-	if _, owned := collectedOwner(s.cfg, s.matcher, h); !owned {
+	if !s.owned(h) {
 		return false
 	}
 	addr, _ := eligibleCollectedIP(h.dst)
@@ -769,13 +781,14 @@ func (s *collectedSettler) noteLate() {
 func (s *collectedSettler) settle(w *Worker, targets []collectedTarget) (kept, gone []netip.Addr) {
 	for _, target := range targets {
 		dst := net.IP(target.addr.AsSlice())
-		resets := 0
+		resets, clientsLeft := 0, false
 		if w.destState.collectRunOpen(dst, target.port) {
+			clientsLeft = !slices.ContainsFunc(w.destState.parkedCollected(dst, target.port, maxSilenceLookups), s.owned) && slices.ContainsFunc(target.counted, s.owned)
 			resets = w.resetParkedCollected(dst, target.port, s.resettable)
 		}
 		switch {
 		case !target.added:
-		case resets == 0:
+		case resets == 0 && !clientsLeft:
 			w.destState.endParkedCollected(dst, target.port)
 			gone = append(gone, target.addr)
 		default:

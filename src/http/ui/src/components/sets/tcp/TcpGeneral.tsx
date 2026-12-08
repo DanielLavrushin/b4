@@ -547,9 +547,15 @@ export const TcpGeneral = ({
                 label={t("sets.tcp.general.ibdAction")}
                 value={ibd.action}
                 path="tcp.ip_block_detect.action"
-                onChange={(event) =>
-                  onChange("tcp.ip_block_detect.action", event.target.value)
-                }
+                onChange={(event) => {
+                  onChange("tcp.ip_block_detect.action", event.target.value);
+                  if (
+                    event.target.value === "block" &&
+                    ibd.timeout_ms > 0 &&
+                    ibd.timeout_ms < 1000
+                  )
+                    onChange("tcp.ip_block_detect.timeout_ms", 1000);
+                }}
                 options={[
                   {
                     value: "block",
@@ -697,7 +703,7 @@ export const TcpGeneral = ({
                       onChange={(value: number) =>
                         onChange("tcp.ip_block_detect.timeout_ms", value)
                       }
-                      min={1000}
+                      min={ibdCollects ? 500 : 1000}
                       max={10000}
                       step={500}
                       valueSuffix={t("core.units.ms")}

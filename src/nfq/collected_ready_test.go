@@ -40,6 +40,9 @@ func newCollectReadyRig(t *testing.T, sets ...*config.SetConfig) *collectCountRi
 	t.Cleanup(cancel)
 	r.p = &Pool{Workers: []*Worker{r.w}, state: &runtimeState{tlsCache: r.w.tlsCache}, collectedBase: r.w.getConfig(), collectedCtx: ctx, collectedCancel: cancel, collectedInstall: oneStepInstaller(func(context.Context, *config.Config) error {
 		r.installs++
+		if r.installing != nil {
+			r.installing()
+		}
 		return nil
 	})}
 	r.w.pool = r.p
