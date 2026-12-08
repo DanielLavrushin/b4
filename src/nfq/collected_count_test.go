@@ -602,6 +602,58 @@ func TestTheOrderOfTheDevicesThatCompleteTheCountDoesNotDecideWhetherTheAddressS
 	}
 }
 
+func TestAServedDevicesConnectionIsFoundBehindManyWaitingConnectionsOfAnotherDevice(t *testing.T) {
+	waiting := func(r *collectCountRig) int {
+		r.w.destState.watchMu.RLock()
+		defer r.w.destState.watchMu.RUnlock()
+		n := 0
+		for _, h := range r.w.destState.watches {
+			if h.collect && h.parked && !h.closed && h.isTo(net.ParseIP("1.2.3.4"), 443) {
+				n++
+			}
+		}
+		return n
+	}
+	for _, answered := range []bool{false, true} {
+		t.Run(map[bool]string{false: "still silent", true: "answer only conntrack saw"}[answered], func(t *testing.T) {
+			for run := range 10 {
+				r, device := newDeviceScopedRig(t)
+				device(otherDevice)
+				for sport := uint16(41000); sport < 41200; sport++ {
+					r.silent(t, sport)
+				}
+				for range 20 {
+					r.sweep(4 * time.Second)
+				}
+				device(servedDevice)
+				r.silent(t, 42001)
+				r.installing = func() {
+					if r.installs != 1 {
+						return
+					}
+					if n := waiting(r); n <= maxSilenceLookups || !r.watched(42001) {
+						t.Fatalf("the served connection and more than %d of the other device's must wait during the install, or this test proves nothing: waiting=%d served=%v", maxSilenceLookups, n, r.watched(42001))
+					}
+					if answered {
+						f := r.flow(t, 42001)
+						f.ReplyPackets++
+						f.ReplyBytes += 1400
+					}
+				}
+				r.sweep(5 * time.Second)
+
+				ports := resetsTo(r.sent())
+				if answered && (r.collected() != 0 || r.installs != 2 || len(ports) != 0) {
+					t.Fatalf("run %d: the server answered the served device's connection during the install where only conntrack saw it: candidates=%d installs=%d resets=%v, want the address taken back without a reset", run, r.collected(), r.installs, ports)
+				}
+				if !answered && (r.collected() != 1 || r.installs != 1 || !slices.Equal(ports, []uint16{42001})) {
+					t.Fatalf("run %d: the served device's connection was still silent after the install: candidates=%d installs=%d resets=%v, want the address kept with one install and 42001 reset", run, r.collected(), r.installs, ports)
+				}
+			}
+		})
+	}
+}
+
 func TestAfterAnAnswerTwoNewSilentConnectionsCollectTheAddress(t *testing.T) {
 	r := newCollectCountRig(t)
 	r.detectionTimeout(3 * time.Second)
