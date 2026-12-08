@@ -783,8 +783,9 @@ func (s *collectedSettler) settle(w *Worker, targets []collectedTarget) (kept, g
 		dst := net.IP(target.addr.AsSlice())
 		resets, clientsLeft := 0, false
 		if w.destState.collectRunOpen(dst, target.port) {
-			clientsLeft = !slices.ContainsFunc(w.destState.parkedCollected(dst, target.port), s.owned) && slices.ContainsFunc(target.counted, s.owned)
-			resets = w.resetParkedCollected(dst, target.port, s.resettable)
+			var unsettled int
+			resets, unsettled = w.resetParkedCollected(dst, target.port, s.resettable)
+			clientsLeft = unsettled == 0 && w.destState.collectRunOpen(dst, target.port) && slices.ContainsFunc(target.counted, s.owned)
 		}
 		switch {
 		case !target.added:
@@ -1229,21 +1230,27 @@ func (t *destStateTracker) endParkedCollectedFrom(dst net.IP, port uint16, scope
 	}
 }
 
-func (t *destStateTracker) takeParkedCollected(parked []helloWatch, flows []ctnl.Flow, found []bool) []helloWatch {
+func (t *destStateTracker) takeParkedCollected(parked []helloWatch, flows []ctnl.Flow, found []bool) (silent []helloWatch, unsettled int) {
 	t.watchMu.Lock()
 	defer t.watchMu.Unlock()
-	var silent []helloWatch
 	for i, h := range parked {
 		cur := t.watches[h.key]
 		if cur == nil || cur.gen != h.gen || !cur.parked {
+			if found[i] && collectedReplyUnseen(h, flows[i]) {
+				unsettled++
+			}
 			continue
 		}
-		if !cur.closed && found[i] && collectedFlowSilent(&h, cur, flows[i]) {
+		switch {
+		case cur.closed:
+		case found[i] && collectedFlowSilent(&h, cur, flows[i]):
 			silent = append(silent, h)
+		default:
+			unsettled++
 		}
 		t.unwatchLocked(h.key)
 	}
-	return silent
+	return silent, unsettled
 }
 
 func (w *Worker) resetCollectedClient(h helloWatch) {
@@ -1251,7 +1258,7 @@ func (w *Worker) resetCollectedClient(h helloWatch) {
 	log.LogConnection("TCP", h.sniSet, h.host, h.client.String(), h.cport, h.ipSet, h.dst.String(), h.port, h.mac, config.TLSVersionString(h.tls), "ipblock-collected")
 }
 
-func (w *Worker) resetParkedCollected(dst net.IP, port uint16, owned func(helloWatch) bool) int {
+func (w *Worker) resetParkedCollected(dst net.IP, port uint16, owned func(helloWatch) bool) (resets, unsettled int) {
 	var parked []helloWatch
 	for _, h := range w.destState.parkedCollected(dst, port) {
 		if owned(h) {
@@ -1259,19 +1266,20 @@ func (w *Worker) resetParkedCollected(dst net.IP, port uint16, owned func(helloW
 		}
 	}
 	if len(parked) == 0 {
-		return 0
+		return 0, 0
 	}
 	slices.SortFunc(parked, func(a, b helloWatch) int { return cmp.Compare(a.gen, b.gen) })
-	parked = parked[:min(len(parked), maxSilenceLookups)]
+	unexamined := max(len(parked)-maxSilenceLookups, 0)
+	parked = parked[:len(parked)-unexamined]
 	flows, found := make([]ctnl.Flow, len(parked)), make([]bool, len(parked))
 	for i, h := range parked {
 		flows[i], found[i] = collectedFlow(h)
 	}
-	silent := w.destState.takeParkedCollected(parked, flows, found)
+	silent, unsettled := w.destState.takeParkedCollected(parked, flows, found)
 	for _, h := range silent {
 		w.resetCollectedClient(h)
 	}
-	return len(silent)
+	return len(silent), unsettled + unexamined
 }
 
 func collectedSourceAllowed(set *config.SetConfig, scope *ingressScope) bool {

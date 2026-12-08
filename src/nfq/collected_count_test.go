@@ -520,6 +520,107 @@ func TestAServerCloseWithoutDataAfterTheCountKeepsTheAddress(t *testing.T) {
 	}
 }
 
+func conntrackSeesAnAnswer(t *testing.T, r *collectCountRig, sport uint16) {
+	f := r.flow(t, sport)
+	f.ReplyPackets++
+	f.ReplyBytes += 1400
+}
+
+func TestWhatHappensDuringTheSettleLookupDecidesWhetherTheAddressStays(t *testing.T) {
+	for _, during := range []struct {
+		name          string
+		before, after func(t *testing.T, r *collectCountRig, sport uint16)
+		installs      int
+		kept          int
+	}{
+		{"the app closes", func(t *testing.T, r *collectCountRig, sport uint16) {
+			r.w.ProcessPacket(clientPacket(sport, afterHello(), 0x11, nil))
+		}, nil, 1, 1},
+		{"the server answers", func(t *testing.T, r *collectCountRig, sport uint16) {
+			r.serverSends(t, sport, 0x18, []byte{0x16, 3, 3, 0, 1, 2})
+		}, nil, 2, 0},
+		{"the server answers where only conntrack sees it, then resets", conntrackSeesAnAnswer, func(t *testing.T, r *collectCountRig, sport uint16) {
+			r.w.ProcessPacket(collectedReply(sport, afterHello(), 0x14, nil))
+		}, 2, 0},
+	} {
+		t.Run(during.name, func(t *testing.T) {
+			r := newCollectCountRig(t)
+			r.silent(t, 42000)
+			r.sweep(4 * time.Second)
+			r.silent(t, 42001)
+			installed, looked := false, map[uint16]bool{}
+			r.installing = func() { installed = installed || r.installs == 1 }
+			stub := lookupFlow
+			lookupFlow = func(tuple ctnl.Tuple, dir ctnl.Direction) (ctnl.Flow, bool, error) {
+				if !installed || r.installs != 1 {
+					return stub(tuple, dir)
+				}
+				sport := uint16(42000)
+				if r.flowOf(tuple) == r.flow(t, 42001) {
+					sport = 42001
+				}
+				if !r.watched(sport) {
+					t.Fatalf("connection %d must still wait when the settle looks it up, or this test proves nothing", sport)
+				}
+				looked[sport] = true
+				during.before(t, r, sport)
+				flow, found, err := stub(tuple, dir)
+				if during.after != nil {
+					during.after(t, r, sport)
+				}
+				return flow, found, err
+			}
+			r.sweep(5 * time.Second)
+
+			if !looked[42000] || !looked[42001] {
+				t.Fatalf("the settle must look up both counted connections after the install, or this test proves nothing: looked up %v", looked)
+			}
+			if ports := resetsTo(r.sent()); r.collected() != during.kept || r.installs != during.installs || len(ports) != 0 {
+				t.Fatalf("%s while the settle looks up the counted connections: candidates=%d installs=%d resets=%v, want candidates=%d installs=%d and no reset", during.name, r.collected(), r.installs, ports, during.kept, during.installs)
+			}
+		})
+	}
+}
+
+func TestOwnedConnectionsPastTheLookupCapStillTakeAnAnsweredAddressBack(t *testing.T) {
+	r := newCollectCountRig(t)
+	for sport := uint16(41000); sport < 41020; sport++ {
+		r.silent(t, sport)
+	}
+	for range 4 {
+		r.sweep(4 * time.Second)
+	}
+	r.silent(t, 42001)
+	installed, happened := false, false
+	r.installing = func() { installed = installed || r.installs == 1 }
+	stub := lookupFlow
+	lookupFlow = func(tuple ctnl.Tuple, dir ctnl.Direction) (ctnl.Flow, bool, error) {
+		if installed && !happened {
+			happened = true
+			for sport := uint16(41000); sport < 41020; sport++ {
+				if !r.watched(sport) {
+					t.Fatalf("connection %d must still wait when the settle starts its lookups, or this test proves nothing", sport)
+				}
+			}
+			for sport := uint16(41000); sport < 41000+maxSilenceLookups; sport++ {
+				r.w.ProcessPacket(clientPacket(sport, afterHello(), 0x11, nil))
+			}
+			for _, sport := range []uint16{41016, 41017, 41018, 41019, 42001} {
+				conntrackSeesAnAnswer(t, r, sport)
+			}
+		}
+		return stub(tuple, dir)
+	}
+	r.sweep(5 * time.Second)
+
+	if !happened {
+		t.Fatal("the settle made no conntrack lookup after the install, so this test proves nothing")
+	}
+	if ports := resetsTo(r.sent()); r.collected() != 0 || r.installs != 2 || len(ports) != 0 {
+		t.Fatalf("the app closed the %d connections the settle looks up while the ones past that limit were answered where only conntrack saw it: candidates=%d installs=%d resets=%v, want the address taken back without a reset", maxSilenceLookups, r.collected(), r.installs, ports)
+	}
+}
+
 const servedDevice, otherDevice = "aa:aa:aa:aa:aa:01", "aa:aa:aa:aa:aa:02"
 
 func newDeviceScopedRig(t *testing.T) (*collectCountRig, func(mac string)) {
