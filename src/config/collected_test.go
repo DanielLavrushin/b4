@@ -99,7 +99,7 @@ func TestCollectedInvalidActionAndReplyCapture(t *testing.T) {
 }
 
 func TestCollectedTimeoutBounds(t *testing.T) {
-	for _, timeout := range []int{-1, 999, 10001, int(^uint(0) >> 1)} {
+	for _, timeout := range []int{-1, 499, 10001, int(^uint(0) >> 1)} {
 		cfg := NewConfig()
 		set := NewSetConfig()
 		set.Id = "bound"
@@ -108,6 +108,17 @@ func TestCollectedTimeoutBounds(t *testing.T) {
 		cfg.Sets = []*SetConfig{&set}
 		if err := cfg.Validate(); err == nil {
 			t.Fatalf("unsafe timeout accepted: %d", timeout)
+		}
+	}
+	for _, timeout := range []int{500, 900, 10000} {
+		cfg := NewConfig()
+		set := NewSetConfig()
+		set.Id = "bound"
+		set.TCP.IPBlockDetect.Action = "collect"
+		set.TCP.IPBlockDetect.TimeoutMs = timeout
+		cfg.Sets = []*SetConfig{&set}
+		if err := cfg.Validate(); err != nil {
+			t.Fatalf("timeout %d refused: %v", timeout, err)
 		}
 	}
 }

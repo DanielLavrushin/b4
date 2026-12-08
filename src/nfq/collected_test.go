@@ -186,6 +186,12 @@ func TestCollectedFailureProgressReplacementAndNoConsumerNeverReset(t *testing.T
 			if len(resetsTo(sent())) != 0 {
 				t.Fatalf("unsafe reset after %s", name)
 			}
+			if name == "replacement" {
+				if len(p.collected) != 1 || len(p.collectedPublished) != 1 {
+					t.Fatalf("a new connection on the tuple ended the unanswered counted one during the install, so the address must stay: candidates=%d published=%d", len(p.collected), len(p.collectedPublished))
+				}
+				return
+			}
 			if len(p.collected) != 0 || len(p.collectedPublished) != 0 {
 				t.Fatalf("unconfirmed candidate retained after %s", name)
 			}
