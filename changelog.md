@@ -4,6 +4,8 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+## [1.95.1] - 2026-12-08
+
 ### Changed
 
 - The **Detection Timeout** of **Collect detected IPs** can be set as low as 500 ms, down from 1000 ms: a connection that its app closes before the timeout runs out is not counted. b4 1.93.0 to 1.95.0 do not start with a value under 1000 ms.
