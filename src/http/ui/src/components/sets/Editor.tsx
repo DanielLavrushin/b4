@@ -419,6 +419,7 @@ export const SetEditorPage = ({
               queueMode={config.queue.mode}
               skipSetup={config.system.tables.skip_setup}
               queueMark={config.queue.mark}
+              escalationTarget={escalationTarget}
               onChange={handleChange}
             />
           </Stack>

@@ -5,6 +5,7 @@ import {
   collectedTakes,
   domainOnlyRoutesNothing,
   setAddsBans,
+  targetlessBackupRoutes,
 } from "./setNotices";
 import type { WSSizeReuseEnv } from "./wssizeReuse";
 
@@ -259,4 +260,40 @@ void test("a disabled set, or one that does not use collected IPs, takes nothing
     ),
     null,
   );
+});
+
+const routedBackup = (change: (set: B4SetConfig) => void = () => {}) =>
+  shaped((s) => {
+    s.targets.sni_domains = [];
+    s.udp = { dport_filter: "" } as B4SetConfig["udp"];
+    s.routing.enabled = true;
+    change(s);
+  });
+
+void test("a targetless backup routed through an interface or a proxy routes what is escalated to it", () => {
+  for (const mode of ["interface", "proxy", ""]) {
+    assert.equal(
+      targetlessBackupRoutes(
+        routedBackup((s) => (s.routing.mode = mode as B4SetConfig["routing"]["mode"])),
+        true,
+      ),
+      true,
+      mode,
+    );
+  }
+});
+
+void test("a targetless backup routes nothing without a link, routing or a routed mode, or with a port filter or domain-only", () => {
+  const cases: [string, boolean, (s: B4SetConfig) => void][] = [
+    ["no set escalates to it", false, () => {}],
+    ["routing is off", true, (s) => (s.routing.enabled = false)],
+    ["block", true, (s) => (s.routing.mode = "block")],
+    ["telegram", true, (s) => (s.routing.mode = "mtproto-ws")],
+    ["domain-only", true, (s) => (s.targets.domain_only = true)],
+    ["TCP port filter", true, (s) => (s.tcp.dport_filter = "443")],
+    ["UDP port filter", true, (s) => (s.udp.dport_filter = "50000-50100")],
+  ];
+  for (const [name, linked, change] of cases) {
+    assert.equal(targetlessBackupRoutes(routedBackup(change), linked), false, name);
+  }
 });

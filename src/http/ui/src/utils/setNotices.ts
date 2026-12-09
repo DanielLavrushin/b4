@@ -48,3 +48,18 @@ export const domainOnlyRoutesNothing = (set: B4SetConfig): boolean =>
   !!set.routing?.enabled &&
   set.routing.mode !== "block" &&
   (listed(set.targets.sni_domains) || listed(set.targets.geosite_categories));
+
+export const targetlessBackupRoutes = (
+  set: B4SetConfig,
+  escalationTarget: boolean,
+): boolean => {
+  const mode = set.routing?.mode || "interface";
+  return (
+    escalationTarget &&
+    !!set.routing?.enabled &&
+    (mode === "proxy" || mode === "interface") &&
+    !set.targets.domain_only &&
+    !set.tcp.dport_filter &&
+    !set.udp.dport_filter
+  );
+};

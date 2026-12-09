@@ -2,6 +2,7 @@ package tables
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -239,28 +240,51 @@ func TestATargetlessInterfaceBackupTakesEscalatedAddressesOnlyWhileLinked(t *tes
 	if !hasBinary("ip") {
 		t.Skip("RoutingHandleDNS gives up before it touches a set when the ip binary is missing")
 	}
-	for name, link := range map[string]func(from *config.SetConfig, backup string){
-		"linked":            func(from *config.SetConfig, backup string) { from.Escalate.To = backup },
-		"unlinked":          func(from *config.SetConfig, backup string) {},
-		"the source is off": func(from *config.SetConfig, backup string) { from.Escalate.To, from.Enabled = backup, false },
+	linked := func(from *config.SetConfig, backup string) { from.Escalate.To = backup }
+	asIs := func(backup *config.SetConfig) {}
+	for name, tc := range map[string]struct {
+		link   func(from *config.SetConfig, backup string)
+		backup func(backup *config.SetConfig)
+		want   bool
+	}{
+		"linked":                        {linked, asIs, true},
+		"unlinked":                      {func(from *config.SetConfig, backup string) {}, asIs, false},
+		"the source is off":             {func(from *config.SetConfig, backup string) { from.Escalate.To, from.Enabled = backup, false }, asIs, false},
+		"linked with a TCP port filter": {linked, func(backup *config.SetConfig) { backup.TCP.DPortFilter = "443" }, true},
+		"linked with a UDP port filter": {linked, func(backup *config.SetConfig) { backup.UDP.DPortFilter = "50000-50100" }, true},
+		"a linked proxy with a port filter": {linked, func(backup *config.SetConfig) {
+			backup.TCP.DPortFilter = "443"
+			backup.Routing.Mode = config.RoutingModeProxy
+			backup.Routing.Upstream.Host, backup.Routing.Upstream.Port = "127.0.0.1", 1080
+		}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			familyResetGlobals(t)
 			backup := familyTestSet()
 			backup.Targets.IpsToMatch = nil
+			tc.backup(backup)
 			from := config.NewSetConfig()
 			from.Id, from.Enabled = "nodest-source", true
-			link(&from, backup.Id)
+			tc.link(&from, backup.Id)
 			cfg := queueMarkTestConfig(0x8000)
 			cfg.Sets = []*config.SetConfig{&from, backup}
 			cfg.MarkEscalationTargets()
-			routeEngine = &mockRouteBackend{}
+			started := false
+			routeEngine = &mockRouteBackend{ensureBaseFn: func() error {
+				started = true
+				if backup.Routing.Mode == config.RoutingModeProxy {
+					return errors.New("a proxy rule runs iptables itself, so the test ends the install here")
+				}
+				return nil
+			}}
 
 			RoutingHandleDNS(cfg, backup, []net.IP{net.ParseIP("198.51.100.9")})
 
-			want := name == "linked"
-			if _, installed := routeRuleCache[backup.Id]; installed != want {
-				t.Errorf("an escalated address installed the targetless backup: %v, want %v", installed, want)
+			if started != tc.want {
+				t.Errorf("an escalated address started installing the targetless backup: %v, want %v", started, tc.want)
+			}
+			if _, installed := routeRuleCache[backup.Id]; installed != (tc.want && backup.Routing.Mode != config.RoutingModeProxy) {
+				t.Errorf("an escalated address installed the targetless backup: %v", installed)
 			}
 		})
 	}

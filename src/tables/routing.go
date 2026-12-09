@@ -294,8 +294,8 @@ func routeHandleDNS(cfg *config.Config, set *config.SetConfig, ips []net.IP, sta
 		routeAsyncStampExcept(set, ips, failed)
 		return
 	}
-	if !config.RoutingIsBlock(cur.mode) && !set.DeclaresDestinationTargets() && !routeSetHasDestination(cfg, set) {
-		log.Tracef("Routing: set '%s' has no target and no set escalates to it, so %d address(es) are not routed through it", set.Name, len(ips))
+	if !config.RoutingIsBlock(cur.mode) && !set.DeclaresDestinationTargets() && !routeSetHasDestination(cfg, set) && !(set.EscalatedTo && mode == config.RoutingModeInterface) {
+		log.Tracef("Routing: set '%s' has no target and routes nothing, so %d address(es) are not routed through it", set.Name, len(ips))
 		return
 	}
 	if routeInstallFailedRecently(set.Id) {

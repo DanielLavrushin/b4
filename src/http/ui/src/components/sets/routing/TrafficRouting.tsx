@@ -15,7 +15,11 @@ import {
 import { B4SetConfig, RouterTraffic, RoutingMode } from "@models/config";
 import { createDefaultSet } from "@models/defaults";
 import { colors } from "@design";
-import { DscpEnvironment, declaresIpTargets } from "@utils";
+import {
+  DscpEnvironment,
+  declaresIpTargets,
+  targetlessBackupRoutes,
+} from "@utils";
 import { Trans, useTranslation } from "react-i18next";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import * as ipaddr from "ipaddr.js";
@@ -118,13 +122,7 @@ export const TrafficRouting = ({
     !hasDestination &&
     !blocksByProtocol &&
     !portRouting.wanted &&
-    !(
-      escalationTarget &&
-      (isProxy || isInterface) &&
-      !domainOnly &&
-      !config.tcp.dport_filter &&
-      !config.udp.dport_filter
-    );
+    !targetlessBackupRoutes(config, escalationTarget);
 
   const selectedIfaceAvailable = availableIfaces.includes(
     routing.egress_interface,
