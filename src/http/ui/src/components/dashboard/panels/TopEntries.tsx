@@ -45,6 +45,22 @@ const addSx = {
   },
 } as const;
 
+interface AddButtonProps {
+  tip: string;
+  label: string;
+  onClick: () => void;
+}
+
+export function AddButton({ tip, label, onClick }: AddButtonProps) {
+  return (
+    <Tooltip title={tip}>
+      <IconButton aria-label={label} onClick={onClick} sx={addSx}>
+        <AddIcon />
+      </IconButton>
+    </Tooltip>
+  );
+}
+
 const knownSets = (entry: TopEntry, names: ReadonlyMap<string, string>): string[] =>
   entry.sets.filter((id) => names.has(id));
 
@@ -109,13 +125,7 @@ const TopEntryRow = memo(function TopEntryRow({
       />
     );
   } else {
-    membership = (
-      <Tooltip title={addTip}>
-        <IconButton aria-label={addLabel} onClick={() => onAdd(entry.key)} sx={addSx}>
-          <AddIcon />
-        </IconButton>
-      </Tooltip>
-    );
+    membership = <AddButton tip={addTip} label={addLabel} onClick={() => onAdd(entry.key)} />;
   }
   return (
     <Box component="li" sx={{ ...rowSx, display: "flex", alignItems: "center", gap: "12px" }}>
