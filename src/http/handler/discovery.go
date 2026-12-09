@@ -916,7 +916,7 @@ func (api *API) handleFindSimilarSets(w http.ResponseWriter, r *http.Request) {
 
 	cfg := api.getCfg()
 	for _, set := range cfg.Sets {
-		if !set.Enabled || !setsHaveSimilarConfig(set, &incoming) {
+		if !set.Enabled || !setsHaveSimilarConfig(set, &incoming) || !takesHTTPS(set) {
 			continue
 		}
 		if change, err := discovery.DSCPPathChanged(cfg, set, &incoming, path, discoveryDSCPStamp); err == nil && change != nil {
@@ -964,6 +964,11 @@ func setCoversDomain(set *config.SetConfig, domain string) bool {
 		}
 	}
 	return false
+}
+
+func takesHTTPS(set *config.SetConfig) bool {
+	ranges := config.ParsePortRanges(set.TCP.DPortFilter)
+	return len(ranges) == 0 || slices.ContainsFunc(ranges, func(r config.PortRange) bool { return r.Min <= 443 && r.Max >= 443 })
 }
 
 func setsHaveSimilarConfig(a, b *config.SetConfig) bool {

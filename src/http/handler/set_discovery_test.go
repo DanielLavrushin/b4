@@ -1090,3 +1090,36 @@ func TestRunPinsAreNormalized(t *testing.T) {
 		t.Errorf("an internationalized name is refused with a pointer to its xn-- form, got %v", err)
 	}
 }
+
+func TestASetThatNeverSeesPort443IsNotOfferedAsSimilar(t *testing.T) {
+	for _, tc := range []struct {
+		ports  string
+		listed bool
+	}{
+		{"", true},
+		{"443,8443", true},
+		{"80,400-500", true},
+		{"80", false},
+		{"8080,8443", false},
+	} {
+		t.Run(tc.ports, func(t *testing.T) {
+			stubDiscoveryDSCPStamp(t, stampsGlobal(7))
+			_, mux := replaceFixture(t, func(s *config.SetConfig) { s.TCP.DPortFilter = tc.ports })
+			found := config.NewSetConfig()
+			found.Faking.Strategy = "timestamp"
+			body := DiscoveredSetRequest{Set: mustJSON(t, found), DSCPPath: &config.DSCPPath{IPv4: dscpValue(7), IPv6: dscpValue(7)}}
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/discovery/similar", strings.NewReader(string(mustJSON(t, body)))))
+			var similar []struct {
+				Id string `json:"id"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &similar); err != nil {
+				t.Fatalf("decode %q: %v", rec.Body.String(), err)
+			}
+			listed := len(similar) == 1 && similar[0].Id == "set-a"
+			if listed != tc.listed {
+				t.Errorf("tcp ports %q: listed %v, want %v (%s)", tc.ports, listed, tc.listed, rec.Body.String())
+			}
+		})
+	}
+}
