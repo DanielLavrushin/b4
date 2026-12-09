@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
-import { Box, Button, Stack, Tooltip } from "@mui/material";
+import { Box, Button, Stack } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { colors, fonts } from "@design";
 import { ClearIcon } from "@b4.icons";
@@ -16,7 +16,8 @@ import { PanelCard } from "./PanelCard";
 import { ShowMore, visibleRows } from "./ShowMore";
 import { Tag } from "./Tag";
 import { TimeLeft } from "./TimeLeft";
-import { AddButton, useDialogConfig } from "./TopEntries";
+import { AddButton, RemoveButton } from "./RowButtons";
+import { useDialogConfig } from "./TopEntries";
 import { emptySx, listSx, rowSx } from "./styles";
 
 interface ClearResult { success: boolean; cleared: number }
@@ -99,13 +100,8 @@ function CollectedPanelView() {
                         <TimeLeft until={entry.until} strings="dashboard.collected" />
                       </Box>
                     </Box>
-                    <Tooltip title={t("dashboard.collected.removeHint")} describeChild>
-                      <span><Button size="small" disabled={busy} onClick={() => void remove(entry.ip)}
-                        aria-label={t("dashboard.collected.removeLabel", { address: entry.ip })}
-                        sx={{ flexShrink: 0, minWidth: 0, py: "2px", px: "8px", fontSize: 12 }}>
-                        {t("dashboard.collected.remove")}
-                      </Button></span>
-                    </Tooltip>
+                    <RemoveButton tip={t("dashboard.collected.removeHint")} label={t("dashboard.collected.removeLabel", { address: entry.ip })}
+                      disabled={busy} onClick={() => void remove(entry.ip)} />
                   </Box>
                 );
               })}

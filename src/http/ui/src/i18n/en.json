@@ -1618,7 +1618,6 @@
       "empty": "No collected IPs.",
       "set": "Detected by {{set}}",
       "clear": "Clear pool",
-      "remove": "Remove",
       "removeLabel": "Remove {{address}} from the collected pool",
       "removeHint": "Removes this address from the collected pool now. Two new silent connections in a row can add it again.",
       "removed": "{{address}} removed from the collected pool.",
