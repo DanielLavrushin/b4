@@ -1,6 +1,18 @@
 import { colors } from "@design/tokens";
+import { address } from "./api";
 import { runKey } from "./discovery";
-import { failingSites, failureClass, newTab, nextDeadline, record, settle, start, TabState, WATCHED_TYPES } from "./hosts";
+import {
+  failingSites,
+  failureClass,
+  hostOf,
+  newTab,
+  nextDeadline,
+  record,
+  settle,
+  start,
+  TabState,
+  WATCHED_TYPES,
+} from "./hosts";
 
 const KEY = "tab:";
 const PRE = "pre:";
@@ -12,9 +24,11 @@ const staged = new Set<number>();
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
 let restored: Promise<void> | undefined;
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
+let b4Host = "";
 
 function ready(): Promise<void> {
-  restored ??= chrome.storage.session.get<Record<string, unknown>>(null).then((all) => {
+  restored ??= Promise.all([chrome.storage.session.get<Record<string, unknown>>(null), address()]).then(([all, b4]) => {
+    b4Host = hostOf(b4);
     for (const [key, value] of Object.entries(all)) {
       const id = Number(key.slice(KEY.length));
       if (key.startsWith(KEY) && !tabs.has(id)) tabs.set(id, value as TabState);
@@ -53,7 +67,7 @@ function stage(tabId: number) {
 }
 
 function showBadge(tabId: number, now = Date.now()) {
-  const n = failingSites(tabs.get(tabId), now).length;
+  const n = failingSites(tabs.get(tabId), now, b4Host).length;
   void chrome.action.setBadgeText({ tabId, text: n ? String(n) : "" });
 }
 
@@ -193,6 +207,15 @@ chrome.tabs.onRemoved.addListener((tabId) => {
     dirty.delete(tabId);
     staged.delete(tabId);
     void chrome.storage.session.remove([KEY + tabId, PRE + tabId, runKey(tabId)]);
+  });
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !changes.b4) return;
+  const b4: unknown = changes.b4.newValue;
+  void ready().then(() => {
+    b4Host = hostOf(typeof b4 === "string" ? b4 : "");
+    for (const tabId of tabs.keys()) showBadge(tabId);
   });
 });
 

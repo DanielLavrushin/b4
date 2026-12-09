@@ -12,6 +12,10 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 
 - In a failing site's row, **IP and AS** and **Discovery** are text buttons at the right, and a long list of hosts is cut to one line with the count of the rest.
 
+### Fixed
+
+- b4's own web interface and other local addresses, such as `192.168.1.1` or `localhost`, were listed as failing sites when one of their requests failed.
+
 ## [1.1.0] - 2026-12-07
 
 ### Added

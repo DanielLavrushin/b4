@@ -109,6 +109,13 @@ export function isIP(host: string): boolean {
   return host.startsWith("[") || /^[\d.]+$/.test(host);
 }
 
+const LOCAL_HOST =
+  /^(localhost|.+\.localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2}|169\.254(\.\d+){2}|\[::1\]|\[f[cd][0-9a-f]{2}:.*\]|\[fe[89ab][0-9a-f]:.*\])$/;
+
+export function isLocal(host: string): boolean {
+  return LOCAL_HOST.test(host);
+}
+
 export function newTab(page: string, started = 0): TabState {
   return { page, started, hosts: {} };
 }
@@ -184,9 +191,10 @@ export function siteOf(host: string): string {
   return getDomain(host, { allowPrivateDomains: true }) ?? host;
 }
 
-export function sites(tab: TabState | undefined, now = Date.now()): SiteGroup[] {
+export function sites(tab: TabState | undefined, now = Date.now(), b4Host = ""): SiteGroup[] {
   const groups = new Map<string, SiteGroup>();
   for (const [host, h] of Object.entries(tab?.hosts ?? {})) {
+    if (host === b4Host || isLocal(host)) continue;
     const site = siteOf(host);
     let g = groups.get(site);
     if (!g) groups.set(site, (g = { site, hosts: [], fail: 0, ok: 0, waiting: false, errors: [] }));
@@ -200,8 +208,8 @@ export function sites(tab: TabState | undefined, now = Date.now()): SiteGroup[] 
   return [...groups.values()];
 }
 
-export function failingSites(tab: TabState | undefined, now = Date.now()): SiteGroup[] {
-  return sites(tab, now)
+export function failingSites(tab: TabState | undefined, now = Date.now(), b4Host = ""): SiteGroup[] {
+  return sites(tab, now, b4Host)
     .filter((g) => g.fail > 0 || g.waiting)
     .map((g) => ({ ...g, hosts: g.hosts.sort() }))
     .sort((a, b) => b.fail - a.fail || a.site.localeCompare(b.site));

@@ -1,5 +1,5 @@
 import { access, Access, address, B4Set, call } from "@/api";
-import { chunks, failingSites, SetDomainMatch, SiteGroup, TabState } from "@/hosts";
+import { chunks, failingSites, hostOf, SetDomainMatch, SiteGroup, TabState } from "@/hosts";
 import { describeError } from "@/i18n";
 
 export interface PopupData {
@@ -40,11 +40,12 @@ async function lookup(hosts: string[]): Promise<SetDomainMatch[]> {
 export async function loadPopup(tabId: number): Promise<PopupData> {
   const tab = await readTab(tabId);
   const asOf = Date.now();
+  const b4 = await address();
   const data: PopupData = {
-    address: await address(),
+    address: b4,
     tab,
     asOf,
-    sites: failingSites(tab, asOf),
+    sites: failingSites(tab, asOf, hostOf(b4)),
     matches: null,
     queried: new Set(),
     sets: [],
@@ -66,7 +67,7 @@ export async function loadPopup(tabId: number): Promise<PopupData> {
 
 export async function withTab(data: PopupData, tab: TabState | undefined): Promise<PopupData> {
   const asOf = Date.now();
-  const next = { ...data, tab, asOf, sites: failingSites(tab, asOf) };
+  const next = { ...data, tab, asOf, sites: failingSites(tab, asOf, hostOf(data.address)) };
   const fresh = next.sites.flatMap((s) => s.hosts).filter((h) => !data.queried.has(h));
   if (!data.matches || !fresh.length) return next;
   try {

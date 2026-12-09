@@ -108,6 +108,27 @@ void test("failingSites groups hosts by site with site-wide counts, most failure
   assert.deepEqual(failingSites(undefined), []);
 });
 
+void test("failingSites leaves out b4's own host and local addresses", () => {
+  const tab = newTab("http://router.example:7000/discovery");
+  const local = ["192.168.1.1", "10.0.0.5", "172.20.1.1", "127.0.0.1", "169.254.1.1", "localhost", "app.localhost"];
+  for (const host of [...local, "[::1]", "[fe80::1]", "[fd00::1]", "router.example"]) {
+    record(tab, `http://${host}:7000/api/x`, "net::ERR_TIMED_OUT", 1);
+  }
+  for (const host of ["172.32.0.1", "11.0.0.1", "[2001:db8::1]", "cdn.router.example", "blocked.test"]) {
+    record(tab, `https://${host}/x`, "net::ERR_CONNECTION_RESET", 1);
+  }
+  assert.deepEqual(
+    failingSites(tab, 2, "router.example")
+      .flatMap((g) => g.hosts)
+      .sort(),
+    ["11.0.0.1", "172.32.0.1", "[2001:db8::1]", "blocked.test", "cdn.router.example"],
+  );
+  assert.deepEqual(
+    failingSites(tab, 2).map((g) => g.hosts).find((hosts) => hosts.includes("router.example")),
+    ["cdn.router.example", "router.example"],
+  );
+});
+
 void test("siteVerdict reports the first host no set handles, and every named site can be ticked", () => {
   const group = {
     site: "googlevideo.com",
