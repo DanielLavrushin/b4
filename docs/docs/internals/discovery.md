@@ -12,7 +12,7 @@ A [Discovery](../discovery.md) run applies b4's built-in strategy presets one af
 | --- | --- |
 | **DNS** | Each site is resolved and the answers are checked, unless **Check DNS for tampering** is off. Alternative addresses are searched here too. A pinned name skips this phase. |
 | **Without bypass** | Each site is fetched with no strategy. A site that loads through an honest answer needs no bypass and leaves the search, though it is still fetched through every preset for comparison. A site that loads only with a corrected DNS answer, an alternative address or without ECH is reported as found, with a set that changes no packets. A link answered with HTTP 400 leaves the search too. |
-| **Strategies** | The strategies of existing sets and the remembered winners, then community sets, each group when its option is on, then the 18 built-in opening presets are applied one at a time, and every site is fetched through each. A strategy that several sets share is tested once, and a remembered winner with the same strategy as a set is not tested again. |
+| **Strategies** | The strategies of existing sets and the remembered winners, then community sets, each group when its option is on, then the 18 built-in opening presets are applied one at a time, and every site is fetched through each. A strategy that several sets share is tested once, and a remembered winner that uses the same technique and fake as a set is not tested again. |
 | **Tuning** | For every technique family that produced a working preset, its parameters are varied on the site that responded best, and the result is checked against all sites. |
 | **Combining** | When two or more families worked, presets that combine them are tried. |
 | **Confirming** | The winner of every site is rebuilt exactly as it would be saved as a set and fetched three more times. A winner that fails any of those fetches gives way to the next candidate. A DNS answer the DNS phase left undecided is checked last, see [The DNS check](#the-dns-check). |
@@ -31,7 +31,7 @@ Each speed in the results comes from one fetch of at most 100 KB, timed from the
 A card groups the sites that one strategy loaded. The strategy that loaded the most sites gets one card for all of them, and the remaining sites are grouped the same way. Among strategies that loaded as many sites, the first in this order wins:
 
 1. a result that changes no packets: a DNS fix, an alternative address or removed ECH keys;
-2. in a run for sites, the strategy of an existing set, so the sites can be added to that set; of several, the first by set name;
+2. in a run for sites, the strategy of an existing set; of several, the first by set name;
 3. a remembered winner, first the ones without a failed run, among them the one that has worked most often in earlier runs, then community sets, the set's own strategy and, in a run for a set, the strategies of other sets;
 4. the opening presets, in their built-in order;
 5. tuned presets, then combined ones.

@@ -124,7 +124,7 @@ The hosts are tested with the card's strategy only, and **Use instead** opens th
 
 - **Create a new set**, then **Create set**: see [Creating a set](#creating-a-set).
 - **Write the strategy into an existing set**, then **Replace strategy**: see below. This is the default when the run was for a set or a set lists the site exactly.
-- **Add to &lt;set&gt;, which already uses the same strategy**, then **Add to set**: adds the sites to that set. When the card offers the strategy of an existing set, shown as **Strategy of set &lt;set&gt;**, that set is picked. When the set's strategy changed after the dialog opened, nothing is added.
+- **Add to &lt;set&gt;, which already uses the same strategy**, then **Add to set**: adds the sites to that set. When the card offers the strategy of an existing set, shown as **Strategy of set &lt;set&gt;**, and the list has that set, it is picked. When the set's strategy changed after the dialog opened, nothing is added.
 
 **Copy JSON** copies the set without creating it, in the **Import/Export** format.
 
