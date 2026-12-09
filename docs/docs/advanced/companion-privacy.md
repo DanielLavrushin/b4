@@ -31,6 +31,7 @@ Every request goes to the b4 address on the options page, and nowhere else:
 | --- | --- |
 | The extension's window opens | The host names that failed or got no answer on the open page, and the host name of the page itself, to show which b4 sets cover them. For a site no set covers, one of its host names, to search b4's copy of the community catalogue. Requests for the list of sets, the b4 version, the sign-in state and a running **Discovery**. |
 | A site is added or moved to a set | The site's domain names and the chosen set. |
+| **Turn on** on a turned-off set | The id of the set. |
 | **Apply** on a community set | The id of the community set. |
 | **Discovery** runs for a site | The site's host names as `https://<host>/` addresses, and the chosen set. Full page addresses are never sent. |
 | **IP and AS** opens under a site | The site's host names, to get the addresses from the DNS answers b4 kept for them. A request for b4's connection log, open while the section is open. Each address, to get its network (AS) and address range, and its city, country and host name when b4 has an **IPinfo** token. |

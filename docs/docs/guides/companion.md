@@ -49,6 +49,10 @@ The extension adds the site's domain, such as `example.net`, which covers its su
 
 A site that a set already handles can be ticked too. The field then reads **Move to** and the button **Move**, and the site's domain goes from the set that listed it to the chosen one. When another set still handles the site, for example through a geosite category, the result names that set. [Set order](../sets/index.md#set-order) describes which of several matching sets handles a site.
 
+## Turning on a set
+
+A site can be listed in a set that is turned off. The line under it then reads **Listed in set "News", which is turned off**. **Turn on** on that line turns the set on in b4, for all of its sites. A set that blocks its sites has no **Turn on**.
+
 ## Applying a community set
 
 When no set covers a site, the extension looks for it in b4's copy of the community catalogue. This needs the [Community Hub](../community/index.md#switching-it-on) on in b4. A match adds a line under the site, such as **Community set "Example CDN" covers it**.
@@ -79,7 +83,7 @@ Ticking the site moves it to another set instead, see [Adding a site to a set](#
 
 ## Checking the result
 
-After **Add**, **Move**, **Apply**, **Create set** or **Apply to**, **Reload and check** reloads the tab. For each site it shows the failed requests before and after the reload and the requests that loaded, such as `6 → 0 failed, 40 loaded`. The line under the site then names the set that handles it.
+After **Add**, **Move**, **Turn on**, **Apply**, **Create set** or **Apply to**, **Reload and check** reloads the tab. For each site it shows the failed requests before and after the reload and the requests that loaded, such as `6 → 0 failed, 40 loaded`. The line under the site then names the set that handles it.
 
 ## When it does not work
 
