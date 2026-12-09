@@ -260,10 +260,7 @@ func (m *Manager) running() []*Listener {
 }
 
 func wantsListener(cfg *config.Config, set *config.SetConfig) bool {
-	if set == nil || !set.Enabled || !config.RoutingUsesTProxy(set.Routing.Mode) {
-		return false
-	}
-	return set.RoutingDivertsPackets() || set.RoutesUDPByPort() || (set.Routing.Enabled && cfg.IsTelegramUpstreamSet(set)) || cfg.IsAIUpstreamSet(set)
+	return cfg.WantsProxyListener(set)
 }
 
 func (m *Manager) newListener(cfg *config.Config, set *config.SetConfig, bypassMark uint32) *Listener {

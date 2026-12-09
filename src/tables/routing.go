@@ -294,7 +294,12 @@ func routeHandleDNS(cfg *config.Config, set *config.SetConfig, ips []net.IP, sta
 		routeAsyncStampExcept(set, ips, failed)
 		return
 	}
-	if !config.RoutingIsBlock(cur.mode) && !set.DeclaresDestinationTargets() && !routeSetHasDestination(cfg, set) && !(set.EscalatedTo && mode == config.RoutingModeInterface) {
+	if mode == config.RoutingModeProxy {
+		if !cfg.WantsProxyListener(set) {
+			log.Tracef("Routing: no proxy listener serves set '%s', so %d address(es) are not routed through it", set.Name, len(ips))
+			return
+		}
+	} else if !config.RoutingIsBlock(cur.mode) && !set.DeclaresDestinationTargets() && !routeSetHasDestination(cfg, set) && !(set.EscalatedTo && mode == config.RoutingModeInterface) {
 		log.Tracef("Routing: set '%s' has no target and routes nothing, so %d address(es) are not routed through it", set.Name, len(ips))
 		return
 	}

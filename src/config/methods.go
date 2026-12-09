@@ -369,6 +369,13 @@ func (c *Config) IsAIUpstreamSet(set *SetConfig) bool {
 	return chosen != nil && set != nil && chosen.Id == set.Id
 }
 
+func (c *Config) WantsProxyListener(set *SetConfig) bool {
+	if set == nil || !set.Enabled || !RoutingUsesTProxy(set.Routing.Mode) {
+		return false
+	}
+	return set.RoutingDivertsPackets() || set.RoutesUDPByPort() || (set.Routing.Enabled && c.IsTelegramUpstreamSet(set)) || c.IsAIUpstreamSet(set)
+}
+
 func (set *SetConfig) RoutingIncomplete() bool {
 	if set == nil || !set.Routing.Enabled {
 		return false
