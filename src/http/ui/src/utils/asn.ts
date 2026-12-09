@@ -18,16 +18,33 @@ export function asnLabel(id: string, name?: string): string {
   return startsWithTag ? holder : `${tag} ${holder}`;
 }
 
-export function cidrCovers(cidr: string, ip: string): boolean {
+export type CidrRange = [ipaddr.IPv4 | ipaddr.IPv6, number];
+
+export function parseCidr(cidr: string): CidrRange | null {
   try {
-    const addr = ipaddr.process(stripPort(ip));
-    const range: [ipaddr.IPv4 | ipaddr.IPv6, number] = cidr.includes("/")
-      ? ipaddr.parseCIDR(cidr)
-      : [ipaddr.process(cidr), addr.kind() === "ipv4" ? 32 : 128];
-    return addr.kind() === range[0].kind() && addr.match(range);
+    if (cidr.includes("/")) return ipaddr.parseCIDR(cidr);
+    const addr = ipaddr.process(cidr);
+    return [addr, addr.kind() === "ipv4" ? 32 : 128];
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function parseAddress(ip: string): ipaddr.IPv4 | ipaddr.IPv6 | null {
+  try {
+    return ipaddr.process(stripPort(ip));
+  } catch {
+    return null;
+  }
+}
+
+export const rangeCovers = (range: CidrRange, addr: ipaddr.IPv4 | ipaddr.IPv6): boolean =>
+  addr.kind() === range[0].kind() && addr.match(range);
+
+export function cidrCovers(cidr: string, ip: string): boolean {
+  const range = parseCidr(cidr);
+  const addr = parseAddress(ip);
+  return !!range && !!addr && rangeCovers(range, addr);
 }
 
 const LOOKUP_CACHE_SIZE = 10000;

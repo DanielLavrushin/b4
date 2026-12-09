@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useId, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { Box, Button, Stack, Tooltip } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { colors, fonts } from "@design";
@@ -9,7 +9,7 @@ import { apiPost } from "@api/apiClient";
 import { AddIpDialog } from "@components/connections/AddIpDialog";
 import { useSnackbar } from "@context/SnackbarProvider";
 import { useIpActions } from "@hooks/useIpActions";
-import { asnStorage, describeApiError, setsHoldingAddress } from "@utils";
+import { addressHolders, asnStorage, describeApiError } from "@utils";
 import type { CollectedEntry } from "@models/metrics";
 import { useMetricsFrame } from "@/stores/useMetrics";
 import { PanelCard } from "./PanelCard";
@@ -46,6 +46,7 @@ function CollectedPanelView() {
   const asnLabels = useSyncExternalStore(asnStorage.subscribe, asnStorage.getLabels);
   const { dialog, openDialog, closeDialog, addTarget } = useIpActions();
   const config = useDialogConfig(rows.length > 0 || dialog.open);
+  const holders = useMemo(() => addressHolders(config.sets), [config.sets]);
   useEffect(() => {
     void asnStorage.init();
   }, []);
@@ -82,7 +83,7 @@ function CollectedPanelView() {
           <>
             <Box component="ul" id={listId} sx={listSx}>
               {visibleRows(rows, expanded).map((entry) => {
-                const holding = setsHoldingAddress(config.sets, entry.ip, asnLabels.find(entry.ip)?.id);
+                const holding = holders(entry.ip, asnLabels.find(entry.ip)?.id);
                 return (
                   <Box key={entry.ip} component="li" sx={{ ...rowSx, display: "flex", alignItems: "center", gap: "12px" }}>
                     <Box sx={{ flex: "1 1 auto", minWidth: 0 }}>

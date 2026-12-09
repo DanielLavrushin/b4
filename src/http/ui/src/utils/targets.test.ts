@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { TargetsConfig } from "../models/config";
-import { declaresIpTargets, mssClampIpScope, setsHoldingAddress } from "./targets";
+import { addressHolders, declaresIpTargets, mssClampIpScope } from "./targets";
 
 const targets = (over: Partial<TargetsConfig> = {}): TargetsConfig => ({
   sni_domains: [],
@@ -48,20 +48,33 @@ void test("missing target lists count as empty", () => {
   assert.equal(mssClampIpScope({ use_collected_ips: true }), true);
 });
 
-void test("setsHoldingAddress finds the sets whose own addresses or ASNs cover an address", () => {
+void test("addressHolders finds the enabled sets whose own addresses or ASNs cover an address", () => {
   const sets = [
-    { id: "exact", targets: targets({ ip: ["203.0.113.7"] }) },
-    { id: "subnet", targets: targets({ ip: ["203.0.113.0/24"] }) },
-    { id: "other", targets: targets({ ip: ["198.51.100.0/24", "2001:db8::/32"] }) },
-    { id: "asn", targets: targets({ asns: ["AS13335"] }) },
-    { id: "collected", targets: targets({ use_collected_ips: true }) },
-    { id: "geoip", targets: targets({ geoip_categories: ["ru"] }) },
+    { id: "exact", enabled: true, targets: targets({ ip: ["203.0.113.7"] }) },
+    { id: "subnet", enabled: true, targets: targets({ ip: ["203.0.113.0/24", "not an address"] }) },
+    { id: "other", enabled: true, targets: targets({ ip: ["198.51.100.0/24", "2001:db8::/32"] }) },
+    { id: "asn", enabled: true, targets: targets({ asns: ["AS13335"] }) },
+    { id: "collected", enabled: true, targets: targets({ use_collected_ips: true }) },
+    { id: "geoip", enabled: true, targets: targets({ geoip_categories: ["ru"] }) },
+    { id: "disabled", enabled: false, targets: targets({ ip: ["203.0.113.0/24"], asns: ["13335"] }) },
   ];
-  const ids = (ip: string, asn?: string) => setsHoldingAddress(sets, ip, asn).map((s) => s.id);
+  const holders = addressHolders(sets);
+  const ids = (ip: string, asn?: string) => holders(ip, asn).map((s) => s.id);
   assert.deepEqual(ids("203.0.113.7"), ["exact", "subnet"]);
   assert.deepEqual(ids("203.0.113.8"), ["subnet"]);
   assert.deepEqual(ids("2001:db8::1"), ["other"]);
   assert.deepEqual(ids("192.0.2.1", "13335"), ["asn"]);
   assert.deepEqual(ids("192.0.2.1"), []);
-  assert.deepEqual(setsHoldingAddress([{ targets: {} }], "203.0.113.7"), []);
+  assert.deepEqual(addressHolders([{ enabled: true, targets: {} }])("203.0.113.7"), []);
+});
+
+void test("addressHolders answers a full collected pool against thousands of set entries in well under a second", () => {
+  const sets = Array.from({ length: 10 }, (_, s) => ({
+    enabled: true,
+    targets: targets({ ip: Array.from({ length: 200 }, (_, i) => `10.${s}.${i}.0/24`) }),
+  }));
+  const started = performance.now();
+  const holders = addressHolders(sets);
+  for (let i = 0; i < 1024; i++) holders(`203.0.${i >> 8}.${i & 255}`);
+  assert.ok(performance.now() - started < 1000, `took ${Math.round(performance.now() - started)} ms`);
 });

@@ -70,6 +70,7 @@ export function useDialogConfig(enabled: boolean) {
     queryKey: DIALOG_CONFIG_KEY,
     queryFn: () => apiGet<B4Config>("/api/config"),
     enabled,
+    staleTime: 0,
   });
   return {
     sets: query.data?.sets ?? NO_SETS,
