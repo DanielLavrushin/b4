@@ -180,7 +180,7 @@ While an address is banned:
 
 A ban lasts 24 hours by default. An address banned again within 30 days after its previous ban ended is banned for 7 days. b4 tests a banned address again at every **Retest interval (seconds)**: with the other site names, and with the name of the site the ban was made for, sent through the set that handles that site. Three successful tests in a row lift the ban early. Bans stay across restarts and set changes.
 
-The [Banned addresses](../../dashboard.md#banned-addresses) panel on the dashboard lists the bans, and **Unban** lifts one at once. The switch and the ban lengths are on the **IP Block Detection** card under [Settings > Core](../../settings/core.md#ip-block-detection).
+The [Banned addresses](../../dashboard.md#banned-addresses) panel on the dashboard lists the bans, and the trash button of a row lifts its ban at once. The switch and the ban lengths are on the **IP Block Detection** card under [Settings > Core](../../settings/core.md#ip-block-detection).
 
 When the set's [Escalation](../escalation.md) trigger fires first, the host moves to the backup set, and this set does not check or ban its address. A backup set with IP block detection and **Cache Blocked IPs** on can still ban it.
 
