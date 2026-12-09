@@ -116,6 +116,12 @@
   "verdict_disabled": {
     "message": "Указан в сете «$1», но он выключен"
   },
+  "turnOn": {
+    "message": "Включить"
+  },
+  "turnedOn": {
+    "message": "Сет $1 включён."
+  },
   "verdict_none": {
     "message": "Ни один сет его не покрывает"
   },
@@ -256,5 +262,38 @@
   },
   "noSet": {
     "message": "Запуск не сохранил сет для этой стратегии."
+  },
+  "thisSite": {
+    "message": "Этот сайт"
+  },
+  "hide": {
+    "message": "Скрыть"
+  },
+  "hiddenHere": {
+    "message": "Скрыто: $1"
+  },
+  "hiddenTitle": {
+    "message": "Скрытые сайты"
+  },
+  "blockedBy": {
+    "message": "Заблокировано сетом «$1»: $2"
+  },
+  "hubOffer": {
+    "message": "Его покрывает сет сообщества «$1»"
+  },
+  "apply": {
+    "message": "Применить"
+  },
+  "hubMore": {
+    "message": "ещё $1"
+  },
+  "hubAffected": {
+    "message": "Затронутые сеты: $1."
+  },
+  "hubWarnings": {
+    "message": "Предупреждения b4: $1."
+  },
+  "errHubUnreachable": {
+    "message": "b4 не смог получить сет из хаба сообщества."
   }
 }

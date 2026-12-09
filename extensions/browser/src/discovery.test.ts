@@ -4,6 +4,7 @@ import {
   canReplace,
   pinsFor,
   probeUrl,
+  progressOf,
   setFor,
   setRunUrls,
   siteOutcomes,
@@ -200,6 +201,21 @@ void test("stopKey offers Stop again once a stopped search reaches the page host
   const hosts = stopKey(suite({ current_phase: "page_hosts", stopped_early: true, domain_discovery_results: found }));
   assert.notEqual(hosts, search);
   assert.notEqual(hosts, confirm);
+});
+
+void test("progressOf counts only while b4 counts: the search, then the page hosts", () => {
+  assert.deepEqual(progressOf(suite({ current_phase: "strategy_detection" })), { done: 3, total: 10 });
+  assert.deepEqual(progressOf(suite({ current_phase: "dns_detection" })), { done: 3, total: 10 });
+  assert.equal(progressOf(suite({ total_checks: 0, completed_checks: 0 })), null);
+  assert.equal(progressOf(suite({ current_phase: "strategy_detection", stopped_early: true })), null);
+  for (const current_phase of ["optimization", "combination", "confirmation"]) {
+    assert.equal(progressOf(suite({ current_phase })), null);
+  }
+  const hosts = (over: Partial<Suite>) => progressOf(suite({ current_phase: "page_hosts", stopped_early: true, ...over }));
+  assert.equal(hosts({}), null);
+  assert.deepEqual(hosts({ hosts_total: 4, hosts_done: 1 }), { done: 1, total: 4 });
+  assert.deepEqual(hosts({ hosts_total: 4, hosts_done: 9 }), { done: 4, total: 4 });
+  assert.equal(hosts({ hosts_total: 4, hosts_done: 1, hosts_skipped: true }), null);
 });
 
 void test("unappliedNote says why a run that found a strategy offers no set", () => {

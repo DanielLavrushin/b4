@@ -47,6 +47,9 @@ export interface Suite {
   set_verdict?: SetVerdict;
   current_phase?: string;
   stopped_early?: boolean;
+  hosts_total?: number;
+  hosts_done?: number;
+  hosts_skipped?: boolean;
   rules_changed?: boolean;
 }
 
@@ -160,6 +163,17 @@ export function stopAction(suite: Suite): { label: "stop" | "stopConfirm" | "sto
 }
 
 export const stopKey = (suite: Suite): string => `${suite.current_phase ?? ""}:${stopAction(suite).label}`;
+
+const UNCOUNTED_PHASES = new Set(["optimization", "combination", "confirmation"]);
+
+export function progressOf(suite: Suite): { done: number; total: number } | null {
+  if (suite.current_phase === "page_hosts") {
+    const total = suite.hosts_total ?? 0;
+    return total && !suite.hosts_skipped ? { done: Math.min(suite.hosts_done ?? 0, total), total } : null;
+  }
+  if (suite.stopped_early || !suite.total_checks || UNCOUNTED_PHASES.has(suite.current_phase ?? "")) return null;
+  return { done: suite.completed_checks, total: suite.total_checks };
+}
 
 export function unappliedNote(suite: Suite): "rulesChanged" | "noSet" | "" {
   if (!ended(suite)) return "";

@@ -14,18 +14,22 @@ import {
 } from "@mui/material";
 import {
   Add as AddIcon,
+  Block as BlockedIcon,
   CheckCircle as SuccessIcon,
   ErrorOutline as UncoveredIcon,
   ExpandLess as ExpandLessIcon,
   ExpandMore as ExpandMoreIcon,
+  HubOutlined as HubIcon,
   InfoOutlined as InfoOutlinedIcon,
+  OpenInNew as OpenIcon,
   Refresh as RefreshIcon,
   Science as DiscoveryIcon,
   SwapHoriz as MoveIcon,
   ToggleOff as ToggleOffIcon,
+  VisibilityOffOutlined as HiddenIcon,
 } from "@mui/icons-material";
 import { colors } from "@design";
-import { B4Error, B4Set, call, Moved } from "@/api";
+import { B4Error, B4Set, blocks, call, HubApplied, HubSet, Moved, switchable } from "@/api";
 import {
   ended,
   groupSites,
@@ -42,6 +46,7 @@ import {
   hostOf,
   keptBy,
   nextDeadline,
+  Quiet,
   since,
   SiteGroup,
   siteOf,
@@ -57,7 +62,8 @@ import { LoginForm } from "@/ui/LoginForm";
 import { ResultCard } from "@/ui/ResultCard";
 import { CONTROL_HEIGHT, countPill, fieldSx, rowAction, type } from "@/ui/styles";
 import { DiscoveryPanel } from "./DiscoveryPanel";
-import { currentTabId, loadPopup, PopupData, readTab, tabKey, withTab } from "./load";
+import { useHubOffers } from "./hub";
+import { currentTabId, loadPopup, PopupData, readTab, rowsOf, tabKey, withTab } from "./load";
 import { NetLookup, useNetwork } from "./net";
 import { NetList } from "./NetList";
 import { useRun } from "./run";
@@ -79,6 +85,7 @@ interface Result {
   text: string;
   notes?: string[];
   before?: Counts;
+  open?: string;
 }
 
 interface Check {
@@ -90,23 +97,35 @@ const REPORT_MAX_HEIGHT = 300;
 
 const openSettings = () => void chrome.runtime.openOptionsPage();
 
-function VerdictLine({ v }: Readonly<{ v: Verdict }>) {
-  const { icon: Icon, color } = VERDICT_LOOK[v.kind];
+interface IconNoteProps {
+  icon: typeof SuccessIcon;
+  color?: string;
+  text: string;
+  title?: string;
+}
+
+function IconNote({ icon: Icon, color = colors.text.secondary, text, title }: Readonly<IconNoteProps>) {
   return (
-    <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ minWidth: 0 }}>
+    <Stack direction="row" spacing={0.75} alignItems="flex-start" title={title} sx={{ minWidth: 0 }}>
       <Icon sx={{ fontSize: 16, color, mt: "1px" }} />
-      <Typography sx={type.note}>{t(`verdict_${v.kind}`, [v.set])}</Typography>
+      <Typography sx={{ ...type.note, overflowWrap: "anywhere" }}>{text}</Typography>
     </Stack>
   );
 }
 
-function hostsLine(g: SiteGroup): string {
-  if (g.hosts.length === 1 && g.hosts[0] === g.site) return "";
-  let shown = 1;
-  while (shown < g.hosts.length && g.hosts.slice(0, shown + 1).join(", ").length <= HOSTS_LINE) shown++;
-  const rest = g.hosts.length - shown;
-  return g.hosts.slice(0, shown).join(", ") + (rest ? ` +${rest}` : "");
+function VerdictLine({ v }: Readonly<{ v: Verdict }>) {
+  const { icon, color } = VERDICT_LOOK[v.kind];
+  return <IconNote icon={icon} color={color} text={t(`verdict_${v.kind}`, [v.set])} />;
 }
+
+function brief(names: string[]): string {
+  let shown = 1;
+  while (shown < names.length && names.slice(0, shown + 1).join(", ").length <= HOSTS_LINE) shown++;
+  const rest = names.length - shown;
+  return names.slice(0, shown).join(", ") + (rest ? ` +${rest}` : "");
+}
+
+const hostsLine = (g: SiteGroup): string => (g.hosts.length === 1 && g.hosts[0] === g.site ? "" : brief(g.hosts));
 
 interface SiteRowProps {
   group: SiteGroup;
@@ -115,7 +134,10 @@ interface SiteRowProps {
   tickable: boolean;
   picked: boolean;
   onToggle: () => void;
+  onHide?: () => void;
+  offer?: { title: string; disabled: boolean; onApply: () => void; more: number; onMore: () => void };
   rerun?: { disabled: boolean; onClick: () => void };
+  enable?: { disabled: boolean; onClick: () => void };
   net?: {
     open: boolean;
     onToggle: () => void;
@@ -124,7 +146,19 @@ interface SiteRowProps {
   };
 }
 
-function SiteRow({ group, v, gutter, tickable, picked, onToggle, rerun, net }: Readonly<SiteRowProps>) {
+function SiteRow({
+  group,
+  v,
+  gutter,
+  tickable,
+  picked,
+  onToggle,
+  onHide,
+  offer,
+  rerun,
+  enable,
+  net,
+}: Readonly<SiteRowProps>) {
   const id = `site-${group.site}`;
   const netId = `net-${group.site}`;
   const hosts = hostsLine(group);
@@ -173,17 +207,26 @@ function SiteRow({ group, v, gutter, tickable, picked, onToggle, rerun, net }: R
             </Typography>
           )}
         </Box>
-        <Stack direction="row" alignItems="center" useFlexGap flexWrap="wrap" sx={{ gap: 0.75 }}>
-          {group.errors.map((error) => (
-            <Chip key={error} size="small" color="error" variant="outlined" label={t(`err_${error}`)} />
-          ))}
-          {group.waiting && <Chip size="small" color="warning" variant="outlined" label={t("noAnswer")} />}
-          {group.fail > 0 && group.ok > 0 && (
-            <Typography sx={type.note}>
-              {t("partlyFailed", [String(group.fail), String(group.fail + group.ok)])}
-            </Typography>
-          )}
-        </Stack>
+        {(group.fail > 0 || group.waiting) && (
+          <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+            <Stack direction="row" alignItems="center" useFlexGap flexWrap="wrap" sx={{ gap: 0.75, minWidth: 0 }}>
+              {group.errors.map((error) => (
+                <Chip key={error} size="small" color="error" variant="outlined" label={t(`err_${error}`)} />
+              ))}
+              {group.waiting && <Chip size="small" color="warning" variant="outlined" label={t("noAnswer")} />}
+              {group.fail > 0 && group.ok > 0 && (
+                <Typography sx={type.note}>
+                  {t("partlyFailed", [String(group.fail), String(group.fail + group.ok)])}
+                </Typography>
+              )}
+            </Stack>
+            {onHide && (
+              <Button size="small" color="inherit" sx={{ ...rowAction, color: "text.secondary" }} onClick={onHide}>
+                {t("hide")}
+              </Button>
+            )}
+          </Stack>
+        )}
         {v && (
           <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
             <VerdictLine v={v} />
@@ -199,6 +242,32 @@ function SiteRow({ group, v, gutter, tickable, picked, onToggle, rerun, net }: R
                 {t("discovery")}
               </Button>
             )}
+            {enable && (
+              <Button size="small" color="secondary" disabled={enable.disabled} sx={rowAction} onClick={enable.onClick}>
+                {t("turnOn")}
+              </Button>
+            )}
+          </Stack>
+        )}
+        {offer && (
+          <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+            <IconNote icon={HubIcon} text={t("hubOffer", [offer.title])} />
+            <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flexShrink: 0 }}>
+              {offer.more > 0 && (
+                <Button
+                  size="small"
+                  color="inherit"
+                  title={t("openInB4")}
+                  sx={{ ...rowAction, color: "text.secondary" }}
+                  onClick={offer.onMore}
+                >
+                  {t("hubMore", [String(offer.more)])}
+                </Button>
+              )}
+              <Button size="small" color="secondary" disabled={offer.disabled} sx={rowAction} onClick={offer.onApply}>
+                {t("apply")}
+              </Button>
+            </Stack>
           </Stack>
         )}
         {net?.open && (
@@ -215,8 +284,16 @@ function SiteRow({ group, v, gutter, tickable, picked, onToggle, rerun, net }: R
   );
 }
 
-function CheckPanel({ check, tab, onClose }: Readonly<{ check: Check; tab?: TabState; onClose: () => void }>) {
-  const now = sites(since(tab, check.since));
+interface CheckPanelProps {
+  check: Check;
+  tab?: TabState;
+  b4Host: string;
+  quiet: Quiet;
+  onClose: () => void;
+}
+
+function CheckPanel({ check, tab, b4Host, quiet, onClose }: Readonly<CheckPanelProps>) {
+  const now = sites(since(tab, check.since), Date.now(), b4Host, quiet);
   const rows = Object.entries(check.before).map(([site, before]) => ({
     site,
     before,
@@ -282,23 +359,40 @@ export function Popup() {
   const [check, setCheck] = useState<Check | null>(null);
   const [busy, setBusy] = useState(false);
   const [netOpen, setNetOpen] = useState<ReadonlySet<string>>(new Set());
+  const [appliedHub, setAppliedHub] = useState<ReadonlySet<string>>(new Set());
   const queue = useRef<Promise<void>>(Promise.resolve());
   const latest = useRef<PopupData | null>(null);
   const discovery = useRun(tabId, data?.access === "token" || data?.access === "open");
   const loading = useTabLoading(tabId);
+  const groups = useMemo(() => rowsOf(data), [data]);
   const openHosts = useMemo(
-    () => (data?.sites ?? []).filter((g) => netOpen.has(g.site)).flatMap((g) => g.hosts),
-    [data, netOpen],
+    () => groups.filter((g) => netOpen.has(g.site)).flatMap((g) => g.hosts),
+    [groups, netOpen],
   );
   const network = useNetwork(data?.tab, openHosts);
+  const canWrite = data?.access === "token" || data?.access === "open";
+  const verdicts = useMemo(
+    () => new Map(groups.map((g) => [g.site, data?.matches ? siteVerdict(g, data.matches) : null] as const)),
+    [groups, data],
+  );
+  const uncovered = useMemo(() => {
+    if (!canWrite || !data?.matches) return [];
+    const open = groups.filter((g) => verdicts.get(g.site)?.kind === "none" && verdicts.get(g.site)?.addable);
+    return open.map((g) => probeHost(g, data.tab, data.matches));
+  }, [canWrite, data, groups, verdicts]);
+  const offers = useHubOffers(uncovered);
 
   const update = useCallback((step: (current: PopupData | null) => Promise<PopupData>) => {
     const run = queue.current.then(async () => {
       const next = await step(latest.current);
       latest.current = next;
       setData(next);
-      setSetId((current) => (next.sets.some((s) => s.id === current) ? current : (next.sets[0]?.id ?? "")));
-      setPicked((current) => new Set([...current].filter((site) => next.sites.some((g) => g.site === site))));
+      setSetId((current) => {
+        const has = (id: string) => next.sets.some((s) => s.id === id);
+        if (has(current)) return current;
+        return has(next.lastSet) ? next.lastSet : ((next.sets.find((s) => !blocks(s)) ?? next.sets[0])?.id ?? "");
+      });
+      setPicked((current) => new Set([...current].filter((site) => rowsOf(next).some((g) => g.site === site))));
     });
     queue.current = run.catch(() => undefined);
     return run;
@@ -354,11 +448,66 @@ export function Popup() {
       return next;
     });
 
+  const hide = (site: string) => {
+    if (!tabId) return;
+    void update(async (current) => {
+      if (!current) return loadPopup(tabId);
+      const hidden = [...new Set([...current.hidden, site])];
+      await chrome.storage.local.set({ hidden });
+      return withTab({ ...current, hidden }, current.tab);
+    });
+  };
+
+  const applyHub = async (group: SiteGroup, offer: HubSet) => {
+    if (!tabId) return;
+    setBusy(true);
+    setCheck(null);
+    try {
+      const path = `/api/hub/sets/${encodeURIComponent(offer.id)}/apply`;
+      const res = await call<HubApplied>(path, { method: "POST", body: {} });
+      setAppliedHub((current) => new Set(current).add(offer.id));
+      const affected = (res.covered ?? []).map((c) => c.set_name);
+      const warnings = (res.warnings ?? []).map((w) => w.code);
+      const notes = movedNotes(res.moved);
+      if (affected.length) notes.push(t("hubAffected", [affected.join(", ")]));
+      if (warnings.length) notes.push(t("hubWarnings", [warnings.join(", ")]));
+      setResult({
+        status: affected.length || warnings.length ? "warning" : "ok",
+        text: t("created", [res.name]),
+        notes,
+        before: countsOf(groups, [group.site]),
+        open: `/sets/${encodeURIComponent(res.id)}`,
+      });
+    } catch (e) {
+      setResult({ status: "error", text: describeError(e) });
+    }
+    await reload(tabId);
+    setBusy(false);
+  };
+
+  const turnOn = async (group: SiteGroup, set: B4Set) => {
+    if (!tabId) return;
+    setBusy(true);
+    setCheck(null);
+    try {
+      await call("/api/sets/batch-set-enabled", { method: "POST", body: { ids: [set.id], enabled: true } });
+      setResult({
+        status: "ok",
+        text: t("turnedOn", [set.name]),
+        before: countsOf(groups, [group.site]),
+        open: `/sets/${encodeURIComponent(set.id)}`,
+      });
+    } catch (e) {
+      setResult({ status: "error", text: describeError(e) });
+    }
+    await reload(tabId);
+    setBusy(false);
+  };
+
   const add = async () => {
     if (!tabId || !data?.matches) return;
     const { matches } = data;
-    const groups = data.sites.filter((g) => picked.has(g.site));
-    const names = groups.map((g) => g.site);
+    const names = chosen.map((g) => g.site);
     const setName = data.sets.find((s) => s.id === setId)?.name ?? "";
     setBusy(true);
     setCheck(null);
@@ -366,16 +515,16 @@ export function Popup() {
     try {
       const { moved } = await call<{ moved?: Moved[] }>(`/api/sets/${encodeURIComponent(setId)}/add-domain`, {
         method: "POST",
-        body: { domains: [...new Set(groups.flatMap((g) => claimFor(g, matches, setId)))] },
+        body: { domains: [...new Set(chosen.flatMap((g) => claimFor(g, matches, setId)))] },
       });
       const text = t("added", [names.join(", "), setName]);
-      done = { status: "ok", text, notes: movedNotes(moved), before: countsOf(data.sites, names) };
+      done = { status: "ok", text, notes: movedNotes(moved), before: countsOf(groups, names) };
       setPicked(new Set());
     } catch (e) {
       done = { status: "error", text: describeError(e) };
     }
     await reload(tabId);
-    const kept = groups.flatMap((g) =>
+    const kept = chosen.flatMap((g) =>
       keptBy(g, latest.current?.matches ?? [], setId).map((other) => t("stillHandled", [g.site, other])),
     );
     if (done.status === "ok" && kept.length) done = { ...done, status: "warning", notes: [...(done.notes ?? []), ...kept] };
@@ -416,7 +565,7 @@ export function Popup() {
   const rerun = (group: SiteGroup) => {
     const target = rerunSet(group);
     if (!target || !data) return;
-    const siblings = data.sites.flatMap((g) => {
+    const siblings = groups.flatMap((g) => {
       const other = rerunSet(g);
       return other?.set.id === target.set.id ? [`https://${other.host}/`] : [];
     });
@@ -431,7 +580,7 @@ export function Popup() {
     if (!tabId || !data || !run || !suite || !v?.set || !set) return;
     const preset = v.winner_preset ?? "";
     const before = countsOf(
-      data.sites,
+      groups,
       (suite.domains ?? []).map((d) => siteOf(d.domain)),
     );
     setBusy(true);
@@ -484,7 +633,7 @@ export function Popup() {
   const create = async (group: StrategyGroup) => {
     const { run, suite } = discovery;
     if (!tabId || !data || !run || !suite) return;
-    const before = countsOf(data.sites, groupSites(group));
+    const before = countsOf(groups, groupSites(group));
     setBusy(true);
     setCheck(null);
     try {
@@ -505,9 +654,11 @@ export function Popup() {
     setBusy(false);
   };
 
-  const openDiscovery = () => {
-    if (data?.address) void chrome.tabs.create({ url: `${data.address}/discovery` });
+  const openB4 = (path: string) => {
+    if (data?.address) void chrome.tabs.create({ url: data.address + path });
   };
+
+  const openDiscovery = () => openB4("/discovery");
 
   const recheck = (before: Counts) => {
     if (!tabId) return;
@@ -516,13 +667,9 @@ export function Popup() {
     void chrome.tabs.reload(tabId);
   };
 
-  const canWrite = data?.access === "token" || data?.access === "open";
   const canAdd = canWrite && data.sets.length > 0;
-  const verdicts = new Map(
-    (data?.sites ?? []).map((g) => [g.site, data?.matches ? siteVerdict(g, data.matches) : null] as const),
-  );
-  const pickBar = canWrite && !!data?.sites.some((g) => verdicts.get(g.site)?.addable);
-  const chosen = (data?.sites ?? []).filter((g) => picked.has(g.site));
+  const pickBar = canWrite && groups.some((g) => verdicts.get(g.site)?.addable);
+  const chosen = groups.filter((g) => picked.has(g.site));
   const unhandled = chosen.filter((g) => verdicts.get(g.site)?.kind !== "handled");
   const moving = chosen.length > unhandled.length;
   const nothingToAdd = chosen.every((g) => g.hosts.every((h) => handlerOf(h, data?.matches ?? [])?.set_id === setId));
@@ -530,6 +677,56 @@ export function Popup() {
   const running = (!!discovery.run && (!discovery.suite || !ended(discovery.suite))) || !!other;
   const pending = new Set([...Object.keys(result?.before ?? {}), ...Object.keys(check?.before ?? {})]);
   const runSetName = data?.sets.find((s) => s.id === discovery.suite?.set_id)?.name;
+  const blockedLines = new Map<string, string[]>();
+  for (const host of data?.blockedHere ?? []) {
+    const name = data?.sets.find((s) => s.id === data.blocked[host])?.name;
+    if (name) blockedLines.set(name, [...(blockedLines.get(name) ?? []), host]);
+  }
+
+  const row = (g: SiteGroup, failing: boolean) => {
+    const v = verdicts.get(g.site) ?? null;
+    const asked = v?.kind === "none" && v.addable ? probeHost(g, data?.tab, data?.matches ?? null) : "";
+    const found = canWrite && asked ? offers[asked] : undefined;
+    const offer = found && !appliedHub.has(found.id) ? found : undefined;
+    const sleeping = canWrite && v?.kind === "disabled" ? switchable(data?.off ?? [], v.setId) : undefined;
+    return (
+      <SiteRow
+        key={g.site}
+        group={g}
+        v={v}
+        gutter={pickBar}
+        tickable={canWrite && !!v?.addable}
+        picked={picked.has(g.site)}
+        onToggle={() => toggle(g.site)}
+        onHide={failing ? () => hide(g.site) : undefined}
+        offer={
+          offer && {
+            title: offer.title,
+            disabled: busy,
+            onApply: () => void applyHub(g, offer),
+            more: offer.more,
+            onMore: () => openB4(`/hub?domain=${encodeURIComponent(asked)}`),
+          }
+        }
+        rerun={
+          canWrite && v?.kind === "handled" && !pending.has(g.site) && rerunSet(g)
+            ? { disabled: busy || running, onClick: () => rerun(g) }
+            : undefined
+        }
+        enable={sleeping && { disabled: busy || running, onClick: () => void turnOn(g, sleeping) }}
+        net={
+          data?.matches
+            ? {
+                open: netOpen.has(g.site),
+                onToggle: () => toggleNet(g.site),
+                addresses: network.addresses,
+                lookups: network.lookups,
+              }
+            : undefined
+        }
+      />
+    );
+  };
 
   let body;
   let footer;
@@ -593,7 +790,7 @@ export function Popup() {
             <Typography sx={type.mono}>{hostOf(data.tab?.page ?? "")}</Typography>
           </Stack>
         )}
-        {data.sites.length === 0 && !loading && (
+        {data.sites.length === 0 && !loading && blockedLines.size === 0 && data.hiddenHere.length === 0 && (
           <Stack direction="row" spacing={1} alignItems="center" sx={{ py: 1 }}>
             <SuccessIcon fontSize="small" sx={{ color: colors.state.success }} />
             <Typography variant="body2">{t("noFailures")}</Typography>
@@ -610,37 +807,38 @@ export function Popup() {
               </Box>
             </Stack>
             <List dense disablePadding sx={{ borderTop: `1px solid ${colors.border.light}` }}>
-              {data.sites.map((g) => {
-                const v = verdicts.get(g.site) ?? null;
-                return (
-                  <SiteRow
-                    key={g.site}
-                    group={g}
-                    v={v}
-                    gutter={pickBar}
-                    tickable={canWrite && !!v?.addable}
-                    picked={picked.has(g.site)}
-                    onToggle={() => toggle(g.site)}
-                    rerun={
-                      canWrite && v?.kind === "handled" && !pending.has(g.site) && rerunSet(g)
-                        ? { disabled: busy || running, onClick: () => rerun(g) }
-                        : undefined
-                    }
-                    net={
-                      data.matches
-                        ? {
-                            open: netOpen.has(g.site),
-                            onToggle: () => toggleNet(g.site),
-                            addresses: network.addresses,
-                            lookups: network.lookups,
-                          }
-                        : undefined
-                    }
-                  />
-                );
-              })}
+              {data.sites.map((g) => row(g, true))}
             </List>
           </Box>
+        )}
+        {data.page && (
+          <Box component="section">
+            <Typography component="h2" sx={{ ...type.section, pb: 1 }}>
+              {t("thisSite")}
+            </Typography>
+            <List dense disablePadding sx={{ borderTop: `1px solid ${colors.border.light}` }}>
+              {row(data.page, false)}
+            </List>
+          </Box>
+        )}
+        {(blockedLines.size > 0 || data.hiddenHere.length > 0) && (
+          <Stack spacing={0.75}>
+            {[...blockedLines].map(([name, hosts]) => (
+              <IconNote
+                key={name}
+                icon={BlockedIcon}
+                text={t("blockedBy", [name, brief(hosts)])}
+                title={hosts.join(", ")}
+              />
+            ))}
+            {data.hiddenHere.length > 0 && (
+              <IconNote
+                icon={HiddenIcon}
+                text={t("hiddenHere", [brief(data.hiddenHere)])}
+                title={data.hiddenHere.join(", ")}
+              />
+            )}
+          </Stack>
         )}
       </Stack>
     );
@@ -665,20 +863,43 @@ export function Popup() {
                 subtitle={result.notes?.length ? result.notes.map((note) => <Box key={note}>{note}</Box>) : undefined}
                 onClose={() => setResult(null)}
               >
-                {result.before && (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color="secondary"
-                    startIcon={<RefreshIcon />}
-                    onClick={() => recheck(result.before!)}
-                  >
-                    {t("reloadCheck")}
-                  </Button>
+                {(result.before || result.open) && (
+                  <Stack direction="row" useFlexGap flexWrap="wrap" sx={{ gap: 1 }}>
+                    {result.before && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="secondary"
+                        startIcon={<RefreshIcon />}
+                        onClick={() => recheck(result.before!)}
+                      >
+                        {t("reloadCheck")}
+                      </Button>
+                    )}
+                    {result.open && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="secondary"
+                        startIcon={<OpenIcon />}
+                        onClick={() => openB4(result.open!)}
+                      >
+                        {t("openInB4")}
+                      </Button>
+                    )}
+                  </Stack>
                 )}
               </ResultCard>
             )}
-            {check && <CheckPanel check={check} tab={data.tab} onClose={() => setCheck(null)} />}
+            {check && (
+              <CheckPanel
+                check={check}
+                tab={data.tab}
+                b4Host={hostOf(data.address)}
+                quiet={{ hidden: data.hidden, blocked: data.blocked }}
+                onClose={() => setCheck(null)}
+              />
+            )}
           </Stack>
         )}
         {pickBar && (
@@ -690,7 +911,10 @@ export function Popup() {
                   size="small"
                   label={t(moving ? "moveTo" : "addTo")}
                   value={setId}
-                  onChange={(e) => setSetId(e.target.value)}
+                  onChange={(e) => {
+                    setSetId(e.target.value);
+                    void chrome.storage.local.set({ lastSet: e.target.value });
+                  }}
                   slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
                   sx={{ ...fieldSx, "& select": { fontSize: "0.875rem" } }}
                 >

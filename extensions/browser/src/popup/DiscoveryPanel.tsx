@@ -7,6 +7,7 @@ import {
   CURRENT_PRESET,
   ended,
   groupSites,
+  progressOf,
   SiteOutcome,
   siteOutcomes,
   stopAction,
@@ -110,16 +111,18 @@ export function DiscoveryPanel({
     setAsked(key);
     void onStop(action.now).then((ok) => ok || setAsked(""));
   };
-  let title = t("discoveryProgress", [String(suite.completed_checks), String(suite.total_checks)]);
-  if (done) title = failed ? t("discoveryFailed") : t("discovery");
+  const progress = done || asked === key ? null : progressOf(suite);
+  let title = t("discovery");
+  if (failed) title = t("discoveryFailed");
+  if (progress) title = t("discoveryProgress", [String(progress.done), String(progress.total)]);
 
   return (
     <ResultCard status={toneOf(suite)} title={title} onClose={done ? onClose : undefined}>
       {!done && (
         <LinearProgress
           color="secondary"
-          variant={suite.total_checks ? "determinate" : "indeterminate"}
-          value={suite.total_checks ? (100 * suite.completed_checks) / suite.total_checks : 0}
+          variant={progress ? "determinate" : "indeterminate"}
+          value={progress ? (100 * progress.done) / progress.total : undefined}
           sx={{ mb: 1 }}
         />
       )}
@@ -194,7 +197,7 @@ export function DiscoveryPanel({
             variant="outlined"
             color="secondary"
             startIcon={<StopIcon />}
-            disabled={asked === key}
+            disabled={asked === key || (suite.current_phase === "page_hosts" && !!suite.hosts_skipped)}
             onClick={stop}
           >
             {t(action.label)}

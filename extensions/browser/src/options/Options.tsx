@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Alert, Box, Button, Divider, Stack, TextField, Typography, type AlertColor } from "@mui/material";
+import { Alert, Box, Button, Chip, Divider, Stack, TextField, Typography, type AlertColor } from "@mui/material";
 import { Link as ConnectIcon, Logout as LogoutIcon } from "@mui/icons-material";
 import { B4Card, colors } from "@design";
 import { access, Access, address, call, logout, normalizeAddress, saveAddress } from "@/api";
 import { describeError, t } from "@/i18n";
 import { Header } from "@/ui/Header";
 import { LoginForm } from "@/ui/LoginForm";
-import { CONTROL_HEIGHT, fieldSx } from "@/ui/styles";
+import { CONTROL_HEIGHT, fieldSx, type } from "@/ui/styles";
 
 interface Status {
   severity: AlertColor;
@@ -29,11 +29,19 @@ async function check(): Promise<Status | null> {
 export function Options() {
   const [draft, setDraft] = useState("");
   const [status, setStatus] = useState<Status | null>(null);
+  const [hidden, setHidden] = useState<string[]>([]);
 
   const refresh = useCallback(async () => {
     setDraft(await address());
+    setHidden((await chrome.storage.local.get<{ hidden?: string[] }>("hidden")).hidden ?? []);
     setStatus(await check());
   }, []);
+
+  const show = async (site: string) => {
+    const next = hidden.filter((s) => s !== site);
+    await chrome.storage.local.set({ hidden: next });
+    setHidden(next);
+  };
 
   useEffect(() => {
     document.title = t("optionsTitle");
@@ -99,6 +107,19 @@ export function Options() {
                   {t("logOut")}
                 </Button>
               </Box>
+            )}
+            {hidden.length > 0 && (
+              <>
+                <Divider sx={{ borderColor: colors.border.light }} />
+                <Typography component="h2" sx={type.section}>
+                  {t("hiddenTitle")}
+                </Typography>
+                <Stack direction="row" useFlexGap flexWrap="wrap" sx={{ gap: 0.75 }}>
+                  {hidden.map((site) => (
+                    <Chip key={site} size="small" variant="outlined" label={site} onDelete={() => void show(site)} />
+                  ))}
+                </Stack>
+              </>
             )}
           </Stack>
         </B4Card>

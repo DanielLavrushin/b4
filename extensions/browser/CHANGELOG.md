@@ -1,20 +1,29 @@
 # b4 Companion changelog
 
-All notable changes to the b4 Companion browser extension are recorded in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The router changelog is `changelog.md` at the repository root.
+All notable changes to the b4 Companion browser extension are recorded in this file.
 
 ## [Unreleased]
+
+## [1.2.0] - 2026-12-09
 
 ### Added
 
 - A failing site that a set already handles has a checkbox too: **Move to** and **Move** put it into the chosen set and take it out of the old one. The result names a set that still handles the site.
+- **This site** lists the site of the open page when none of its requests failed, so it can be added to a set or sent to **Discovery** as well.
+- For a site that no set covers, the popup names a set from b4's **Community Hub** that covers it, and **Apply** creates that set in b4. When other sets cover it too, their count opens the list in b4.
+- **Turn on** in the row of a site listed in a turned-off set turns that set on in b4.
+- A host that a b4 set blocks on purpose is shown on one line with the name of the set, outside the failing sites. The toolbar badge leaves such a host out once the popup has listed it.
+- **Hide** in a failing site's row takes the site off the list and the toolbar badge on every page. The settings page lists the hidden sites and can bring each one back.
 
 ### Changed
 
 - In a failing site's row, **IP and AS** and **Discovery** are text buttons at the right, and a long list of hosts is cut to one line with the count of the rest.
+- **Add to** opens on the set chosen last time, and otherwise on the first set that does not block.
 
 ### Fixed
 
 - b4's own web interface and other local addresses, such as `192.168.1.1` or `localhost`, were listed as failing sites when one of their requests failed.
+- After **Stop and confirm**, the **Discovery** card stood still at the last count while b4 confirmed the strategy and checked the page's other hosts.
 
 ## [1.1.0] - 2026-12-07
 

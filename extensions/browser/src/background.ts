@@ -1,5 +1,4 @@
 import { colors } from "@design/tokens";
-import { address } from "./api";
 import { runKey } from "./discovery";
 import {
   failingSites,
@@ -7,6 +6,7 @@ import {
   hostOf,
   newTab,
   nextDeadline,
+  Quiet,
   record,
   settle,
   start,
@@ -25,10 +25,16 @@ const timers = new Map<number, ReturnType<typeof setTimeout>>();
 let restored: Promise<void> | undefined;
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 let b4Host = "";
+let quiet: Quiet = {};
+
+async function readKept(): Promise<void> {
+  const kept = await chrome.storage.local.get<{ b4?: string } & Quiet>(["b4", "hidden", "blocked"]);
+  b4Host = hostOf(kept.b4 ?? "");
+  quiet = { hidden: kept.hidden, blocked: kept.blocked };
+}
 
 function ready(): Promise<void> {
-  restored ??= Promise.all([chrome.storage.session.get<Record<string, unknown>>(null), address()]).then(([all, b4]) => {
-    b4Host = hostOf(b4);
+  restored ??= Promise.all([chrome.storage.session.get<Record<string, unknown>>(null), readKept()]).then(([all]) => {
     for (const [key, value] of Object.entries(all)) {
       const id = Number(key.slice(KEY.length));
       if (key.startsWith(KEY) && !tabs.has(id)) tabs.set(id, value as TabState);
@@ -67,7 +73,7 @@ function stage(tabId: number) {
 }
 
 function showBadge(tabId: number, now = Date.now()) {
-  const n = failingSites(tabs.get(tabId), now, b4Host).length;
+  const n = failingSites(tabs.get(tabId), now, b4Host, quiet).length;
   void chrome.action.setBadgeText({ tabId, text: n ? String(n) : "" });
 }
 
@@ -211,12 +217,12 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" || !changes.b4) return;
-  const b4: unknown = changes.b4.newValue;
-  void ready().then(() => {
-    b4Host = hostOf(typeof b4 === "string" ? b4 : "");
-    for (const tabId of tabs.keys()) showBadge(tabId);
-  });
+  if (area !== "local" || !(changes.b4 || changes.hidden || changes.blocked)) return;
+  void ready()
+    .then(readKept)
+    .then(() => {
+      for (const tabId of tabs.keys()) showBadge(tabId);
+    });
 });
 
 chrome.runtime.onInstalled.addListener(() => {

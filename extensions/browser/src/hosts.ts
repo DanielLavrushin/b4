@@ -43,6 +43,7 @@ export type VerdictKind = "handled" | "listed" | "disabled" | "none";
 export interface Verdict {
   kind: VerdictKind;
   set: string;
+  setId?: string;
   addable: boolean;
 }
 
@@ -191,10 +192,23 @@ export function siteOf(host: string): string {
   return getDomain(host, { allowPrivateDomains: true }) ?? host;
 }
 
-export function sites(tab: TabState | undefined, now = Date.now(), b4Host = ""): SiteGroup[] {
+export interface Quiet {
+  hidden?: readonly string[];
+  blocked?: Readonly<Record<string, string>>;
+}
+
+export const BLOCKED_LIMIT = 500;
+
+function muted(host: string, b4Host: string, quiet: Quiet): boolean {
+  if (host === b4Host || isLocal(host)) return true;
+  if (quiet.blocked && Object.hasOwn(quiet.blocked, host)) return true;
+  return !!quiet.hidden?.length && quiet.hidden.includes(siteOf(host));
+}
+
+export function sites(tab: TabState | undefined, now = Date.now(), b4Host = "", quiet: Quiet = {}): SiteGroup[] {
   const groups = new Map<string, SiteGroup>();
   for (const [host, h] of Object.entries(tab?.hosts ?? {})) {
-    if (host === b4Host || isLocal(host)) continue;
+    if (muted(host, b4Host, quiet)) continue;
     const site = siteOf(host);
     let g = groups.get(site);
     if (!g) groups.set(site, (g = { site, hosts: [], fail: 0, ok: 0, waiting: false, errors: [] }));
@@ -208,11 +222,47 @@ export function sites(tab: TabState | undefined, now = Date.now(), b4Host = ""):
   return [...groups.values()];
 }
 
-export function failingSites(tab: TabState | undefined, now = Date.now(), b4Host = ""): SiteGroup[] {
-  return sites(tab, now, b4Host)
+export function failingSites(
+  tab: TabState | undefined,
+  now = Date.now(),
+  b4Host = "",
+  quiet: Quiet = {},
+): SiteGroup[] {
+  return sites(tab, now, b4Host, quiet)
     .filter((g) => g.fail > 0 || g.waiting)
     .map((g) => ({ ...g, hosts: g.hosts.sort() }))
     .sort((a, b) => b.fail - a.fail || a.site.localeCompare(b.site));
+}
+
+export function pageSite(page: string, failing: SiteGroup[], b4Host = "", quiet: Quiet = {}): SiteGroup | undefined {
+  const host = hostOf(page);
+  if (!host || isIP(host) || muted(host, b4Host, quiet)) return undefined;
+  const site = siteOf(host);
+  if (failing.some((g) => g.site === site)) return undefined;
+  return { site, hosts: [host], fail: 0, ok: 0, waiting: false, errors: [] };
+}
+
+export function blockedBy(
+  hosts: Iterable<string>,
+  matches: SetDomainMatch[],
+  blockers: ReadonlySet<string>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const host of hosts) {
+    const m = handlerOf(host, matches);
+    if (m && blockers.has(m.set_id)) out[host] = m.set_id;
+  }
+  return out;
+}
+
+export function mergeBlocked(
+  stored: Readonly<Record<string, string>>,
+  asked: ReadonlySet<string>,
+  found: Readonly<Record<string, string>>,
+  blockers: ReadonlySet<string>,
+): Record<string, string> {
+  const kept = Object.entries(stored).filter(([host, set]) => blockers.has(set) && !asked.has(host));
+  return Object.fromEntries([...kept, ...Object.entries(found)].slice(-BLOCKED_LIMIT));
 }
 
 export function chunks<T>(list: T[], size = CHECK_DOMAIN_LIMIT): T[][] {
@@ -231,7 +281,7 @@ export function verdict(host: string, matches: SetDomainMatch[]): Verdict {
   if (handler) return { kind: "handled", set: handler.set_name, addable };
   const listed = mine.find((m) => !isCatchAll(m.entry));
   if (!listed) return { kind: "none", set: "", addable };
-  return { kind: listed.enabled ? "listed" : "disabled", set: listed.set_name, addable };
+  return { kind: listed.enabled ? "listed" : "disabled", set: listed.set_name, setId: listed.set_id, addable };
 }
 
 export function siteVerdict(group: SiteGroup, matches: SetDomainMatch[]): Verdict {

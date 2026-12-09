@@ -23,14 +23,36 @@ export interface B4Set {
   id: string;
   name: string;
   enabled: boolean;
-  routing?: { enabled?: boolean };
+  routing?: { enabled?: boolean; mode?: string };
   discovery?: { urls?: string[] };
 }
+
+export const blocks = (set: B4Set): boolean => !!set.routing?.enabled && set.routing.mode === "block";
+
+export const switchable = (off: B4Set[], id?: string): B4Set | undefined => off.find((s) => s.id === id && !blocks(s));
 
 export interface Moved {
   domain: string;
   set_name: string;
 }
+
+export interface HubSet {
+  id: string;
+  title: string;
+  set?: { routing?: { enabled?: boolean } };
+  applied?: object | null;
+}
+
+export interface HubApplied {
+  id: string;
+  name: string;
+  moved?: Moved[] | null;
+  covered?: { set_name: string }[] | null;
+  warnings?: { code: string }[] | null;
+}
+
+export const hubOffer = (sets?: HubSet[] | null): HubSet | undefined =>
+  (sets ?? []).find((s) => !s.applied && !s.set?.routing?.enabled);
 
 export async function address(): Promise<string> {
   const { b4 = "" } = await chrome.storage.local.get<{ b4?: string }>("b4");
@@ -40,7 +62,7 @@ export async function address(): Promise<string> {
 export async function saveAddress(b4: string): Promise<void> {
   if (b4 === (await address())) return;
   await chrome.storage.local.set({ b4 });
-  await chrome.storage.local.remove("token");
+  await chrome.storage.local.remove(["token", "blocked", "lastSet"]);
 }
 
 export function normalizeAddress(raw: string): string {

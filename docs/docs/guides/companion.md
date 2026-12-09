@@ -1,9 +1,9 @@
 ---
 title: b4 Companion browser extension
-description: Connect the b4 Companion extension to b4, then add the sites that fail on a page to a set or run Discovery for them from the browser.
+description: Connect the b4 Companion extension to b4, then add the sites that fail on a page to a set, apply a community set or run Discovery for them from the browser.
 ---
 
-b4 Companion is a browser extension for b4. It lists the sites whose requests failed on the open page, adds them to a b4 set and runs [Discovery](../discovery.md) for them. The sets it creates live in b4, so they apply to every device behind the router.
+b4 Companion is a browser extension for b4. It lists the sites whose requests failed on the open page, adds them to a b4 set, applies a community set and runs [Discovery](../discovery.md) for them. The sets it creates live in b4, so they apply to every device behind the router.
 
 ## Requirements
 
@@ -24,9 +24,9 @@ The settings page then reads **Connected to b4** with b4's version. An https add
 
 ## Finding the sites that fail
 
-The extension follows the requests of every tab. The number on its icon counts the sites of the open page whose requests failed, and its window lists them with the failed hosts under each site.
+The extension follows the requests of every tab. The number on its icon counts the sites of the open page whose requests failed, and its window lists them with the failed hosts under each site. b4's own address and local addresses are left out.
 
-![b4 Companion listing four sites with failed requests, one of them ticked, above the Add to field and the Add and Discovery buttons](/img/companion/20261207180000.png)
+![b4 Companion listing three sites with failed requests, the open page's site under This site and a line of blocked hosts, above the Add to field and the Add and Discovery buttons](/img/companion/20261207180000.png)
 
 - The red label is the browser's error, such as **Connection reset**, **Timed out** or **Name not resolved**.
 - **No answer yet** marks a site whose requests got no answer for 10 seconds. The browser can wait minutes before it reports a timeout.
@@ -34,7 +34,11 @@ The extension follows the requests of every tab. The number on its icon counts t
 - The line under the site names the set that covers it, or reads **No set covers it**.
 - **IP and AS** lists the addresses b4 saw for the site's hosts, with their network (AS) and address range. The city and country appear when b4 has an [IPinfo token](../settings/integrations.md#ipinfo).
 
-Only the sites the page needs are worth ticking. A failed ad or statistics host does not stop a page from loading.
+**This site** lists the site of the open page when none of its requests failed. It can be added to a set or sent to Discovery as well.
+
+Only the sites the page needs are worth ticking. A failed ad or statistics host does not stop a page from loading. **Hide** takes such a site off the list and off the number on the icon, on every page, and **Hidden sites** on the settings page brings it back.
+
+A host that a set [blocks](../sets/blocking.md) fails on purpose. Such hosts are named on one line under the list, such as **Blocked by set "Ads": ads.example.net**, and are no longer counted on the icon once the window has shown them.
 
 ## Adding a site to a set
 
@@ -42,6 +46,16 @@ Only the sites the page needs are worth ticking. A failed ad or statistics host 
 2. Pick the set under **Add to** and click **Add**.
 
 The extension adds the site's domain, such as `example.net`, which covers its subdomains. When another set listed that domain, the result names the set it moved from.
+
+A site that a set already handles can be ticked too. The field then reads **Move to** and the button **Move**, and the site's domain goes from the set that listed it to the chosen one. When another set still handles the site, for example through a geosite category, the result names that set. [Set order](../sets/index.md#set-order) describes which of several matching sets handles a site.
+
+## Applying a community set
+
+When no set covers a site, the extension looks for it in b4's copy of the community catalogue. This needs the [Community Hub](../community/index.md#switching-it-on) on in b4. A match adds a line under the site, such as **Community set "Example CDN" covers it**.
+
+**Apply** on that line creates the set in b4, see [What applying does](../community/applying.md#what-applying-does). The result names the new set, the domains moved out of other sets and the [other sets affected](../community/applying.md#other-sets-affected). Those sets stay as they are: disabling one of them, or deleting the new set, is done in b4.
+
+The number next to **Apply**, such as **2 more**, counts the other community sets that cover the site and opens the list on the **Community** page.
 
 ## Running Discovery for a site
 
@@ -61,9 +75,11 @@ The reasons for a site without a strategy, such as **address blocked** or **noth
 
 When the line under a failed site names the set that handles it, that set's strategy does not work for the site. The **Discovery** button on that line runs Discovery for the set. It tests the page's failed hosts that the set handles, then the set's own [Discovery addresses](../sets/discovery.md#discovery-addresses). When one strategy works for all of them, **Apply to** with the set's name replaces the set's strategy and keeps its sites. Any other result is described in the panel, and **Open in b4** shows the rest.
 
+Ticking the site moves it to another set instead, see [Adding a site to a set](#adding-a-site-to-a-set).
+
 ## Checking the result
 
-After **Add**, **Create set** or **Apply to**, **Reload and check** reloads the tab. For each site it shows the failed requests before and after the reload and the requests that loaded, such as `6 → 0 failed, 40 loaded`. The line under the site then names the set that handles it.
+After **Add**, **Move**, **Apply**, **Create set** or **Apply to**, **Reload and check** reloads the tab. For each site it shows the failed requests before and after the reload and the requests that loaded, such as `6 → 0 failed, 40 loaded`. The line under the site then names the set that handles it.
 
 ## When it does not work
 
@@ -74,5 +90,7 @@ After **Add**, **Create set** or **Apply to**, **Reload and check** reloads the 
 | **Log in to b4 in the settings.** | The web login was turned on, or its password changed. **Log in** on the settings page connects again. |
 | **No request failed on this page since it loaded.** while the page does not open | The page loaded before the extension was installed or connected. Reloading the page fills the list. |
 | A Discovery result without **Create set** | The panel says why: the firewall rules changed during the search, or the run kept no set. A new run is needed in both cases. |
+| **b4 could not fetch the set from the Community Hub.** | The set needs a payload file that b4 did not get from the hub or a mirror. The [status line](../community/index.md#status-line) of b4's **Community** page shows the last sync and its error. |
+| **This strategy belongs to a community set group and is applied only with the whole group.** | The hub offers the set only inside a group, which b4's **Community** page applies, see [Applying a group](../community/applying.md#groups). |
 
 When the site still fails after its set exists, the checks under [Unblocking a site](./unblock.md#when-it-does-not-work) apply.
