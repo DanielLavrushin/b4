@@ -728,6 +728,7 @@ func TestAHostEscalatedToASetThatTurnsToCallsOnlyLosesItsEscalation(t *testing.T
 	cfg.Queue.IsDiscovery = true
 	from := config.NewSetConfig()
 	from.Id = "a"
+	from.Escalate.To = "b"
 	to := config.NewSetConfig()
 	to.Id = "b"
 	cfg.Sets = []*config.SetConfig{&from, &to}
@@ -749,5 +750,103 @@ func TestAHostEscalatedToASetThatTurnsToCallsOnlyLosesItsEscalation(t *testing.T
 	pool.UpdateConfig(calls)
 	if _, _, ok := ds.GetEscalation("ntc.party"); ok {
 		t.Fatal("a set that handles only calls acts on nothing but the calls it selects, so a host escalated to it must lose that escalation")
+	}
+}
+
+func TestAHostEscalatedThroughARemovedLinkGoesBackToItsOwnSet(t *testing.T) {
+	ds := newDestState()
+	cfg := config.NewConfig()
+	cfg.Queue.IsDiscovery = true
+	from := config.NewSetConfig()
+	from.Id = "a"
+	from.Escalate.To = "b"
+	to := config.NewSetConfig()
+	to.Id = "b"
+	cfg.Sets = []*config.SetConfig{&from, &to}
+
+	w := &Worker{}
+	w.cfg.Store(&cfg)
+	w.matcher.Store(buildMatcher(&cfg))
+	pool := &Pool{Workers: []*Worker{w}, state: &runtimeState{destState: ds}}
+
+	for _, c := range []struct {
+		name string
+		edit func(*config.Config)
+	}{
+		{"the link is removed", func(c *config.Config) { c.Sets[0].Escalate.To = "" }},
+		{"the link points to another set", func(c *config.Config) { c.Sets[0].Escalate.To = "elsewhere" }},
+	} {
+		pool.UpdateConfig(cfg.Clone())
+		ds.SetEscalation("ntc.party", "b", escalateReasonRST, 0)
+		edited := cfg.Clone()
+		c.edit(edited)
+		pool.UpdateConfig(edited)
+		if _, _, ok := ds.GetEscalation("ntc.party"); ok {
+			t.Errorf("%s: no set escalates to the backup any more, so the host escalated to it must go back to its own set", c.name)
+		}
+	}
+}
+
+func TestAConfigChangeWritesTheAddressesOfEscalatedHostsAgain(t *testing.T) {
+	ds := newDestState()
+	cfg := config.NewConfig()
+	cfg.Queue.IsDiscovery = true
+	from := config.NewSetConfig()
+	from.Id, from.Escalate.To = "a", "b"
+	to := config.NewSetConfig()
+	to.Id = "b"
+	cfg.Sets = []*config.SetConfig{&from, &to}
+
+	w := &Worker{}
+	w.cfg.Store(&cfg)
+	w.matcher.Store(buildMatcher(&cfg))
+	pool := &Pool{Workers: []*Worker{w}, state: &runtimeState{destState: ds}}
+	ds.SetEscalation("ntc.party", "b", escalateReasonRST, 0)
+	if !ds.ShouldRefreshRoute("ntc.party", time.Hour) || ds.ShouldRefreshRoute("ntc.party", time.Hour) {
+		t.Fatal("the first hit writes the addresses, the next one inside the interval does not")
+	}
+
+	edited := cfg.Clone()
+	edited.Sets[0].Enabled = false
+	pool.UpdateConfig(edited)
+	if !ds.ShouldRefreshRoute("ntc.party", time.Hour) {
+		t.Error("after the sets changed the backup's routing may have been rebuilt empty, so the next hit must write the addresses again")
+	}
+}
+
+func TestAnEscalationOnlyInterfaceSetDoesNotHandOffOtherSetsTraffic(t *testing.T) {
+	const out, wg = uint32(4242), "b4esc-wg0"
+	ifaceCache.Store(out, "b4esc-ppp0")
+	t.Cleanup(func() { ifaceCache.Delete(out) })
+
+	for name, targets := range map[string][]string{"without targets": nil, "with targets": {"198.51.100.7"}} {
+		t.Run(name, func(t *testing.T) {
+			from := config.NewSetConfig()
+			from.Id, from.Enabled, from.Escalate.To = "a", true, "b"
+			from.Targets.SNIDomains = []string{"youtube.com"}
+			backup := config.NewSetConfig()
+			backup.Id, backup.Enabled = "b", true
+			backup.Routing.Enabled, backup.Routing.Mode, backup.Routing.EgressInterface = true, config.RoutingModeInterface, wg
+			backup.Targets.IPs = targets
+			cfg := config.NewConfig()
+			cfg.Sets = []*config.SetConfig{&from, &backup}
+			if err := cfg.Validate(); err != nil {
+				t.Fatalf("validate: %v", err)
+			}
+			if _, _, _, errs := cfg.LoadTargets(); len(errs) > 0 {
+				t.Fatalf("load targets: %v", errs)
+			}
+			if !backup.RoutesAddressesToInterface() {
+				t.Fatal("the backup routes the addresses it gets to its interface")
+			}
+
+			w := &Worker{}
+			vc := &verdictCtx{outDev: out, foreignMark: uint32(cfg.MainInjectedMark())}
+			pkt := &pktInfo{dst: net.ParseIP("203.0.113.5"), dstStr: "203.0.113.5"}
+			got := w.interfaceSetRoutesElsewhere(vc, pkt, &cfg)
+			if want := map[bool]string{true: "", false: "b4esc-ppp0"}[targets == nil]; got != want {
+				t.Errorf("a connection leaving by another interface is handed off for %q, want %q: a backup that only routes the sites escalated to it has no addresses of other connections", got, want)
+			}
+		})
 	}
 }

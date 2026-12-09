@@ -227,6 +227,10 @@ export const SetEditorPage = ({
     if (editedId) map.set(editedId, editedName || editedId);
     return map;
   }, [config.sets, editedId, editedName]);
+  const escalationTarget = (config.sets ?? []).some((item) => {
+    const set = (item as unknown as { set?: B4SetConfig }).set ?? item;
+    return Boolean(editedId) && set.enabled && set.id !== editedId && set.escalate?.to === editedId;
+  });
   const telegramId = telegramSetId(config);
   const telegramState = useMemo(() => {
     if (!editedSet || isNew || telegramId !== editedSet.id) return undefined;
@@ -450,6 +454,7 @@ export const SetEditorPage = ({
             tunnelIfaces={config.tunnel_ifaces ?? []}
             encapsulatedIfaces={config.encapsulated_ifaces ?? []}
             dscp={dscp}
+            escalationTarget={escalationTarget}
             onChange={handleChange}
           />
         </B4TabPanel>

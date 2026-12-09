@@ -55,6 +55,7 @@ interface TrafficRoutingProps {
   tunnelIfaces?: string[];
   encapsulatedIfaces?: string[];
   dscp: DscpEnvironment;
+  escalationTarget?: boolean;
   onChange: (
     field: string,
     value:
@@ -77,6 +78,7 @@ export const TrafficRouting = ({
   tunnelIfaces = [],
   encapsulatedIfaces = [],
   dscp,
+  escalationTarget = false,
   onChange,
 }: TrafficRoutingProps) => {
   const { t } = useTranslation();
@@ -115,7 +117,14 @@ export const TrafficRouting = ({
     routing.enabled &&
     !hasDestination &&
     !blocksByProtocol &&
-    !portRouting.wanted;
+    !portRouting.wanted &&
+    !(
+      escalationTarget &&
+      (isProxy || isInterface) &&
+      !domainOnly &&
+      !config.tcp.dport_filter &&
+      !config.udp.dport_filter
+    );
 
   const selectedIfaceAvailable = availableIfaces.includes(
     routing.egress_interface,

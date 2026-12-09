@@ -791,7 +791,38 @@ func (set *SetConfig) DeclaresIPTargets() bool {
 }
 
 func (set *SetConfig) RoutingDivertsPackets() bool {
-	return set.Routing.Enabled && set.HasIPOrDomainTargets()
+	return set.Routing.Enabled && (set.HasIPOrDomainTargets() || set.RoutesEscalations())
+}
+
+func (set *SetConfig) RoutesEscalations() bool {
+	if !set.EscalatedTo || !set.Routing.Enabled || set.Targets.DomainOnly || set.DeclaresDestinationTargets() {
+		return false
+	}
+	if set.TCP.DPortFilter != "" || set.UDP.DPortFilter != "" {
+		return false
+	}
+	mode := set.RoutingModeOrDefault()
+	return mode == RoutingModeProxy || mode == RoutingModeInterface
+}
+
+func (c *Config) EscalatesTo(id string) bool {
+	if id == "" {
+		return false
+	}
+	for _, s := range c.Sets {
+		if s != nil && s.Enabled && s.Id != id && s.Escalate.To == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Config) MarkEscalationTargets() {
+	for _, set := range c.Sets {
+		if set != nil {
+			set.EscalatedTo = c.EscalatesTo(set.Id)
+		}
+	}
 }
 
 func (set *SetConfig) RoutingModeOrDefault() string {

@@ -328,7 +328,7 @@ func (w *Worker) interfaceSetRoutesElsewhere(vc *verdictCtx, pkt *pktInfo, cfg *
 		return ""
 	}
 	for _, s := range cfg.Sets {
-		if s == nil || !s.Enabled || !s.RoutesAddressesToInterface() || s.Routing.EgressInterface == name {
+		if s == nil || !s.Enabled || !s.RoutesAddressesToInterface() || s.RoutesEscalations() || s.Routing.EgressInterface == name {
 			continue
 		}
 		log.Tracef("NFQ: %s with mark 0x%x leaves by %s, while set %s sends the packets b4 injects to its addresses through %s: handing the connection off", pkt.dstStr, vc.foreignMark, name, s.Name, s.Routing.EgressInterface)

@@ -660,6 +660,14 @@ func (t *destStateTracker) PruneEscalations(valid func(setId string) bool) {
 	}
 }
 
+func (t *destStateTracker) ForgetRouteRefreshes() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, e := range t.escalations {
+		e.routedAt, e.dscpAt = time.Time{}, time.Time{}
+	}
+}
+
 type EscalationSnapshot struct {
 	Host      string
 	SetId     string

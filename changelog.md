@@ -4,6 +4,14 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Setting **Escalate to set** to **None** or another set sends the sites already escalated to the old backup back to their own set, unless another set still links to it. [#777](https://github.com/DanielLavrushin/b4/issues/777)
+
+### Fixed
+
+- Since 1.79.0, a set routed through a proxy or an interface with no targets of its own did not route the sites **Escalation** moved to it, and through a proxy they got no connection. [#777](https://github.com/DanielLavrushin/b4/issues/777)
+
 ## [1.95.1] - 2026-12-08
 
 ### Changed

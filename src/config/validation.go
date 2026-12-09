@@ -774,6 +774,7 @@ func (c *Config) Validate() error {
 	c.warnFakesLargerThanOnePacket()
 	c.BuildTCPPortMap()
 	c.BuildSetPortRanges()
+	c.MarkEscalationTargets()
 	c.validateWSReuse(v)
 
 	return v.result()

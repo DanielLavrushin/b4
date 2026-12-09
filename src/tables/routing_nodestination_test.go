@@ -3,6 +3,7 @@ package tables
 import (
 	"bytes"
 	"io"
+	"net"
 	"os"
 	"strings"
 	"sync"
@@ -209,6 +210,59 @@ func TestAnAIProxySetStillWarnsWhenItsTargetsDoNotResolve(t *testing.T) {
 	routeWarnNoDestination(&cfg, &set)
 	if !strings.Contains(buf.String(), "resolve to no domain or address yet") {
 		t.Fatalf("an AI set whose ASN has not resolved gave no warning:\n%s", buf.String())
+	}
+}
+
+func TestATargetlessRoutedBackupHasADestinationWhileASetEscalatesToIt(t *testing.T) {
+	from := config.NewSetConfig()
+	from.Id, from.Name, from.Enabled = "nodest-from", "from", true
+	from.Targets.SNIDomains = []string{"instagram.com"}
+	backup := config.NewSetConfig()
+	backup.Id, backup.Name, backup.Enabled = "nodest-backup", "backup", true
+	backup.Routing.Enabled, backup.Routing.Mode = true, config.RoutingModeProxy
+	backup.Routing.Upstream.Host, backup.Routing.Upstream.Port = "127.0.0.1", 20000
+	cfg := config.NewConfig()
+	cfg.Sets = []*config.SetConfig{&from, &backup}
+
+	cfg.MarkEscalationTargets()
+	if routeSetHasDestination(&cfg, &backup) {
+		t.Fatal("a proxy set with no targets that nothing escalates to has no destination")
+	}
+	from.Escalate.To = backup.Id
+	cfg.MarkEscalationTargets()
+	if !routeSetHasDestination(&cfg, &backup) {
+		t.Fatal("a proxy set with no targets that another set escalates to routes the sites escalated to it, so its rules must be installed")
+	}
+}
+
+func TestATargetlessInterfaceBackupTakesEscalatedAddressesOnlyWhileLinked(t *testing.T) {
+	if !hasBinary("ip") {
+		t.Skip("RoutingHandleDNS gives up before it touches a set when the ip binary is missing")
+	}
+	for name, link := range map[string]func(from *config.SetConfig, backup string){
+		"linked":            func(from *config.SetConfig, backup string) { from.Escalate.To = backup },
+		"unlinked":          func(from *config.SetConfig, backup string) {},
+		"the source is off": func(from *config.SetConfig, backup string) { from.Escalate.To, from.Enabled = backup, false },
+	} {
+		t.Run(name, func(t *testing.T) {
+			familyResetGlobals(t)
+			backup := familyTestSet()
+			backup.Targets.IpsToMatch = nil
+			from := config.NewSetConfig()
+			from.Id, from.Enabled = "nodest-source", true
+			link(&from, backup.Id)
+			cfg := queueMarkTestConfig(0x8000)
+			cfg.Sets = []*config.SetConfig{&from, backup}
+			cfg.MarkEscalationTargets()
+			routeEngine = &mockRouteBackend{}
+
+			RoutingHandleDNS(cfg, backup, []net.IP{net.ParseIP("198.51.100.9")})
+
+			want := name == "linked"
+			if _, installed := routeRuleCache[backup.Id]; installed != want {
+				t.Errorf("an escalated address installed the targetless backup: %v, want %v", installed, want)
+			}
+		})
 	}
 }
 

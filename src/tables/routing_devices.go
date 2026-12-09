@@ -631,6 +631,10 @@ func routeSetIsSourceScoped(set *config.SetConfig) bool {
 
 var routeNoDestinationWarned sync.Map
 
+func routeSetHasDestination(cfg *config.Config, set *config.SetConfig) bool {
+	return len(set.TargetIPs()) > 0 || len(set.Targets.DomainsToMatch) > 0 || set.RoutesUDPByPort() || cfg.IsTelegramUpstreamSet(set) || set.RoutesEscalations()
+}
+
 func routeWarnNoDestination(cfg *config.Config, set *config.SetConfig) {
 	if cfg.ReuseAwaitsCollectedIPs(set) {
 		routeForgetNoDestinationWarning(set.Id)
