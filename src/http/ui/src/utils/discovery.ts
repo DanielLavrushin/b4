@@ -31,7 +31,9 @@ export function presetLabel(preset: string, t: TFn): string {
   if (preset === SET_CURRENT_PRESET) return t("discovery.presetNames.setCurrent");
   if (preset.startsWith(SET_PRESET_PREFIX)) {
     return t("discovery.presetNames.set", {
-      name: preset.slice(SET_PRESET_PREFIX.length),
+      name: preset
+        .slice(SET_PRESET_PREFIX.length)
+        .replace(/#([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "#$1"),
     });
   }
   return preset;

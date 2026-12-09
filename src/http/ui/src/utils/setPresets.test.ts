@@ -14,6 +14,10 @@ void test("a set's strategy is named after the set, a repeated name included", (
     presetLabel("set:ntc#4", t),
     'discovery.presetNames.set:{"name":"ntc#4"}',
   );
+  assert.equal(
+    presetLabel("set:ntc#3f2a9c1e-4b5d-4e6f-8a9b-0c1d2e3f4a5b", t),
+    'discovery.presetNames.set:{"name":"ntc#3f2a9c1e"}',
+  );
 });
 
 void test("the run set's strategy and the presets keep their names", () => {
