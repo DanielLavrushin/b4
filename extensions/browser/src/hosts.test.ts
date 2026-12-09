@@ -11,6 +11,7 @@ import {
   hostOf,
   isCatchAll,
   keptBy,
+  lookupHosts,
   moves,
   mergeBlocked,
   newTab,
@@ -320,6 +321,18 @@ void test("pageSite is the open page's site unless it fails already, is local, a
   for (const page of ["http://192.168.1.1/", "http://8.8.8.8/", "http://localhost:3000/", "chrome://newtab/", ""]) {
     assert.equal(pageSite(page, []), undefined);
   }
+});
+
+void test("lookupHosts asks about the page host even when another host of its site fails", () => {
+  const tab = newTab("https://www.example.com/");
+  record(tab, "https://www.example.com/", undefined, 1, true);
+  record(tab, "https://ads.example.com/a.js", "net::ERR_CONNECTION_REFUSED", 1);
+  assert.deepEqual(lookupHosts(tab, tab.page, 2), ["ads.example.com", "www.example.com"]);
+  record(tab, "https://www.example.com/app.js", "net::ERR_CONNECTION_RESET", 1);
+  assert.deepEqual(lookupHosts(tab, tab.page, 2), ["ads.example.com", "www.example.com"]);
+  assert.deepEqual(lookupHosts(tab, tab.page, 2, "", ["example.com"]), []);
+  assert.deepEqual(lookupHosts(tab, tab.page, 2, "www.example.com"), ["ads.example.com"]);
+  assert.deepEqual(lookupHosts(newTab("http://192.168.1.1/"), "http://192.168.1.1/", 2), []);
 });
 
 void test("blockedBy keeps the hosts a blocking set handles, and mergeBlocked refreshes the stored map", () => {

@@ -242,6 +242,17 @@ export function pageSite(page: string, failing: SiteGroup[], b4Host = "", quiet:
   return { site, hosts: [host], fail: 0, ok: 0, waiting: false, errors: [] };
 }
 
+export function lookupHosts(
+  tab: TabState | undefined,
+  page: string,
+  now = Date.now(),
+  b4Host = "",
+  hidden: readonly string[] = [],
+): string[] {
+  const failing = failingSites(tab, now, b4Host, { hidden }).flatMap((g) => g.hosts);
+  return [...new Set([...failing, ...(pageSite(page, [], b4Host, { hidden })?.hosts ?? [])])];
+}
+
 export function blockedBy(
   hosts: Iterable<string>,
   matches: SetDomainMatch[],

@@ -4,6 +4,7 @@ import {
   chunks,
   failingSites,
   hostOf,
+  lookupHosts,
   mergeBlocked,
   pageSite,
   SetDomainMatch,
@@ -77,13 +78,8 @@ function arrange(data: PopupData, tab: TabState | undefined): PopupData {
   };
 }
 
-function wanted(data: PopupData): string[] {
-  const b4Host = hostOf(data.address);
-  const quiet = { hidden: data.hidden };
-  const failing = failingSites(data.tab, data.asOf, b4Host, quiet);
-  const page = pageSite(data.tab?.page || data.url, failing, b4Host, quiet);
-  return [...failing.flatMap((g) => g.hosts), ...(page?.hosts ?? [])];
-}
+const wanted = (data: PopupData): string[] =>
+  lookupHosts(data.tab, data.tab?.page || data.url, data.asOf, hostOf(data.address), data.hidden);
 
 function learn(data: PopupData): PopupData {
   const blockers = new Set(data.sets.filter(blocks).map((s) => s.id));
