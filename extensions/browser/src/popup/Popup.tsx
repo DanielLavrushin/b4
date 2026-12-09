@@ -119,14 +119,18 @@ function VerdictLine({ v }: Readonly<{ v: Verdict }>) {
   return <IconNote icon={icon} color={color} text={t(`verdict_${v.kind}`, [v.set])} />;
 }
 
-function brief(names: string[]): string {
+function brief(names: string[]): { names: string; rest: number } {
   let shown = 1;
   while (shown < names.length && names.slice(0, shown + 1).join(", ").length <= HOSTS_LINE) shown++;
-  const rest = names.length - shown;
-  return names.slice(0, shown).join(", ") + (rest ? ` +${rest}` : "");
+  return { names: names.slice(0, shown).join(", "), rest: names.length - shown };
 }
 
-const hostsLine = (g: SiteGroup): string => (g.hosts.length === 1 && g.hosts[0] === g.site ? "" : brief(g.hosts));
+const hostsLine = (g: SiteGroup) => (g.hosts.length === 1 && g.hosts[0] === g.site ? null : brief(g.hosts));
+
+function briefText(list: string[]): string {
+  const { names, rest } = brief(list);
+  return names + (rest ? ` +${rest}` : "");
+}
 
 interface SiteRowProps {
   group: SiteGroup;
@@ -203,8 +207,15 @@ function SiteRow({
             )}
           </Stack>
           {hosts && (
-            <Typography component="div" noWrap title={group.hosts.join(", ")} sx={type.hosts}>
-              {hosts}
+            <Typography component="div" title={group.hosts.join(", ")} sx={{ ...type.hosts, display: "flex" }}>
+              <Box component="span" sx={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {hosts.names}
+              </Box>
+              {hosts.rest > 0 && (
+                <Box component="span" sx={{ flexShrink: 0, whiteSpace: "pre" }}>
+                  {` +${hosts.rest}`}
+                </Box>
+              )}
             </Typography>
           )}
         </Box>
@@ -828,14 +839,14 @@ export function Popup() {
               <IconNote
                 key={name}
                 icon={BlockedIcon}
-                text={t("blockedBy", [name, brief(hosts)])}
+                text={t("blockedBy", [name, briefText(hosts)])}
                 title={hosts.join(", ")}
               />
             ))}
             {data.hiddenHere.length > 0 && (
               <IconNote
                 icon={HiddenIcon}
-                text={t("hiddenHere", [brief(data.hiddenHere)])}
+                text={t("hiddenHere", [briefText(data.hiddenHere)])}
                 title={data.hiddenHere.join(", ")}
               />
             )}
