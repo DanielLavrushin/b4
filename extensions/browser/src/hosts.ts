@@ -306,3 +306,6 @@ export function keptBy(group: SiteGroup, matches: SetDomainMatch[], setId: strin
   });
   return [...new Set(others)];
 }
+
+export const moves = (groups: SiteGroup[], matches: SetDomainMatch[], setId: string): boolean =>
+  groups.some((g) => keptBy(g, matches, setId).length > 0);

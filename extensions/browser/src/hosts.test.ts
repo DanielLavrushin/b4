@@ -11,6 +11,7 @@ import {
   hostOf,
   isCatchAll,
   keptBy,
+  moves,
   mergeBlocked,
   newTab,
   nextDeadline,
@@ -182,6 +183,20 @@ void test("keptBy names the other sets that still handle a site's hosts after an
   const stuck = [moved[0], match({ domain: "b.cdn.test", set_name: "geo", via: "geosite", handles: true }), moved[1]];
   assert.deepEqual(keptBy(group, stuck, "target"), ["geo"]);
   assert.deepEqual(keptBy(group, [match({ domain: "a.cdn.test", set_name: "listed" })], "target"), []);
+});
+
+void test("moves is true when another set handles a ticked host, whatever the site's verdict", () => {
+  const site = (name: string, hosts: string[]) => ({ site: name, hosts, fail: 1, ok: 0, waiting: false, errors: [] });
+  const partly = site("cdn.test", ["a.cdn.test", "b.cdn.test"]);
+  const old = [match({ domain: "a.cdn.test", set_name: "old", handles: true })];
+  assert.equal(siteVerdict(partly, old).kind, "none");
+  assert.deepEqual(claimFor(partly, old, "target"), ["cdn.test", "a.cdn.test"]);
+  assert.equal(moves([partly], old, "target"), true);
+  const own = [match({ domain: "own.test", set_name: "target", handles: true })];
+  const picked = [site("own.test", ["own.test"]), site("new.test", ["new.test"])];
+  assert.equal(siteVerdict(picked[0], own).kind, "handled");
+  assert.equal(moves(picked, own, "target"), false);
+  assert.equal(moves([], old, "target"), false);
 });
 
 void test("chunks respects check-domain's 32-name cap", () => {

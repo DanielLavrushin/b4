@@ -45,6 +45,7 @@ import {
   handlerOf,
   hostOf,
   keptBy,
+  moves,
   nextDeadline,
   Quiet,
   since,
@@ -671,7 +672,7 @@ export function Popup() {
   const pickBar = canWrite && groups.some((g) => verdicts.get(g.site)?.addable);
   const chosen = groups.filter((g) => picked.has(g.site));
   const unhandled = chosen.filter((g) => verdicts.get(g.site)?.kind !== "handled");
-  const moving = chosen.length > unhandled.length;
+  const moving = moves(chosen, data?.matches ?? [], setId);
   const nothingToAdd = chosen.every((g) => g.hosts.every((h) => handlerOf(h, data?.matches ?? [])?.set_id === setId));
   const other = discovery.other;
   const running = (!!discovery.run && (!discovery.suite || !ended(discovery.suite))) || !!other;
