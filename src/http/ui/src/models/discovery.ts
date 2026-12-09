@@ -24,7 +24,8 @@ export type StrategyFamily =
   | "alt_address"
   | "dns_redirect"
   | "ech_strip"
-  | "current";
+  | "current"
+  | "set";
 
 export type DiscoveryPhase =
   | "baseline"

@@ -163,16 +163,20 @@ func (ds *DiscoverySuite) RunDiscovery() {
 	} else {
 		cachedPresets = ds.presetsWithPayloads(ds.keptPresets(ds.discoveryCache.GetCachedPresets()))
 	}
-	ds.cachedPresets = cachedPresets
 	phase1Presets := GetPhase1Presets()
 	current, hasCurrent := ds.setCurrentPreset()
 	currentCount := 0
+	var currentPreset *ConfigPreset
 	if hasCurrent {
 		currentCount = 1
+		currentPreset = &current
 	}
+	ds.setPresets = ds.setPresetsToTry(currentPreset)
+	cachedPresets = withoutSetTwins(cachedPresets, ds.setPresets)
+	ds.cachedPresets = cachedPresets
 
 	ds.CheckSuite.mu.Lock()
-	ds.TotalChecks = (len(phase1Presets) + len(cachedPresets) + len(ds.hubPresets) + currentCount) * len(ds.Domains)
+	ds.TotalChecks = (len(phase1Presets) + len(cachedPresets) + len(ds.hubPresets) + currentCount + len(ds.setPresets)) * len(ds.Domains)
 	ds.CheckSuite.mu.Unlock()
 
 	ds.setPhase(PhaseStrategy)
@@ -192,6 +196,19 @@ func (ds *DiscoverySuite) RunDiscovery() {
 		log.DiscoveryLogf("Testing the set's current strategy across %d domains", len(ds.Domains))
 		ds.storeResultsMulti(current, ds.testPresetAllDomains(current))
 		ds.determineBest()
+	}
+
+	if len(ds.setPresets) > 0 {
+		ds.setPhase(PhaseCached)
+		log.DiscoveryLogf("Testing the strategies of %d existing sets across %d domains", len(ds.setPresets), len(ds.Domains))
+
+		for _, preset := range ds.setPresets {
+			if ds.interrupted() {
+				ds.finishRun()
+				return
+			}
+			ds.storeResultsMulti(preset, ds.testPresetAllDomains(preset))
+		}
 	}
 
 	if ds.interrupted() {

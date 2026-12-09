@@ -336,6 +336,7 @@ func (api *API) handleStartDiscovery(w http.ResponseWriter, r *http.Request) {
 		Source:          discovery.SourceWeb,
 		SetId:           req.SetId,
 		HubPresets:      func() []discovery.ConfigPreset { return api.communityPresets(urls, req.SkipCommunity, true) },
+		TrySets:         !req.SkipSets,
 		KeepPreset:      keepPresetWithItsGroup,
 		DNSServer:       req.DNSServer,
 		Pins:            pins,

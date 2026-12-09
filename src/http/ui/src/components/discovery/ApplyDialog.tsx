@@ -36,6 +36,7 @@ import {
   pinsFor,
   probeUrlLabel,
   sanitizeProbeUrls,
+  sourceSetOf,
   strategySuffix,
   suggestSetName,
 } from "@utils";
@@ -157,7 +158,9 @@ export const ApplyDialog = ({
         if (!active) return;
         const found = Array.isArray(list) ? list : [];
         setSimilar(found);
-        setSelectedSetId(found[0]?.id ?? null);
+        setSelectedSetId(
+          (sourceSetOf(target.preset, found) ?? found[0])?.id ?? null,
+        );
       })
       .catch(() => {
         if (active) setSimilar([]);

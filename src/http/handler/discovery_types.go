@@ -42,6 +42,7 @@ type DiscoveryRequest struct {
 	SkipDNS         bool                `json:"skip_dns,omitempty"`
 	SkipCache       bool                `json:"skip_cache,omitempty"`
 	SkipCommunity   bool                `json:"skip_community,omitempty"`
+	SkipSets        bool                `json:"skip_sets,omitempty"`
 	PayloadFiles    []string            `json:"payload_files,omitempty"`
 	ValidationTries int                 `json:"validation_tries,omitempty"`
 	TLSVersion      string              `json:"tls_version,omitempty"` // "auto", "tls12", "tls13"

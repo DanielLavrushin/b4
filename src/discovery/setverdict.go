@@ -39,21 +39,9 @@ func (ds *DiscoverySuite) setCurrentPreset() (ConfigPreset, bool) {
 	if !ds.setMode() || ds.setStrategy == nil {
 		return ConfigPreset{}, false
 	}
-	set := config.NewSetConfig()
-	set.TCP = ds.setStrategy.TCP
-	set.UDP = ds.setStrategy.UDP
-	set.Fragmentation = ds.setStrategy.Fragmentation
-	set.Faking = ds.setStrategy.Faking
-	ds.loadSetPayloads(&set)
-	return ConfigPreset{
-		Name:         presetSetCurrent,
-		Description:  "The set's current strategy",
-		Family:       FamilyCurrent,
-		Phase:        PhaseCached,
-		Priority:     0,
-		Config:       set,
-		FixedPayload: true,
-	}, true
+	preset := strategyPreset(presetSetCurrent, "The set's current strategy", FamilyCurrent, ds.setStrategy)
+	ds.loadSetPayloads(&preset.Config)
+	return preset, true
 }
 
 func (ds *DiscoverySuite) loadSetPayloads(set *config.SetConfig) {

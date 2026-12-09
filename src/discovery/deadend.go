@@ -98,7 +98,8 @@ func (ds *DiscoverySuite) upgradeDeadEndCheckURLs(presets, cached []ConfigPreset
 		}
 		scoped = scopePresets(presets, upgraded)
 	}
-	early := append(scopePresets(cached, upgraded), scopePresets(ds.hubPresets, upgraded)...)
+	early := append(scopePresets(ds.setPresets, upgraded), scopePresets(cached, upgraded)...)
+	early = append(early, scopePresets(ds.hubPresets, upgraded)...)
 	if current, ok := ds.setCurrentPreset(); ok {
 		early = append(scopePresets([]ConfigPreset{current}, upgraded), early...)
 	}
@@ -138,12 +139,12 @@ func (ds *DiscoverySuite) retestEarlyPresets(early []ConfigPreset) {
 	ds.CheckSuite.mu.Unlock()
 
 	ds.setPhase(PhaseCached)
-	log.DiscoveryLogf("Re-testing %d cached and community strategies on the upgraded https addresses", len(early))
+	log.DiscoveryLogf("Re-testing %d set, cached and community strategies on the upgraded https addresses", len(early))
 	for _, preset := range early {
 		if ds.interrupted() {
 			break
 		}
-		if _, cached := cachedIndex(preset.Name); !cached && preset.Config.Faking.SNIType == config.FakePayloadRandom {
+		if _, cached := cachedIndex(preset.Name); !cached && !isSetPreset(preset.Name) && preset.Config.Faking.SNIType == config.FakePayloadRandom {
 			ds.applyBestPayload(&preset.Config.Faking)
 		}
 		ds.storeResultsMulti(preset, ds.testPresetAllDomains(preset))

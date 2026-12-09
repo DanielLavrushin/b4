@@ -201,6 +201,7 @@ export const DiscoveryRunner = () => {
         skipDNS: !options.checkDns,
         skipCache: !options.useCache,
         skipCommunity: !communityEnabled || !options.useCommunity,
+        skipSets: !options.useSets,
         payloadFiles: options.payloadFiles,
         validationTries: options.validationTries,
         tlsVersion: options.tlsVersion,

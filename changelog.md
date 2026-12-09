@@ -4,6 +4,10 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Discovery** first tries the strategies of enabled sets without routing; **Try the strategies of existing sets** under **Options** turns this off.
+
 ## [1.95.1] - 2026-12-08
 
 ### Changed

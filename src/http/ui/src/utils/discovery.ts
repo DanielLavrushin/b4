@@ -16,6 +16,7 @@ export type SiteVerdict = DiscoveryOutcome | "checking";
 
 export const NO_BYPASS_PRESET = "no-bypass";
 export const SET_CURRENT_PRESET = "set-current";
+export const SET_PRESET_PREFIX = "set:";
 export const ECH_STRIP_PRESET = "ech-strip";
 export const PLAIN_FIX_PRESETS = new Set([
   "alt-address",
@@ -27,9 +28,24 @@ export const MAX_ALTERNATES = 12;
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
 export function presetLabel(preset: string, t: TFn): string {
-  return preset === SET_CURRENT_PRESET
-    ? t("discovery.presetNames.setCurrent")
-    : preset;
+  if (preset === SET_CURRENT_PRESET) return t("discovery.presetNames.setCurrent");
+  if (preset.startsWith(SET_PRESET_PREFIX)) {
+    return t("discovery.presetNames.set", {
+      name: preset.slice(SET_PRESET_PREFIX.length),
+    });
+  }
+  return preset;
+}
+
+export function sourceSetOf<T extends { id: string; name: string }>(
+  preset: string,
+  sets: T[],
+): T | undefined {
+  return sets.find(
+    (s) =>
+      preset === `${SET_PRESET_PREFIX}${s.name}` ||
+      preset === `${SET_PRESET_PREFIX}${s.name}#${s.id}`,
+  );
 }
 
 export function ipFamilyLabel(family: IPFamily): string {

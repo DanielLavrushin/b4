@@ -301,7 +301,7 @@ func (ds *DiscoverySuite) saveResultsToCache() {
 			if result.Status != CheckStatusComplete {
 				continue
 			}
-			if plainFixName(result.PresetName) || result.PresetName == presetSetCurrent {
+			if plainFixName(result.PresetName) || result.PresetName == presetSetCurrent || isSetPreset(result.PresetName) {
 				continue
 			}
 			if result.Set == nil {

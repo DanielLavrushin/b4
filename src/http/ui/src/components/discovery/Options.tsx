@@ -25,6 +25,7 @@ export interface DiscoveryOptions {
   checkDns: boolean;
   useCache: boolean;
   useCommunity: boolean;
+  useSets: boolean;
   payloadFiles: string[];
   validationTries: number;
   tlsVersion: TLSVersion;
@@ -49,6 +50,7 @@ export const defaultOptions: DiscoveryOptions = {
   checkDns: true,
   useCache: true,
   useCommunity: true,
+  useSets: true,
   payloadFiles: [],
   validationTries: 1,
   tlsVersion: "auto",
@@ -316,6 +318,14 @@ export const DiscoveryOptionsPanel = ({
             />
           )}
 
+          <B4Switch
+            label={t("discovery.options.useSets")}
+            description={t("discovery.options.useSetsHint")}
+            checked={options.useSets}
+            onChange={(checked) => onChange({ ...options, useSets: checked })}
+            disabled={disabled}
+          />
+
           {communityEnabled && (
             <B4Switch
               label={t("discovery.options.useCommunity")}
@@ -563,6 +573,7 @@ function summarize(
   if (pinned > 0) {
     parts.push(t("discovery.options.summaryPins", { count: pinned }));
   }
+  if (!options.useSets) parts.push(t("discovery.options.summaryNoSets"));
   if (!options.useCache) parts.push(t("discovery.options.summaryNoCache"));
   if (options.tlsVersion === "tls12") parts.push("TLS 1.2");
   if (options.tlsVersion === "tls13") parts.push("TLS 1.3");
