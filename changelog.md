@@ -4,6 +4,10 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Each address in the dashboard's **Collected IPs** panel has **Add to a set**, which keeps the address, its subnet or its network in a set after it leaves the pool, and the sets that already cover the address are named next to it.
+
 ## [1.95.1] - 2026-12-08
 
 ### Changed
