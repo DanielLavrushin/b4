@@ -82,9 +82,6 @@ export function probeHost(group: SiteGroup, tab: TabState | undefined, matches: 
 export const probeUrl = (group: SiteGroup, tab: TabState | undefined, matches: SetDomainMatch[] | null): string =>
   `https://${probeHost(group, tab, matches)}/`;
 
-export const handlerOf = (host: string, matches: SetDomainMatch[]): SetDomainMatch | undefined =>
-  matches.find((m) => m.domain === host && m.relation !== "covers" && m.handles);
-
 export function setRunUrls(probes: string[], stored: string[] = []): string[] {
   const out: string[] = [];
   const seen = new Set<string>();

@@ -2,11 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   chunks,
+  claimFor,
   errorClass,
   failingSites,
   failureClass,
   hostOf,
   isCatchAll,
+  keptBy,
   newTab,
   nextDeadline,
   NO_ANSWER_MS,
@@ -106,7 +108,7 @@ void test("failingSites groups hosts by site with site-wide counts, most failure
   assert.deepEqual(failingSites(undefined), []);
 });
 
-void test("siteVerdict reports the first host no set handles, and nothing to add once every host is handled", () => {
+void test("siteVerdict reports the first host no set handles, and every named site can be ticked", () => {
   const group = {
     site: "googlevideo.com",
     hosts: ["a.googlevideo.com", "b.googlevideo.com"],
@@ -118,9 +120,43 @@ void test("siteVerdict reports the first host no set handles, and nothing to add
   const handlesA = match({ domain: "a.googlevideo.com", set_name: "yt", relation: "covered", handles: true });
   assert.deepEqual(siteVerdict(group, [handlesA]), { kind: "none", set: "", addable: true });
   const handlesB = { ...handlesA, domain: "b.googlevideo.com" };
-  assert.deepEqual(siteVerdict(group, [handlesA, handlesB]), { kind: "handled", set: "yt", addable: false });
+  assert.deepEqual(siteVerdict(group, [handlesA, handlesB]), { kind: "handled", set: "yt", addable: true });
   const ip = { site: "10.0.0.1", hosts: ["10.0.0.1"], fail: 1, ok: 0, waiting: false, errors: [] };
   assert.deepEqual(siteVerdict(ip, []), { kind: "none", set: "", addable: false });
+});
+
+void test("claimFor sends the site and the deeper entries another set handles its hosts through", () => {
+  const group = {
+    site: "cdn.test",
+    hosts: ["deep.cdn.test", "geo.cdn.test", "re.cdn.test", "own.cdn.test", "wide.cdn.test"],
+    fail: 5,
+    ok: 0,
+    waiting: false,
+    errors: [],
+  };
+  const held = (host: string, over: Partial<SetDomainMatch>) =>
+    match({ domain: host, set_name: "old", handles: true, ...over });
+  const matches = [
+    held("deep.cdn.test", {}),
+    held("geo.cdn.test", { via: "geosite" }),
+    held("re.cdn.test", { relation: "regexp", entry: "regexp:re.cdn.test" }),
+    held("own.cdn.test", { set_name: "target" }),
+    held("wide.cdn.test", { relation: "covered", entry: "cdn.test" }),
+  ];
+  assert.deepEqual(claimFor(group, matches, "target"), ["cdn.test", "deep.cdn.test"]);
+  assert.deepEqual(claimFor(group, [], "target"), ["cdn.test"]);
+});
+
+void test("keptBy names the other sets that still handle a site's hosts after an add", () => {
+  const group = { site: "cdn.test", hosts: ["a.cdn.test", "b.cdn.test"], fail: 2, ok: 0, waiting: false, errors: [] };
+  const moved = [
+    match({ domain: "a.cdn.test", set_name: "target", handles: true }),
+    match({ domain: "b.cdn.test", set_name: "target", handles: true }),
+  ];
+  assert.deepEqual(keptBy(group, moved, "target"), []);
+  const stuck = [moved[0], match({ domain: "b.cdn.test", set_name: "geo", via: "geosite", handles: true }), moved[1]];
+  assert.deepEqual(keptBy(group, stuck, "target"), ["geo"]);
+  assert.deepEqual(keptBy(group, [match({ domain: "a.cdn.test", set_name: "listed" })], "target"), []);
 });
 
 void test("chunks respects check-domain's 32-name cap", () => {
@@ -138,7 +174,7 @@ void test("verdict prefers the set that handles the host and ignores sets that o
     match({ domain: "b.test", set_name: "Off", enabled: false }),
     match({ domain: "c.test", set_name: "Sub", relation: "covers" }),
   ];
-  assert.deepEqual(verdict("a.test", matches), { kind: "handled", set: "On", addable: false });
+  assert.deepEqual(verdict("a.test", matches), { kind: "handled", set: "On", addable: true });
   assert.deepEqual(verdict("b.test", matches), { kind: "disabled", set: "Off", addable: true });
   assert.deepEqual(verdict("c.test", matches), { kind: "none", set: "", addable: true });
   assert.deepEqual(verdict("10.0.0.1", []), { kind: "none", set: "", addable: false });
@@ -150,7 +186,7 @@ void test("a catch-all entry names a set only when that set handles the host", (
   const named = match({ domain: "x.test", set_name: "Named", enabled: false });
   assert.deepEqual(verdict("x.test", [off, named]), { kind: "disabled", set: "Named", addable: true });
   const on = { ...off, set_name: "Everything", enabled: true, handles: true };
-  assert.deepEqual(verdict("x.test", [on]), { kind: "handled", set: "Everything", addable: false });
+  assert.deepEqual(verdict("x.test", [on]), { kind: "handled", set: "Everything", addable: true });
   assert.equal(isCatchAll("regexp: ^.+$ "), true);
   assert.equal(isCatchAll("regexp:.*\\.ru$"), false);
   assert.equal(isCatchAll("example.com"), false);

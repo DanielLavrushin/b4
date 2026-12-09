@@ -213,12 +213,15 @@ export function chunks<T>(list: T[], size = CHECK_DOMAIN_LIMIT): T[][] {
   return out;
 }
 
+export const handlerOf = (host: string, matches: SetDomainMatch[]): SetDomainMatch | undefined =>
+  matches.find((m) => m.domain === host && m.relation !== "covers" && m.handles);
+
 export function verdict(host: string, matches: SetDomainMatch[]): Verdict {
   const mine = matches.filter((m) => m.domain === host && m.relation !== "covers");
-  const handler = mine.find((m) => m.handles);
-  if (handler) return { kind: "handled", set: handler.set_name, addable: false };
-  const listed = mine.find((m) => !isCatchAll(m.entry));
   const addable = !isIP(host);
+  const handler = mine.find((m) => m.handles);
+  if (handler) return { kind: "handled", set: handler.set_name, addable };
+  const listed = mine.find((m) => !isCatchAll(m.entry));
   if (!listed) return { kind: "none", set: "", addable };
   return { kind: listed.enabled ? "listed" : "disabled", set: listed.set_name, addable };
 }
@@ -226,5 +229,22 @@ export function verdict(host: string, matches: SetDomainMatch[]): Verdict {
 export function siteVerdict(group: SiteGroup, matches: SetDomainMatch[]): Verdict {
   const verdicts = group.hosts.map((h) => verdict(h, matches));
   const open = verdicts.find((v) => v.kind !== "handled");
-  return { ...(open ?? verdicts[0]), addable: !!open && !isIP(group.site) };
+  return { ...(open ?? verdicts[0]), addable: !isIP(group.site) };
+}
+
+export function claimFor(group: SiteGroup, matches: SetDomainMatch[], setId: string): string[] {
+  const deeper = group.hosts.flatMap((host) => {
+    const m = handlerOf(host, matches);
+    const named = m?.via === "manual" && m.relation !== "regexp" && m.entry.endsWith(`.${group.site}`);
+    return named && m.set_id !== setId ? [m.entry] : [];
+  });
+  return [...new Set([group.site, ...deeper])];
+}
+
+export function keptBy(group: SiteGroup, matches: SetDomainMatch[], setId: string): string[] {
+  const others = group.hosts.flatMap((host) => {
+    const m = handlerOf(host, matches);
+    return m && m.set_id !== setId ? [m.set_name] : [];
+  });
+  return [...new Set(others)];
 }

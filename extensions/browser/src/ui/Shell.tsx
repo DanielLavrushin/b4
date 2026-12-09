@@ -6,7 +6,7 @@ import { theme } from "@design";
 export function mount(page: ReactNode) {
   createRoot(document.getElementById("root")!).render(
     <ThemeProvider theme={theme}>
-      <CssBaseline />
+      <CssBaseline enableColorScheme />
       {page}
     </ThemeProvider>,
   );

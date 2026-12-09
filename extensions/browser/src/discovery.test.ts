@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   canReplace,
-  handlerOf,
   pinsFor,
   probeUrl,
   setFor,
@@ -16,7 +15,7 @@ import {
   unappliedNote,
   VerdictStatus,
 } from "./discovery.ts";
-import { failingSites, newTab, record, SetDomainMatch } from "./hosts.ts";
+import { failingSites, handlerOf, newTab, record, SetDomainMatch } from "./hosts.ts";
 
 const suite = (over: Partial<Suite>): Suite => ({
   id: "run",

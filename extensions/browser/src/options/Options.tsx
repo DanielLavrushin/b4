@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Alert, Box, Button, Paper, Stack, TextField, Typography, type AlertColor } from "@mui/material";
+import { Alert, Box, Button, Divider, Stack, TextField, Typography, type AlertColor } from "@mui/material";
 import { Link as ConnectIcon, Logout as LogoutIcon } from "@mui/icons-material";
+import { B4Card, colors } from "@design";
 import { access, Access, address, call, logout, normalizeAddress, saveAddress } from "@/api";
 import { describeError, t } from "@/i18n";
 import { Header } from "@/ui/Header";
 import { LoginForm } from "@/ui/LoginForm";
+import { CONTROL_HEIGHT, fieldSx } from "@/ui/styles";
 
 interface Status {
   severity: AlertColor;
@@ -13,20 +15,12 @@ interface Status {
   address?: string;
 }
 
-const STATUS_SEVERITY: Record<Access, AlertColor> = { token: "info", open: "info", login: "warning" };
-
 async function check(): Promise<Status | null> {
   const b4 = await address();
   if (!b4) return null;
   try {
     const { version } = await call<{ version: string }>("/api/version");
-    const mode = await access();
-    return {
-      severity: STATUS_SEVERITY[mode],
-      text: t("connected", [version]),
-      access: mode,
-      address: b4,
-    };
+    return { severity: "info", text: t("connected", [version]), access: await access(), address: b4 };
   } catch (e) {
     return { severity: "error", text: describeError(e) };
   }
@@ -67,10 +61,13 @@ export function Options() {
   return (
     <Box sx={{ minHeight: "100vh" }}>
       <Header access={status?.access} address={status?.address} />
-      <Box sx={{ maxWidth: 600, mx: "auto", px: 2, py: 4 }}>
-        <Paper variant="outlined" sx={{ p: 3 }}>
+      <Box component="main" sx={{ maxWidth: 560, mx: "auto", px: 2, py: 4 }}>
+        <B4Card sx={{ p: 3 }}>
           <Stack spacing={2}>
-            <Typography variant="h6">{t("addressLabel")}</Typography>
+            <Typography component="h1" sx={{ fontSize: 18, fontWeight: 600, lineHeight: 1.3 }}>
+              {t("optionsTitle")}
+            </Typography>
+            <Divider sx={{ borderColor: colors.border.light }} />
             <form onSubmit={(e) => void connect(e)}>
               <Stack direction="row" spacing={1} alignItems="flex-start">
                 <TextField
@@ -80,8 +77,16 @@ export function Options() {
                   placeholder={t("addressPlaceholder")}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
+                  slotProps={{ inputLabel: { shrink: true } }}
+                  sx={fieldSx}
                 />
-                <Button type="submit" variant="contained" startIcon={<ConnectIcon />} disabled={!draft.trim()}>
+                <Button
+                  type="submit"
+                  variant="contained"
+                  startIcon={<ConnectIcon />}
+                  disabled={!draft.trim()}
+                  sx={{ height: CONTROL_HEIGHT, flexShrink: 0 }}
+                >
                   {t("connect")}
                 </Button>
               </Stack>
@@ -96,7 +101,7 @@ export function Options() {
               </Box>
             )}
           </Stack>
-        </Paper>
+        </B4Card>
       </Box>
     </Box>
   );

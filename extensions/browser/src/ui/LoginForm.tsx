@@ -3,6 +3,7 @@ import { Alert, Button, Stack, TextField } from "@mui/material";
 import { Login as LoginIcon } from "@mui/icons-material";
 import { B4Error, login } from "@/api";
 import { describeError, t } from "@/i18n";
+import { CONTROL_HEIGHT, fieldSx } from "./styles";
 
 export function LoginForm({ onDone }: Readonly<{ onDone: () => void }>) {
   const [username, setUsername] = useState("");
@@ -36,6 +37,7 @@ export function LoginForm({ onDone }: Readonly<{ onDone: () => void }>) {
           onChange={(e) => setUsername(e.target.value)}
           autoComplete="username"
           autoFocus
+          sx={fieldSx}
         />
         <TextField
           size="small"
@@ -44,8 +46,15 @@ export function LoginForm({ onDone }: Readonly<{ onDone: () => void }>) {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="current-password"
+          sx={fieldSx}
         />
-        <Button type="submit" variant="contained" startIcon={<LoginIcon />} disabled={busy || !username || !password}>
+        <Button
+          type="submit"
+          variant="contained"
+          startIcon={<LoginIcon />}
+          disabled={busy || !username || !password}
+          sx={{ height: CONTROL_HEIGHT }}
+        >
           {t("logIn")}
         </Button>
       </Stack>

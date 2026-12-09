@@ -4,6 +4,14 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 
 ## [Unreleased]
 
+### Added
+
+- A failing site that a set already handles has a checkbox too: **Move to** and **Move** put it into the chosen set and take it out of the old one. The result names a set that still handles the site.
+
+### Changed
+
+- In a failing site's row, **IP and AS** and **Discovery** are text buttons at the right, and a long list of hosts is cut to one line with the count of the rest.
+
 ## [1.1.0] - 2026-12-07
 
 ### Added
