@@ -124,15 +124,17 @@ Shown while a [block set](sets/blocking.md) is enabled. **Domains** lists what w
 
 ## Banned addresses {#banned-addresses}
 
-Shown while IP block detection has [banned addresses](sets/tcp/general.md#banned-addresses). Each row shows the address, the domain and set it was caught on, how many times it was caught and the time left. **Unban** lifts one ban at once, and **Clear all** lifts every ban.
+Shown while IP block detection has [banned addresses](sets/tcp/general.md#banned-addresses). Each row shows the address, the domain and set it was caught on, how many times it was caught and the time left. The trash button of a row lifts its ban at once, and **Clear all** lifts every ban.
 
 ## Collected IPs {#collected-ips}
 
 Shown while a set collects detected IPs or the [collected pool](sets/targets.md#collected-ips) holds an address. Sets with the action [Collect detected IPs](sets/tcp/general.md#collect-detected-ips) add addresses to it, and sets that have **Use collected IPs** turned on target them. A [set that collects for itself](sets/tcp/general.md#own-collected) keeps its addresses for its own reuse. Each row shows the address, the domain it was collected on, the set that collected it and the time left until the address leaves the pool. An answer from the address's server can remove it earlier. Once the time is up, the row reads **expiring** until b4 removes the address.
 
-![Collected IPs](/img/dashboard/20261120190020.png)
+![Collected IPs](/img/dashboard/20261209210000.png)
 
-**Remove** takes one address out of the pool at once, and **Clear pool** takes out every address after a confirmation. The sets' manual IP, GeoIP and ASN targets stay as they are. While Discovery runs, both buttons fail with an error.
+**+** adds the address, its network or its ASN to a set. The set keeps that entry after the address leaves the pool. When an enabled set already covers the address with its own IP or ASN targets, the row shows that set instead of **+**.
+
+The trash button of a row takes its address out of the pool at once, and **Clear pool** takes out every address after a confirmation. The sets' manual IP, GeoIP and ASN targets stay as they are. While Discovery runs, both buttons fail with an error.
 
 The pool holds up to 1024 addresses. While it is full, b4 collects no new addresses. Room frees up as addresses leave the pool or are removed. After the full pool refuses an address, a line under the list counts such refusals since b4 started.
 

@@ -62,6 +62,12 @@
   "add": {
     "message": "Add"
   },
+  "moveTo": {
+    "message": "Move to"
+  },
+  "move": {
+    "message": "Move"
+  },
   "badge_open": {
     "message": "connected"
   },
@@ -110,6 +116,12 @@
   "verdict_disabled": {
     "message": "Listed in set \"$1\", which is turned off"
   },
+  "turnOn": {
+    "message": "Turn on"
+  },
+  "turnedOn": {
+    "message": "Set $1 turned on."
+  },
   "verdict_none": {
     "message": "No set covers it"
   },
@@ -122,6 +134,9 @@
   "moved": {
     "message": "$1 moved here from set \"$2\"."
   },
+  "stillHandled": {
+    "message": "Set \"$2\" still handles $1."
+  },
   "errNoTab": {
     "message": "Cannot tell which tab this popup belongs to."
   },
@@ -132,7 +147,7 @@
     "message": "This b4 version does not accept changes from the extension. Update b4."
   },
   "failedSites": {
-    "message": "Sites with failed requests: $1"
+    "message": "Sites with failed requests"
   },
   "reloadCheck": {
     "message": "Reload and check"
@@ -247,5 +262,38 @@
   },
   "noSet": {
     "message": "The run did not keep a set for this strategy."
+  },
+  "thisSite": {
+    "message": "This site"
+  },
+  "hide": {
+    "message": "Hide"
+  },
+  "hiddenHere": {
+    "message": "Hidden: $1"
+  },
+  "hiddenTitle": {
+    "message": "Hidden sites"
+  },
+  "blockedBy": {
+    "message": "Blocked by set \"$1\": $2"
+  },
+  "hubOffer": {
+    "message": "Community set \"$1\" covers it"
+  },
+  "apply": {
+    "message": "Apply"
+  },
+  "hubMore": {
+    "message": "$1 more"
+  },
+  "hubAffected": {
+    "message": "Other sets affected: $1."
+  },
+  "hubWarnings": {
+    "message": "b4 warnings: $1."
+  },
+  "errHubUnreachable": {
+    "message": "b4 could not fetch the set from the Community Hub."
   }
 }

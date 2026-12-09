@@ -43,6 +43,7 @@ export type VerdictKind = "handled" | "listed" | "disabled" | "none";
 export interface Verdict {
   kind: VerdictKind;
   set: string;
+  setId?: string;
   addable: boolean;
 }
 
@@ -107,6 +108,13 @@ export function hostOf(url: string): string {
 
 export function isIP(host: string): boolean {
   return host.startsWith("[") || /^[\d.]+$/.test(host);
+}
+
+const LOCAL_HOST =
+  /^(localhost|.+\.localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2}|169\.254(\.\d+){2}|\[::1\]|\[f[cd][0-9a-f]{2}:.*\]|\[fe[89ab][0-9a-f]:.*\])$/;
+
+export function isLocal(host: string): boolean {
+  return LOCAL_HOST.test(host);
 }
 
 export function newTab(page: string, started = 0): TabState {
@@ -184,9 +192,23 @@ export function siteOf(host: string): string {
   return getDomain(host, { allowPrivateDomains: true }) ?? host;
 }
 
-export function sites(tab: TabState | undefined, now = Date.now()): SiteGroup[] {
+export interface Quiet {
+  hidden?: readonly string[];
+  blocked?: Readonly<Record<string, string>>;
+}
+
+export const BLOCKED_LIMIT = 500;
+
+function muted(host: string, b4Host: string, quiet: Quiet): boolean {
+  if (host === b4Host || isLocal(host)) return true;
+  if (quiet.blocked && Object.hasOwn(quiet.blocked, host)) return true;
+  return !!quiet.hidden?.length && quiet.hidden.includes(siteOf(host));
+}
+
+export function sites(tab: TabState | undefined, now = Date.now(), b4Host = "", quiet: Quiet = {}): SiteGroup[] {
   const groups = new Map<string, SiteGroup>();
   for (const [host, h] of Object.entries(tab?.hosts ?? {})) {
+    if (muted(host, b4Host, quiet)) continue;
     const site = siteOf(host);
     let g = groups.get(site);
     if (!g) groups.set(site, (g = { site, hosts: [], fail: 0, ok: 0, waiting: false, errors: [] }));
@@ -200,11 +222,58 @@ export function sites(tab: TabState | undefined, now = Date.now()): SiteGroup[] 
   return [...groups.values()];
 }
 
-export function failingSites(tab: TabState | undefined, now = Date.now()): SiteGroup[] {
-  return sites(tab, now)
+export function failingSites(
+  tab: TabState | undefined,
+  now = Date.now(),
+  b4Host = "",
+  quiet: Quiet = {},
+): SiteGroup[] {
+  return sites(tab, now, b4Host, quiet)
     .filter((g) => g.fail > 0 || g.waiting)
     .map((g) => ({ ...g, hosts: g.hosts.sort() }))
     .sort((a, b) => b.fail - a.fail || a.site.localeCompare(b.site));
+}
+
+export function pageSite(page: string, failing: SiteGroup[], b4Host = "", quiet: Quiet = {}): SiteGroup | undefined {
+  const host = hostOf(page);
+  if (!host || isIP(host) || muted(host, b4Host, quiet)) return undefined;
+  const site = siteOf(host);
+  if (failing.some((g) => g.site === site)) return undefined;
+  return { site, hosts: [host], fail: 0, ok: 0, waiting: false, errors: [] };
+}
+
+export function lookupHosts(
+  tab: TabState | undefined,
+  page: string,
+  now = Date.now(),
+  b4Host = "",
+  hidden: readonly string[] = [],
+): string[] {
+  const failing = failingSites(tab, now, b4Host, { hidden }).flatMap((g) => g.hosts);
+  return [...new Set([...failing, ...(pageSite(page, [], b4Host, { hidden })?.hosts ?? [])])];
+}
+
+export function blockedBy(
+  hosts: Iterable<string>,
+  matches: SetDomainMatch[],
+  blockers: ReadonlySet<string>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const host of hosts) {
+    const m = handlerOf(host, matches);
+    if (m && blockers.has(m.set_id)) out[host] = m.set_id;
+  }
+  return out;
+}
+
+export function mergeBlocked(
+  stored: Readonly<Record<string, string>>,
+  asked: ReadonlySet<string>,
+  found: Readonly<Record<string, string>>,
+  blockers: ReadonlySet<string>,
+): Record<string, string> {
+  const kept = Object.entries(stored).filter(([host, set]) => blockers.has(set) && !asked.has(host));
+  return Object.fromEntries([...kept, ...Object.entries(found)].slice(-BLOCKED_LIMIT));
 }
 
 export function chunks<T>(list: T[], size = CHECK_DOMAIN_LIMIT): T[][] {
@@ -213,18 +282,41 @@ export function chunks<T>(list: T[], size = CHECK_DOMAIN_LIMIT): T[][] {
   return out;
 }
 
+export const handlerOf = (host: string, matches: SetDomainMatch[]): SetDomainMatch | undefined =>
+  matches.find((m) => m.domain === host && m.relation !== "covers" && m.handles);
+
 export function verdict(host: string, matches: SetDomainMatch[]): Verdict {
   const mine = matches.filter((m) => m.domain === host && m.relation !== "covers");
-  const handler = mine.find((m) => m.handles);
-  if (handler) return { kind: "handled", set: handler.set_name, addable: false };
-  const listed = mine.find((m) => !isCatchAll(m.entry));
   const addable = !isIP(host);
+  const handler = mine.find((m) => m.handles);
+  if (handler) return { kind: "handled", set: handler.set_name, addable };
+  const listed = mine.find((m) => !isCatchAll(m.entry));
   if (!listed) return { kind: "none", set: "", addable };
-  return { kind: listed.enabled ? "listed" : "disabled", set: listed.set_name, addable };
+  return { kind: listed.enabled ? "listed" : "disabled", set: listed.set_name, setId: listed.set_id, addable };
 }
 
 export function siteVerdict(group: SiteGroup, matches: SetDomainMatch[]): Verdict {
   const verdicts = group.hosts.map((h) => verdict(h, matches));
   const open = verdicts.find((v) => v.kind !== "handled");
-  return { ...(open ?? verdicts[0]), addable: !!open && !isIP(group.site) };
+  return { ...(open ?? verdicts[0]), addable: !isIP(group.site) };
 }
+
+export function claimFor(group: SiteGroup, matches: SetDomainMatch[], setId: string): string[] {
+  const deeper = group.hosts.flatMap((host) => {
+    const m = handlerOf(host, matches);
+    const named = m?.via === "manual" && m.relation !== "regexp" && m.entry.endsWith(`.${group.site}`);
+    return named && m.set_id !== setId ? [m.entry] : [];
+  });
+  return [...new Set([group.site, ...deeper])];
+}
+
+export function keptBy(group: SiteGroup, matches: SetDomainMatch[], setId: string): string[] {
+  const others = group.hosts.flatMap((host) => {
+    const m = handlerOf(host, matches);
+    return m && m.set_id !== setId ? [m.set_name] : [];
+  });
+  return [...new Set(others)];
+}
+
+export const moves = (groups: SiteGroup[], matches: SetDomainMatch[], setId: string): boolean =>
+  groups.some((g) => keptBy(g, matches, setId).length > 0);

@@ -1,18 +1,23 @@
-import { memo, useCallback, useId, useState } from "react";
-import { Box, Button, Stack, Tooltip } from "@mui/material";
+import { memo, useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { Box, Button, Stack } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { colors, fonts } from "@design";
 import { ClearIcon } from "@b4.icons";
 import { B4Dialog } from "@common/B4Dialog";
 import { formatInteger } from "@common/charts";
 import { apiPost } from "@api/apiClient";
+import { AddIpDialog } from "@components/connections/AddIpDialog";
 import { useSnackbar } from "@context/SnackbarProvider";
-import { describeApiError } from "@utils";
+import { useIpActions } from "@hooks/useIpActions";
+import { addressHolders, asnStorage, describeApiError } from "@utils";
 import type { CollectedEntry } from "@models/metrics";
 import { useMetricsFrame } from "@/stores/useMetrics";
 import { PanelCard } from "./PanelCard";
 import { ShowMore, visibleRows } from "./ShowMore";
+import { Tag } from "./Tag";
 import { TimeLeft } from "./TimeLeft";
+import { AddButton, RemoveButton } from "./RowButtons";
+import { useDialogConfig } from "./TopEntries";
 import { emptySx, listSx, rowSx } from "./styles";
 
 interface ClearResult { success: boolean; cleared: number }
@@ -39,6 +44,13 @@ function CollectedPanelView() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [hidden, setHidden] = useState<{ rev: number; ips: readonly string[] }>({ rev: -1, ips: [] });
   const rows = hidden.rev === rev ? items.filter((e) => !hidden.ips.includes(e.ip)) : items;
+  const asnLabels = useSyncExternalStore(asnStorage.subscribe, asnStorage.getLabels);
+  const { dialog, openDialog, closeDialog, addTarget } = useIpActions();
+  const config = useDialogConfig(rows.length > 0 || dialog.open);
+  const holders = useMemo(() => addressHolders(config.sets), [config.sets]);
+  useEffect(() => {
+    void asnStorage.init();
+  }, []);
   const remove = useCallback(async (ip?: string) => {
     setBusy(true);
     try {
@@ -71,27 +83,28 @@ function CollectedPanelView() {
         {rows.length === 0 ? <Box sx={emptySx}>{emptyText}</Box> : (
           <>
             <Box component="ul" id={listId} sx={listSx}>
-              {visibleRows(rows, expanded).map((entry) => (
-                <Box key={entry.ip} component="li" sx={{ ...rowSx, display: "flex", alignItems: "center", gap: "12px" }}>
-                  <Box sx={{ flex: "1 1 auto", minWidth: 0 }}>
-                    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: "8px", rowGap: "2px", minWidth: 0 }}>
-                      <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: 12, color: colors.text.primary, overflowWrap: "anywhere" }}>{entry.ip}</Box>
-                      {entry.host && <Box component="span" title={entry.host} sx={{ fontSize: 12, minWidth: 0, color: colors.text.secondary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{entry.host}</Box>}
+              {visibleRows(rows, expanded).map((entry) => {
+                const holding = holders(entry.ip, asnLabels.find(entry.ip)?.id);
+                return (
+                  <Box key={entry.ip} component="li" sx={{ ...rowSx, display: "flex", alignItems: "center", gap: "12px" }}>
+                    <Box sx={{ flex: "1 1 auto", minWidth: 0 }}>
+                      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: "8px", rowGap: "4px", minWidth: 0 }}>
+                        <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: 12, color: colors.text.primary, overflowWrap: "anywhere" }}>{entry.ip}</Box>
+                        {entry.host && <Box component="span" title={entry.host} sx={{ fontSize: 12, minWidth: 0, color: colors.text.secondary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{entry.host}</Box>}
+                        {holding.length > 0
+                          ? holding.map((set) => <Tag key={set.id} label={set.name || set.id} to={`/sets/${encodeURIComponent(set.id)}`} />)
+                          : <AddButton tip={t("dashboard.addresses.add")} label={t("dashboard.addresses.addTo", { address: entry.ip })} onClick={() => openDialog(entry.ip)} />}
+                      </Box>
+                      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: "14px", rowGap: "2px", fontSize: 12, color: colors.text.secondary, minWidth: 0 }}>
+                        {entry.set && <Box component="span" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{t("dashboard.collected.set", { set: entry.set })}</Box>}
+                        <TimeLeft until={entry.until} strings="dashboard.collected" />
+                      </Box>
                     </Box>
-                    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: "14px", rowGap: "2px", fontSize: 12, color: colors.text.secondary, minWidth: 0 }}>
-                      {entry.set && <Box component="span" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{t("dashboard.collected.set", { set: entry.set })}</Box>}
-                      <TimeLeft until={entry.until} strings="dashboard.collected" />
-                    </Box>
+                    <RemoveButton tip={t("dashboard.collected.removeHint")} label={t("dashboard.collected.removeLabel", { address: entry.ip })}
+                      disabled={busy} onClick={() => void remove(entry.ip)} />
                   </Box>
-                  <Tooltip title={t("dashboard.collected.removeHint")} describeChild>
-                    <span><Button size="small" disabled={busy} onClick={() => void remove(entry.ip)}
-                      aria-label={t("dashboard.collected.removeLabel", { address: entry.ip })}
-                      sx={{ flexShrink: 0, minWidth: 0, py: "2px", px: "8px", fontSize: 12 }}>
-                      {t("dashboard.collected.remove")}
-                    </Button></span>
-                  </Tooltip>
-                </Box>
-              ))}
+                );
+              })}
             </Box>
             <ShowMore total={rows.length} expanded={expanded} onToggle={() => setExpanded((value) => !value)} controls={listId} />
           </>
@@ -118,6 +131,20 @@ function CollectedPanelView() {
         }>
         {t("dashboard.collected.confirmBody")}
       </B4Dialog>
+      <AddIpDialog
+        key={dialog.session}
+        open={dialog.open}
+        ip={dialog.ip}
+        asn={dialog.asn}
+        asnName={dialog.asnName}
+        sets={config.sets}
+        ipInfoToken={config.ipInfoToken}
+        onClose={closeDialog}
+        onSubmit={async (request) => {
+          await addTarget(request);
+          config.refresh();
+        }}
+      />
     </>
   );
 }

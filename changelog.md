@@ -4,6 +4,10 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Each address in the dashboard's **Collected IPs** panel has **Add to a set**, which keeps the address, its subnet or its network in a set after it leaves the pool, and the sets that already cover the address are named next to it.
+
 ### Changed
 
 - Setting **Escalate to set** to **None** or another set sends the sites already escalated to the old backup back to their own set, unless another set still links to it. [#777](https://github.com/DanielLavrushin/b4/issues/777)

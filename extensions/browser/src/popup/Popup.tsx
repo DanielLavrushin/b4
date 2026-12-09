@@ -14,22 +14,25 @@ import {
 } from "@mui/material";
 import {
   Add as AddIcon,
+  Block as BlockedIcon,
   CheckCircle as SuccessIcon,
   ErrorOutline as UncoveredIcon,
   ExpandLess as ExpandLessIcon,
   ExpandMore as ExpandMoreIcon,
+  HubOutlined as HubIcon,
   InfoOutlined as InfoOutlinedIcon,
+  OpenInNew as OpenIcon,
   Refresh as RefreshIcon,
   Science as DiscoveryIcon,
-  Settings as SettingsIcon,
+  SwapHoriz as MoveIcon,
   ToggleOff as ToggleOffIcon,
+  VisibilityOffOutlined as HiddenIcon,
 } from "@mui/icons-material";
-import { colors, fonts } from "@design";
-import { B4Error, B4Set, call, Moved } from "@/api";
+import { colors } from "@design";
+import { B4Error, B4Set, blocks, call, HubApplied, HubSet, Moved, switchable } from "@/api";
 import {
   ended,
   groupSites,
-  handlerOf,
   pinsFor,
   probeHost,
   probeUrl,
@@ -38,8 +41,13 @@ import {
   StrategyGroup,
 } from "@/discovery";
 import {
+  claimFor,
+  handlerOf,
   hostOf,
+  keptBy,
+  moves,
   nextDeadline,
+  Quiet,
   since,
   SiteGroup,
   siteOf,
@@ -53,13 +61,16 @@ import { describeError, t } from "@/i18n";
 import { Header } from "@/ui/Header";
 import { LoginForm } from "@/ui/LoginForm";
 import { ResultCard } from "@/ui/ResultCard";
+import { CONTROL_HEIGHT, countPill, fieldSx, rowAction, type } from "@/ui/styles";
 import { DiscoveryPanel } from "./DiscoveryPanel";
-import { currentTabId, loadPopup, PopupData, readTab, tabKey, withTab } from "./load";
+import { useHubOffers } from "./hub";
+import { currentTabId, loadPopup, PopupData, readTab, rowsOf, tabKey, withTab } from "./load";
 import { NetLookup, useNetwork } from "./net";
 import { NetList } from "./NetList";
 import { useRun } from "./run";
 
 const LIVE_MS = 300;
+const HOSTS_LINE = 48;
 
 const VERDICT_LOOK: Record<VerdictKind, { icon: typeof SuccessIcon; color: string }> = {
   handled: { icon: SuccessIcon, color: colors.state.success },
@@ -71,9 +82,11 @@ const VERDICT_LOOK: Record<VerdictKind, { icon: typeof SuccessIcon; color: strin
 type Counts = Record<string, { fail: number; ok: number }>;
 
 interface Result {
-  ok: boolean;
+  status: "ok" | "warning" | "error";
   text: string;
+  notes?: string[];
   before?: Counts;
+  open?: string;
 }
 
 interface Check {
@@ -81,33 +94,55 @@ interface Check {
   since: number;
 }
 
+const REPORT_MAX_HEIGHT = 300;
+
 const openSettings = () => void chrome.runtime.openOptionsPage();
 
-function VerdictLine({ v }: Readonly<{ v: Verdict }>) {
-  const { icon: Icon, color } = VERDICT_LOOK[v.kind];
+interface IconNoteProps {
+  icon: typeof SuccessIcon;
+  color?: string;
+  text: string;
+  title?: string;
+}
+
+function IconNote({ icon: Icon, color = colors.text.secondary, text, title }: Readonly<IconNoteProps>) {
   return (
-    <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 0.5 }}>
-      <Icon sx={{ fontSize: 15, color }} />
-      <Typography variant="caption" color="text.secondary">
-        {t(`verdict_${v.kind}`, [v.set])}
-      </Typography>
+    <Stack direction="row" spacing={0.75} alignItems="flex-start" title={title} sx={{ minWidth: 0 }}>
+      <Icon sx={{ fontSize: 16, color, mt: "1px" }} />
+      <Typography sx={{ ...type.note, overflowWrap: "anywhere" }}>{text}</Typography>
     </Stack>
   );
 }
 
-function hostsLine(g: SiteGroup): string {
-  if (g.hosts.length === 1 && g.hosts[0] === g.site) return "";
-  const shown = g.hosts.slice(0, 2).join(", ");
-  return g.hosts.length > 2 ? `${shown} +${g.hosts.length - 2}` : shown;
+function VerdictLine({ v }: Readonly<{ v: Verdict }>) {
+  const { icon, color } = VERDICT_LOOK[v.kind];
+  return <IconNote icon={icon} color={color} text={t(`verdict_${v.kind}`, [v.set])} />;
+}
+
+function brief(names: string[]): { names: string; rest: number } {
+  let shown = 1;
+  while (shown < names.length && names.slice(0, shown + 1).join(", ").length <= HOSTS_LINE) shown++;
+  return { names: names.slice(0, shown).join(", "), rest: names.length - shown };
+}
+
+const hostsLine = (g: SiteGroup) => (g.hosts.length === 1 && g.hosts[0] === g.site ? null : brief(g.hosts));
+
+function briefText(list: string[]): string {
+  const { names, rest } = brief(list);
+  return names + (rest ? ` +${rest}` : "");
 }
 
 interface SiteRowProps {
   group: SiteGroup;
   v: Verdict | null;
+  gutter: boolean;
   tickable: boolean;
   picked: boolean;
   onToggle: () => void;
+  onHide?: () => void;
+  offer?: { title: string; disabled: boolean; onApply: () => void; more: number; onMore: () => void };
   rerun?: { disabled: boolean; onClick: () => void };
+  enable?: { disabled: boolean; onClick: () => void };
   net?: {
     open: boolean;
     onToggle: () => void;
@@ -116,91 +151,135 @@ interface SiteRowProps {
   };
 }
 
-function SiteRow({ group, v, tickable, picked, onToggle, rerun, net }: Readonly<SiteRowProps>) {
+function SiteRow({
+  group,
+  v,
+  gutter,
+  tickable,
+  picked,
+  onToggle,
+  onHide,
+  offer,
+  rerun,
+  enable,
+  net,
+}: Readonly<SiteRowProps>) {
   const id = `site-${group.site}`;
   const netId = `net-${group.site}`;
   const hosts = hostsLine(group);
   return (
-    <ListItem disableGutters divider alignItems="flex-start" sx={{ py: 1 }}>
-      <Box sx={{ width: 34, flexShrink: 0, mt: -0.75, ml: -1 }}>
-        {tickable && <Checkbox size="small" checked={picked} onChange={onToggle} slotProps={{ input: { id } }} />}
-      </Box>
-      <Box sx={{ minWidth: 0, flex: 1 }}>
-        <Typography
-          component={tickable ? "label" : "div"}
-          htmlFor={tickable ? id : undefined}
-          sx={{
-            fontFamily: fonts.mono,
-            fontSize: "0.8rem",
-            wordBreak: "break-all",
-            cursor: tickable ? "pointer" : "default",
-          }}
-        >
-          {group.site}
-        </Typography>
-        {hosts && (
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            component="div"
-            sx={{ fontFamily: fonts.mono, fontSize: "0.7rem", wordBreak: "break-all" }}
-          >
-            {hosts}
-          </Typography>
-        )}
-        <Stack direction="row" spacing={0.5} alignItems="center" useFlexGap flexWrap="wrap" sx={{ mt: 0.5 }}>
-          {group.errors.map((error) => (
-            <Chip
-              key={error}
+    <ListItem disableGutters divider alignItems="flex-start" sx={{ py: 1.25, "&:last-of-type": { borderBottom: 0 } }}>
+      {gutter && (
+        <Box sx={{ width: 30, flexShrink: 0 }}>
+          {tickable && (
+            <Checkbox
               size="small"
-              color="error"
-              variant="outlined"
-              label={t(`err_${error}`)}
-              sx={{ height: 20, fontSize: "0.7rem" }}
-            />
-          ))}
-          {group.waiting && (
-            <Chip
-              size="small"
-              color="warning"
-              variant="outlined"
-              label={t("noAnswer")}
-              sx={{ height: 20, fontSize: "0.7rem" }}
+              checked={picked}
+              onChange={onToggle}
+              slotProps={{ input: { id } }}
+              sx={{ p: 0.5, ml: -0.75, mt: -0.25 }}
             />
           )}
-          {group.fail > 0 && group.ok > 0 && (
-            <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>
-              {t("partlyFailed", [String(group.fail), String(group.fail + group.ok)])}
+        </Box>
+      )}
+      <Stack spacing={0.75} sx={{ minWidth: 0, flex: 1 }}>
+        <Box>
+          <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+            <Typography
+              component={tickable ? "label" : "div"}
+              htmlFor={tickable ? id : undefined}
+              sx={{ ...type.site, minWidth: 0, cursor: tickable ? "pointer" : "default" }}
+            >
+              {group.site}
+            </Typography>
+            {net && (
+              <Button
+                size="small"
+                color="inherit"
+                endIcon={net.open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                aria-expanded={net.open}
+                aria-controls={netId}
+                sx={{ ...rowAction, color: "text.secondary" }}
+                onClick={net.onToggle}
+              >
+                {t("network")}
+              </Button>
+            )}
+          </Stack>
+          {hosts && (
+            <Typography component="div" title={group.hosts.join(", ")} sx={{ ...type.hosts, display: "flex" }}>
+              <Box component="span" sx={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {hosts.names}
+              </Box>
+              {hosts.rest > 0 && (
+                <Box component="span" sx={{ flexShrink: 0, whiteSpace: "pre" }}>
+                  {` +${hosts.rest}`}
+                </Box>
+              )}
             </Typography>
           )}
-          {net && (
-            <Button
-              size="small"
-              color="inherit"
-              endIcon={net.open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-              aria-expanded={net.open}
-              aria-controls={netId}
-              sx={{ ml: "auto", py: 0, minHeight: 24, color: "text.secondary", whiteSpace: "nowrap" }}
-              onClick={net.onToggle}
-            >
-              {t("network")}
-            </Button>
-          )}
-        </Stack>
+        </Box>
+        {(group.fail > 0 || group.waiting) && (
+          <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+            <Stack direction="row" alignItems="center" useFlexGap flexWrap="wrap" sx={{ gap: 0.75, minWidth: 0 }}>
+              {group.errors.map((error) => (
+                <Chip key={error} size="small" color="error" variant="outlined" label={t(`err_${error}`)} />
+              ))}
+              {group.waiting && <Chip size="small" color="warning" variant="outlined" label={t("noAnswer")} />}
+              {group.fail > 0 && group.ok > 0 && (
+                <Typography sx={type.note}>
+                  {t("partlyFailed", [String(group.fail), String(group.fail + group.ok)])}
+                </Typography>
+              )}
+            </Stack>
+            {onHide && (
+              <Button size="small" color="inherit" sx={{ ...rowAction, color: "text.secondary" }} onClick={onHide}>
+                {t("hide")}
+              </Button>
+            )}
+          </Stack>
+        )}
         {v && (
           <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
             <VerdictLine v={v} />
             {rerun && (
               <Button
                 size="small"
+                color="secondary"
                 startIcon={<DiscoveryIcon />}
                 disabled={rerun.disabled}
-                sx={{ flexShrink: 0, whiteSpace: "nowrap", py: 0 }}
+                sx={rowAction}
                 onClick={rerun.onClick}
               >
                 {t("discovery")}
               </Button>
             )}
+            {enable && (
+              <Button size="small" color="secondary" disabled={enable.disabled} sx={rowAction} onClick={enable.onClick}>
+                {t("turnOn")}
+              </Button>
+            )}
+          </Stack>
+        )}
+        {offer && (
+          <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+            <IconNote icon={HubIcon} text={t("hubOffer", [offer.title])} />
+            <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flexShrink: 0 }}>
+              {offer.more > 0 && (
+                <Button
+                  size="small"
+                  color="inherit"
+                  title={t("openInB4")}
+                  sx={{ ...rowAction, color: "text.secondary" }}
+                  onClick={offer.onMore}
+                >
+                  {t("hubMore", [String(offer.more)])}
+                </Button>
+              )}
+              <Button size="small" color="secondary" disabled={offer.disabled} sx={rowAction} onClick={offer.onApply}>
+                {t("apply")}
+              </Button>
+            </Stack>
           </Stack>
         )}
         {net?.open && (
@@ -212,13 +291,21 @@ function SiteRow({ group, v, tickable, picked, onToggle, rerun, net }: Readonly<
             lookups={net.lookups}
           />
         )}
-      </Box>
+      </Stack>
     </ListItem>
   );
 }
 
-function CheckPanel({ check, tab, onClose }: Readonly<{ check: Check; tab?: TabState; onClose: () => void }>) {
-  const now = sites(since(tab, check.since));
+interface CheckPanelProps {
+  check: Check;
+  tab?: TabState;
+  b4Host: string;
+  quiet: Quiet;
+  onClose: () => void;
+}
+
+function CheckPanel({ check, tab, b4Host, quiet, onClose }: Readonly<CheckPanelProps>) {
+  const now = sites(since(tab, check.since), Date.now(), b4Host, quiet);
   const rows = Object.entries(check.before).map(([site, before]) => ({
     site,
     before,
@@ -234,7 +321,7 @@ function CheckPanel({ check, tab, onClose }: Readonly<{ check: Check; tab?: TabS
       onClose={onClose}
       subtitle={rows.map(({ site, before, after }) => (
         <Box key={site}>
-          <Box component="span" sx={{ fontFamily: fonts.mono, color: colors.text.primary }}>
+          <Box component="span" sx={{ ...type.mono, color: colors.text.primary }}>
             {site}
           </Box>{" "}
           {checkText(before, after)}
@@ -267,9 +354,7 @@ function useTabLoading(tabId: number | null): boolean {
   return loading;
 }
 
-function resultText(first: string, moved?: Moved[] | null): string {
-  return [first, ...(moved ?? []).map((m) => t("moved", [m.domain, m.set_name]))].join(" ");
-}
+const movedNotes = (moved?: Moved[] | null): string[] => (moved ?? []).map((m) => t("moved", [m.domain, m.set_name]));
 
 function countsOf(groups: SiteGroup[], names: string[]): Counts {
   return Object.fromEntries(
@@ -286,23 +371,40 @@ export function Popup() {
   const [check, setCheck] = useState<Check | null>(null);
   const [busy, setBusy] = useState(false);
   const [netOpen, setNetOpen] = useState<ReadonlySet<string>>(new Set());
+  const [appliedHub, setAppliedHub] = useState<ReadonlySet<string>>(new Set());
   const queue = useRef<Promise<void>>(Promise.resolve());
   const latest = useRef<PopupData | null>(null);
   const discovery = useRun(tabId, data?.access === "token" || data?.access === "open");
   const loading = useTabLoading(tabId);
+  const groups = useMemo(() => rowsOf(data), [data]);
   const openHosts = useMemo(
-    () => (data?.sites ?? []).filter((g) => netOpen.has(g.site)).flatMap((g) => g.hosts),
-    [data, netOpen],
+    () => groups.filter((g) => netOpen.has(g.site)).flatMap((g) => g.hosts),
+    [groups, netOpen],
   );
   const network = useNetwork(data?.tab, openHosts);
+  const canWrite = data?.access === "token" || data?.access === "open";
+  const verdicts = useMemo(
+    () => new Map(groups.map((g) => [g.site, data?.matches ? siteVerdict(g, data.matches) : null] as const)),
+    [groups, data],
+  );
+  const uncovered = useMemo(() => {
+    if (!canWrite || !data?.matches) return [];
+    const open = groups.filter((g) => verdicts.get(g.site)?.kind === "none" && verdicts.get(g.site)?.addable);
+    return open.map((g) => probeHost(g, data.tab, data.matches));
+  }, [canWrite, data, groups, verdicts]);
+  const offers = useHubOffers(uncovered);
 
   const update = useCallback((step: (current: PopupData | null) => Promise<PopupData>) => {
     const run = queue.current.then(async () => {
       const next = await step(latest.current);
       latest.current = next;
       setData(next);
-      setSetId((current) => (next.sets.some((s) => s.id === current) ? current : (next.sets[0]?.id ?? "")));
-      setPicked((current) => new Set([...current].filter((site) => next.sites.some((g) => g.site === site))));
+      setSetId((current) => {
+        const has = (id: string) => next.sets.some((s) => s.id === id);
+        if (has(current)) return current;
+        return has(next.lastSet) ? next.lastSet : ((next.sets.find((s) => !blocks(s)) ?? next.sets[0])?.id ?? "");
+      });
+      setPicked((current) => new Set([...current].filter((site) => rowsOf(next).some((g) => g.site === site))));
     });
     queue.current = run.catch(() => undefined);
     return run;
@@ -358,24 +460,87 @@ export function Popup() {
       return next;
     });
 
-  const add = async () => {
-    if (!tabId || !data) return;
-    const domains = [...picked];
-    const setName = data.sets.find((s) => s.id === setId)?.name ?? "";
-    const before = countsOf(data.sites, domains);
+  const hide = (site: string) => {
+    if (!tabId) return;
+    void update(async (current) => {
+      if (!current) return loadPopup(tabId);
+      const hidden = [...new Set([...current.hidden, site])];
+      await chrome.storage.local.set({ hidden });
+      return withTab({ ...current, hidden }, current.tab);
+    });
+  };
+
+  const applyHub = async (group: SiteGroup, offer: HubSet) => {
+    if (!tabId) return;
     setBusy(true);
     setCheck(null);
     try {
-      const { moved } = await call<{ moved?: Moved[] }>(`/api/sets/${encodeURIComponent(setId)}/add-domain`, {
-        method: "POST",
-        body: { domains },
+      const path = `/api/hub/sets/${encodeURIComponent(offer.id)}/apply`;
+      const res = await call<HubApplied>(path, { method: "POST", body: {} });
+      setAppliedHub((current) => new Set(current).add(offer.id));
+      const affected = (res.covered ?? []).map((c) => c.set_name);
+      const warnings = (res.warnings ?? []).map((w) => w.code);
+      const notes = movedNotes(res.moved);
+      if (affected.length) notes.push(t("hubAffected", [affected.join(", ")]));
+      if (warnings.length) notes.push(t("hubWarnings", [warnings.join(", ")]));
+      setResult({
+        status: affected.length || warnings.length ? "warning" : "ok",
+        text: t("created", [res.name]),
+        notes,
+        before: countsOf(groups, [group.site]),
+        open: `/sets/${encodeURIComponent(res.id)}`,
       });
-      setResult({ ok: true, text: resultText(t("added", [domains.join(", "), setName]), moved), before });
-      setPicked(new Set());
     } catch (e) {
-      setResult({ ok: false, text: describeError(e) });
+      setResult({ status: "error", text: describeError(e) });
     }
     await reload(tabId);
+    setBusy(false);
+  };
+
+  const turnOn = async (group: SiteGroup, set: B4Set) => {
+    if (!tabId) return;
+    setBusy(true);
+    setCheck(null);
+    try {
+      await call("/api/sets/batch-set-enabled", { method: "POST", body: { ids: [set.id], enabled: true } });
+      setResult({
+        status: "ok",
+        text: t("turnedOn", [set.name]),
+        before: countsOf(groups, [group.site]),
+        open: `/sets/${encodeURIComponent(set.id)}`,
+      });
+    } catch (e) {
+      setResult({ status: "error", text: describeError(e) });
+    }
+    await reload(tabId);
+    setBusy(false);
+  };
+
+  const add = async () => {
+    if (!tabId || !data?.matches) return;
+    const { matches } = data;
+    const names = chosen.map((g) => g.site);
+    const setName = data.sets.find((s) => s.id === setId)?.name ?? "";
+    setBusy(true);
+    setCheck(null);
+    let done: Result;
+    try {
+      const { moved } = await call<{ moved?: Moved[] }>(`/api/sets/${encodeURIComponent(setId)}/add-domain`, {
+        method: "POST",
+        body: { domains: [...new Set(chosen.flatMap((g) => claimFor(g, matches, setId)))] },
+      });
+      const text = t("added", [names.join(", "), setName]);
+      done = { status: "ok", text, notes: movedNotes(moved), before: countsOf(groups, names) };
+      setPicked(new Set());
+    } catch (e) {
+      done = { status: "error", text: describeError(e) };
+    }
+    await reload(tabId);
+    const kept = chosen.flatMap((g) =>
+      keptBy(g, latest.current?.matches ?? [], setId).map((other) => t("stillHandled", [g.site, other])),
+    );
+    if (done.status === "ok" && kept.length) done = { ...done, status: "warning", notes: [...(done.notes ?? []), ...kept] };
+    setResult(done);
     setBusy(false);
   };
 
@@ -390,7 +555,7 @@ export function Popup() {
       setPicked(new Set());
     } catch (e) {
       const running = e instanceof B4Error && e.status === 409 && !e.code;
-      if (!(running && (await discovery.watch()))) setResult({ ok: false, text: describeError(e) });
+      if (!(running && (await discovery.watch()))) setResult({ status: "error", text: describeError(e) });
     }
     window.scrollTo({ top: 0 });
     setBusy(false);
@@ -398,8 +563,7 @@ export function Popup() {
 
   const discover = () => {
     if (!data) return;
-    const urls = data.sites.filter((g) => picked.has(g.site)).map((g) => probeUrl(g, data.tab, data.matches));
-    void begin({ check_urls: urls });
+    void begin({ check_urls: unhandled.map((g) => probeUrl(g, data.tab, data.matches)) });
   };
 
   const rerunSet = (group: SiteGroup): { host: string; set: B4Set } | null => {
@@ -413,7 +577,7 @@ export function Popup() {
   const rerun = (group: SiteGroup) => {
     const target = rerunSet(group);
     if (!target || !data) return;
-    const siblings = data.sites.flatMap((g) => {
+    const siblings = groups.flatMap((g) => {
       const other = rerunSet(g);
       return other?.set.id === target.set.id ? [`https://${other.host}/`] : [];
     });
@@ -428,7 +592,7 @@ export function Popup() {
     if (!tabId || !data || !run || !suite || !v?.set || !set) return;
     const preset = v.winner_preset ?? "";
     const before = countsOf(
-      data.sites,
+      groups,
       (suite.domains ?? []).map((d) => siteOf(d.domain)),
     );
     setBusy(true);
@@ -452,9 +616,9 @@ export function Popup() {
         body: { domains: v.covered, preset, set_id: set.id },
       }).catch(() => undefined);
       await discovery.save({ ...run, created: { ...run.created, [preset]: res.name } });
-      setResult({ ok: true, text: resultText(t("replaced", [res.name]), res.moved), before });
+      setResult({ status: "ok", text: t("replaced", [res.name]), notes: movedNotes(res.moved), before });
     } catch (e) {
-      setResult({ ok: false, text: describeError(e) });
+      setResult({ status: "error", text: describeError(e) });
     }
     await reload(tabId);
     setBusy(false);
@@ -472,7 +636,7 @@ export function Popup() {
     return call(`/api/discovery/cancel/${run}`, { method: "DELETE" }).then(
       () => true,
       (e: unknown) => {
-        setResult({ ok: false, text: describeError(e) });
+        setResult({ status: "error", text: describeError(e) });
         return false;
       },
     );
@@ -481,7 +645,7 @@ export function Popup() {
   const create = async (group: StrategyGroup) => {
     const { run, suite } = discovery;
     if (!tabId || !data || !run || !suite) return;
-    const before = countsOf(data.sites, groupSites(group));
+    const before = countsOf(groups, groupSites(group));
     setBusy(true);
     setCheck(null);
     try {
@@ -494,17 +658,19 @@ export function Popup() {
         body: { domains: group.domains, preset: group.winner_preset, set_id: res.id },
       }).catch(() => undefined);
       await discovery.save({ ...run, created: { ...run.created, [group.winner_preset]: res.name } });
-      setResult({ ok: true, text: resultText(t("created", [res.name]), res.moved), before });
+      setResult({ status: "ok", text: t("created", [res.name]), notes: movedNotes(res.moved), before });
     } catch (e) {
-      setResult({ ok: false, text: describeError(e) });
+      setResult({ status: "error", text: describeError(e) });
     }
     await reload(tabId);
     setBusy(false);
   };
 
-  const openDiscovery = () => {
-    if (data?.address) void chrome.tabs.create({ url: `${data.address}/discovery` });
+  const openB4 = (path: string) => {
+    if (data?.address) void chrome.tabs.create({ url: data.address + path });
   };
+
+  const openDiscovery = () => openB4("/discovery");
 
   const recheck = (before: Counts) => {
     if (!tabId) return;
@@ -513,18 +679,69 @@ export function Popup() {
     void chrome.tabs.reload(tabId);
   };
 
-  const canWrite = data?.access === "token" || data?.access === "open";
   const canAdd = canWrite && data.sets.length > 0;
-  const verdicts = new Map(
-    (data?.sites ?? []).map((g) => [g.site, data?.matches ? siteVerdict(g, data.matches) : null] as const),
-  );
-  const pickBar = canWrite && !!data?.sites.some((g) => verdicts.get(g.site)?.addable);
+  const pickBar = canWrite && groups.some((g) => verdicts.get(g.site)?.addable);
+  const chosen = groups.filter((g) => picked.has(g.site));
+  const unhandled = chosen.filter((g) => verdicts.get(g.site)?.kind !== "handled");
+  const moving = moves(chosen, data?.matches ?? [], setId);
+  const nothingToAdd = chosen.every((g) => g.hosts.every((h) => handlerOf(h, data?.matches ?? [])?.set_id === setId));
   const other = discovery.other;
   const running = (!!discovery.run && (!discovery.suite || !ended(discovery.suite))) || !!other;
   const pending = new Set([...Object.keys(result?.before ?? {}), ...Object.keys(check?.before ?? {})]);
   const runSetName = data?.sets.find((s) => s.id === discovery.suite?.set_id)?.name;
+  const blockedLines = new Map<string, string[]>();
+  for (const host of data?.blockedHere ?? []) {
+    const name = data?.sets.find((s) => s.id === data.blocked[host])?.name;
+    if (name) blockedLines.set(name, [...(blockedLines.get(name) ?? []), host]);
+  }
+
+  const row = (g: SiteGroup, failing: boolean) => {
+    const v = verdicts.get(g.site) ?? null;
+    const asked = v?.kind === "none" && v.addable ? probeHost(g, data?.tab, data?.matches ?? null) : "";
+    const found = canWrite && asked ? offers[asked] : undefined;
+    const offer = found && !appliedHub.has(found.id) ? found : undefined;
+    const sleeping = canWrite && v?.kind === "disabled" ? switchable(data?.off ?? [], v.setId) : undefined;
+    return (
+      <SiteRow
+        key={g.site}
+        group={g}
+        v={v}
+        gutter={pickBar}
+        tickable={canWrite && !!v?.addable}
+        picked={picked.has(g.site)}
+        onToggle={() => toggle(g.site)}
+        onHide={failing ? () => hide(g.site) : undefined}
+        offer={
+          offer && {
+            title: offer.title,
+            disabled: busy,
+            onApply: () => void applyHub(g, offer),
+            more: offer.more,
+            onMore: () => openB4(`/hub?domain=${encodeURIComponent(asked)}`),
+          }
+        }
+        rerun={
+          canWrite && v?.kind === "handled" && !pending.has(g.site) && rerunSet(g)
+            ? { disabled: busy || running, onClick: () => rerun(g) }
+            : undefined
+        }
+        enable={sleeping && { disabled: busy || running, onClick: () => void turnOn(g, sleeping) }}
+        net={
+          data?.matches
+            ? {
+                open: netOpen.has(g.site),
+                onToggle: () => toggleNet(g.site),
+                addresses: network.addresses,
+                lookups: network.lookups,
+              }
+            : undefined
+        }
+      />
+    );
+  };
 
   let body;
+  let footer;
   if (tabId === null || (tabId && !data)) {
     body = (
       <Stack alignItems="center" sx={{ py: 4 }}>
@@ -540,7 +757,7 @@ export function Popup() {
           <Alert
             severity="info"
             action={
-              <Button color="inherit" size="small" startIcon={<SettingsIcon />} onClick={openSettings}>
+              <Button color="inherit" size="small" sx={{ whiteSpace: "nowrap" }} onClick={openSettings}>
                 {t("openSettings")}
               </Button>
             }
@@ -582,130 +799,164 @@ export function Popup() {
         {data.sites.length === 0 && loading && (
           <Stack direction="row" spacing={1} alignItems="center" sx={{ py: 1 }}>
             <CircularProgress size={16} sx={{ color: colors.text.secondary }} />
-            <Typography variant="body2" sx={{ fontFamily: fonts.mono }}>
-              {hostOf(data.tab?.page ?? "")}
-            </Typography>
+            <Typography sx={type.mono}>{hostOf(data.tab?.page ?? "")}</Typography>
           </Stack>
         )}
-        {data.sites.length === 0 && !loading && (
+        {data.sites.length === 0 && !loading && blockedLines.size === 0 && data.hiddenHere.length === 0 && (
           <Stack direction="row" spacing={1} alignItems="center" sx={{ py: 1 }}>
             <SuccessIcon fontSize="small" sx={{ color: colors.state.success }} />
             <Typography variant="body2">{t("noFailures")}</Typography>
           </Stack>
         )}
         {data.sites.length > 0 && (
-          <Box>
-            <Typography variant="overline" color="text.secondary">
-              {t("failedSites", [String(data.sites.length)])}
-            </Typography>
+          <Box component="section">
+            <Stack direction="row" spacing={1} alignItems="center" sx={{ pb: 1 }}>
+              <Typography component="h2" sx={type.section}>
+                {t("failedSites")}
+              </Typography>
+              <Box component="span" sx={countPill}>
+                {data.sites.length}
+              </Box>
+            </Stack>
             <List dense disablePadding sx={{ borderTop: `1px solid ${colors.border.light}` }}>
-              {data.sites.map((g) => {
-                const v = verdicts.get(g.site) ?? null;
-                return (
-                  <SiteRow
-                    key={g.site}
-                    group={g}
-                    v={v}
-                    tickable={canWrite && !!v?.addable}
-                    picked={picked.has(g.site)}
-                    onToggle={() => toggle(g.site)}
-                    rerun={
-                      canWrite && v?.kind === "handled" && !pending.has(g.site) && rerunSet(g)
-                        ? { disabled: busy || running, onClick: () => rerun(g) }
-                        : undefined
-                    }
-                    net={
-                      data.matches
-                        ? {
-                            open: netOpen.has(g.site),
-                            onToggle: () => toggleNet(g.site),
-                            addresses: network.addresses,
-                            lookups: network.lookups,
-                          }
-                        : undefined
-                    }
-                  />
-                );
-              })}
+              {data.sites.map((g) => row(g, true))}
             </List>
           </Box>
         )}
-        {(pickBar || result || check) && (
-          <Box
-            sx={{
-              position: "sticky",
-              bottom: 0,
-              mx: -2,
-              px: 2,
-              py: 1.5,
-              bgcolor: "background.default",
-              borderTop: `1px solid ${colors.border.light}`,
-            }}
-          >
-            <Stack spacing={1.5}>
-              {result && (
-                <ResultCard status={result.ok ? "ok" : "error"} title={result.text} onClose={() => setResult(null)}>
-                  {result.before && (
-                    <Box>
+        {data.page && (
+          <Box component="section">
+            <Typography component="h2" sx={{ ...type.section, pb: 1 }}>
+              {t("thisSite")}
+            </Typography>
+            <List dense disablePadding sx={{ borderTop: `1px solid ${colors.border.light}` }}>
+              {row(data.page, false)}
+            </List>
+          </Box>
+        )}
+        {(blockedLines.size > 0 || data.hiddenHere.length > 0) && (
+          <Stack spacing={0.75}>
+            {[...blockedLines].map(([name, hosts]) => (
+              <IconNote
+                key={name}
+                icon={BlockedIcon}
+                text={t("blockedBy", [name, briefText(hosts)])}
+                title={hosts.join(", ")}
+              />
+            ))}
+            {data.hiddenHere.length > 0 && (
+              <IconNote
+                icon={HiddenIcon}
+                text={t("hiddenHere", [briefText(data.hiddenHere)])}
+                title={data.hiddenHere.join(", ")}
+              />
+            )}
+          </Stack>
+        )}
+      </Stack>
+    );
+    footer = (pickBar || result || check) && (
+      <Stack
+        spacing={1.5}
+        sx={{
+          position: "sticky",
+          bottom: 0,
+          px: 2,
+          py: 1.5,
+          bgcolor: "background.paper",
+          borderTop: `1px solid ${colors.border.default}`,
+        }}
+      >
+        {(result || check) && (
+          <Stack spacing={1.5} sx={{ maxHeight: REPORT_MAX_HEIGHT, overflowY: "auto", flexShrink: 0 }}>
+            {result && (
+              <ResultCard
+                status={result.status}
+                title={result.text}
+                subtitle={result.notes?.length ? result.notes.map((note) => <Box key={note}>{note}</Box>) : undefined}
+                onClose={() => setResult(null)}
+              >
+                {(result.before || result.open) && (
+                  <Stack direction="row" useFlexGap flexWrap="wrap" sx={{ gap: 1 }}>
+                    {result.before && (
                       <Button
                         size="small"
                         variant="outlined"
-                        color="inherit"
+                        color="secondary"
                         startIcon={<RefreshIcon />}
-                        sx={{ whiteSpace: "nowrap" }}
                         onClick={() => recheck(result.before!)}
                       >
                         {t("reloadCheck")}
                       </Button>
-                    </Box>
-                  )}
-                </ResultCard>
-              )}
-              {check && <CheckPanel check={check} tab={data.tab} onClose={() => setCheck(null)} />}
-              {pickBar && canAdd && (
-                <Stack direction="row" spacing={1} alignItems="center">
-                  <TextField
-                    select
-                    size="small"
-                    label={t("addTo")}
-                    value={setId}
-                    onChange={(e) => setSetId(e.target.value)}
-                    slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
-                    sx={{ flex: 1, minWidth: 0 }}
-                  >
-                    {data.sets.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </TextField>
-                  <Button
-                    variant="contained"
-                    startIcon={<AddIcon />}
-                    disabled={busy || !setId || picked.size === 0}
-                    onClick={() => void add()}
-                  >
-                    {t("add")}
-                  </Button>
-                </Stack>
-              )}
-              {pickBar && (
-                <Stack direction="row" spacing={1} alignItems="center">
-                  <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>
-                    {t("pickHint")}
-                  </Typography>
-                  <Button
-                    variant="outlined"
-                    startIcon={<DiscoveryIcon />}
-                    disabled={busy || running || picked.size === 0}
-                    sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
-                    onClick={discover}
-                  >
-                    {t("discovery")}
-                  </Button>
-                </Stack>
-              )}
-            </Stack>
+                    )}
+                    {result.open && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="secondary"
+                        startIcon={<OpenIcon />}
+                        onClick={() => openB4(result.open!)}
+                      >
+                        {t("openInB4")}
+                      </Button>
+                    )}
+                  </Stack>
+                )}
+              </ResultCard>
+            )}
+            {check && (
+              <CheckPanel
+                check={check}
+                tab={data.tab}
+                b4Host={hostOf(data.address)}
+                quiet={{ hidden: data.hidden, blocked: data.blocked }}
+                onClose={() => setCheck(null)}
+              />
+            )}
+          </Stack>
+        )}
+        {pickBar && (
+          <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 1, alignItems: "center" }}>
+            {canAdd && (
+              <>
+                <TextField
+                  select
+                  size="small"
+                  label={t(moving ? "moveTo" : "addTo")}
+                  value={setId}
+                  onChange={(e) => {
+                    setSetId(e.target.value);
+                    void chrome.storage.local.set({ lastSet: e.target.value });
+                  }}
+                  slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
+                  sx={{ ...fieldSx, "& select": { fontSize: "0.875rem" } }}
+                >
+                  {data.sets.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </TextField>
+                <Button
+                  variant="contained"
+                  startIcon={moving ? <MoveIcon /> : <AddIcon />}
+                  disabled={busy || !setId || nothingToAdd}
+                  sx={{ height: CONTROL_HEIGHT }}
+                  onClick={() => void add()}
+                >
+                  {t(moving ? "move" : "add")}
+                </Button>
+              </>
+            )}
+            <Typography sx={type.note}>{t("pickHint")}</Typography>
+            <Button
+              variant="outlined"
+              startIcon={<DiscoveryIcon />}
+              disabled={busy || running || unhandled.length === 0}
+              sx={{ height: CONTROL_HEIGHT, whiteSpace: "nowrap" }}
+              onClick={discover}
+            >
+              {t("discovery")}
+            </Button>
           </Box>
         )}
       </Stack>
@@ -713,9 +964,10 @@ export function Popup() {
   }
 
   return (
-    <Box sx={{ width: 400, minHeight: 240 }}>
+    <Box sx={{ width: 400, minHeight: 240, display: "flex", flexDirection: "column" }}>
       <Header access={data?.access} address={data?.address} onSettings={openSettings} />
-      <Box sx={{ p: 2 }}>{body}</Box>
+      <Box sx={{ p: 2, flex: 1 }}>{body}</Box>
+      {footer}
     </Box>
   );
 }
