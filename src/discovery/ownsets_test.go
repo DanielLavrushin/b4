@@ -275,6 +275,33 @@ func TestTheDeadEndRetestTriesTheSetStrategiesWithTheirOwnFake(t *testing.T) {
 	}
 }
 
+func TestTheDeadEndRetestTriesTheSetsCurrentStrategyWithItsOwnFake(t *testing.T) {
+	env := newCacheRun(t, func([]byte) bool { return false })
+	ds := NewDiscoverySuite([]string{"http://" + cacheRunDomain + ":" + env.port + "/"}, env.pool, true, false, nil, 1, "", "ipv4", 0)
+	t.Cleanup(ds.ctxCancel)
+	ds.cfg = env.pool.GetFirstWorkerConfig()
+	random := testedShape(t, env.cfg.ConfigPath, "combo-pastseq")
+	random.Faking.SNIType = config.FakePayloadRandom
+	ds.SetId = "set-a"
+	ds.setStrategy = &random
+	dead := func() *DomainPresetResult {
+		return &DomainPresetResult{Status: CheckStatusFailed, StatusCode: http.StatusForbidden}
+	}
+	ds.domainResults[cacheRunDomain].Results = map[string]*DomainPresetResult{presetNoBypass: dead(), presetSetCurrent: dead()}
+
+	ds.upgradeDeadEndCheckURLs(GetPhase1Presets()[:1], nil)
+
+	fakes := env.fakes.of(presetSetCurrent)
+	if len(fakes) == 0 {
+		t.Fatal("the http answer told nothing about the set's current strategy, so it must be tried on the https address")
+	}
+	for i, payload := range fakes {
+		if len(payload) != randomFakeSize {
+			t.Errorf("fetch %d of the set's current strategy went out with a %d byte fake, the set sends %d random bytes", i, len(payload), randomFakeSize)
+		}
+	}
+}
+
 func TestASetStrategyLeavesTheSetsPortsBehind(t *testing.T) {
 	ds := setRunFixture(t, "a.example")
 	ds.cfg = &config.Config{ConfigPath: filepath.Join(t.TempDir(), "b4.json")}
