@@ -28,6 +28,7 @@ The defaults are the usual choice.
 | **Trusted DNS server** | The resolver the DNS check trusts, for this run only. Empty uses the [one in Settings](./settings/discovery.md#trusted-dns-server). | Empty |
 | **Pinned addresses** | Hosts-file lines, the address and then its names. Those names are tested through these addresses, and the set keeps them as [pinned addresses](./dns.md#pinned-addresses). | Empty |
 | **Stop at the first strategy that works for every address** | Shown while a set is picked. Turned off, the search tests every strategy, which takes longer and can find a faster one. | On |
+| **Try the strategies of existing sets** | Tests the strategy of each enabled set without routing once, before the strategies of earlier runs. [Sets for calls](./sets/udp.md#protocol-selection) and sets limited to source devices or source addresses are skipped. Watchdog searches do not test them. | On |
 | **Try community sets first** | Shown while the [Community Hub](./community/index.md) is on. Tests up to three published sets per site before the built-in strategies. | On |
 | **Try strategies that worked before** | Winners of earlier runs go first. **Forget them** clears that list. | On |
 | **Confirm each strategy** | Fetches in a row a strategy has to pass during the search, 1 to 5. | 1 |
@@ -52,7 +53,7 @@ One run is in progress at a time, the searches of the [watchdog](./watchdog.md) 
 While b4 runs the TUN engine, Discovery sends its probes through it, and the page shows a note about it. A run under TUN has three limits:
 
 - The probes use IPv4 only. IPv6 under **IP version for the probes** is unavailable, and a run for a set whose **IP Version Filter** is IPv6 does not start.
-- Strategies that act on the server's replies, **Incoming Mode** and **RST Injection Protection**, are not tested. Remembered winners, community sets and built-in strategies that use them are skipped, and the set's current strategy is tested without them.
+- Strategies that act on the server's replies, **Incoming Mode** and **RST Injection Protection**, are not tested. Remembered winners, community sets, the strategies of existing sets and built-in strategies that use them are skipped, and the set's current strategy is tested without them.
 - A run for a set with its own [DSCP value](./sets/routing.md#dscp) does not start.
 
 Discovery goes by the engine b4 is running now. A new choice under **Settings > Core > Packet Engine** takes effect after the restart that applies it. While the TUN engine is not running or has no uplink address yet, a run does not start.
@@ -123,7 +124,7 @@ The hosts are tested with the card's strategy only, and **Use instead** opens th
 
 - **Create a new set**, then **Create set**: see [Creating a set](#creating-a-set).
 - **Write the strategy into an existing set**, then **Replace strategy**: see below. This is the default when the run was for a set or a set lists the site exactly.
-- **Add to &lt;set&gt;, which already uses the same strategy**, then **Add to set**: adds the sites to that set. When the set's strategy changed after the dialog opened, nothing is added.
+- **Add to &lt;set&gt;, which already uses the same strategy**, then **Add to set**: adds the sites to that set. When the card offers the strategy of an existing set, shown as **Strategy of set &lt;set&gt;**, that set is picked. When the set's strategy changed after the dialog opened, nothing is added.
 
 **Copy JSON** copies the set without creating it, in the **Import/Export** format.
 
