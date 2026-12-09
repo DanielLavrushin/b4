@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blocks, hubOffer, hubSearch, HubSet, switchable } from "./api.ts";
+import { blocks, hubOffer, hubSearch, HubSet, switchable, unhide } from "./api.ts";
 
 void test("blocks is true only for a set whose routing is on in block mode", () => {
   const set = { id: "1", name: "s", enabled: true };
@@ -33,6 +33,23 @@ void test("hubOffer takes the first community set that is not applied and does n
   assert.equal(hubOffer(sets)?.id, "c");
   assert.equal(hubOffer(sets.slice(0, 2)), undefined);
   assert.equal(hubOffer(null), undefined);
+});
+
+void test("unhide takes the site out of the list as stored at that moment", async () => {
+  const stored: Record<string, unknown> = { hidden: ["a.example", "b.example"] };
+  const local = {
+    get: (key: string) => Promise.resolve({ [key]: stored[key] }),
+    set: (items: Record<string, unknown>) => Promise.resolve(void Object.assign(stored, items)),
+  };
+  Object.assign(globalThis, { chrome: { storage: { local } } });
+  await unhide("a.example");
+  assert.deepEqual(stored.hidden, ["b.example"]);
+  stored.hidden = ["b.example", "c.example"];
+  await unhide("b.example");
+  assert.deepEqual(stored.hidden, ["c.example"]);
+  delete stored.hidden;
+  await unhide("c.example");
+  assert.deepEqual(stored.hidden, []);
 });
 
 void test("hubSearch asks for the whole list when none of the first sets can be offered", async () => {

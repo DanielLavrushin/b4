@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Alert, Box, Button, Chip, Divider, Stack, TextField, Typography, type AlertColor } from "@mui/material";
 import { Link as ConnectIcon, Logout as LogoutIcon } from "@mui/icons-material";
 import { B4Card, colors } from "@design";
-import { access, Access, address, call, logout, normalizeAddress, saveAddress } from "@/api";
+import { access, Access, address, call, logout, normalizeAddress, saveAddress, unhide } from "@/api";
 import { describeError, t } from "@/i18n";
 import { Header } from "@/ui/Header";
 import { LoginForm } from "@/ui/LoginForm";
@@ -37,15 +37,14 @@ export function Options() {
     setStatus(await check());
   }, []);
 
-  const show = async (site: string) => {
-    const next = hidden.filter((s) => s !== site);
-    await chrome.storage.local.set({ hidden: next });
-    setHidden(next);
-  };
-
   useEffect(() => {
     document.title = t("optionsTitle");
     void refresh();
+    const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === "local" && changes.hidden) setHidden((changes.hidden.newValue as string[] | undefined) ?? []);
+    };
+    chrome.storage.onChanged.addListener(onChange);
+    return () => chrome.storage.onChanged.removeListener(onChange);
   }, [refresh]);
 
   const connect = async (e: FormEvent) => {
@@ -116,7 +115,7 @@ export function Options() {
                 </Typography>
                 <Stack direction="row" useFlexGap flexWrap="wrap" sx={{ gap: 0.75 }}>
                   {hidden.map((site) => (
-                    <Chip key={site} size="small" variant="outlined" label={site} onDelete={() => void show(site)} />
+                    <Chip key={site} size="small" variant="outlined" label={site} onDelete={() => void unhide(site)} />
                   ))}
                 </Stack>
               </>

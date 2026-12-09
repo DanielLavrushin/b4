@@ -81,6 +81,11 @@ export async function saveAddress(b4: string): Promise<void> {
   await chrome.storage.local.remove(["token", "blocked", "lastSet"]);
 }
 
+export async function unhide(site: string): Promise<void> {
+  const { hidden = [] } = await chrome.storage.local.get<{ hidden?: string[] }>("hidden");
+  await chrome.storage.local.set({ hidden: hidden.filter((s) => s !== site) });
+}
+
 export function normalizeAddress(raw: string): string {
   const text = raw.trim();
   const u = new URL(/^[a-z]+:\/\//i.test(text) ? text : `http://${text}`);
