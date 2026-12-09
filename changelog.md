@@ -6,6 +6,7 @@ All notable changes to b4 are recorded in this file.
 
 ### Added
 
+- Each address in the dashboard's **Collected IPs** panel has **Add to a set**, which keeps the address, its subnet or its network in a set after it leaves the pool, and the sets that already cover the address are named next to it.
 - **Discovery** first tries the strategies of enabled sets without routing; **Try the strategies of existing sets** under **Options** turns this off.
 
 ## [1.95.1] - 2026-12-08

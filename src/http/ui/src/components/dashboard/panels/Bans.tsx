@@ -11,6 +11,7 @@ import { describeApiError } from "@utils";
 import type { BanEntry } from "@models/metrics";
 import { useMetricsFrame } from "@/stores/useMetrics";
 import { PanelCard } from "./PanelCard";
+import { RemoveButton } from "./RowButtons";
 import { ShowMore, visibleRows } from "./ShowMore";
 import { Tag } from "./Tag";
 import { TimeLeft } from "./TimeLeft";
@@ -133,15 +134,12 @@ const BanRow = memo(function BanRow({ entry, disabled, onUnban }: BanRowProps) {
           <TimeLeft until={entry.until} strings="dashboard.bans" />
         </Box>
       </Box>
-      <Button
-        size="small"
-        onClick={() => void onUnban(entry.key)}
+      <RemoveButton
+        tip={t("dashboard.bans.unban")}
+        label={t("dashboard.bans.unbanLabel", { address: entry.key })}
         disabled={disabled}
-        aria-label={t("dashboard.bans.unbanLabel", { address: entry.key })}
-        sx={{ flexShrink: 0, minWidth: 0, py: "2px", px: "8px", fontSize: 12 }}
-      >
-        {t("dashboard.bans.unban")}
-      </Button>
+        onClick={() => void onUnban(entry.key)}
+      />
     </Box>
   );
 });
