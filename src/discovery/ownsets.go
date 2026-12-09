@@ -63,11 +63,15 @@ func strategyPreset(name, description string, family StrategyFamily, src *config
 }
 
 func sameStrategy(a, b *config.SetConfig) bool {
+	aTCP, bTCP := a.TCP, b.TCP
+	aTCP.DPortFilter, bTCP.DPortFilter = "", ""
 	aUDP, bUDP := a.UDP, b.UDP
 	aUDP.FakePayloadData, bUDP.FakePayloadData = nil, nil
+	aUDP.DPortFilter, bUDP.DPortFilter = "", ""
+	aUDP.FilterSTUN, bUDP.FilterSTUN = false, false
 	aFaking, bFaking := a.Faking, b.Faking
 	aFaking.PayloadData, bFaking.PayloadData = nil, nil
-	return reflect.DeepEqual(a.TCP, b.TCP) &&
+	return reflect.DeepEqual(aTCP, bTCP) &&
 		reflect.DeepEqual(aUDP, bUDP) &&
 		reflect.DeepEqual(a.Fragmentation, b.Fragmentation) &&
 		reflect.DeepEqual(aFaking, bFaking) &&

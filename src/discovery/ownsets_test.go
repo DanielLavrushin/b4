@@ -72,7 +72,12 @@ func TestEachStrategyOfTheSetsIsTestedOnce(t *testing.T) {
 		liveSet("4", "ntc", func(s *config.SetConfig) { s.Fragmentation.Strategy = "oob" }),
 		liveSet("5", "twin of the run set", func(s *config.SetConfig) { s.Fragmentation.Strategy = "disorder" }),
 	}, "")
-	current := strategyPreset(presetSetCurrent, "", FamilyCurrent, liveSet("run", "run", func(s *config.SetConfig) { s.Fragmentation.Strategy = "disorder" }))
+	current := strategyPreset(presetSetCurrent, "", FamilyCurrent, liveSet("run", "run", func(s *config.SetConfig) {
+		s.Fragmentation.Strategy = "disorder"
+		s.TCP.DPortFilter = "443"
+		s.UDP.DPortFilter = "443"
+		s.UDP.FilterSTUN = !s.UDP.FilterSTUN
+	}))
 
 	got := presetNames(ds.setPresetsToTry(&current))
 	if want := []string{"set:apps", "set:ntc#3", "set:ntc#4"}; !slices.Equal(got, want) {
