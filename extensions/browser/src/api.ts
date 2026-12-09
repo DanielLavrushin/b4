@@ -54,6 +54,22 @@ export interface HubApplied {
 export const hubOffer = (sets?: HubSet[] | null): HubSet | undefined =>
   (sets ?? []).find((s) => !s.applied && !s.set?.routing?.enabled);
 
+export interface HubFound {
+  sets?: HubSet[] | null;
+  total?: number;
+}
+
+export async function hubSearch(
+  ask: (limit: number) => Promise<HubFound | null>,
+  limit: number,
+): Promise<{ offer?: HubSet; more: number } | null> {
+  let found = await ask(limit);
+  const total = found?.total ?? 0;
+  if (Array.isArray(found?.sets) && !hubOffer(found.sets) && total > found.sets.length) found = await ask(total);
+  if (!Array.isArray(found?.sets)) return null;
+  return { offer: hubOffer(found.sets), more: Math.max((found.total ?? 1) - 1, 0) };
+}
+
 export async function address(): Promise<string> {
   const { b4 = "" } = await chrome.storage.local.get<{ b4?: string }>("b4");
   return b4;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { call, hubOffer, HubSet } from "@/api";
+import { call, HubFound, hubSearch, HubSet } from "@/api";
 
 const HUB_LIMIT = 5;
 
@@ -18,11 +18,11 @@ export function useHubOffers(hosts: readonly string[]): Record<string, HubOffer>
       if (!answers) return false;
       for (const host of fresh) {
         try {
-          const path = `/api/hub/sets?limit=${HUB_LIMIT}&domain=${encodeURIComponent(host)}`;
-          const found = await call<{ sets?: HubSet[]; total?: number } | null>(path);
-          if (!Array.isArray(found?.sets)) return false;
-          const offer = hubOffer(found.sets);
-          const more = Math.max((found.total ?? 1) - 1, 0);
+          const ask = (limit: number) =>
+            call<HubFound | null>(`/api/hub/sets?limit=${limit}&domain=${encodeURIComponent(host)}`);
+          const found = await hubSearch(ask, HUB_LIMIT);
+          if (!found) return false;
+          const { offer, more } = found;
           if (offer) setOffers((current) => ({ ...current, [host]: { ...offer, more } }));
         } catch {
           return false;

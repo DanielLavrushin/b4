@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blocks, hubOffer, switchable } from "./api.ts";
+import { blocks, hubOffer, hubSearch, HubSet, switchable } from "./api.ts";
 
 void test("blocks is true only for a set whose routing is on in block mode", () => {
   const set = { id: "1", name: "s", enabled: true };
@@ -33,4 +33,23 @@ void test("hubOffer takes the first community set that is not applied and does n
   assert.equal(hubOffer(sets)?.id, "c");
   assert.equal(hubOffer(sets.slice(0, 2)), undefined);
   assert.equal(hubOffer(null), undefined);
+});
+
+void test("hubSearch asks for the whole list when none of the first sets can be offered", async () => {
+  const routed = (id: string): HubSet => ({ id, title: id, set: { routing: { enabled: true } } });
+  const plain: HubSet = { id: "plain", title: "Plain" };
+  const five = ["a", "b", "c", "d", "e"].map(routed);
+  const search = async (sets: HubSet[]) => {
+    const limits: number[] = [];
+    const ask = (limit: number) => {
+      limits.push(limit);
+      return Promise.resolve({ sets: sets.slice(0, limit), total: sets.length });
+    };
+    return { found: await hubSearch(ask, 5), limits };
+  };
+  assert.deepEqual(await search([...five, plain]), { found: { offer: plain, more: 5 }, limits: [5, 6] });
+  assert.deepEqual(await search([...five, routed("f")]), { found: { offer: undefined, more: 5 }, limits: [5, 6] });
+  assert.deepEqual(await search([plain, ...five]), { found: { offer: plain, more: 5 }, limits: [5] });
+  assert.deepEqual(await search(five.slice(0, 2)), { found: { offer: undefined, more: 1 }, limits: [5] });
+  assert.equal(await hubSearch(() => Promise.resolve(null), 5), null);
 });
