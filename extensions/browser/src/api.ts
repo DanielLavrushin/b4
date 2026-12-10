@@ -23,13 +23,51 @@ export interface B4Set {
   id: string;
   name: string;
   enabled: boolean;
-  routing?: { enabled?: boolean };
+  routing?: { enabled?: boolean; mode?: string };
   discovery?: { urls?: string[] };
 }
+
+export const blocks = (set: B4Set): boolean => !!set.routing?.enabled && set.routing.mode === "block";
+
+export const switchable = (off: B4Set[], id?: string): B4Set | undefined => off.find((s) => s.id === id && !blocks(s));
 
 export interface Moved {
   domain: string;
   set_name: string;
+}
+
+export interface HubSet {
+  id: string;
+  title: string;
+  set?: { routing?: { enabled?: boolean } };
+  applied?: object | null;
+}
+
+export interface HubApplied {
+  id: string;
+  name: string;
+  moved?: Moved[] | null;
+  covered?: { set_name: string }[] | null;
+  warnings?: { code: string }[] | null;
+}
+
+export const hubOffer = (sets?: HubSet[] | null): HubSet | undefined =>
+  (sets ?? []).find((s) => !s.applied && !s.set?.routing?.enabled);
+
+export interface HubFound {
+  sets?: HubSet[] | null;
+  total?: number;
+}
+
+export async function hubSearch(
+  ask: (limit: number) => Promise<HubFound | null>,
+  limit: number,
+): Promise<{ offer?: HubSet; more: number } | null> {
+  let found = await ask(limit);
+  const total = found?.total ?? 0;
+  if (Array.isArray(found?.sets) && !hubOffer(found.sets) && total > found.sets.length) found = await ask(total);
+  if (!Array.isArray(found?.sets)) return null;
+  return { offer: hubOffer(found.sets), more: Math.max((found.total ?? 1) - 1, 0) };
 }
 
 export async function address(): Promise<string> {
@@ -40,7 +78,12 @@ export async function address(): Promise<string> {
 export async function saveAddress(b4: string): Promise<void> {
   if (b4 === (await address())) return;
   await chrome.storage.local.set({ b4 });
-  await chrome.storage.local.remove("token");
+  await chrome.storage.local.remove(["token", "blocked", "lastSet"]);
+}
+
+export async function unhide(site: string): Promise<void> {
+  const { hidden = [] } = await chrome.storage.local.get<{ hidden?: string[] }>("hidden");
+  await chrome.storage.local.set({ hidden: hidden.filter((s) => s !== site) });
 }
 
 export function normalizeAddress(raw: string): string {

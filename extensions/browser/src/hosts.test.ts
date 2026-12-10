@@ -1,15 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  blockedBy,
+  BLOCKED_LIMIT,
   chunks,
+  claimFor,
   errorClass,
   failingSites,
   failureClass,
   hostOf,
   isCatchAll,
+  keptBy,
+  lookupHosts,
+  moves,
+  mergeBlocked,
   newTab,
   nextDeadline,
   NO_ANSWER_MS,
+  pageSite,
   record,
   settle,
   since,
@@ -106,7 +114,28 @@ void test("failingSites groups hosts by site with site-wide counts, most failure
   assert.deepEqual(failingSites(undefined), []);
 });
 
-void test("siteVerdict reports the first host no set handles, and nothing to add once every host is handled", () => {
+void test("failingSites leaves out b4's own host and local addresses", () => {
+  const tab = newTab("http://router.example:7000/discovery");
+  const local = ["192.168.1.1", "10.0.0.5", "172.20.1.1", "127.0.0.1", "169.254.1.1", "localhost", "app.localhost"];
+  for (const host of [...local, "[::1]", "[fe80::1]", "[fd00::1]", "router.example"]) {
+    record(tab, `http://${host}:7000/api/x`, "net::ERR_TIMED_OUT", 1);
+  }
+  for (const host of ["172.32.0.1", "11.0.0.1", "[2001:db8::1]", "cdn.router.example", "blocked.test"]) {
+    record(tab, `https://${host}/x`, "net::ERR_CONNECTION_RESET", 1);
+  }
+  assert.deepEqual(
+    failingSites(tab, 2, "router.example")
+      .flatMap((g) => g.hosts)
+      .sort(),
+    ["11.0.0.1", "172.32.0.1", "[2001:db8::1]", "blocked.test", "cdn.router.example"],
+  );
+  assert.deepEqual(
+    failingSites(tab, 2).map((g) => g.hosts).find((hosts) => hosts.includes("router.example")),
+    ["cdn.router.example", "router.example"],
+  );
+});
+
+void test("siteVerdict reports the first host no set handles, and every named site can be ticked", () => {
   const group = {
     site: "googlevideo.com",
     hosts: ["a.googlevideo.com", "b.googlevideo.com"],
@@ -118,9 +147,57 @@ void test("siteVerdict reports the first host no set handles, and nothing to add
   const handlesA = match({ domain: "a.googlevideo.com", set_name: "yt", relation: "covered", handles: true });
   assert.deepEqual(siteVerdict(group, [handlesA]), { kind: "none", set: "", addable: true });
   const handlesB = { ...handlesA, domain: "b.googlevideo.com" };
-  assert.deepEqual(siteVerdict(group, [handlesA, handlesB]), { kind: "handled", set: "yt", addable: false });
+  assert.deepEqual(siteVerdict(group, [handlesA, handlesB]), { kind: "handled", set: "yt", addable: true });
   const ip = { site: "10.0.0.1", hosts: ["10.0.0.1"], fail: 1, ok: 0, waiting: false, errors: [] };
   assert.deepEqual(siteVerdict(ip, []), { kind: "none", set: "", addable: false });
+});
+
+void test("claimFor sends the site and the deeper entries another set handles its hosts through", () => {
+  const group = {
+    site: "cdn.test",
+    hosts: ["deep.cdn.test", "geo.cdn.test", "re.cdn.test", "own.cdn.test", "wide.cdn.test"],
+    fail: 5,
+    ok: 0,
+    waiting: false,
+    errors: [],
+  };
+  const held = (host: string, over: Partial<SetDomainMatch>) =>
+    match({ domain: host, set_name: "old", handles: true, ...over });
+  const matches = [
+    held("deep.cdn.test", {}),
+    held("geo.cdn.test", { via: "geosite" }),
+    held("re.cdn.test", { relation: "regexp", entry: "regexp:re.cdn.test" }),
+    held("own.cdn.test", { set_name: "target" }),
+    held("wide.cdn.test", { relation: "covered", entry: "cdn.test" }),
+  ];
+  assert.deepEqual(claimFor(group, matches, "target"), ["cdn.test", "deep.cdn.test"]);
+  assert.deepEqual(claimFor(group, [], "target"), ["cdn.test"]);
+});
+
+void test("keptBy names the other sets that still handle a site's hosts after an add", () => {
+  const group = { site: "cdn.test", hosts: ["a.cdn.test", "b.cdn.test"], fail: 2, ok: 0, waiting: false, errors: [] };
+  const moved = [
+    match({ domain: "a.cdn.test", set_name: "target", handles: true }),
+    match({ domain: "b.cdn.test", set_name: "target", handles: true }),
+  ];
+  assert.deepEqual(keptBy(group, moved, "target"), []);
+  const stuck = [moved[0], match({ domain: "b.cdn.test", set_name: "geo", via: "geosite", handles: true }), moved[1]];
+  assert.deepEqual(keptBy(group, stuck, "target"), ["geo"]);
+  assert.deepEqual(keptBy(group, [match({ domain: "a.cdn.test", set_name: "listed" })], "target"), []);
+});
+
+void test("moves is true when another set handles a ticked host, whatever the site's verdict", () => {
+  const site = (name: string, hosts: string[]) => ({ site: name, hosts, fail: 1, ok: 0, waiting: false, errors: [] });
+  const partly = site("cdn.test", ["a.cdn.test", "b.cdn.test"]);
+  const old = [match({ domain: "a.cdn.test", set_name: "old", handles: true })];
+  assert.equal(siteVerdict(partly, old).kind, "none");
+  assert.deepEqual(claimFor(partly, old, "target"), ["cdn.test", "a.cdn.test"]);
+  assert.equal(moves([partly], old, "target"), true);
+  const own = [match({ domain: "own.test", set_name: "target", handles: true })];
+  const picked = [site("own.test", ["own.test"]), site("new.test", ["new.test"])];
+  assert.equal(siteVerdict(picked[0], own).kind, "handled");
+  assert.equal(moves(picked, own, "target"), false);
+  assert.equal(moves([], old, "target"), false);
 });
 
 void test("chunks respects check-domain's 32-name cap", () => {
@@ -138,8 +215,8 @@ void test("verdict prefers the set that handles the host and ignores sets that o
     match({ domain: "b.test", set_name: "Off", enabled: false }),
     match({ domain: "c.test", set_name: "Sub", relation: "covers" }),
   ];
-  assert.deepEqual(verdict("a.test", matches), { kind: "handled", set: "On", addable: false });
-  assert.deepEqual(verdict("b.test", matches), { kind: "disabled", set: "Off", addable: true });
+  assert.deepEqual(verdict("a.test", matches), { kind: "handled", set: "On", addable: true });
+  assert.deepEqual(verdict("b.test", matches), { kind: "disabled", set: "Off", setId: "Off", addable: true });
   assert.deepEqual(verdict("c.test", matches), { kind: "none", set: "", addable: true });
   assert.deepEqual(verdict("10.0.0.1", []), { kind: "none", set: "", addable: false });
 });
@@ -148,9 +225,9 @@ void test("a catch-all entry names a set only when that set handles the host", (
   const off = match({ domain: "x.test", set_name: "all2doh", relation: "regexp", entry: "regexp:.*", enabled: false });
   assert.deepEqual(verdict("x.test", [off]), { kind: "none", set: "", addable: true });
   const named = match({ domain: "x.test", set_name: "Named", enabled: false });
-  assert.deepEqual(verdict("x.test", [off, named]), { kind: "disabled", set: "Named", addable: true });
+  assert.deepEqual(verdict("x.test", [off, named]), { kind: "disabled", set: "Named", setId: "Named", addable: true });
   const on = { ...off, set_name: "Everything", enabled: true, handles: true };
-  assert.deepEqual(verdict("x.test", [on]), { kind: "handled", set: "Everything", addable: false });
+  assert.deepEqual(verdict("x.test", [on]), { kind: "handled", set: "Everything", addable: true });
   assert.equal(isCatchAll("regexp: ^.+$ "), true);
   assert.equal(isCatchAll("regexp:.*\\.ru$"), false);
   assert.equal(isCatchAll("example.com"), false);
@@ -212,4 +289,71 @@ void test("since shows a reload that kept the old state only through the request
   assert.equal(nextDeadline(tab, 4000), 100 + NO_ANSWER_MS);
   assert.equal(nextDeadline(tab, 100 + NO_ANSWER_MS), 5000 + NO_ANSWER_MS);
   assert.deepEqual(sites(since(tab, 6000)), []);
+});
+
+void test("failingSites leaves out blocked hosts with their counts, and hidden sites whole", () => {
+  const tab = newTab("https://news.example/");
+  record(tab, "https://news.example/", undefined, 1, true);
+  record(tab, "https://img.news.example/a.png", "net::ERR_CONNECTION_RESET", 1);
+  record(tab, "https://ads.news.example/a.js", "net::ERR_CONNECTION_REFUSED", 1);
+  record(tab, "https://ads.news.example/b.js", "net::ERR_CONNECTION_REFUSED", 1);
+  record(tab, "https://tracker.example/t.js", "net::ERR_CONNECTION_REFUSED", 1);
+  record(tab, "https://cdn.noise.example/x.js", "net::ERR_CONNECTION_RESET", 1);
+  const quiet = {
+    hidden: ["noise.example"],
+    blocked: { "ads.news.example": "adblock", "tracker.example": "adblock" },
+  };
+  assert.deepEqual(
+    failingSites(tab, 2, "", quiet).map((g) => [g.site, g.hosts, g.fail, g.errors]),
+    [["news.example", ["img.news.example"], 1, ["reset"]]],
+  );
+  assert.equal(failingSites(tab, 2).length, 3);
+  assert.equal(failingSites(tab, 2, "", { hidden: [], blocked: {} }).length, 3);
+});
+
+void test("pageSite is the open page's site unless it fails already, is local, an address, hidden or blocked", () => {
+  const row = { site: "example.com", hosts: ["www.example.com"], fail: 0, ok: 0, waiting: false, errors: [] };
+  assert.deepEqual(pageSite("https://www.example.com/watch?v=1", []), row);
+  assert.equal(pageSite("https://www.example.com/", [{ ...row, hosts: ["cdn.example.com"], fail: 2 }]), undefined);
+  assert.equal(pageSite("https://www.example.com/", [], "www.example.com"), undefined);
+  assert.equal(pageSite("https://www.example.com/", [], "", { hidden: ["example.com"] }), undefined);
+  assert.equal(pageSite("https://www.example.com/", [], "", { blocked: { "www.example.com": "adblock" } }), undefined);
+  for (const page of ["http://192.168.1.1/", "http://8.8.8.8/", "http://localhost:3000/", "chrome://newtab/", ""]) {
+    assert.equal(pageSite(page, []), undefined);
+  }
+});
+
+void test("lookupHosts asks about the page host even when another host of its site fails", () => {
+  const tab = newTab("https://www.example.com/");
+  record(tab, "https://www.example.com/", undefined, 1, true);
+  record(tab, "https://ads.example.com/a.js", "net::ERR_CONNECTION_REFUSED", 1);
+  assert.deepEqual(lookupHosts(tab, tab.page, 2), ["ads.example.com", "www.example.com"]);
+  record(tab, "https://www.example.com/app.js", "net::ERR_CONNECTION_RESET", 1);
+  assert.deepEqual(lookupHosts(tab, tab.page, 2), ["ads.example.com", "www.example.com"]);
+  assert.deepEqual(lookupHosts(tab, tab.page, 2, "", ["example.com"]), []);
+  assert.deepEqual(lookupHosts(tab, tab.page, 2, "www.example.com"), ["ads.example.com"]);
+  assert.deepEqual(lookupHosts(newTab("http://192.168.1.1/"), "http://192.168.1.1/", 2), []);
+});
+
+void test("blockedBy keeps the hosts a blocking set handles, and mergeBlocked refreshes the stored map", () => {
+  const matches = [
+    match({ domain: "ads.example", set_name: "adblock", handles: true }),
+    match({ domain: "video.example", set_name: "YouTube", handles: true }),
+    match({ domain: "listed.example", set_name: "adblock" }),
+  ];
+  const blockers = new Set(["adblock"]);
+  const asked = new Set(["ads.example", "video.example", "listed.example", "free.example", "was.example"]);
+  const found = blockedBy(asked, matches, blockers);
+  assert.deepEqual(found, { "ads.example": "adblock" });
+  const stored = { "was.example": "adblock", "other.example": "adblock", "gone.example": "removed-set" };
+  assert.deepEqual(mergeBlocked(stored, asked, found, blockers), {
+    "other.example": "adblock",
+    "ads.example": "adblock",
+  });
+  assert.deepEqual(mergeBlocked(stored, asked, {}, new Set()), {});
+  const many = Object.fromEntries(Array.from({ length: BLOCKED_LIMIT + 5 }, (_, i) => [`h${i}.example`, "adblock"]));
+  const capped = Object.keys(mergeBlocked(many, new Set(), { "new.example": "adblock" }, blockers));
+  assert.equal(capped.length, BLOCKED_LIMIT);
+  assert.equal(capped.at(-1), "new.example");
+  assert.equal(capped.includes("h0.example"), false);
 });
