@@ -1015,3 +1015,52 @@ func TestTheAddressesARefreshWroteAreNotWrittenAgainUntilTheNextRefresh(t *testi
 		t.Errorf("after a refresh wrote %d addresses, packets to them and to new ones wrote %v, want each new address alone and %d of them: the addresses a refresh wrote take no slot and are not written again", len(before), added, want)
 	}
 }
+
+func TestAnEscalatedAddressWhoseWriteWasLostIsWrittenAgainAfterTheRetryInterval(t *testing.T) {
+	stubSetOrderKernelWith(t, func(*config.Config, *config.SetConfig, net.IP) bool { return true })
+	const lost = "203.0.113.20"
+	attempts, landed, drop := 0, 0, 1
+	write := func(_ *config.Config, set *config.SetConfig, ips []net.IP) {
+		for _, ip := range ips {
+			if set.Id != "esc-backup" || ip.String() != lost {
+				continue
+			}
+			attempts++
+			if drop > 0 {
+				drop--
+				continue
+			}
+			landed++
+		}
+	}
+	RoutingHandleDNSFunc, RoutingHandleDNSAsyncFunc = write, write
+	RoutingHandleDNSAwaitFunc = func(cfg *config.Config, set *config.SetConfig, ips []net.IP) []<-chan struct{} {
+		write(cfg, set, ips)
+		return nil
+	}
+	a := newSetOrderGWSet()
+	a.Escalate.To = "esc-backup"
+	b := newSetOrderStrategySet("esc-backup", "EscBackup", 13, 25)
+	b.Routing.Enabled, b.Routing.Mode = true, config.RoutingModeProxy
+	h := newSetOrderHarness(t, nil, []*config.SetConfig{a, b})
+	cfg := h.w.getConfig()
+	cfg.MarkEscalationTargets()
+	h.w.destState.SetEscalation(setOrderGWName, "esc-backup", escalateReasonStall, time.Hour)
+	h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, net.ParseIP("203.0.113.15").To4())
+	dst := net.ParseIP(lost).To4()
+	for range 5 {
+		h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, dst)
+	}
+	if attempts != 1 || landed != 0 {
+		t.Fatalf("within the retry interval the address went to the firewall %d times, %d landed; want once, dropped", attempts, landed)
+	}
+	h.w.destState.mu.Lock()
+	h.w.destState.escalations[setOrderGWName].routedOn = time.Now().Add(-routedRetryInterval)
+	h.w.destState.mu.Unlock()
+	for range 3 {
+		h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, dst)
+	}
+	if attempts != 2 || landed != 1 {
+		t.Errorf("after the retry interval the address went to the firewall %d times, %d landed; want it handed over once more and kept until the next interval", attempts, landed)
+	}
+}

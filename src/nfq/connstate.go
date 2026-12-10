@@ -380,9 +380,13 @@ type escalationEntry struct {
 	dscpAt   time.Time
 	capLogAt time.Time
 	routed   []net.IP
+	routedOn time.Time
 }
 
-const maxRoutedPerEscalation = 32
+const (
+	maxRoutedPerEscalation = 32
+	routedRetryInterval    = 30 * time.Second
+)
 
 type failEntry struct {
 	count   int
@@ -649,7 +653,7 @@ func (t *destStateTracker) shouldRefresh(host string, interval time.Duration, ds
 	}
 	*last = now
 	if !dscp {
-		e.routed = e.routed[:0]
+		e.routed, e.routedOn = e.routed[:0], now
 	}
 	return true
 }
@@ -658,10 +662,17 @@ func (t *destStateTracker) ShouldRouteAddress(host string, ip net.IP) bool {
 	if ip == nil {
 		return false
 	}
+	now := time.Now()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	e := t.escalations[host]
-	if e == nil || time.Since(e.setAt) > e.ttl || len(e.routed) >= maxRoutedPerEscalation || containsIP(e.routed, ip) {
+	if e == nil || now.Sub(e.setAt) > e.ttl {
+		return false
+	}
+	if now.Sub(e.routedOn) >= routedRetryInterval {
+		e.routed, e.routedOn = e.routed[:0], now
+	}
+	if len(e.routed) >= maxRoutedPerEscalation || containsIP(e.routed, ip) {
 		return false
 	}
 	e.routed = append(e.routed, append(net.IP(nil), ip...))
