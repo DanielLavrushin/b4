@@ -36,13 +36,25 @@ func setsToTry(sets []*config.SetConfig, runSetID string) []triedSet {
 		if set.HasSourceIPs() || len(set.Targets.SourceDevices) > 0 && !set.Targets.SourceDevicesExclude {
 			continue
 		}
+		strategy := SetRunStrategy(set)
+		if isPlainFixStrategy(strategy) {
+			continue
+		}
 		preset := setPresetPrefix + set.Name
 		if named[set.Name] > 1 {
 			preset += "#" + set.Id
 		}
-		out = append(out, triedSet{id: set.Id, name: set.Name, preset: preset, strategy: SetRunStrategy(set)})
+		out = append(out, triedSet{id: set.Id, name: set.Name, preset: preset, strategy: strategy})
 	}
 	return out
+}
+
+func isPlainFixStrategy(strategy *config.SetConfig) bool {
+	plain := plainFixPreset("", FamilyDNSRedirect).Config
+	config.ApplySetDefaultsKeepingFakeType(&plain)
+	plain.TCP.IPBlockDetect = strategy.TCP.IPBlockDetect
+	plain.DNS.StripECH = strategy.DNS.StripECH
+	return sameStrategy(&plain, strategy)
 }
 
 func strategyPreset(name, description string, family StrategyFamily, src *config.SetConfig) ConfigPreset {

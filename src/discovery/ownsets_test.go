@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -362,5 +363,69 @@ func TestASetStrategyLeavesTheSetsPortsBehind(t *testing.T) {
 	}
 	if got.Fragmentation.Strategy != "tcp" {
 		t.Fatalf("the strategy itself must stay, got fragmentation %q", got.Fragmentation.Strategy)
+	}
+}
+
+func appliedFixSet(t *testing.T, ds *DiscoverySuite, fix string, family StrategyFamily, name string) *config.SetConfig {
+	t.Helper()
+	ds.cfg = &config.Config{}
+	scoped := ds.scopePresetToDomains(fix, ds.plainFixSet(fix, family), []string{"a.example"})
+	body, err := json.Marshal(scoped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := config.NewSetConfig()
+	if err := json.Unmarshal(body, &set); err != nil {
+		t.Fatal(err)
+	}
+	set.Id, set.Name = name, name
+	config.ApplySetDefaultsKeepingFakeType(&set)
+	saved := config.NewConfig()
+	saved.Sets = []*config.SetConfig{&set}
+	path := filepath.Join(t.TempDir(), "b4.json")
+	if err := saved.SaveToFile(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded := config.NewConfig()
+	if _, err := loaded.LoadWithMigration(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := loaded.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	return loaded.Sets[0]
+}
+
+func TestASetMadeFromAFixWithoutPacketChangesIsNotTried(t *testing.T) {
+	honest := setRunFixture(t, "a.example")
+	honest.discoveredDNS = config.DNSConfig{Enabled: true, TargetDNS: "9.9.9.9"}
+	honest.dnsResults["a.example"] = &DNSDiscoveryResult{IsPoisoned: true, ExpectedIPs: []string{"203.0.113.7"}}
+	pinned := setRunFixture(t, "a.example")
+	pinned.dnsResults["a.example"] = &DNSDiscoveryResult{AlternativeIPs: []string{"203.0.113.9"}, TransportBlocked: true}
+
+	redirect := appliedFixSet(t, honest, presetDNSRedirect, FamilyDNSRedirect, "redirect")
+	address := appliedFixSet(t, pinned, presetAltAddress, FamilyAltAddress, "address")
+	ech := appliedFixSet(t, honest, presetECHStrip, FamilyECHStrip, "ech")
+	if !address.TCP.IPBlockDetect.Enabled || !ech.DNS.StripECH {
+		t.Fatalf("the fixture must carry what Apply stores: ip_block_detect %v on the address set, strip_ech %v on the ech set", address.TCP.IPBlockDetect.Enabled, ech.DNS.StripECH)
+	}
+	acting := func(name string, edit func(*config.SetConfig)) *config.SetConfig {
+		set := *redirect
+		set.Id, set.Name = name, name
+		edit(&set)
+		return &set
+	}
+
+	got := triedNames(setsToTry([]*config.SetConfig{
+		redirect,
+		address,
+		ech,
+		liveSet("4", "youtube", nil),
+		acting("wssize", func(s *config.SetConfig) { s.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1} }),
+		acting("drop sack", func(s *config.SetConfig) { s.TCP.DropSACK = true }),
+		acting("quic", func(s *config.SetConfig) { s.UDP.Mode = config.UDPModeDrop }),
+	}, ""))
+	if want := []string{"youtube", "wssize", "drop sack", "quic"}; !slices.Equal(got, want) {
+		t.Fatalf("tried %v, want %v: a set that changes no packets only repeats the test without b4, and one that changes even a single packet setting is a strategy to try", got, want)
 	}
 }
