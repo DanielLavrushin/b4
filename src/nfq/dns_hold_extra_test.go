@@ -358,6 +358,23 @@ func TestAnEscalatedAnswerSeenBeforeTheRouterUndoesItsNATStillWritesTheEscalated
 	}
 }
 
+func TestTwoDevicesAskingAnOutsideResolverWithOneTxidAtOnceEachWriteTheEscalatedSet(t *testing.T) {
+	w, calls := escalatedBackupWorker(t, nil)
+	q := newFakeQueue()
+
+	askAndAnswer(t, w, q, lanQuery("192.168.1.100", "1.1.1.1"), 40000, 53, dns.BuildQuery("www.example.com", 31, dnsTypeA))
+	askAndAnswer(t, w, q, lanQuery("192.168.1.101", "1.1.1.1"), 40001, 53, dns.BuildQuery("www.example.com", 31, dnsTypeA))
+	askAndAnswer(t, w, q, lanQuery("1.1.1.1", natRouterWAN), 53, 41234, buildDNSResponse(31, "www.example.com", []net.IP{net.ParseIP("203.0.113.31")}))
+	askAndAnswer(t, w, q, lanQuery("1.1.1.1", natRouterWAN), 53, 41235, buildDNSResponse(31, "www.example.com", []net.IP{net.ParseIP("203.0.113.32")}))
+	if calls.Load() != 2 {
+		t.Fatalf("two lookups in flight with one transaction id wrote the escalated set %d times, want once each", calls.Load())
+	}
+	askAndAnswer(t, w, q, lanQuery("1.1.1.1", natRouterWAN), 53, 41236, buildDNSResponse(31, "www.example.com", []net.IP{net.ParseIP("203.0.113.33")}))
+	if calls.Load() != 2 {
+		t.Fatalf("a third answer to two lookups wrote the escalated set, %d writes in all", calls.Load())
+	}
+}
+
 func TestTwoDevicesAskingTheRoutersResolverWithOneTxidEachWriteTheEscalatedSet(t *testing.T) {
 	w, calls := escalatedBackupWorker(t, nil)
 	q := newFakeQueue()

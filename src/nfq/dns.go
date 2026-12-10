@@ -531,7 +531,7 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 						set.Id,
 					)
 					if escalated && len(servers) == 0 {
-						storeDNSPendingRoute(dnsPendingRouteKey(ipVersion, originalDst, dport, txid, domain), set.Id)
+						storeDNSSharedRoute(dnsPendingRouteKey(ipVersion, originalDst, dport, txid, domain), set.Id)
 					}
 				}
 
@@ -656,7 +656,7 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 				dnsRouteKeyResponse(ipVersion, clientIP, dport, dnsServerIP, sport, txid, domain),
 			)
 			if hit || hostAddress(clientIP) {
-				if natSetID, natHit := consumeDNSPendingRoute(dnsPendingRouteKey(ipVersion, dnsServerIP, sport, txid, domain)); natHit && !hit {
+				if natSetID, natHit := consumeDNSSharedRoute(dnsPendingRouteKey(ipVersion, dnsServerIP, sport, txid, domain)); natHit && !hit {
 					setID, hit = natSetID, true
 				}
 			}
