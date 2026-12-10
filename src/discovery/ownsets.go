@@ -69,11 +69,13 @@ func sameStrategy(a, b *config.SetConfig) bool {
 	aUDP.FakePayloadData, bUDP.FakePayloadData = nil, nil
 	aUDP.DPortFilter, bUDP.DPortFilter = "", ""
 	aUDP.FilterSTUN, bUDP.FilterSTUN = false, false
+	aFrag, bFrag := a.Fragmentation, b.Fragmentation
+	aFrag.SeqOverlapBytes, bFrag.SeqOverlapBytes = nil, nil
 	aFaking, bFaking := a.Faking, b.Faking
 	aFaking.PayloadData, bFaking.PayloadData = nil, nil
 	return reflect.DeepEqual(aTCP, bTCP) &&
 		reflect.DeepEqual(aUDP, bUDP) &&
-		reflect.DeepEqual(a.Fragmentation, b.Fragmentation) &&
+		reflect.DeepEqual(aFrag, bFrag) &&
 		reflect.DeepEqual(aFaking, bFaking) &&
 		a.DNS.StripECH == b.DNS.StripECH
 }
@@ -111,14 +113,9 @@ func withoutSetTwins(cached, sets []ConfigPreset) []ConfigPreset {
 	}
 	out := make([]ConfigPreset, 0, len(cached))
 	for _, preset := range cached {
-		twin := false
-		for i := range sets {
-			if configsAreSimilar(&sets[i].Config, &preset.Config) {
-				twin = true
-				break
-			}
-		}
-		if !twin {
+		tested := preset.Config
+		config.ApplySetDefaultsKeepingFakeType(&tested)
+		if !containsStrategy(sets, &tested) {
 			out = append(out, preset)
 		}
 	}

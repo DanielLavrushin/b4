@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/daniellavrushin/b4/config"
@@ -100,14 +101,53 @@ func TestASetWhoseFakeCannotBeLoadedIsNotTested(t *testing.T) {
 
 func TestACachedTwinOfASetStrategyIsNotTestedAgain(t *testing.T) {
 	set := strategyPreset("set:combo", "", FamilySet, liveSet("1", "combo", nil))
-	twin := ConfigPreset{Name: "cached-1-combo", Config: set.Config}
-	twin.Config.TCP.Seg2Delay = set.Config.TCP.Seg2Delay + 7
-	other := ConfigPreset{Name: "cached-2-tcp", Config: set.Config}
-	other.Config.Fragmentation.Strategy = "tcp"
+	entry := func(edit func(*config.SetConfig)) CacheEntry {
+		sc := set.Config
+		edit(&sc)
+		return CacheEntry{Config: sc, Family: FamilyCombo, SuccessCount: 1}
+	}
+	cached := storedCache(t, filepath.Join(t.TempDir(), "b4.json"),
+		entry(func(*config.SetConfig) {}),
+		entry(func(s *config.SetConfig) { s.TCP.WSSizeReuse = config.WSSizeReuseConfig{} }),
+		entry(func(s *config.SetConfig) { s.TCP.Seg2Delay += 7 }),
+		entry(func(s *config.SetConfig) { s.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 6} }),
+		entry(func(s *config.SetConfig) { s.Fragmentation.SNIPosition = 5 }),
+		entry(func(s *config.SetConfig) { s.Fragmentation.Strategy = "tcp" }),
+	).GetCachedPresets()
 
-	got := presetNames(withoutSetTwins([]ConfigPreset{twin, other}, []ConfigPreset{set}))
-	if want := []string{"cached-2-tcp"}; !slices.Equal(got, want) {
-		t.Fatalf("cached presets %v, want %v", got, want)
+	got := presetNames(withoutSetTwins(cached, []ConfigPreset{set}))
+	if want := []string{"cached-3-combo", "cached-4-combo", "cached-5-combo", "cached-6-combo"}; !slices.Equal(got, want) {
+		t.Fatalf("cached presets %v, want %v: the entry the probe would send as the set's strategy is the same test, also when it was written before a setting with a default existed, while a different delay, window size or split position is another test", got, want)
+	}
+}
+
+func TestACachedStrategyThatAddsAWindowSizeToASetsIsStillTested(t *testing.T) {
+	var env *cacheRun
+	var run atomic.Pointer[DiscoverySuite]
+	env = newCacheRun(t, func([]byte) bool {
+		tested := env.pool.GetFirstWorkerConfig().Sets[0]
+		if !isSetPreset(tested.Name) {
+			env.running.Store(run.Load())
+		}
+		return tested.TCP.WSSize.Enabled
+	})
+	set := liveSet("set-1", "mine", nil)
+	sized := stripTargets(*SetRunStrategy(set))
+	sized.TCP.WSSize = config.WSSizeConfig{Enabled: true, Window: 1, Scale: 6}
+	storedCache(t, env.cfg.ConfigPath, CacheEntry{Config: sized, Family: FamilyCombo, SuccessCount: 9, Speed: 1000})
+
+	ds := env.suite()
+	ds.triedSets = setsToTry([]*config.SetConfig{set}, "")
+	run.Store(ds)
+	RegisterSuite(ds.CheckSuite)
+	ds.RunDiscovery()
+
+	results := ds.DomainDiscoveryResults[cacheRunDomain].Results
+	if r := results["set:mine"]; r == nil || r.Status != CheckStatusFailed {
+		t.Fatalf("the set's strategy without a window size must be tested and fail, got %+v", r)
+	}
+	if r := results["cached-1-combo"]; r == nil || r.Status != CheckStatusComplete {
+		t.Fatalf("the remembered winner sends a window size the set does not, so it is another test and must be run, got %+v", r)
 	}
 }
 
