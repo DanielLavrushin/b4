@@ -28,7 +28,7 @@ The defaults are the usual choice.
 | **Trusted DNS server** | The resolver the DNS check trusts, for this run only. Empty uses the [one in Settings](./settings/discovery.md#trusted-dns-server). | Empty |
 | **Pinned addresses** | Hosts-file lines, the address and then its names. Those names are tested through these addresses, and the set keeps them as [pinned addresses](./dns.md#pinned-addresses). | Empty |
 | **Stop at the first strategy that works for every address** | Shown while a set is picked. Turned off, the search tests every strategy, which takes longer and can find a faster one. | On |
-| **Try the strategies of existing sets** | Tests the strategy of each enabled set without routing once, before the strategies of earlier runs. [Sets for calls](./sets/udp.md#protocol-selection) and sets limited to source devices or source addresses are skipped. Watchdog searches do not test them. | On |
+| **Try the strategies of existing sets** | Tests the strategy of each enabled set without routing once, before the strategies of earlier runs. [Sets for calls](./sets/udp.md#protocol-selection) and sets limited to source devices or source addresses are skipped, and so is a set created from a DNS fix, an alternative address or removing an ECH key, unless a strategy was added to it later. Watchdog searches do not test them. | On |
 | **Try community sets first** | Shown while the [Community Hub](./community/index.md) is on. Tests up to three published sets per site before the built-in strategies. | On |
 | **Try strategies that worked before** | Winners of earlier runs go first. **Forget them** clears that list. | On |
 | **Confirm each strategy** | Fetches in a row a strategy has to pass during the search, 1 to 5. | 1 |
