@@ -3,6 +3,7 @@ package nfq
 import (
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,9 @@ import (
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/dns"
 	"github.com/daniellavrushin/b4/iphealth"
+	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/sock"
+	"github.com/florianl/go-nfqueue"
 )
 
 func newEscalateWorker() *Worker {
@@ -728,6 +732,7 @@ func TestAHostEscalatedToASetThatTurnsToCallsOnlyLosesItsEscalation(t *testing.T
 	cfg.Queue.IsDiscovery = true
 	from := config.NewSetConfig()
 	from.Id = "a"
+	from.Escalate.To = "b"
 	to := config.NewSetConfig()
 	to.Id = "b"
 	cfg.Sets = []*config.SetConfig{&from, &to}
@@ -749,5 +754,356 @@ func TestAHostEscalatedToASetThatTurnsToCallsOnlyLosesItsEscalation(t *testing.T
 	pool.UpdateConfig(calls)
 	if _, _, ok := ds.GetEscalation("ntc.party"); ok {
 		t.Fatal("a set that handles only calls acts on nothing but the calls it selects, so a host escalated to it must lose that escalation")
+	}
+}
+
+func TestAHostEscalatedThroughARemovedLinkGoesBackToItsOwnSet(t *testing.T) {
+	ds := newDestState()
+	cfg := config.NewConfig()
+	cfg.Queue.IsDiscovery = true
+	from := config.NewSetConfig()
+	from.Id = "a"
+	from.Escalate.To = "b"
+	to := config.NewSetConfig()
+	to.Id = "b"
+	cfg.Sets = []*config.SetConfig{&from, &to}
+
+	w := &Worker{}
+	w.cfg.Store(&cfg)
+	w.matcher.Store(buildMatcher(&cfg))
+	pool := &Pool{Workers: []*Worker{w}, state: &runtimeState{destState: ds}}
+
+	for _, c := range []struct {
+		name string
+		edit func(*config.Config)
+	}{
+		{"the link is removed", func(c *config.Config) { c.Sets[0].Escalate.To = "" }},
+		{"the link points to another set", func(c *config.Config) { c.Sets[0].Escalate.To = "elsewhere" }},
+	} {
+		pool.UpdateConfig(cfg.Clone())
+		ds.SetEscalation("ntc.party", "b", escalateReasonRST, 0)
+		edited := cfg.Clone()
+		c.edit(edited)
+		pool.UpdateConfig(edited)
+		if _, _, ok := ds.GetEscalation("ntc.party"); ok {
+			t.Errorf("%s: no set escalates to the backup any more, so the host escalated to it must go back to its own set", c.name)
+		}
+	}
+}
+
+func TestAConfigChangeWritesTheAddressesOfEscalatedHostsAgain(t *testing.T) {
+	ds := newDestState()
+	cfg := config.NewConfig()
+	cfg.Queue.IsDiscovery = true
+	from := config.NewSetConfig()
+	from.Id, from.Escalate.To = "a", "b"
+	to := config.NewSetConfig()
+	to.Id = "b"
+	cfg.Sets = []*config.SetConfig{&from, &to}
+
+	w := &Worker{}
+	w.cfg.Store(&cfg)
+	w.matcher.Store(buildMatcher(&cfg))
+	pool := &Pool{Workers: []*Worker{w}, state: &runtimeState{destState: ds}}
+	ds.SetEscalation("ntc.party", "b", escalateReasonRST, 0)
+	if !ds.ShouldRefreshRoute("ntc.party", time.Hour) || ds.ShouldRefreshRoute("ntc.party", time.Hour) {
+		t.Fatal("the first hit writes the addresses, the next one inside the interval does not")
+	}
+
+	edited := cfg.Clone()
+	edited.Sets[0].Enabled = false
+	pool.UpdateConfig(edited)
+	if !ds.ShouldRefreshRoute("ntc.party", time.Hour) {
+		t.Error("after the sets changed the backup's routing may have been rebuilt empty, so the next hit must write the addresses again")
+	}
+}
+
+func TestAnEscalationOnlyInterfaceSetDoesNotHandOffOtherSetsTraffic(t *testing.T) {
+	const out, wg = uint32(4242), "b4esc-wg0"
+	ifaceCache.Store(out, "b4esc-ppp0")
+	t.Cleanup(func() { ifaceCache.Delete(out) })
+
+	for name, targets := range map[string][]string{"without targets": nil, "with targets": {"198.51.100.7"}} {
+		t.Run(name, func(t *testing.T) {
+			from := config.NewSetConfig()
+			from.Id, from.Enabled, from.Escalate.To = "a", true, "b"
+			from.Targets.SNIDomains = []string{"youtube.com"}
+			backup := config.NewSetConfig()
+			backup.Id, backup.Enabled = "b", true
+			backup.Routing.Enabled, backup.Routing.Mode, backup.Routing.EgressInterface = true, config.RoutingModeInterface, wg
+			backup.Targets.IPs = targets
+			cfg := config.NewConfig()
+			cfg.Sets = []*config.SetConfig{&from, &backup}
+			if err := cfg.Validate(); err != nil {
+				t.Fatalf("validate: %v", err)
+			}
+			if _, _, _, errs := cfg.LoadTargets(); len(errs) > 0 {
+				t.Fatalf("load targets: %v", errs)
+			}
+			if !backup.RoutesAddressesToInterface() {
+				t.Fatal("the backup routes the addresses it gets to its interface")
+			}
+
+			w := &Worker{}
+			vc := &verdictCtx{outDev: out, foreignMark: uint32(cfg.MainInjectedMark())}
+			pkt := &pktInfo{dst: net.ParseIP("203.0.113.5"), dstStr: "203.0.113.5"}
+			got := w.interfaceSetRoutesElsewhere(vc, pkt, &cfg, nil)
+			if want := map[bool]string{true: "", false: "b4esc-ppp0"}[targets == nil]; got != want {
+				t.Errorf("a connection leaving by another interface is handed off for %q, want %q: a backup that only routes the sites escalated to it has no addresses of other connections", got, want)
+			}
+		})
+	}
+}
+
+func TestAHotspotDeviceEscalatedToABackupThatRoutesOnlyEscalationsIsHandedOff(t *testing.T) {
+	idx := fakeEgressIfaces(t, egressRoutes(egressUplink))
+	for _, c := range []struct {
+		name      string
+		escalated bool
+		want      int
+		flags     string
+		why       string
+	}{
+		{"escalated to the backup", true, nfqueue.NfAccept, "reroute->eth7", "the backup's output rule sends b4's packets to the escalated site through ppp9 while the hotspot mark sends the connection by eth7"},
+		{"not escalated", false, nfqueue.NfDrop, "", "a backup that routes only the sites escalated to it routes no address of this connection"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			stubInjectRoute(t, idx["eth7"], true)
+			from := newFragmentingYTImagesSet()
+			from.Id, from.Escalate.To = "a", "b"
+			backup := newFragmentingYTImagesSet()
+			backup.Id, backup.Name = "b", "Backup"
+			backup.Targets.DomainOnly, backup.Targets.DomainsToMatch = false, nil
+			backup.Routing.Enabled, backup.Routing.Mode, backup.Routing.EgressInterface = true, config.RoutingModeInterface, "ppp9"
+			cfg := config.NewConfig()
+			cfg.Sets = []*config.SetConfig{&from, &backup}
+			if err := cfg.Validate(); err != nil {
+				t.Fatalf("validate: %v", err)
+			}
+			if !backup.RoutesEscalations() {
+				t.Fatal("the backup routes only the sites escalated to it")
+			}
+			w := newTestWorker(t, &cfg)
+			w.sock = &sock.Sender{}
+			t.Cleanup(w.wg.Wait)
+			if c.escalated {
+				w.destState.SetEscalation("i.ytimg.com", "b", escalateReasonRST, 0)
+			}
+			ch, _ := log.GetConnectionHub().Subscribe()
+			defer log.GetConnectionHub().Unsubscribe(ch)
+			hotspot := keeneticHotspotMark
+			if got := queuedVerdict(t, w, ytimgHello(), &hotspot, idx["eth7"], 0); got != c.want {
+				t.Fatalf("verdict %d, want %d: %s", got, c.want, c.why)
+			}
+			if c.flags != "" {
+				if f := nextConnectionLine(t, ch); f[len(f)-1] != c.flags {
+					t.Fatalf("connection line flags %q, want %q", f[len(f)-1], c.flags)
+				}
+			}
+		})
+	}
+}
+
+func TestAnEscalationOnlyBackupGetsEveryNewAddressOfAnEscalatedHost(t *testing.T) {
+	const quicAddr = "203.0.113.30"
+	for _, mode := range []string{config.RoutingModeProxy, "interface on a tunnel"} {
+		for _, withTargets := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/targets=%v", mode, withTargets), func(t *testing.T) {
+				kernel := stubSetOrderKernelWith(t, func(*config.Config, *config.SetConfig, net.IP) bool { return true })
+				a := newSetOrderGWSet()
+				a.Escalate.To = "esc-backup"
+				b := newSetOrderStrategySet("esc-backup", "EscBackup", 13, 25)
+				b.Routing.Enabled, b.Routing.Mode = true, mode
+				if mode != config.RoutingModeProxy {
+					fakeEgressIfaces(t, egressRoutes())
+					b.Routing.Mode, b.Routing.EgressInterface = config.RoutingModeInterface, "wgt0"
+				}
+				if withTargets {
+					b.Targets.SNIDomains = []string{"esc-backup.invalid"}
+				}
+				h := newSetOrderHarness(t, nil, []*config.SetConfig{a, b})
+				h.w.getConfig().MarkEscalationTargets()
+
+				x := newSetOrderConn("203.0.113.10", 40001, 1000)
+				h.syn(t, x)
+				h.hello(t, x, setOrderGWName)
+				for range 3 {
+					h.retransmittedHello(t, x)
+				}
+				if id, _, ok := h.w.destState.GetEscalation(setOrderGWName); !ok || id != "esc-backup" {
+					t.Fatalf("the stalled host was not escalated: %q %v", id, ok)
+				}
+				before, _ := kernel.of("route", "esc-backup")
+				for i, sport := range []uint16{40002, 40003} {
+					y := newSetOrderConn("203.0.113.20", sport, uint32(5000+i*4000))
+					h.syn(t, y)
+					h.hello(t, y, setOrderGWName)
+					h.data(t, y)
+				}
+				h.quic(t, quicAddr, "QUIC Initial", buildQUICInitialWithSNI(t, setOrderQUICDCID, setOrderGWName))
+				written, _ := kernel.of("route", "esc-backup")
+				added := written[len(before):]
+
+				want := []string{"203.0.113.20", quicAddr}
+				if withTargets {
+					want = nil
+				}
+				if !slices.Equal(added, want) {
+					t.Errorf("after the escalation the backup was given %v, want %v: a backup that routes only what is escalated to it gets each new address of the host once, a backup with targets keeps the refresh interval", added, want)
+				}
+			})
+		}
+	}
+}
+
+func TestARepeatedAddressOfAnEscalatedHostCostsNoAllocation(t *testing.T) {
+	stubSetOrderKernelWith(t, func(*config.Config, *config.SetConfig, net.IP) bool { return true })
+	a := newSetOrderGWSet()
+	a.Escalate.To = "esc-backup"
+	b := newSetOrderStrategySet("esc-backup", "EscBackup", 13, 25)
+	b.Routing.Enabled, b.Routing.Mode = true, config.RoutingModeProxy
+	h := newSetOrderHarness(t, nil, []*config.SetConfig{a, b})
+	cfg := h.w.getConfig()
+	cfg.MarkEscalationTargets()
+	h.w.destState.SetEscalation(setOrderGWName, "esc-backup", escalateReasonStall, time.Hour)
+	dst := net.ParseIP("203.0.113.20").To4()
+	h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, dst)
+	h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, dst)
+	if n := testing.AllocsPerRun(1000, func() { h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, dst) }); n != 0 {
+		t.Errorf("a packet to an address already written allocates %v times", n)
+	}
+	h.w.destState.ForgetRouteRefreshes()
+	if !h.w.destState.ShouldRouteAddress(setOrderGWName, dst) {
+		t.Error("after the sets change, the address is written again")
+	}
+}
+
+func TestTheAddressesARefreshWroteAreNotWrittenAgainUntilTheNextRefresh(t *testing.T) {
+	kernel := stubSetOrderKernelWith(t, func(*config.Config, *config.SetConfig, net.IP) bool { return true })
+	a := newSetOrderGWSet()
+	a.Escalate.To = "esc-backup"
+	b := newSetOrderStrategySet("esc-backup", "EscBackup", 13, 25)
+	b.Routing.Enabled, b.Routing.Mode = true, config.RoutingModeProxy
+	h := newSetOrderHarness(t, nil, []*config.SetConfig{a, b})
+	cfg := h.w.getConfig()
+	cfg.MarkEscalationTargets()
+	h.w.goodIPs = iphealth.NewKnownGood()
+	good := []string{"198.51.100.1", "198.51.100.2", "198.51.100.3"}
+	for _, ip := range good {
+		h.w.goodIPs.Remember(setOrderGWName, net.ParseIP(ip).To4())
+	}
+	h.w.destState.SetEscalation(setOrderGWName, "esc-backup", escalateReasonStall, time.Hour)
+	h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, net.ParseIP("203.0.113.20").To4())
+	before, _ := kernel.of("route", "esc-backup")
+	if len(before) != 1+len(good) {
+		t.Fatalf("the refresh wrote %v, want the packet's address and the %d known good ones", before, len(good))
+	}
+	for _, ip := range good {
+		h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, net.ParseIP(ip).To4())
+	}
+	fresh := 0
+	want := maxRoutedPerEscalation + 8
+	for i := range want {
+		h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, net.IPv4(203, 0, 113, byte(100+i)).To4())
+		written, _ := kernel.of("route", "esc-backup")
+		if len(written) == len(before)+fresh+1 {
+			fresh++
+		}
+	}
+	written, _ := kernel.of("route", "esc-backup")
+	added := written[len(before):]
+	if fresh != want || len(added) != want {
+		t.Errorf("after a refresh wrote %d addresses, packets to them and to new ones wrote %v, want each new address alone and %d of them: the addresses a refresh wrote are not written again, and no new address waits for the next refresh", len(before), added, want)
+	}
+}
+
+func TestAnEscalatedAddressWhoseWriteWasLostIsWrittenAgainAfterTheRetryInterval(t *testing.T) {
+	stubSetOrderKernelWith(t, func(*config.Config, *config.SetConfig, net.IP) bool { return true })
+	const lost = "203.0.113.20"
+	attempts, landed, drop := 0, 0, 1
+	write := func(_ *config.Config, set *config.SetConfig, ips []net.IP) {
+		for _, ip := range ips {
+			if set.Id != "esc-backup" || ip.String() != lost {
+				continue
+			}
+			attempts++
+			if drop > 0 {
+				drop--
+				continue
+			}
+			landed++
+		}
+	}
+	RoutingHandleDNSFunc, RoutingHandleDNSAsyncFunc = write, write
+	RoutingHandleDNSAwaitFunc = func(cfg *config.Config, set *config.SetConfig, ips []net.IP) []<-chan struct{} {
+		write(cfg, set, ips)
+		return nil
+	}
+	a := newSetOrderGWSet()
+	a.Escalate.To = "esc-backup"
+	b := newSetOrderStrategySet("esc-backup", "EscBackup", 13, 25)
+	b.Routing.Enabled, b.Routing.Mode = true, config.RoutingModeProxy
+	h := newSetOrderHarness(t, nil, []*config.SetConfig{a, b})
+	cfg := h.w.getConfig()
+	cfg.MarkEscalationTargets()
+	h.w.destState.SetEscalation(setOrderGWName, "esc-backup", escalateReasonStall, time.Hour)
+	h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, net.ParseIP("203.0.113.15").To4())
+	dst := net.ParseIP(lost).To4()
+	for range 5 {
+		h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, dst)
+	}
+	if attempts != 1 || landed != 0 {
+		t.Fatalf("within the retry interval the address went to the firewall %d times, %d landed; want once, dropped", attempts, landed)
+	}
+	h.w.destState.mu.Lock()
+	h.w.destState.escalations[setOrderGWName].routedOn = time.Now().Add(-routedRetryInterval)
+	h.w.destState.mu.Unlock()
+	for range 3 {
+		h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, dst)
+	}
+	if attempts != 2 || landed != 1 {
+		t.Errorf("after the retry interval the address went to the firewall %d times, %d landed; want it handed over once more and kept until the next interval", attempts, landed)
+	}
+}
+
+func TestAnEscalatedHostWithManyAddressesGetsEachOneIntoATargetlessBackup(t *testing.T) {
+	for _, mode := range []string{config.RoutingModeProxy, "interface on a tunnel"} {
+		t.Run(mode, func(t *testing.T) {
+			kernel := stubSetOrderKernelWith(t, func(*config.Config, *config.SetConfig, net.IP) bool { return true })
+			a := newSetOrderGWSet()
+			a.Escalate.To = "esc-backup"
+			b := newSetOrderStrategySet("esc-backup", "EscBackup", 13, 25)
+			b.Routing.Enabled, b.Routing.Mode = true, mode
+			if mode != config.RoutingModeProxy {
+				fakeEgressIfaces(t, egressRoutes())
+				b.Routing.Mode, b.Routing.EgressInterface = config.RoutingModeInterface, "wgt0"
+			}
+			h := newSetOrderHarness(t, nil, []*config.SetConfig{a, b})
+			h.w.getConfig().MarkEscalationTargets()
+			h.w.destState.SetEscalation(setOrderGWName, "esc-backup", escalateReasonStall, time.Hour)
+
+			sport := uint16(41000)
+			connect := func(dst string) {
+				sport++
+				c := newSetOrderConn(dst, sport, uint32(sport)*1000)
+				h.syn(t, c)
+				h.hello(t, c, setOrderGWName)
+			}
+			connect("203.0.113.20")
+			before, _ := kernel.of("route", "esc-backup")
+
+			var want []string
+			for i := range maxRoutedPerEscalation + 8 {
+				dst := net.IPv4(203, 0, 113, byte(100+i)).String()
+				want = append(want, dst)
+				connect(dst)
+			}
+			last := want[len(want)-1]
+			connect(last)
+			written, _ := kernel.of("route", "esc-backup")
+			if added := written[len(before):]; !slices.Equal(added, want) {
+				t.Errorf("an escalated host's new addresses wrote %d of %d into the backup (%v): past %d addresses between refreshes, a new address must still be written once, and its retry not again", len(added), len(want), added, maxRoutedPerEscalation)
+			}
+		})
 	}
 }

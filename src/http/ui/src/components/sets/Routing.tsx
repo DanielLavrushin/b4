@@ -37,6 +37,7 @@ interface RoutingSettingsProps {
   tunnelIfaces?: string[];
   encapsulatedIfaces?: string[];
   dscp: DscpEnvironment;
+  escalationTarget?: boolean;
   onChange: (
     field: string,
     value:
@@ -60,6 +61,7 @@ export const RoutingSettings = ({
   tunnelIfaces,
   encapsulatedIfaces,
   dscp,
+  escalationTarget,
   onChange,
 }: RoutingSettingsProps) => {
   const { t } = useTranslation();
@@ -115,6 +117,7 @@ export const RoutingSettings = ({
           tunnelIfaces={tunnelIfaces}
           encapsulatedIfaces={encapsulatedIfaces}
           dscp={dscp}
+          escalationTarget={escalationTarget}
           onChange={onChange}
         />
       </B4TabPanel>

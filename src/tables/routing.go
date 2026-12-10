@@ -294,6 +294,15 @@ func routeHandleDNS(cfg *config.Config, set *config.SetConfig, ips []net.IP, sta
 		routeAsyncStampExcept(set, ips, failed)
 		return
 	}
+	if mode == config.RoutingModeProxy {
+		if !cfg.WantsProxyListener(set) {
+			log.Tracef("Routing: no proxy listener serves set '%s', so %d address(es) are not routed through it", set.Name, len(ips))
+			return
+		}
+	} else if !config.RoutingIsBlock(cur.mode) && !set.DeclaresDestinationTargets() && !routeSetHasDestination(cfg, set) && !(set.EscalatedTo && mode == config.RoutingModeInterface) {
+		log.Tracef("Routing: set '%s' has no target and routes nothing, so %d address(es) are not routed through it", set.Name, len(ips))
+		return
+	}
 	if routeInstallFailedRecently(set.Id) {
 		log.Tracef("Routing: set '%s' failed to install less than %v ago, so this answer does not try again", set.Name, routeInstallFailureMemo)
 		return
@@ -1560,7 +1569,7 @@ func routingSyncConfigLocked(cfg *config.Config) {
 			routeWarnIncomplete(set, "routing mode is 'proxy' but the upstream port is not set")
 			continue
 		}
-		if len(set.TargetIPs()) == 0 && len(set.Targets.DomainsToMatch) == 0 && !set.RoutesUDPByPort() && !cfg.IsTelegramUpstreamSet(set) {
+		if !routeSetHasDestination(cfg, set) {
 			routeWarnNoDestination(cfg, set)
 			continue
 		}

@@ -13,6 +13,14 @@ All notable changes to b4 are recorded in this file.
 
 - Applying a **Discovery** result never offered to add the sites to a set with the same strategy when that set's **DNS Redirect** had been turned off but still kept a server.
 
+### Changed
+
+- Once no set has a backup set in **Escalate to set** any more, the sites **Escalation** moved to it go back to their original set right away instead of staying there until the escalation expires. [#777](https://github.com/DanielLavrushin/b4/issues/777)
+
+### Fixed
+
+- Since 1.79.0, a set routed through a proxy or an interface with no targets of its own did not route the sites **Escalation** moved to it, and through a proxy they got no connection. [#777](https://github.com/DanielLavrushin/b4/issues/777)
+
 ## [1.95.1] - 2026-12-08
 
 ### Changed

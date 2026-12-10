@@ -110,12 +110,14 @@ func registerLearnedRoute(cfg *config.Config, set *config.SetConfig, dst net.IP,
 type pendingDNSRoute struct {
 	setID   string
 	expires time.Time
+	lookups int
 }
 
 var (
 	dnsRoutePending   sync.Map
 	dnsRouteCleanMu   sync.Mutex
 	dnsRouteCleanStop chan struct{}
+	dnsSharedRouteMu  sync.Mutex
 )
 
 func dnsRouteKeyRequest(
@@ -149,6 +151,10 @@ func dnsRouteKeyResponse(
 	domain string,
 ) string {
 	return dnsRouteKeyRequest(ipVersion, clientIP, clientPort, dnsServerIP, dnsServerPort, txid, domain)
+}
+
+func dnsPendingRouteKey(ipVersion byte, dnsServerIP net.IP, dnsServerPort uint16, txid uint16, domain string) string {
+	return fmt.Sprintf("%d|%s|%d|%d|%s", ipVersion, dnsServerIP.String(), dnsServerPort, txid, domain)
 }
 
 func startDNSRouteCleanup() {
@@ -202,6 +208,34 @@ func consumeDNSPendingRoute(key string) (string, bool) {
 	}
 	if time.Now().After(r.expires) {
 		return "", false
+	}
+	return r.setID, true
+}
+
+func storeDNSSharedRoute(key string, setID string) {
+	startDNSRouteCleanup()
+	dnsSharedRouteMu.Lock()
+	defer dnsSharedRouteMu.Unlock()
+	r := pendingDNSRoute{setID: setID, expires: time.Now().Add(2 * time.Minute), lookups: 1}
+	if v, ok := dnsRoutePending.Load(key); ok {
+		if prev, ok := v.(pendingDNSRoute); ok && time.Now().Before(prev.expires) {
+			r.lookups += prev.lookups
+		}
+	}
+	dnsRoutePending.Store(key, r)
+}
+
+func consumeDNSSharedRoute(key string) (string, bool) {
+	dnsSharedRouteMu.Lock()
+	defer dnsSharedRouteMu.Unlock()
+	v, ok := dnsRoutePending.LoadAndDelete(key)
+	r, isRoute := v.(pendingDNSRoute)
+	if !ok || !isRoute || time.Now().After(r.expires) {
+		return "", false
+	}
+	if r.lookups > 1 {
+		r.lookups--
+		dnsRoutePending.Store(key, r)
 	}
 	return r.setID, true
 }

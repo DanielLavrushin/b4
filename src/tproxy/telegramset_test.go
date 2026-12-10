@@ -88,6 +88,28 @@ func TestATargetlessProxySetGetsAListenerOnlyAsTheTelegramSet(t *testing.T) {
 	}
 }
 
+func TestATargetlessProxySetGetsAListenerAsAnEscalationTarget(t *testing.T) {
+	cfg := config.NewConfig()
+	from := config.NewSetConfig()
+	from.Id, from.Enabled = "insta", true
+	from.Targets.SNIDomains = []string{"instagram.com"}
+	backup := config.NewSetConfig()
+	backup.Id, backup.Enabled = "backup", true
+	backup.Routing.Enabled, backup.Routing.Mode = true, config.RoutingModeProxy
+	backup.Routing.Upstream.Host, backup.Routing.Upstream.Port = "127.0.0.1", 20000
+	cfg.Sets = []*config.SetConfig{&from, &backup}
+
+	cfg.MarkEscalationTargets()
+	if wantsListener(&cfg, &backup) {
+		t.Fatal("with no set escalating to it, a proxy set without targets needs no listener")
+	}
+	from.Escalate.To = backup.Id
+	cfg.MarkEscalationTargets()
+	if !wantsListener(&cfg, &backup) {
+		t.Fatal("a proxy set without targets that another set escalates to needs a listener for the sites escalated to it")
+	}
+}
+
 func TestATargetlessProxySetGetsAListenerAsTheAISet(t *testing.T) {
 	cfg := config.NewConfig()
 	proxy := config.NewSetConfig()

@@ -776,6 +776,7 @@ type SetConfig struct {
 	TCPPortRanges  []PortRange         `json:"-"`
 	UDPPortRanges  []PortRange         `json:"-"`
 	UDPL7OnlyPorts []PortRange         `json:"-"`
+	EscalatedTo    bool                `json:"-"`
 	Routing        RoutingConfig       `json:"routing"`
 	Escalate       EscalateConfig      `json:"escalate"`
 	MSSClamp       MSSClampConfig      `json:"mss_clamp"`

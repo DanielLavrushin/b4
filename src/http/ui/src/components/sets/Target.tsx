@@ -7,6 +7,7 @@ import { useDevices } from "@b4.devices";
 import { useGeoCategories } from "@hooks/useGeoCategories";
 import { useTranslation } from "react-i18next";
 import { useChangedFields } from "@context/ChangedFieldsContext";
+import { targetlessBackupRoutes } from "@utils";
 import { hasTargets } from "./facets";
 import { SetStats } from "./Manager";
 import { DomainsTab } from "./targets/DomainsTab";
@@ -40,6 +41,7 @@ interface TargetSettingsProps {
   queueMode?: string;
   skipSetup?: boolean;
   queueMark?: number;
+  escalationTarget?: boolean;
   onChange: (field: string, value: string | string[] | boolean) => void;
 }
 
@@ -61,6 +63,7 @@ export const TargetSettings = ({
   queueMode,
   skipSetup,
   queueMark,
+  escalationTarget = false,
 }: TargetSettingsProps) => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<TARGET_TABS>(
@@ -190,7 +193,10 @@ export const TargetSettings = ({
             selected={selectedSourceDevices}
             exclude={config.targets.source_devices_exclude ?? false}
             routingEnabled={!!config.routing?.enabled}
-            hasDestination={hasTargets(config)}
+            hasDestination={
+              hasTargets(config) ||
+              targetlessBackupRoutes(config, escalationTarget)
+            }
             devices={devices}
             loading={devicesLoading}
             available={devicesAvailable}
