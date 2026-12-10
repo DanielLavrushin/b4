@@ -197,6 +197,9 @@
   "presetCurrent": {
     "message": "Текущая стратегия сета"
   },
+  "presetSet": {
+    "message": "Стратегия сета $1"
+  },
   "setVerdict_covered": {
     "message": "одна стратегия покрывает все адреса"
   },

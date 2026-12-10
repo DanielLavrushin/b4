@@ -6,6 +6,7 @@ import {
   pinsFor,
   probeUrl,
   setFor,
+  setPresetName,
   setRunUrls,
   siteOutcomes,
   stopAction,
@@ -212,4 +213,12 @@ void test("unappliedNote says why a run that found a strategy offers no set", ()
   assert.equal(unappliedNote(done({ domain_discovery_results: {} })), "");
   assert.equal(unappliedNote(suite({ domain_discovery_results: found })), "");
   assert.equal(unappliedNote(suite({ rules_changed: true })), "");
+});
+
+void test("a set's strategy is named after its set, with a short id when two sets share the name", () => {
+  assert.equal(setPresetName("set:youtube"), "youtube");
+  assert.equal(setPresetName("set:ntc#4"), "ntc#4");
+  assert.equal(setPresetName("set:ntc#3f2a9c1e-4b5d-4e6f-8a9b-0c1d2e3f4a5b"), "ntc#3f2a9c1e");
+  assert.equal(setPresetName("set-current"), undefined);
+  assert.equal(setPresetName("cached-1-combo"), undefined);
 });

@@ -197,6 +197,9 @@
   "presetCurrent": {
     "message": "Current strategy of the set"
   },
+  "presetSet": {
+    "message": "Strategy of set $1"
+  },
   "setVerdict_covered": {
     "message": "one strategy covers every address"
   },

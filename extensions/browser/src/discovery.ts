@@ -70,6 +70,14 @@ export const ended = (suite: Suite): boolean =>
   suite.status === "complete" || suite.status === "failed" || suite.status === "canceled";
 
 export const CURRENT_PRESET = "set-current";
+const SET_PRESET_PREFIX = "set:";
+
+export function setPresetName(preset: string): string | undefined {
+  if (!preset.startsWith(SET_PRESET_PREFIX)) return undefined;
+  return preset
+    .slice(SET_PRESET_PREFIX.length)
+    .replace(/#([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "#$1");
+}
 const MAX_SET_URLS = 5;
 const PLAIN_FIX_FAMILIES = new Set(["alt_address", "dns_redirect", "ech_strip"]);
 
