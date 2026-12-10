@@ -151,6 +151,10 @@ func dnsRouteKeyResponse(
 	return dnsRouteKeyRequest(ipVersion, clientIP, clientPort, dnsServerIP, dnsServerPort, txid, domain)
 }
 
+func dnsPendingRouteKey(ipVersion byte, dnsServerIP net.IP, dnsServerPort uint16, txid uint16, domain string) string {
+	return fmt.Sprintf("%d|%s|%d|%d|%s", ipVersion, dnsServerIP.String(), dnsServerPort, txid, domain)
+}
+
 func startDNSRouteCleanup() {
 	dnsRouteCleanMu.Lock()
 	defer dnsRouteCleanMu.Unlock()

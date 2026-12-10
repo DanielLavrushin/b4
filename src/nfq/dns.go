@@ -459,9 +459,11 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 				cfg := w.getConfig()
 				log.Tracef("DNS query: %s matched set %s (src %s)", dns.SafeName(domain), set.Name, srcMac)
 
+				escalated := false
 				if escSet := w.escalatedSetFor(cfg, set, domain, srcMac, keep); escSet != nil && escSet != set {
 					log.Tracef("DNS escalation hit for %s: %s -> %s", dns.SafeName(domain), set.Name, escSet.Name)
 					set = escSet
+					escalated = true
 				}
 
 				clientIP := append(net.IP(nil), pkt.src...)
@@ -522,14 +524,17 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 					}
 				}
 
+				servers := redirectServers(cfg, set)
 				if txidOK && vc.scope.learns(domain) && set.Routing.Enabled && !set.Targets.DomainOnly && !cfg.Queue.IsDiscovery {
 					storeDNSPendingRoute(
 						dnsRouteKeyRequest(ipVersion, clientIP, clientPort, originalDst, dport, txid, domain),
 						set.Id,
 					)
+					if escalated && len(servers) == 0 {
+						storeDNSPendingRoute(dnsPendingRouteKey(ipVersion, originalDst, dport, txid, domain), set.Id)
+					}
 				}
 
-				servers := redirectServers(cfg, set)
 				if len(servers) == 0 {
 					if dnsBadTarget(set) {
 						log.Tracef("DNS redirect: %s matched set %s, whose redirect target does not parse, passing through", dns.SafeName(domain), set.Name)
@@ -647,9 +652,15 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 				}
 			}
 
-			if setID, hit := consumeDNSPendingRoute(
+			setID, hit := consumeDNSPendingRoute(
 				dnsRouteKeyResponse(ipVersion, clientIP, dport, dnsServerIP, sport, txid, domain),
-			); hit && !routed {
+			)
+			if hit || hostAddress(clientIP) {
+				if natSetID, natHit := consumeDNSPendingRoute(dnsPendingRouteKey(ipVersion, dnsServerIP, sport, txid, domain)); natHit && !hit {
+					setID, hit = natSetID, true
+				}
+			}
+			if hit && !routed {
 				if ips := dns.ParseResponseIPs(payload); len(ips) > 0 {
 					cfg := w.getConfig()
 					if set := cfg.GetSetById(setID); set != nil {

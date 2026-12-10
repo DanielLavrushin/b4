@@ -314,6 +314,129 @@ func TestEscalatedDNSAnswerWaitsForItsAddresses(t *testing.T) {
 	holdsDone(t, w)
 }
 
+const natRouterWAN = "198.51.100.7"
+
+func escalatedBackupWorker(t *testing.T, backup func(*config.SetConfig)) (*Worker, *atomic.Int32) {
+	t.Helper()
+	t.Cleanup(stopDNSRouteCleanup)
+	thisHost(t, natRouterWAN)
+	plain := config.NewSetConfig()
+	plain.Id, plain.Name, plain.Enabled = "plain", "plain", true
+	plain.Targets.DomainsToMatch = []string{"example.com"}
+	routed := config.NewSetConfig()
+	routed.Id, routed.Name, routed.Enabled = "routed", "routed", true
+	routed.Routing.Enabled = true
+	routed.Routing.Mode = config.RoutingModeInterface
+	routed.Routing.EgressInterface = "wg9"
+	if backup != nil {
+		backup(&routed)
+	}
+	cfg := config.NewConfig()
+	cfg.Sets = []*config.SetConfig{&plain, &routed}
+	w := passiveDNSWorker(t, &cfg)
+	w.destState.SetEscalation("www.example.com", routed.Id, "test", 0)
+	return w, stubRouteAwait(t)
+}
+
+func askAndAnswer(t *testing.T, w *Worker, q *fakeQueue, pkt *pktInfo, sport, dport uint16, payload []byte) {
+	t.Helper()
+	w.processDnsPacket(&verdictCtx{id: 30, q: q}, pkt, sport, dport, payload)
+	if v := q.within(t, 5*time.Second); v != nfqueue.NfAccept {
+		t.Fatalf("verdict %d for the packet from %s to %s, want accept", v, pkt.srcStr, pkt.dstStr)
+	}
+	holdsDone(t, w)
+}
+
+func TestAnEscalatedAnswerSeenBeforeTheRouterUndoesItsNATStillWritesTheEscalatedSet(t *testing.T) {
+	w, calls := escalatedBackupWorker(t, nil)
+	q := newFakeQueue()
+
+	askAndAnswer(t, w, q, lanQuery("192.168.1.100", "1.1.1.1"), 40000, 53, dns.BuildQuery("www.example.com", 19, dnsTypeA))
+	askAndAnswer(t, w, q, lanQuery("1.1.1.1", natRouterWAN), 53, 41234, buildDNSResponse(19, "www.example.com", []net.IP{net.ParseIP("203.0.113.20")}))
+	if calls.Load() != 1 {
+		t.Fatalf("an answer addressed to the router's NAT address and port wrote the escalated set %d times, want once", calls.Load())
+	}
+}
+
+func TestTwoDevicesAskingTheRoutersResolverWithOneTxidEachWriteTheEscalatedSet(t *testing.T) {
+	w, calls := escalatedBackupWorker(t, nil)
+	q := newFakeQueue()
+
+	askAndAnswer(t, w, q, lanQuery("192.168.1.100", "192.168.1.1"), 40000, 53, dns.BuildQuery("www.example.com", 21, dnsTypeA))
+	askAndAnswer(t, w, q, lanQuery("192.168.1.101", "192.168.1.1"), 40001, 53, dns.BuildQuery("www.example.com", 21, dnsTypeA))
+	askAndAnswer(t, w, q, lanQuery("192.168.1.1", "192.168.1.100"), 53, 40000, buildDNSResponse(21, "www.example.com", []net.IP{net.ParseIP("203.0.113.21")}))
+	askAndAnswer(t, w, q, lanQuery("192.168.1.1", "192.168.1.101"), 53, 40001, buildDNSResponse(21, "www.example.com", []net.IP{net.ParseIP("203.0.113.22")}))
+	if calls.Load() != 2 {
+		t.Fatalf("two devices asking with one transaction id wrote the escalated set %d times, want once each", calls.Load())
+	}
+	if _, left := consumeDNSPendingRoute(dnsPendingRouteKey(IPv4, net.ParseIP("192.168.1.1").To4(), 53, 21, "www.example.com")); left {
+		t.Fatal("the answers to the devices left the route their lookups noted for an answer addressed to the router")
+	}
+}
+
+func TestAnAnswerToADeviceLeavesTheRouteAnotherDevicesLookupNotedForTheRouter(t *testing.T) {
+	w, calls := escalatedBackupWorker(t, nil)
+	q := newFakeQueue()
+
+	askAndAnswer(t, w, q, lanQuery("192.168.1.100", "1.1.1.1"), 40000, 53, dns.BuildQuery("www.example.com", 23, dnsTypeA))
+	askAndAnswer(t, w, q, lanQuery("1.1.1.1", "192.168.1.101"), 53, 40001, buildDNSResponse(23, "www.example.com", []net.IP{net.ParseIP("203.0.113.23")}))
+	if calls.Load() != 0 {
+		t.Fatalf("an answer to a device that asked nothing wrote the escalated set %d times", calls.Load())
+	}
+	askAndAnswer(t, w, q, lanQuery("1.1.1.1", natRouterWAN), 53, 41234, buildDNSResponse(23, "www.example.com", []net.IP{net.ParseIP("203.0.113.24")}))
+	if calls.Load() != 1 {
+		t.Fatalf("the answer addressed to the router wrote the escalated set %d times, want once", calls.Load())
+	}
+}
+
+func TestOnlyAnEscalatedLookupNotesARouteForAnAnswerAddressedToTheRouter(t *testing.T) {
+	t.Cleanup(stopDNSRouteCleanup)
+	thisHost(t, natRouterWAN)
+	scoped := config.NewSetConfig()
+	scoped.Id, scoped.Name, scoped.Enabled = "scoped", "scoped", true
+	scoped.Targets.DomainsToMatch = []string{"example.com"}
+	scoped.Targets.SourceDevices = []string{"AA:BB:CC:DD:EE:01"}
+	scoped.Routing.Enabled = true
+	scoped.Routing.Mode = config.RoutingModeInterface
+	scoped.Routing.EgressInterface = "wg9"
+	cfg := config.NewConfig()
+	cfg.Sets = []*config.SetConfig{&scoped}
+	w := passiveDNSWorker(t, &cfg)
+	calls := stubRouteAwait(t)
+	q := newFakeQueue()
+
+	query := lanQuery("192.168.1.100", "1.1.1.1")
+	query.srcMac = "AA:BB:CC:DD:EE:01"
+	askAndAnswer(t, w, q, query, 40000, 53, dns.BuildQuery("www.example.com", 25, dnsTypeA))
+	askAndAnswer(t, w, q, lanQuery("1.1.1.1", natRouterWAN), 53, 41234, buildDNSResponse(25, "www.example.com", []net.IP{net.ParseIP("203.0.113.25")}))
+	if calls.Load() != 0 {
+		t.Fatalf("an answer addressed to the router wrote a set no escalation chose %d times", calls.Load())
+	}
+}
+
+func TestARedirectedEscalatedLookupNotesNoRouteForAnAnswerAddressedToTheRouter(t *testing.T) {
+	w, _ := escalatedBackupWorker(t, func(set *config.SetConfig) {
+		set.DNS.Enabled = true
+		set.DNS.TargetDNS = "192.0.2.53"
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	w.ctx = ctx
+	t.Cleanup(w.wg.Wait)
+	q := newFakeQueue()
+
+	w.processDnsPacket(&verdictCtx{id: 30, q: q}, lanQuery("192.168.1.100", "1.1.1.1"), 40000, 53, dns.BuildQuery("www.example.com", 27, dnsTypeA))
+	if v := q.within(t, 5*time.Second); v != nfqueue.NfDrop {
+		t.Fatalf("verdict %d for a query the backup's resolver answers, want drop", v)
+	}
+	if _, noted := consumeDNSPendingRoute(dnsRouteKeyRequest(IPv4, net.ParseIP("192.168.1.100").To4(), 40000, net.ParseIP("1.1.1.1").To4(), 53, 27, "www.example.com")); !noted {
+		t.Fatal("the escalated lookup noted no route for its answer")
+	}
+	if _, noted := consumeDNSPendingRoute(dnsPendingRouteKey(IPv4, net.ParseIP("1.1.1.1").To4(), 53, 27, "www.example.com")); noted {
+		t.Fatal("a lookup b4 answers itself noted a route for an answer addressed to the router, which no answer takes")
+	}
+}
+
 func TestPinnedDNSAnswerOverTCPWaitsForItsAddresses(t *testing.T) {
 	w, set := holdWorker(t, false)
 	set.DNS.Pins = map[string][]string{"pin.example.com": {"203.0.113.19"}}
