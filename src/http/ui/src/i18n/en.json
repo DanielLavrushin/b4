@@ -3808,6 +3808,9 @@
       "summaryPayloads_other": "{{count}} payloads",
       "useCommunity": "Try community sets first",
       "useCommunityHint": "Tests up to three sets other users published for these domains before the presets.",
+      "useSets": "Try the strategies of existing sets",
+      "useSetsHint": "Tests the strategy of each enabled set without routing once, before the earlier winners.",
+      "summaryNoSets": "no existing sets",
       "stopWhenCovered": "Stop at the first strategy that works for every address",
       "stopWhenCoveredHint": "Ends the search once a strategy passes the confirmation on every address of the set.",
       "summaryFullSearch": "full search",
@@ -3867,10 +3870,12 @@
       "alt_address": "Alternative address",
       "dns_redirect": "DNS redirect",
       "current": "Current strategy",
+      "set": "Existing set",
       "ech_strip": "ECH keys removed"
     },
     "presetNames": {
-      "setCurrent": "Current strategy of the set"
+      "setCurrent": "Current strategy of the set",
+      "set": "Strategy of set {{name}}"
     },
     "ech": {
       "stripNote": "This network drops ClientHellos that carry ECH and name {{cover}}; without ECH the site loads. The set removes ECH keys from DNS answers, so browsers name the site instead, and because it lists {{cover}}, it does so for every site whose key names {{cover}}. A browser that uses its own secure DNS still sends ECH.",

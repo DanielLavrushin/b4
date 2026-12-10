@@ -88,7 +88,11 @@ func (ds *DiscoverySuite) buildStrategyGroups() {
 		}
 	}
 
+	joinSets := !ds.setMode()
 	betterWinner := func(a, b string) bool {
+		if aSet, bSet := isSetPreset(a), isSetPreset(b); joinSets && aSet != bSet && plainFixName(a) == plainFixName(b) {
+			return aSet
+		}
 		ai, bi := presets[a], presets[b]
 		return presetRanksBefore(a, ai.phase, ai.priority, b, bi.phase, bi.priority)
 	}

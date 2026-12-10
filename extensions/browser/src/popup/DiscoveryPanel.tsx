@@ -8,6 +8,7 @@ import {
   ended,
   groupSites,
   progressOf,
+  setPresetName,
   SiteOutcome,
   siteOutcomes,
   stopAction,
@@ -36,6 +37,14 @@ interface Props {
 
 function PresetName({ preset }: Readonly<{ preset: string }>) {
   if (preset === CURRENT_PRESET) return <>{t("presetCurrent")}</>;
+  const set = setPresetName(preset);
+  if (set !== undefined) {
+    return (
+      <Box component="span" sx={{ overflowWrap: "anywhere" }}>
+        {t("presetSet", set)}
+      </Box>
+    );
+  }
   return (
     <Box component="span" sx={type.mono}>
       {preset}

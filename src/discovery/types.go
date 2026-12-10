@@ -64,6 +64,7 @@ const (
 	FamilyECHStrip    StrategyFamily = "ech_strip"
 	FamilyCommunity   StrategyFamily = "community"
 	FamilyCurrent     StrategyFamily = "current"
+	FamilySet         StrategyFamily = "set"
 )
 
 type Outcome string
@@ -414,6 +415,8 @@ type DiscoverySuite struct {
 	plainSets      map[string]*config.SetConfig
 	hubPresets     []ConfigPreset
 	hubPresetsFn   func() []ConfigPreset
+	triedSets      []triedSet
+	setPresets     []ConfigPreset
 	keepPreset     func(ConfigPreset) bool
 
 	setStrategy     *config.SetConfig

@@ -59,6 +59,7 @@ type StartSuiteOptions struct {
 	DSCP            *config.DSCPProbe
 	StopWhenCovered bool
 	HubPresets      func() []ConfigPreset
+	TrySets         bool
 	KeepPreset      func(ConfigPreset) bool
 	DNSServer       string
 	Pins            map[string][]string
@@ -254,6 +255,9 @@ func (m *Runtime) StartSuite(cfg *config.Config, urls []string, opts StartSuiteO
 		runtimeState.FlowMark,
 	)
 	suite.hubPresetsFn = opts.HubPresets
+	if opts.TrySets {
+		suite.triedSets = setsToTry(cfg.Sets, opts.SetId)
+	}
 	suite.keepPreset = opts.KeepPreset
 	suite.Source = opts.Source
 	if suite.Source == "" {

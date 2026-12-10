@@ -426,6 +426,7 @@ func (api *API) mcpDiscoveryStart(in mcpDiscoveryIn) (*mcp.CallToolResult, mcpDi
 		ValidationTries: 1,
 		Source:          discovery.SourceMCP,
 		HubPresets:      func() []discovery.ConfigPreset { return api.communityPresets(urls, false, false) },
+		TrySets:         true,
 		KeepPreset:      KeepUngroupedPreset,
 	}
 	if strings.EqualFold(strings.TrimSpace(in.SkipDNS), "true") {

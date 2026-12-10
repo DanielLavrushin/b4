@@ -31,6 +31,7 @@ export interface DiscoveryStartOptions {
   skipDNS: boolean;
   skipCache: boolean;
   skipCommunity?: boolean;
+  skipSets?: boolean;
   payloadFiles: string[];
   validationTries: number;
   tlsVersion: string;
@@ -60,6 +61,7 @@ export const discoveryApi = {
       skip_dns: options.skipDNS,
       skip_cache: options.skipCache,
       skip_community: options.skipCommunity ?? false,
+      skip_sets: options.skipSets || undefined,
       payload_files: options.payloadFiles,
       validation_tries: options.validationTries,
       tls_version: options.tlsVersion,
