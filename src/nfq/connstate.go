@@ -672,8 +672,11 @@ func (t *destStateTracker) ShouldRouteAddress(host string, ip net.IP) bool {
 	if now.Sub(e.routedOn) >= routedRetryInterval {
 		e.routed, e.routedOn = e.routed[:0], now
 	}
-	if len(e.routed) >= maxRoutedPerEscalation || containsIP(e.routed, ip) {
+	if containsIP(e.routed, ip) {
 		return false
+	}
+	if len(e.routed) >= maxRoutedPerEscalation {
+		e.routed = append(e.routed[:0], e.routed[1:]...)
 	}
 	e.routed = append(e.routed, append(net.IP(nil), ip...))
 	return true

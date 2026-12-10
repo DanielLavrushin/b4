@@ -1002,17 +1002,18 @@ func TestTheAddressesARefreshWroteAreNotWrittenAgainUntilTheNextRefresh(t *testi
 		h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, net.ParseIP(ip).To4())
 	}
 	fresh := 0
-	for i := range maxRoutedPerEscalation {
+	want := maxRoutedPerEscalation + 8
+	for i := range want {
 		h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, net.IPv4(203, 0, 113, byte(100+i)).To4())
 		written, _ := kernel.of("route", "esc-backup")
-		if len(written) > len(before)+fresh {
+		if len(written) == len(before)+fresh+1 {
 			fresh++
 		}
 	}
 	written, _ := kernel.of("route", "esc-backup")
 	added := written[len(before):]
-	if want := maxRoutedPerEscalation - len(before); fresh != want || len(added) != want {
-		t.Errorf("after a refresh wrote %d addresses, packets to them and to new ones wrote %v, want each new address alone and %d of them: the addresses a refresh wrote take no slot and are not written again", len(before), added, want)
+	if fresh != want || len(added) != want {
+		t.Errorf("after a refresh wrote %d addresses, packets to them and to new ones wrote %v, want each new address alone and %d of them: the addresses a refresh wrote are not written again, and no new address waits for the next refresh", len(before), added, want)
 	}
 }
 
@@ -1062,5 +1063,47 @@ func TestAnEscalatedAddressWhoseWriteWasLostIsWrittenAgainAfterTheRetryInterval(
 	}
 	if attempts != 2 || landed != 1 {
 		t.Errorf("after the retry interval the address went to the firewall %d times, %d landed; want it handed over once more and kept until the next interval", attempts, landed)
+	}
+}
+
+func TestAnEscalatedHostWithManyAddressesGetsEachOneIntoATargetlessBackup(t *testing.T) {
+	for _, mode := range []string{config.RoutingModeProxy, "interface on a tunnel"} {
+		t.Run(mode, func(t *testing.T) {
+			kernel := stubSetOrderKernelWith(t, func(*config.Config, *config.SetConfig, net.IP) bool { return true })
+			a := newSetOrderGWSet()
+			a.Escalate.To = "esc-backup"
+			b := newSetOrderStrategySet("esc-backup", "EscBackup", 13, 25)
+			b.Routing.Enabled, b.Routing.Mode = true, mode
+			if mode != config.RoutingModeProxy {
+				fakeEgressIfaces(t, egressRoutes())
+				b.Routing.Mode, b.Routing.EgressInterface = config.RoutingModeInterface, "wgt0"
+			}
+			h := newSetOrderHarness(t, nil, []*config.SetConfig{a, b})
+			h.w.getConfig().MarkEscalationTargets()
+			h.w.destState.SetEscalation(setOrderGWName, "esc-backup", escalateReasonStall, time.Hour)
+
+			sport := uint16(41000)
+			connect := func(dst string) {
+				sport++
+				c := newSetOrderConn(dst, sport, uint32(sport)*1000)
+				h.syn(t, c)
+				h.hello(t, c, setOrderGWName)
+			}
+			connect("203.0.113.20")
+			before, _ := kernel.of("route", "esc-backup")
+
+			var want []string
+			for i := range maxRoutedPerEscalation + 8 {
+				dst := net.IPv4(203, 0, 113, byte(100+i)).String()
+				want = append(want, dst)
+				connect(dst)
+			}
+			last := want[len(want)-1]
+			connect(last)
+			written, _ := kernel.of("route", "esc-backup")
+			if added := written[len(before):]; !slices.Equal(added, want) {
+				t.Errorf("an escalated host's new addresses wrote %d of %d into the backup (%v): past %d addresses between refreshes, a new address must still be written once, and its retry not again", len(added), len(want), added, maxRoutedPerEscalation)
+			}
+		})
 	}
 }
