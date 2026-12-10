@@ -38,7 +38,13 @@ const mono = { fontFamily: fonts.mono, fontSize: "0.8rem", wordBreak: "break-all
 function PresetName({ preset }: Readonly<{ preset: string }>) {
   if (preset === CURRENT_PRESET) return <>{t("presetCurrent")}</>;
   const set = setPresetName(preset);
-  if (set !== undefined) return <>{t("presetSet", set)}</>;
+  if (set !== undefined) {
+    return (
+      <Box component="span" sx={{ overflowWrap: "anywhere" }}>
+        {t("presetSet", set)}
+      </Box>
+    );
+  }
   return (
     <Box component="span" sx={mono}>
       {preset}
