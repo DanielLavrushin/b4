@@ -1005,14 +1005,17 @@ func strategyShape(set *config.SetConfig) config.SetConfig {
 }
 
 func dnsShape(dns config.DNSConfig) config.DNSConfig {
+	if !dns.Enabled {
+		return config.DNSConfig{StripECH: dns.StripECH}
+	}
 	shape := config.DNSConfig{
-		Enabled:       dns.Enabled,
+		Enabled:       true,
 		TargetDNS:     dns.TargetDNS,
 		DoHURL:        dns.DoHURL,
 		FragmentQuery: dns.FragmentQuery,
 		StripECH:      dns.StripECH,
 	}
-	if !dns.Enabled || len(dns.Upstreams) == 0 || shape.HasUpstream() {
+	if len(dns.Upstreams) == 0 || shape.HasUpstream() {
 		return shape
 	}
 	list := dns.UpstreamList()

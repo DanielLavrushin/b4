@@ -185,6 +185,11 @@ func TestSimilarSetsCompareTheResolverASetAsksFirst(t *testing.T) {
 		{"another primary with the found target behind it", config.DNSConfig{Enabled: true, TargetDNS: "1.1.1.1", Upstreams: []string{target}}, foundTarget, false},
 		{"a list, no DNS fix found", config.DNSConfig{Enabled: true, Upstreams: []string{target}}, foundNoDNS, false},
 		{"a list behind a redirect that is off, no DNS fix found", config.DNSConfig{Upstreams: []string{target}}, foundNoDNS, true},
+		{"a target behind a redirect that is off, no DNS fix found", config.DNSConfig{TargetDNS: target}, foundNoDNS, true},
+		{"a DoH URL behind a redirect that is off, no DNS fix found", config.DNSConfig{DoHURL: doh}, foundNoDNS, true},
+		{"query fragmentation behind a redirect that is off, no DNS fix found", config.DNSConfig{FragmentQuery: true}, foundNoDNS, true},
+		{"a target behind a redirect that is off, the target found", config.DNSConfig{TargetDNS: target}, foundTarget, false},
+		{"ECH stripping with a redirect that is off, no DNS fix found", config.DNSConfig{StripECH: true}, foundNoDNS, false},
 	} {
 		if got := setsHaveSimilarConfig(withDNS(tc.live), tc.found); got != tc.want {
 			t.Errorf("%s: similar = %v, want %v", tc.name, got, tc.want)
