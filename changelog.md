@@ -10,7 +10,7 @@ All notable changes to b4 are recorded in this file.
 
 ### Changed
 
-- Setting **Escalate to set** to **None** or another set sends the sites already escalated to the old backup back to their own set, unless another set still links to it. [#777](https://github.com/DanielLavrushin/b4/issues/777)
+- Once no set has a backup set in **Escalate to set** any more, the sites **Escalation** moved to it go back to their original set right away instead of staying there until the escalation expires. [#777](https://github.com/DanielLavrushin/b4/issues/777)
 
 ### Fixed
 
