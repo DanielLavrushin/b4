@@ -525,42 +525,46 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 				}
 
 				servers := redirectServers(cfg, set)
-				if txidOK && vc.scope.learns(domain) && set.Routing.Enabled && !set.Targets.DomainOnly && !cfg.Queue.IsDiscovery {
+				notesRoute := txidOK && vc.scope.learns(domain) && set.Routing.Enabled && !set.Targets.DomainOnly && !cfg.Queue.IsDiscovery
+				if notesRoute {
 					storeDNSPendingRoute(
 						dnsRouteKeyRequest(ipVersion, clientIP, clientPort, originalDst, dport, txid, domain),
 						set.Id,
 					)
-					if escalated && len(servers) == 0 {
+				}
+				passOn := func() int {
+					if notesRoute && escalated {
 						storeDNSSharedRoute(dnsPendingRouteKey(ipVersion, originalDst, dport, txid, domain), set.Id)
 					}
+					return vc.accept()
 				}
 
 				if len(servers) == 0 {
 					if dnsBadTarget(set) {
 						log.Tracef("DNS redirect: %s matched set %s, whose redirect target does not parse, passing through", dns.SafeName(domain), set.Name)
 						logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionBadTarget)
-						return vc.accept()
+						return passOn()
 					}
 					log.Tracef("DNS redirect: %s matched set %s but no redirect target configured, passing through", dns.SafeName(domain), set.Name)
 					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionPassthrough)
-					return vc.accept()
+					return passOn()
 				}
 
 				if queryFromTarget(servers, clientIP) {
 					log.Tracef("DNS redirect: %s comes from %s, the set's own resolver passing a lookup upstream, forwarding it unchanged (set %s)", dns.SafeName(domain), clientIP, set.Name)
 					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionFromTarget)
-					return vc.accept()
+					return passOn()
 				}
 
 				if servers = w.serversToAsk(cfg, set, servers, domain, payload, srcMac, originalDst, keep); len(servers) == 0 {
 					log.Tracef("DNS redirect: the resolvers of set %s are reached through %s, forwarding its lookup unchanged", set.Name, dns.SafeName(domain))
 					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionDoHHost)
-					return vc.accept()
+					return passOn()
 				}
 
 				if ipVersion == IPv6 && !cfg.Queue.IPv6Enabled {
 					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionIPv6Disabled)
-					return vc.accept()
+					return passOn()
 				}
 
 				query := append([]byte(nil), payload...)
@@ -579,7 +583,7 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 						vc.dropUnanswered()
 						return 0
 					}
-					return vc.accept()
+					return passOn()
 				}
 
 				vc.drop()

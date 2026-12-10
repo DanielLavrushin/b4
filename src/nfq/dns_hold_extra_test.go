@@ -662,3 +662,98 @@ func TestNoHoldStartsOnceTheHoldsAreReleased(t *testing.T) {
 		t.Fatal("a hold started after the worker released its holds, so its verdict would come after the queue is gone")
 	}
 }
+
+func TestAnEscalatedLookupTheBackupsResolverPassesUpstreamWritesTheBackupFromAnAnswerAddressedToTheRouter(t *testing.T) {
+	w, calls := escalatedBackupWorker(t, func(set *config.SetConfig) {
+		set.DNS.Enabled = true
+		set.DNS.TargetDNS = "192.168.1.53"
+	})
+	q := newFakeQueue()
+
+	askAndAnswer(t, w, q, lanQuery("192.168.1.53", "1.1.1.1"), 40000, 53, dns.BuildQuery("www.example.com", 33, dnsTypeA))
+	askAndAnswer(t, w, q, lanQuery("1.1.1.1", natRouterWAN), 53, 41234, buildDNSResponse(33, "www.example.com", []net.IP{net.ParseIP("203.0.113.33")}))
+	if calls.Load() != 1 {
+		t.Fatalf("the answer to a lookup the backup's resolver passed upstream, addressed to the router, wrote the escalated set %d times, want once", calls.Load())
+	}
+}
+
+func TestAnEscalatedLookupForTheBackupsOwnResolverWritesTheBackupFromAnAnswerAddressedToTheRouter(t *testing.T) {
+	w, calls := escalatedBackupWorker(t, func(set *config.SetConfig) {
+		set.DNS.Enabled = true
+		set.DNS.DoHURL = "https://www.example.com/dns-query"
+	})
+	q := newFakeQueue()
+
+	askAndAnswer(t, w, q, lanQuery("192.168.1.100", "1.1.1.1"), 40000, 53, dns.BuildQuery("www.example.com", 34, dnsTypeA))
+	askAndAnswer(t, w, q, lanQuery("1.1.1.1", natRouterWAN), 53, 41234, buildDNSResponse(34, "www.example.com", []net.IP{net.ParseIP("203.0.113.34")}))
+	if calls.Load() != 1 {
+		t.Fatalf("the answer to a lookup for the backup's own resolver, addressed to the router, wrote the escalated set %d times, want once", calls.Load())
+	}
+}
+
+func TestAnEscalatedLookupPassedOnWhileTheResolversAreBusyWritesTheBackupFromAnAnswerAddressedToTheRouter(t *testing.T) {
+	added := 0
+	for added < maxDNSResolveInflight {
+		select {
+		case dnsResolveInflight <- struct{}{}:
+			added++
+			continue
+		default:
+		}
+		break
+	}
+	t.Cleanup(func() {
+		for ; added > 0; added-- {
+			<-dnsResolveInflight
+		}
+	})
+	w, calls := escalatedBackupWorker(t, func(set *config.SetConfig) {
+		set.DNS.Enabled = true
+		set.DNS.TargetDNS = "192.0.2.53"
+	})
+	q := newFakeQueue()
+
+	askAndAnswer(t, w, q, lanQuery("192.168.1.100", "1.1.1.1"), 40000, 53, dns.BuildQuery("www.example.com", 35, dnsTypeA))
+	askAndAnswer(t, w, q, lanQuery("1.1.1.1", natRouterWAN), 53, 41234, buildDNSResponse(35, "www.example.com", []net.IP{net.ParseIP("203.0.113.35")}))
+	if calls.Load() != 1 {
+		t.Fatalf("the answer to a lookup passed on while the resolvers were busy, addressed to the router, wrote the escalated set %d times, want once", calls.Load())
+	}
+}
+
+func TestAnEscalatedIPv6LookupPassedOnWritesTheBackupFromAnAnswerAddressedToTheRouter(t *testing.T) {
+	w, calls := escalatedBackupWorker(t, func(set *config.SetConfig) {
+		set.DNS.Enabled = true
+		set.DNS.TargetDNS = "192.0.2.53"
+	})
+	thisHost(t, natRouterWAN, "2001:db8::7")
+	q := newFakeQueue()
+
+	askAndAnswer(t, w, q, lanQuery("2001:db8:1::100", "2606:4700:4700::1111"), 40000, 53, dns.BuildQuery("www.example.com", 36, dnsTypeA))
+	askAndAnswer(t, w, q, lanQuery("2606:4700:4700::1111", "2001:db8::7"), 53, 41234, buildDNSResponse(36, "www.example.com", []net.IP{net.ParseIP("203.0.113.36")}))
+	if calls.Load() != 1 {
+		t.Fatalf("the answer to an IPv6 lookup passed on, addressed to the router, wrote the escalated set %d times, want once", calls.Load())
+	}
+}
+
+func TestALookupTheSetsResolverPassesUpstreamNotesNoRouteForTheRouterUnlessEscalated(t *testing.T) {
+	t.Cleanup(stopDNSRouteCleanup)
+	thisHost(t, natRouterWAN)
+	set := config.NewSetConfig()
+	set.Id, set.Name, set.Enabled = "routed", "routed", true
+	set.Targets.DomainsToMatch = []string{"example.com"}
+	set.Routing.Enabled = true
+	set.Routing.Mode = config.RoutingModeInterface
+	set.Routing.EgressInterface = "wg9"
+	set.DNS.Enabled = true
+	set.DNS.TargetDNS = "192.168.1.53"
+	cfg := config.NewConfig()
+	cfg.Sets = []*config.SetConfig{&set}
+	w := passiveDNSWorker(t, &cfg)
+	stubRouteAwait(t)
+	q := newFakeQueue()
+
+	askAndAnswer(t, w, q, lanQuery("192.168.1.53", "1.1.1.1"), 40000, 53, dns.BuildQuery("www.example.com", 37, dnsTypeA))
+	if _, noted := consumeDNSSharedRoute(dnsPendingRouteKey(IPv4, net.ParseIP("1.1.1.1").To4(), 53, 37, "www.example.com")); noted {
+		t.Fatal("a lookup no escalation chose noted a route for an answer addressed to the router")
+	}
+}
