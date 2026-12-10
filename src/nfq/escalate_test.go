@@ -977,3 +977,41 @@ func TestARepeatedAddressOfAnEscalatedHostCostsNoAllocation(t *testing.T) {
 		t.Error("after the sets change, the address is written again")
 	}
 }
+
+func TestTheAddressesARefreshWroteAreNotWrittenAgainUntilTheNextRefresh(t *testing.T) {
+	kernel := stubSetOrderKernelWith(t, func(*config.Config, *config.SetConfig, net.IP) bool { return true })
+	a := newSetOrderGWSet()
+	a.Escalate.To = "esc-backup"
+	b := newSetOrderStrategySet("esc-backup", "EscBackup", 13, 25)
+	b.Routing.Enabled, b.Routing.Mode = true, config.RoutingModeProxy
+	h := newSetOrderHarness(t, nil, []*config.SetConfig{a, b})
+	cfg := h.w.getConfig()
+	cfg.MarkEscalationTargets()
+	h.w.goodIPs = iphealth.NewKnownGood()
+	good := []string{"198.51.100.1", "198.51.100.2", "198.51.100.3"}
+	for _, ip := range good {
+		h.w.goodIPs.Remember(setOrderGWName, net.ParseIP(ip).To4())
+	}
+	h.w.destState.SetEscalation(setOrderGWName, "esc-backup", escalateReasonStall, time.Hour)
+	h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, net.ParseIP("203.0.113.20").To4())
+	before, _ := kernel.of("route", "esc-backup")
+	if len(before) != 1+len(good) {
+		t.Fatalf("the refresh wrote %v, want the packet's address and the %d known good ones", before, len(good))
+	}
+	for _, ip := range good {
+		h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, net.ParseIP(ip).To4())
+	}
+	fresh := 0
+	for i := range maxRoutedPerEscalation {
+		h.w.refreshEscalatedRoute(cfg, b, setOrderGWName, net.IPv4(203, 0, 113, byte(100+i)).To4())
+		written, _ := kernel.of("route", "esc-backup")
+		if len(written) > len(before)+fresh {
+			fresh++
+		}
+	}
+	written, _ := kernel.of("route", "esc-backup")
+	added := written[len(before):]
+	if want := maxRoutedPerEscalation - len(before); fresh != want || len(added) != want {
+		t.Errorf("after a refresh wrote %d addresses, packets to them and to new ones wrote %v, want each new address alone and %d of them: the addresses a refresh wrote take no slot and are not written again", len(before), added, want)
+	}
+}

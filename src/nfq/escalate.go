@@ -123,16 +123,21 @@ func (w *Worker) refreshEscalatedRoute(cfg *config.Config, escSet *config.SetCon
 	interval := escalatedRefreshInterval(escSet)
 	switch {
 	case escSet.Routing.Enabled:
-		refresh := w.destState.ShouldRefreshRoute(host, interval)
-		fresh := escSet.RoutesEscalations() && w.destState.ShouldRouteAddress(host, dst)
-		if !refresh && !fresh {
+		if !w.destState.ShouldRefreshRoute(host, interval) {
+			if escSet.RoutesEscalations() && w.destState.ShouldRouteAddress(host, dst) {
+				registerEscalatedRoute(cfg, escSet, []net.IP{append(net.IP(nil), dst...)})
+			}
 			return
 		}
 	case !dscpLearns(cfg, escSet) || !w.destState.ShouldRefreshDSCP(host, interval):
 		return
 	}
 	log.Tracef("escalation: refreshing the %s route entries for %s", escSet.Name, host)
-	w.registerEscalatedRoute(cfg, escSet, host, dst)
+	ips := w.hostAddresses(host, dst)
+	if escSet.Routing.Enabled && escSet.RoutesEscalations() {
+		w.destState.NoteRoutedAddresses(host, ips)
+	}
+	registerEscalatedRoute(cfg, escSet, ips)
 }
 
 func escalatedRefreshInterval(escSet *config.SetConfig) time.Duration {

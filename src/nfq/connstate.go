@@ -382,7 +382,7 @@ type escalationEntry struct {
 	routed   []net.IP
 }
 
-const maxRoutedPerEscalation = 16
+const maxRoutedPerEscalation = 32
 
 type failEntry struct {
 	count   int
@@ -666,6 +666,20 @@ func (t *destStateTracker) ShouldRouteAddress(host string, ip net.IP) bool {
 	}
 	e.routed = append(e.routed, append(net.IP(nil), ip...))
 	return true
+}
+
+func (t *destStateTracker) NoteRoutedAddresses(host string, ips []net.IP) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	e := t.escalations[host]
+	if e == nil {
+		return
+	}
+	for _, ip := range ips {
+		if ip != nil && len(e.routed) < maxRoutedPerEscalation && !containsIP(e.routed, ip) {
+			e.routed = append(e.routed, append(net.IP(nil), ip...))
+		}
+	}
 }
 
 func (t *destStateTracker) PruneEscalations(valid func(setId string) bool) {
