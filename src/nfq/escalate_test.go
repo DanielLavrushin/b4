@@ -10,6 +10,9 @@ import (
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/dns"
 	"github.com/daniellavrushin/b4/iphealth"
+	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/sock"
+	"github.com/florianl/go-nfqueue"
 )
 
 func newEscalateWorker() *Worker {
@@ -843,9 +846,58 @@ func TestAnEscalationOnlyInterfaceSetDoesNotHandOffOtherSetsTraffic(t *testing.T
 			w := &Worker{}
 			vc := &verdictCtx{outDev: out, foreignMark: uint32(cfg.MainInjectedMark())}
 			pkt := &pktInfo{dst: net.ParseIP("203.0.113.5"), dstStr: "203.0.113.5"}
-			got := w.interfaceSetRoutesElsewhere(vc, pkt, &cfg)
+			got := w.interfaceSetRoutesElsewhere(vc, pkt, &cfg, nil)
 			if want := map[bool]string{true: "", false: "b4esc-ppp0"}[targets == nil]; got != want {
 				t.Errorf("a connection leaving by another interface is handed off for %q, want %q: a backup that only routes the sites escalated to it has no addresses of other connections", got, want)
+			}
+		})
+	}
+}
+
+func TestAHotspotDeviceEscalatedToABackupThatRoutesOnlyEscalationsIsHandedOff(t *testing.T) {
+	idx := fakeEgressIfaces(t, egressRoutes(egressUplink))
+	for _, c := range []struct {
+		name      string
+		escalated bool
+		want      int
+		flags     string
+		why       string
+	}{
+		{"escalated to the backup", true, nfqueue.NfAccept, "reroute->eth7", "the backup's output rule sends b4's packets to the escalated site through ppp9 while the hotspot mark sends the connection by eth7"},
+		{"not escalated", false, nfqueue.NfDrop, "", "a backup that routes only the sites escalated to it routes no address of this connection"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			stubInjectRoute(t, idx["eth7"], true)
+			from := newFragmentingYTImagesSet()
+			from.Id, from.Escalate.To = "a", "b"
+			backup := newFragmentingYTImagesSet()
+			backup.Id, backup.Name = "b", "Backup"
+			backup.Targets.DomainOnly, backup.Targets.DomainsToMatch = false, nil
+			backup.Routing.Enabled, backup.Routing.Mode, backup.Routing.EgressInterface = true, config.RoutingModeInterface, "ppp9"
+			cfg := config.NewConfig()
+			cfg.Sets = []*config.SetConfig{&from, &backup}
+			if err := cfg.Validate(); err != nil {
+				t.Fatalf("validate: %v", err)
+			}
+			if !backup.RoutesEscalations() {
+				t.Fatal("the backup routes only the sites escalated to it")
+			}
+			w := newTestWorker(t, &cfg)
+			w.sock = &sock.Sender{}
+			t.Cleanup(w.wg.Wait)
+			if c.escalated {
+				w.destState.SetEscalation("i.ytimg.com", "b", escalateReasonRST, 0)
+			}
+			ch, _ := log.GetConnectionHub().Subscribe()
+			defer log.GetConnectionHub().Unsubscribe(ch)
+			hotspot := keeneticHotspotMark
+			if got := queuedVerdict(t, w, ytimgHello(), &hotspot, idx["eth7"], 0); got != c.want {
+				t.Fatalf("verdict %d, want %d: %s", got, c.want, c.why)
+			}
+			if c.flags != "" {
+				if f := nextConnectionLine(t, ch); f[len(f)-1] != c.flags {
+					t.Fatalf("connection line flags %q, want %q", f[len(f)-1], c.flags)
+				}
 			}
 		})
 	}

@@ -1039,8 +1039,9 @@ Where these meet b4:
   the set's interface. A connection of these devices therefore gets no strategy while an
   enabled interface set routes addresses through another interface than the connection
   leaves by. A set with **Domain-only matching** on and no IP address listed routes nothing
-  and does not count. A set without destinations does not count either, even one that
-  routes the sites [escalated](../sets/escalation.md) to it. A proxy set takes their
+  and does not count. A set without destinations that routes the sites
+  [escalated](../sets/escalation.md) to it counts only for the connections to those sites.
+  A proxy set takes their
   connections when b4's routing chains come before `_NDM_HOTSPOT_PREROUTING_MANGL` in mangle
   `PREROUTING`, where b4 puts them. These connections then leave through b4's proxy, not by
   the device's KeeneticOS policy. When KeeneticOS sends a connection by that mark

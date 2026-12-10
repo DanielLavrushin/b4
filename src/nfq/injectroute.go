@@ -322,13 +322,13 @@ func foreignQueueMark(vc *verdictCtx, cfg *config.Config) bool {
 		vc.foreignMark != uint32(cfg.DiscoveryFlowMark()) && vc.foreignMark != uint32(cfg.DiscoveryInjectedMark())
 }
 
-func (w *Worker) interfaceSetRoutesElsewhere(vc *verdictCtx, pkt *pktInfo, cfg *config.Config) string {
+func (w *Worker) interfaceSetRoutesElsewhere(vc *verdictCtx, pkt *pktInfo, cfg *config.Config, matched *config.SetConfig) string {
 	name := getIfaceName(vc.outDev)
 	if name == "" {
 		return ""
 	}
 	for _, s := range cfg.Sets {
-		if s == nil || !s.Enabled || !s.RoutesAddressesToInterface() || s.RoutesEscalations() || s.Routing.EgressInterface == name {
+		if s == nil || !s.Enabled || !s.RoutesAddressesToInterface() || (s.RoutesEscalations() && (matched == nil || s.Id != matched.Id)) || s.Routing.EgressInterface == name {
 			continue
 		}
 		log.Tracef("NFQ: %s with mark 0x%x leaves by %s, while set %s sends the packets b4 injects to its addresses through %s: handing the connection off", pkt.dstStr, vc.foreignMark, name, s.Name, s.Routing.EgressInterface)
@@ -343,7 +343,7 @@ func (w *Worker) handsOffEgress(vc *verdictCtx, pkt *pktInfo, cfg *config.Config
 		return false
 	}
 	if foreignQueueMark(vc, cfg) {
-		if w.interfaceSetRoutesElsewhere(vc, pkt, cfg) != "" {
+		if w.interfaceSetRoutesElsewhere(vc, pkt, cfg, set) != "" {
 			return true
 		}
 	} else if set.RoutesAddressesToInterface() {
@@ -353,7 +353,7 @@ func (w *Worker) handsOffEgress(vc *verdictCtx, pkt *pktInfo, cfg *config.Config
 }
 
 func (w *Worker) leavesByAnotherRoute(vc *verdictCtx, pkt *pktInfo, cfg *config.Config) bool {
-	if foreignQueueMark(vc, cfg) && w.interfaceSetRoutesElsewhere(vc, pkt, cfg) != "" {
+	if foreignQueueMark(vc, cfg) && w.interfaceSetRoutesElsewhere(vc, pkt, cfg, nil) != "" {
 		return true
 	}
 	return vc.tunnel != "" || w.reroutedEgress(vc, pkt, cfg) != ""
