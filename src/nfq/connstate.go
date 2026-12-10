@@ -3,6 +3,7 @@ package nfq
 import (
 	"fmt"
 	"math/rand"
+	"net"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -378,7 +379,10 @@ type escalationEntry struct {
 	routedAt time.Time
 	dscpAt   time.Time
 	capLogAt time.Time
+	routed   []net.IP
 }
+
+const maxRoutedPerEscalation = 16
 
 type failEntry struct {
 	count   int
@@ -644,6 +648,23 @@ func (t *destStateTracker) shouldRefresh(host string, interval time.Duration, ds
 		return false
 	}
 	*last = now
+	if !dscp {
+		e.routed = e.routed[:0]
+	}
+	return true
+}
+
+func (t *destStateTracker) ShouldRouteAddress(host string, ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	e := t.escalations[host]
+	if e == nil || time.Since(e.setAt) > e.ttl || len(e.routed) >= maxRoutedPerEscalation || containsIP(e.routed, ip) {
+		return false
+	}
+	e.routed = append(e.routed, append(net.IP(nil), ip...))
 	return true
 }
 
@@ -664,7 +685,7 @@ func (t *destStateTracker) ForgetRouteRefreshes() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for _, e := range t.escalations {
-		e.routedAt, e.dscpAt = time.Time{}, time.Time{}
+		e.routedAt, e.dscpAt, e.routed = time.Time{}, time.Time{}, nil
 	}
 }
 

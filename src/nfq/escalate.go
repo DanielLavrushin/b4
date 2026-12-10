@@ -123,7 +123,9 @@ func (w *Worker) refreshEscalatedRoute(cfg *config.Config, escSet *config.SetCon
 	interval := escalatedRefreshInterval(escSet)
 	switch {
 	case escSet.Routing.Enabled:
-		if !w.destState.ShouldRefreshRoute(host, interval) {
+		refresh := w.destState.ShouldRefreshRoute(host, interval)
+		fresh := escSet.RoutesEscalations() && w.destState.ShouldRouteAddress(host, dst)
+		if !refresh && !fresh {
 			return
 		}
 	case !dscpLearns(cfg, escSet) || !w.destState.ShouldRefreshDSCP(host, interval):
