@@ -67,3 +67,4 @@ brag-*/*
 .claude/hillclimb/explain/*
 !.claude/hillclimb/explain/*.mjs
 !.claude/hillclimb/explain/*.json
+!.claude/hillclimb/explain/README.md
