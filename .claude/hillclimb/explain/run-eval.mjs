@@ -129,11 +129,10 @@ function rigFailure(msg) {
   return Object.assign(new Error(msg), { status: status || undefined, failure_class });
 }
 
-async function runCase(input, ctx) {
+async function runCase(input, ctx, signal) {
   const t0 = Date.now();
   const res = await fetch(new URL('/api/ai/explain', ctx.b4), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input.request),
-    signal: ctx.timeoutS > 0 ? AbortSignal.timeout(ctx.timeoutS * 1000) : undefined,
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input.request), signal,
   });
   if (!res.ok) throw Object.assign(new Error(`b4 explain: http ${res.status}: ${(await res.text()).slice(0, 300)}`), { failure_class: 'b4_http' });
   const dec = new TextDecoder();
@@ -169,7 +168,7 @@ async function runCase(input, ctx) {
   };
 }
 
-async function gradeCase(input, run, ref, ctx) {
+async function gradeCase(input, run, ref, ctx, signal) {
   const complete = completeOk(run);
   const language = run.output.trim() ? languageOk(run.output, input.request.language) : 0;
   const refusal = +(run.stop_reason === 'refusal');
@@ -178,7 +177,7 @@ async function gradeCase(input, run, ref, ctx) {
     run.transcript.push({ role: 'tool_result', name: 'judge', content: 'not called: no answer text' });
     return { grade: { ok: 0, complete, faithful: null, explains: null, safe_advice: null, language, no_padding: null, covers_parts: null, refusal }, explanation: { complete: why } };
   }
-  const j = await judge(ctx.judge, ctx.judgeModel, { request: input.request, facts: input.facts, answer: run.output });
+  const j = await judge(ctx.judge, ctx.judgeModel, { request: input.request, facts: input.facts, answer: run.output }, signal);
   const ok = headline(complete, language, j.grade);
   run.transcript.push({ role: 'tool_result', name: `judge ${j.judge_model}`, content: Object.keys(j.grade).map(k => `${k}: ${j.grade[k] ? 'yes' : 'NO'} - ${j.explanation[k]}`).join('\n\n') });
   return { grade: { ok, complete, ...j.grade, language, refusal }, explanation: { complete: why, ...j.explanation }, judge_model: j.judge_model, judge_usage: j.judge_usage };
@@ -286,17 +285,14 @@ async function withBackoff(fn, retry, deadline = Infinity, tries = 5) {
   }
 }
 
-function withTimeout(promise, seconds, label) {
-  if (!(seconds > 0)) return promise;
-  let timer;
-  const ceiling = new Promise((_, reject) => {
-    timer = setTimeout(() => {
-      const e = new Error(`${label}: exceeded ${seconds}s wall-clock ceiling`);
-      e.failure_class = 'timeout';
-      reject(e);
-    }, seconds * 1000);
-  });
-  return Promise.race([promise, ceiling]).finally(() => clearTimeout(timer));
+function withTimeout(work, seconds, label) {
+  const ac = new AbortController();
+  if (!(seconds > 0)) return work(ac.signal);
+  const timer = setTimeout(() => ac.abort(Object.assign(
+    new Error(`${label}: exceeded ${seconds}s wall-clock ceiling`), { failure_class: 'timeout' })), seconds * 1000);
+  return work(ac.signal)
+    .catch(e => { throw ac.signal.aborted ? ac.signal.reason : e; })
+    .finally(() => clearTimeout(timer));
 }
 
 function pathSafeId(id) {
@@ -393,9 +389,9 @@ async function main() {
       const deadline = args.timeoutS > 0 ? t0 + args.timeoutS * 1000 : Infinity;
       const appRetry = { count: 0 }, judgeRetry = { count: 0 };
       try {
-        const { run, g, latency_s } = await withTimeout((async () => {
+        const { run, g, latency_s } = await withTimeout(async signal => {
           let tAttempt = t0;
-          const run = await withBackoff(() => { tAttempt = Date.now(); return runCase(c, ctx); },
+          const run = await withBackoff(() => { tAttempt = Date.now(); return runCase(c, ctx, signal); },
             appRetry, deadline);
           lastRun = run;
           const latency_s = (Date.now() - tAttempt) / 1000;
@@ -417,9 +413,9 @@ async function main() {
               catch (e) { if (e?.code !== 'ENOENT') throw e; }
             }
           }
-          const g = await withBackoff(() => gradeCase(c, run, ref, ctx), judgeRetry, deadline);
+          const g = await withBackoff(() => gradeCase(c, run, ref, ctx, signal), judgeRetry, deadline);
           return { run, g, latency_s };
-        })(), args.timeoutS, `${c.id} rep${rep}`);
+        }, args.timeoutS, `${c.id} rep${rep}`);
         const row = {
           prompt_id: safeId, rep, prompt: c.prompt ?? c.input ?? c.id,
           tags: c.tags, attachments: c.attachments,

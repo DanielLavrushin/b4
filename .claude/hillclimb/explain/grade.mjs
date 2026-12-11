@@ -47,7 +47,7 @@ export function headline(complete, language, g) {
 
 const tag = (name, body) => `<${name}>\n${body || '(none)'}\n</${name}>`;
 
-export async function judge(client, model, { request, facts, answer }) {
+export async function judge(client, model, { request, facts, answer }, signal) {
   const content = [
     tag('setting', `topic: ${request.topic}\nlabel: ${request.field_label}\nlanguage: ${request.language}`),
     tag('current_value', request.value),
@@ -63,7 +63,7 @@ export async function judge(client, model, { request, facts, answer }) {
     system: SYSTEM,
     messages: [{ role: 'user', content }],
     output_config: { format: { type: 'json_schema', schema: SCHEMA } },
-  });
+  }, { signal });
   const billed = { judge_model: res.model, judge_usage: res.usage };
   const fail = (msg, cls) => Object.assign(new Error(msg), billed, { failure_class: cls });
   const served = String(res.model);
