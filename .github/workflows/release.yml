@@ -205,6 +205,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -230,6 +232,11 @@ jobs:
           # Display what we're releasing
           echo "📦 Release artifacts:"
           ls -la
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: release-assets/*.tar.gz
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
