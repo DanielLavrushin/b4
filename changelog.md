@@ -4,9 +4,9 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
-### Fixed
+### Changed
 
-- **Ask AI** answers could stop mid-sentence, Russian ones more often, because the default **Max tokens** was only 1024.
+- The default **Max tokens** for **Ask AI** is 4096 instead of 1024, at which longer answers, Russian ones most often, stopped mid-sentence.
 
 ### Security
 
