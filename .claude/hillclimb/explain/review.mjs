@@ -41,6 +41,9 @@ if (base) {
     return new Map([...m].map(([k, v]) => [k, mean(v)]));
   };
   const baseRows = jsonl(join(flow, base, 'results.jsonl'));
+  const harnesses = rs => [...new Set(rs.map(r => r.harness?.slice(0, 12) ?? 'unrecorded'))].sort().join(', ');
+  if (harnesses(rows) !== harnesses(baseRows))
+    lines.push('', `warning: ${variant} (${harnesses(rows)}) and ${base} (${harnesses(baseRows)}) were scored under different harnesses`);
   const fields = [...metrics.map(m => [m, r => r.grade?.[m], 100]), ...['words', 'out_tokens', 'latency_s', 'ttft_s'].map(k => [k, r => r[k], 1])];
   lines.push('', `${variant} - ${base}, paired per case (95% CI, points for metrics):`, '');
   for (const [name, get, scale] of fields) {

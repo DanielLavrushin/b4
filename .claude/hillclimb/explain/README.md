@@ -21,7 +21,7 @@ node .claude/hillclimb/explain/review.mjs .claude/hillclimb/explain baseline
 
 ## Harness approval
 
-The runner hashes itself, `grade.mjs`, `cases.json`, `src/ai/topics.json` and its lockfile, and refuses to run when the hash differs from the approved one in `harness.sha`, which git ignores. The first run on a checkout, and the first run after any of those files changes, needs `--approve-harness`. Results from before and after a harness change are not comparable: run the baseline again.
+The runner hashes itself, `grade.mjs`, `cases.json`, `src/ai/topics.json` and its lockfile, and refuses to run when the hash differs from the approved one in `harness.sha`, which git ignores. The first run on a checkout, and the first run after any of those files changes, needs `--approve-harness`. Results from before and after a harness change are not comparable, so every row records the harness sha: the runner refuses to resume a variant scored under another harness, and `review.mjs` warns when the two variants it compares differ. Move the variant's folder aside to run it again, the baseline first.
 
 ## Cases
 

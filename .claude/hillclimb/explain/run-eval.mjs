@@ -246,12 +246,12 @@ function checkHarness(statePath, st, approve) {
     hashed.push(relative(process.cwd(), p));
   }
   const sha = h.digest('hex');
-  if (approved === sha) return;
+  if (approved === sha) return sha;
   if (!lockfiles.length) eprint('note: no lockfile beside the runner - dependency changes are outside the harness sha');
   if (approve) {
     writeFileNoFollow(shaPath, sha + '\n');
     eprint(`harness approved: sha256 ${sha.slice(0, 12)} over ${hashed.length} file(s) recorded in ${shaPath}`);
-    return;
+    return sha;
   }
   if (approved == null) {
     eprint(`no approved harness sha in ${shaPath} (computed ${sha.slice(0, 12)} over: ${hashed.join(', ')}).`);
@@ -332,14 +332,23 @@ async function main() {
     try { st = JSON.parse(stateText) || {}; }
     catch { eprint(`${statePath} exists but is not valid JSON - fix it before spending a pass`); process.exit(2); }
   }
-  checkHarness(statePath, st, args.approveHarness);
+  const harness = checkHarness(statePath, st, args.approveHarness);
   const ctx = { ...args, state: st };
 
   const resultsPath = join(vdir, 'results.jsonl');
-  const done = new Set();
+  const done = new Set(), other = new Set();
   for (const ln of (readIfPresent(resultsPath) ?? '').split('\n')) {
     if (!ln.trim()) continue;
-    try { const r = JSON.parse(ln); done.add(`${r.prompt_id}\0${r.rep}`); } catch {}
+    try {
+      const r = JSON.parse(ln);
+      done.add(`${r.prompt_id}\0${r.rep}`);
+      if (r.harness !== harness) other.add(r.harness?.slice(0, 12) ?? 'unrecorded');
+    } catch {}
+  }
+  if (other.size) {
+    eprint(`${resultsPath} holds rows scored under another harness (${[...other].join(', ')}; now ${harness.slice(0, 12)}). `
+      + `Move ${vdir} aside to run ${args.variant} again.`);
+    process.exit(2);
   }
 
   const cases = await loadCases(ctx);
@@ -417,7 +426,7 @@ async function main() {
           return { run, g, latency_s };
         }, args.timeoutS, `${c.id} rep${rep}`);
         const row = {
-          prompt_id: safeId, rep, prompt: c.prompt ?? c.input ?? c.id,
+          prompt_id: safeId, rep, harness, prompt: c.prompt ?? c.input ?? c.id,
           tags: c.tags, attachments: c.attachments,
           meta: safeId !== String(c.id) || appRetry.count || judgeRetry.count
             ? { ...(c.meta ?? {}),

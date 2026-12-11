@@ -59,28 +59,33 @@ function fakeJudge(t, { hang }) {
   return { port, calls };
 }
 
-function flowDir(t, extraHarness = []) {
+function flowDir(t) {
   const dir = mkdtempSync(join(tmpdir(), 'b4-eval-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const flow = join(dir, 'flow');
+  const grader = join(dir, 'grader.txt');
+  writeFileSync(grader, 'grader 1\n');
   const state = JSON.parse(readFileSync(join(HERE, '_state.json'), 'utf8'));
-  state.harness_paths = [...state.harness_paths, ...extraHarness];
+  state.harness_paths = [...state.harness_paths, grader];
   mkdirSync(flow);
   writeFileSync(join(flow, '_state.json'), JSON.stringify(state));
   writeFileSync(join(dir, 'key'), 'sk-fake\n', { mode: 0o600 });
-  return { dir, flow, key: join(dir, 'key') };
+  return { dir, flow, grader, key: join(dir, 'key') };
 }
 
-function runEval(f, b4Port, judgePort, extra) {
+function node(args, env = {}) {
   return new Promise(resolve => {
-    const p = spawn(process.execPath, [join(HERE, 'run-eval.mjs'), '--flow', f.flow, '--b4', `http://127.0.0.1:${b4Port}`,
-      '--key-file', f.key, '--ids', IDS, ...extra],
-    { cwd: ROOT, env: { ...process.env, ANTHROPIC_BASE_URL: `http://127.0.0.1:${judgePort}` } });
-    let err = '';
+    const p = spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, ...env } });
+    let out = '', err = '';
+    p.stdout.on('data', d => out += d);
     p.stderr.on('data', d => err += d);
-    p.on('close', code => resolve({ code, err }));
+    p.on('close', code => resolve({ code, out, err }));
   });
 }
+
+const runEval = (f, b4Port, judgePort, extra) => node(
+  [join(HERE, 'run-eval.mjs'), '--flow', f.flow, '--b4', `http://127.0.0.1:${b4Port}`, '--key-file', f.key, '--ids', IDS, ...extra],
+  { ANTHROPIC_BASE_URL: `http://127.0.0.1:${judgePort}` });
 
 const jsonl = p => readFileSync(p, 'utf8').trim().split('\n').map(l => JSON.parse(l));
 
@@ -92,4 +97,28 @@ test('a case past its ceiling cancels its judge request before the worker takes 
   assert.equal(r.code, 1, r.err);
   assert.deepEqual(jsonl(join(f.flow, 'baseline', 'errors.jsonl')).map(e => e.failure_class), ['timeout', 'timeout', 'timeout']);
   assert.equal(judge.calls.peak, 1);
+});
+
+test('a variant scored under another harness is not resumed, and review flags a mixed comparison', async t => {
+  const f = flowDir(t);
+  const b4 = await fakeB4(t);
+  const judge = fakeJudge(t, { hang: false });
+  const jp = await judge.port;
+  const first = await runEval(f, b4, jp, ['--approve-harness']);
+  assert.equal(first.code, 0, first.err);
+  const results = join(f.flow, 'baseline', 'results.jsonl');
+  const scored = readFileSync(results, 'utf8');
+  assert.equal(scored.trim().split('\n').length, 3);
+
+  writeFileSync(f.grader, 'grader 2\n');
+  const rerun = await runEval(f, b4, jp, ['--approve-harness']);
+  assert.equal(rerun.code, 2, rerun.err);
+  assert.match(rerun.err, /another harness/);
+  assert.equal(readFileSync(results, 'utf8'), scored);
+
+  const v1 = await runEval(f, b4, jp, ['--variant', 'v1']);
+  assert.equal(v1.code, 0, v1.err);
+  const review = await node([join(HERE, 'review.mjs'), f.flow, 'v1', 'baseline']);
+  assert.equal(review.code, 0, review.err);
+  assert.match(review.out, /different harnesses/);
 });
