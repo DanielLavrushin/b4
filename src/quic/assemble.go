@@ -105,7 +105,7 @@ func parseCryptoFrames(plain []byte) (out []cryptoFrame) {
 			}
 			i += n
 			ln, n2 := readVarint(plain[i:])
-			if n2 == 0 || int(ln) > len(plain)-i-n2 {
+			if n2 == 0 || ln > uint64(len(plain)-i-n2) {
 				return
 			}
 			i += n2

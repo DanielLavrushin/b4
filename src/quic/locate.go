@@ -185,7 +185,7 @@ func locateSNIInCrypto(plain []byte) (int, int) {
 		// CRYPTO data starts here
 		cryptoDataStart := pos
 
-		if pos+int(cryptoLen) > len(plain) {
+		if cryptoLen > uint64(len(plain)-pos) {
 			return -1, 0
 		}
 
