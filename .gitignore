@@ -61,3 +61,9 @@ package-lock.json
 *.tsbuildinfo
 
 brag-*/*
+!.claude/hillclimb/
+.claude/hillclimb/*
+!.claude/hillclimb/explain/
+.claude/hillclimb/explain/*
+!.claude/hillclimb/explain/*.mjs
+!.claude/hillclimb/explain/*.json

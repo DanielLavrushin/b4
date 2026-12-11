@@ -1,0 +1,91 @@
+{
+  "flow": "explain",
+  "metrics": [
+    {
+      "id": "ok",
+      "label": "ok",
+      "kind": "binary"
+    },
+    {
+      "id": "complete",
+      "label": "complete",
+      "kind": "binary"
+    },
+    {
+      "id": "faithful",
+      "label": "faithful",
+      "kind": "binary"
+    },
+    {
+      "id": "explains",
+      "label": "explains",
+      "kind": "binary"
+    },
+    {
+      "id": "safe_advice",
+      "label": "safe advice",
+      "kind": "binary"
+    },
+    {
+      "id": "language",
+      "label": "language",
+      "kind": "binary"
+    },
+    {
+      "id": "no_padding",
+      "label": "no padding",
+      "kind": "binary"
+    },
+    {
+      "id": "covers_parts",
+      "label": "covers parts",
+      "kind": "binary"
+    },
+    {
+      "id": "refusal",
+      "label": "refusal",
+      "kind": "binary",
+      "better": "lower"
+    }
+  ],
+  "perf_fields": [
+    {
+      "id": "latency_s",
+      "label": "latency",
+      "unit": "s"
+    },
+    {
+      "id": "ttft_s",
+      "label": "first text",
+      "unit": "s"
+    },
+    {
+      "id": "words",
+      "label": "words"
+    },
+    {
+      "id": "in_tokens",
+      "label": "in tokens"
+    },
+    {
+      "id": "out_tokens",
+      "label": "out tokens"
+    }
+  ],
+  "prices": {
+    "claude-opus-5-5": {
+      "in": 4,
+      "out": 20
+    },
+    "claude-sonnet-5-5": {
+      "in": 2,
+      "out": 10
+    }
+  },
+  "harness_paths": [
+    ".claude/hillclimb/explain/grade.mjs",
+    ".claude/hillclimb/explain/cases.json",
+    "src/ai/topics.json"
+  ],
+  "harness_sha": "cfb769d62d9ac470a99bb937861e28981f4644cd4db6c12e92f9d84cbd9fdfd0"
+}

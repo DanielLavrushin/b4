@@ -1,0 +1,1108 @@
+[
+ {
+  "prompt_id": "tcp-seg2delay",
+  "tags": [
+   "tcp",
+   "en",
+   "changed",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "tcp.seg2delay",
+   "field_label": "Segment 2 Delay",
+   "field_doc": "Delay between TCP segments. Use a range for random delay per packet.",
+   "value": "10 ms - 50 ms",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.tcp.general.seg2delay",
+   "doc_keys": [
+    "sets.tcp.general.seg2delayHelper"
+   ],
+   "site": "src/http/ui/src/components/sets/tcp/TcpGeneral.tsx:256",
+   "facts_chars": 769
+  }
+ },
+ {
+  "prompt_id": "tcp-wssize-window",
+  "tags": [
+   "tcp",
+   "en",
+   "odd",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "tcp.wssize.window",
+   "field_label": "Window",
+   "field_doc": "Value for the window field, 0 to 65535. 0 leaves the window unchanged. After the first packet the server multiplies the value by 2 to the power of the Window Scale it received.",
+   "value": "1",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.tcp.general.wssizeWindow",
+   "doc_keys": [
+    "sets.tcp.general.wssizeWindowHelper",
+    "sets.tcp.general.wssizeWindowInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/tcp/TcpGeneral.tsx:354",
+   "facts_chars": 1893
+  }
+ },
+ {
+  "prompt_id": "tcp-wssize-strip-scale",
+  "tags": [
+   "tcp",
+   "ru",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "tcp.wssize.strip_scale",
+   "field_label": "Опция Window Scale",
+   "field_doc": "Как сервер читает окна этого соединения.",
+   "value": "",
+   "context_json": "{\"strip_scale\":false,\"scale\":0,\"window\":0}",
+   "question": "",
+   "language": "ru"
+  },
+  "meta": {
+   "label_key": "sets.tcp.general.wssizeScaleMode",
+   "doc_keys": [
+    "sets.tcp.general.wssizeScaleModeHelper"
+   ],
+   "site": "src/http/ui/src/components/sets/tcp/TcpGeneral.tsx:383",
+   "facts_chars": 1635
+  }
+ },
+ {
+  "prompt_id": "tcp-wssize-reuse",
+  "tags": [
+   "tcp",
+   "en",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "tcp.wssize_reuse.enabled",
+   "field_label": "Reuse WSSIZE connection",
+   "field_doc": "Warms a connection with this set's strategy, then relays the device's TLS unchanged over a new one from the same port. The new connection leaves from the same router port as the warmed one. TCP/443 and NFQUEUE only, with IP/GeoIP/ASN targets, Use collected IPs, or domain targets in a set that collects detected IPs itself; no TLS filter. Requires TLS SNI.\n\nWith domain targets, the set must collect detected IPs itself under IP Block Detection, without Domain-only matching or Use collected IPs: Reuse then applies to the addresses it collects and to its IP targets, and its other connections keep its strategy without the real TCP window.\n\nThe warm needs TCP timestamps, CA certificates on the router and any HTTP answer to /generate_204 over verified TLS 1.3; without them, or when the warm fails, the connection is relayed with this set's strategy without reuse.\n\nNot used by Discovery or shared through the Community Hub.",
+   "value": "false",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.tcp.general.wssizeReuse",
+   "doc_keys": [
+    "sets.tcp.general.wssizeReuseDesc",
+    "sets.tcp.general.wssizeReuseInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/tcp/TcpGeneral.tsx:452",
+   "facts_chars": 2798
+  }
+ },
+ {
+  "prompt_id": "tcp-ip-block-detect",
+  "tags": [
+   "tcp",
+   "en",
+   "changed",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "tcp.ip_block_detect",
+   "field_label": "Enable IP Block Detection",
+   "field_doc": "Detect destinations that never answer and act on them Some addresses are blocked at the IP level, where no strategy helps because nothing reaches the server. b4 detects two cases: a handshake that completes and then swallows the ClientHello or the server's answer to it, and a SYN that is never answered, which is what an address-level block looks like. A CDN often answers DNS with several addresses of which only some are blocked, so a site works or hangs depending on the address the device picked.",
+   "value": "true",
+   "context_json": "{\"retransmit_threshold\":3,\"timeout_ms\":3000,\"cache_blocked_ips\":true}",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.tcp.general.ibdEnable",
+   "doc_keys": [
+    "sets.tcp.general.ibdEnableDesc",
+    "sets.tcp.general.ibdInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/tcp/TcpGeneral.tsx:535",
+   "facts_chars": 2411
+  }
+ },
+ {
+  "prompt_id": "tcp-ibd-syn-threshold",
+  "tags": [
+   "tcp",
+   "ru",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "tcp.ip_block_detect.syn_threshold",
+   "field_label": "Порог SYN",
+   "field_doc": "Сколько SYN без ответа, прежде чем роутер сам проверит адрес. Действий нет, пока и эта проверка не провалится: так медленный или ненадолго недоступный сервер не будет записан в заблокированные.",
+   "value": "3",
+   "context_json": "",
+   "question": "",
+   "language": "ru"
+  },
+  "meta": {
+   "label_key": "sets.tcp.general.ibdSynThreshold",
+   "doc_keys": [
+    "sets.tcp.general.ibdSynThresholdHelper",
+    "sets.tcp.general.ibdSynThresholdInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/tcp/TcpGeneral.tsx:664",
+   "facts_chars": 923
+  }
+ },
+ {
+  "prompt_id": "tcp-desync-mode",
+  "tags": [
+   "tcp",
+   "en",
+   "changed",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "tcp.desync.mode",
+   "field_label": "Desync Mode",
+   "field_doc": "Send RST, FIN and ACK packets in sequence. Desync injects fake TCP control packets (RST, FIN, ACK) with corrupted checksums and a low TTL. They are meant to confuse DPI that tracks connection state, and the real server discards them.\n\nDesync Packet Count applies to RST Packets, FIN Packets and ACK Packets. The two combined modes send a fixed set.",
+   "value": "combo",
+   "context_json": "{\"available\":[\"off\",\"rst\",\"fin\",\"ack\",\"combo\",\"full\"]}",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.faking.desync.mode",
+   "doc_keys": [
+    "sets.faking.desync.descCombo",
+    "sets.faking.desync.modeInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/tcp/TcpFaking.tsx:1000",
+   "facts_chars": 646
+  }
+ },
+ {
+  "prompt_id": "tcp-http-methodeol",
+  "tags": [
+   "tcp",
+   "en",
+   "default",
+   "no-facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "tcp.http_methodeol",
+   "field_label": "Empty line before HTTP method",
+   "field_doc": "Adds an empty line before port 80 HTTP requests that carry a User-Agent. b4 also trims two characters from the User-Agent value, so the request keeps its length. A server ignores the empty line, while inspection that expects the method first stops finding the Host header. Needs a User-Agent header. Suits nginx origins.",
+   "value": "false",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.tcp.general.httpMethodEol",
+   "doc_keys": [
+    "sets.tcp.general.httpMethodEolDesc",
+    "sets.tcp.general.httpMethodEolInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/tcp/TcpGeneral.tsx:294",
+   "facts_chars": 0
+  }
+ },
+ {
+  "prompt_id": "frag-strategy",
+  "tags": [
+   "fragmentation",
+   "ru",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "fragmentation.strategy",
+   "field_label": "Метод",
+   "field_doc": "Делит пакет в нескольких точках, перемешивает сегменты и добавляет временной джиттер. Combo объединяет несколько точек разделения и отправляет сегменты не по порядку с временным джиттером. Метод рассчитан на DPI, который отслеживает состояние соединения.\n\nОн также может отправить обманку перед настоящим пакетом и фейковые пакеты перед сегментами.",
+   "value": "combo",
+   "context_json": "{\"available\":[\"combo\",\"hybrid\",\"disorder\",\"extsplit\",\"firstbyte\",\"tcp\",\"ip\",\"tls\",\"oob\",\"none\"],\"pool\":[]}",
+   "question": "",
+   "language": "ru"
+  },
+  "meta": {
+   "label_key": "sets.tcp.splitting.method",
+   "doc_keys": [
+    "sets.tcp.splitting.methodComboHelper",
+    "sets.tcp.splitting.methodComboInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/tcp/TcpSplitting.tsx:203",
+   "facts_chars": 674
+  }
+ },
+ {
+  "prompt_id": "frag-seq-overlap-length",
+  "tags": [
+   "fragmentation",
+   "en",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "fragmentation.seq_overlap_length",
+   "field_label": "Overlap Length",
+   "field_doc": "How many pattern bytes go in front of a real segment. 0 turns the overlap off. The segment's sequence number is moved back by the same amount.\n\nCombo adds the bytes only to the first data packet of a connection, when that packet starts a ClientHello or an HTTP request. Disorder adds them to the second segment of every packet it splits, and only when that segment starts further into the packet than this length.",
+   "value": "0",
+   "context_json": "{\"current_length\":0,\"pattern_set\":false}",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.tcp.splitting.disorder.seqOverlapLength",
+   "doc_keys": [
+    "sets.tcp.splitting.disorder.seqOverlapLengthHelper",
+    "sets.tcp.splitting.disorder.seqOverlapLengthInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/frags/SeqOverlapPatternFields.tsx:194",
+   "facts_chars": 2369
+  }
+ },
+ {
+  "prompt_id": "frag-tlsrec-pos",
+  "tags": [
+   "fragmentation",
+   "en",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "fragmentation.tlsrec_pos",
+   "field_label": "Record Split Position",
+   "field_doc": "How many bytes after the TLS record header go into the first segment. A range makes b4 pick a random position for each packet.",
+   "value": "0",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.tcp.splitting.tlsRecPosition",
+   "doc_keys": [
+    "sets.tcp.splitting.tlsRecPositionHelper",
+    "sets.tcp.splitting.tlsRecPositionInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/tcp/TcpSplitting.tsx:368",
+   "facts_chars": 1038
+  }
+ },
+ {
+  "prompt_id": "frag-disorder-split-position",
+  "tags": [
+   "fragmentation",
+   "ru",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "fragmentation.disorder.split_position",
+   "field_label": "Позиция разделения",
+   "field_doc": "Режет пакет один раз на этом байте, на два сегмента. При 0 Disorder делает свои разрезы. Свои разрезы Disorder делает после первого байта, посередине и на трёх четвертях пакета.\n\nПоле показывается, пока «Разделение по SNI» выключено. Чтобы перекрытие последовательности отправлялось, позиция должна быть больше значения «Длина перекрытия».",
+   "value": "0",
+   "context_json": "{\"middle_sni\":true,\"seq_overlap_length\":0}",
+   "question": "",
+   "language": "ru"
+  },
+  "meta": {
+   "label_key": "sets.tcp.splitting.disorder.splitPos",
+   "doc_keys": [
+    "sets.tcp.splitting.disorder.splitPosHelper",
+    "sets.tcp.splitting.disorder.splitPosInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/frags/Disorder.tsx:171",
+   "facts_chars": 1025
+  }
+ },
+ {
+  "prompt_id": "frag-sni-position",
+  "tags": [
+   "fragmentation",
+   "en",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "fragmentation.sni_position",
+   "field_label": "Fixed Split Position",
+   "field_doc": "Manual override: splits at this many bytes from the start of the TLS payload. 0 turns it off. An alternative for when Smart SNI Split does not work with the ISP.\n\nA range makes b4 pick a random position for each packet.",
+   "value": "1",
+   "context_json": "{\"middle_sni\":true,\"strategy\":\"tcp\"}",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.tcp.splitting.tcpIp.fixedSplitPos",
+   "doc_keys": [
+    "sets.tcp.splitting.tcpIp.fixedSplitPosHelper",
+    "sets.tcp.splitting.tcpIp.fixedSplitPosInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/frags/TcpIp.tsx:177",
+   "facts_chars": 676
+  }
+ },
+ {
+  "prompt_id": "frag-combo-first-delay",
+  "tags": [
+   "fragmentation",
+   "en",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "fragmentation.combo.first_delay_ms",
+   "field_label": "First Segment Delay",
+   "field_doc": "Pause after the first segment, in ms.",
+   "value": "30 ms",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.tcp.splitting.combo.firstDelay",
+   "doc_keys": [
+    "sets.tcp.splitting.combo.firstDelayHelper"
+   ],
+   "site": "src/http/ui/src/components/sets/frags/Combo.tsx:390",
+   "facts_chars": 507
+  }
+ },
+ {
+  "prompt_id": "faking-strategy",
+  "tags": [
+   "faking",
+   "ru",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "faking.strategy",
+   "field_label": "Стратегия фейка",
+   "field_doc": "У фейка sequence number, который сервер уже обработал. Как фейк становится непригодным для сервера, хотя DPI его читает.\n\n«TTL фейка» действует для фейка только при стратегии «TTL», если не включено «Применять TTL фейка».",
+   "value": "pastseq",
+   "context_json": "{\"available\":[\"ttl\",\"randseq\",\"pastseq\",\"tcp_check\",\"timestamp\"]}",
+   "question": "",
+   "language": "ru"
+  },
+  "meta": {
+   "label_key": "sets.faking.fakeSni.strategy",
+   "doc_keys": [
+    "sets.faking.fakeSni.strategyPastseqNote",
+    "sets.faking.fakeSni.strategyInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/tcp/TcpFaking.tsx:837",
+   "facts_chars": 2663
+  }
+ },
+ {
+  "prompt_id": "faking-fake-len-mode",
+  "tags": [
+   "faking",
+   "en",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "faking.fake_len_mode",
+   "field_label": "Match Fake Size",
+   "field_doc": "Gives the fake exactly the size of the real ClientHello. The fake is built from the real ClientHello with the payload's domain fitted to the length of the real name, so both have exactly the same size. A payload that is not a ClientHello is repeated or cut to that size.\n\nOn a 1500-byte link a payload file larger than 1448 bytes, what one packet with TCP timestamps carries, is not sent unless this switch is on.",
+   "value": "false",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.faking.fakeSni.matchLength",
+   "doc_keys": [
+    "sets.faking.fakeSni.matchLengthDesc",
+    "sets.faking.fakeSni.matchLengthInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/tcp/TcpFaking.tsx:753",
+   "facts_chars": 1665
+  }
+ },
+ {
+  "prompt_id": "faking-tcp-md5",
+  "tags": [
+   "faking",
+   "en",
+   "changed",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "faking.tcp_md5",
+   "field_label": "SYN MD5 Signature",
+   "field_doc": "Sends a fake SYN with the TCP MD5 option before the real handshake, at Fake TTL of Fake SNI Packets, not SYN Fake TTL. Fake TTL is in the Fake SNI Packets panel. This fake SYN uses it also while Fake SNI Packets is off.",
+   "value": "true",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.faking.synFake.md5Enable",
+   "doc_keys": [
+    "sets.faking.synFake.md5Desc",
+    "sets.faking.synFake.md5Info"
+   ],
+   "site": "src/http/ui/src/components/sets/tcp/TcpFaking.tsx:970",
+   "facts_chars": 865
+  }
+ },
+ {
+  "prompt_id": "udp-fake-len",
+  "tags": [
+   "udp",
+   "ru",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "udp.fake_len",
+   "field_label": "Размер фейкового пакета",
+   "field_doc": "Размер payload каждого фейкового UDP-пакета",
+   "value": "64",
+   "context_json": "",
+   "question": "",
+   "language": "ru"
+  },
+  "meta": {
+   "label_key": "sets.udp.fakeSize",
+   "doc_keys": [
+    "sets.udp.fakeSizeHelper"
+   ],
+   "site": "src/http/ui/src/components/sets/Udp.tsx:654",
+   "facts_chars": 1315
+  }
+ },
+ {
+  "prompt_id": "udp-mode",
+  "tags": [
+   "udp",
+   "en",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "udp.mode",
+   "field_label": "Action Mode",
+   "field_doc": "Send decoy packets and fragment the Initial (weak against QUIC) Matched UDP packets are preceded by fake packets and fragmented. QUIC payloads are AEAD-protected, so this cannot desync the handshake the way the TCP strategies do.\n\nThe fake packet settings are below.",
+   "value": "fake",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.udp.actionMode",
+   "doc_keys": [
+    "sets.udp.modeFakeDesc",
+    "sets.udp.fakeModeInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/Udp.tsx:619",
+   "facts_chars": 2798
+  }
+ },
+ {
+  "prompt_id": "udp-block-quic",
+  "tags": [
+   "udp",
+   "en",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "udp.filter_quic",
+   "field_label": "Block QUIC (force TCP)",
+   "field_doc": "Answer QUIC to this set's targets and to addresses learned for its domains with ICMP port unreachable. b4 cannot desync the QUIC handshake the way it desyncs TLS over TCP. Only decoys and a fragmented Initial are available, and both are weak.\n\nWhen a provider silently drops UDP to port 443, a video stalls with no error at all. Blocking QUIC here makes the browser fall back to TCP straight away, where the set's TCP strategies apply.\n\nThe switch sets \"QUIC Matching\" to \"By SNI or matched destination\" and \"Action Mode\" to \"Reject\". Turning it off sets them to \"By SNI\" and \"Fake & Fragment\".",
+   "value": "false",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.udp.blockQuic",
+   "doc_keys": [
+    "sets.udp.blockQuicDesc",
+    "sets.udp.blockQuicInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/Udp.tsx:463",
+   "facts_chars": 1628
+  }
+ },
+ {
+  "prompt_id": "dns-strict",
+  "tags": [
+   "dns",
+   "ru",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "dns.strict",
+   "field_label": "Отдавать SERVFAIL, если ни один резолвер не доступен",
+   "field_doc": "Имена сета перестают резолвиться, пока ни один из его резолверов не доступен. Если выключено, b4 отвечает последним удачным ответом или обращается к тому резолверу, которым клиент пользовался раньше, когда все резолверы сета недоступны. Если включено, запрос возвращает SERVFAIL. На подключении с цензурой заблокированным может оказаться и сам DoH-сервер.",
+   "value": "false",
+   "context_json": "",
+   "question": "",
+   "language": "ru"
+  },
+  "meta": {
+   "label_key": "sets.dns.strict",
+   "doc_keys": [
+    "sets.dns.strictDesc",
+    "sets.dns.strictInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/routing/DnsRedirect.tsx:517",
+   "facts_chars": 2579
+  }
+ },
+ {
+  "prompt_id": "dns-upstreams",
+  "tags": [
+   "dns",
+   "en",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "dns.upstreams",
+   "field_label": "Resolvers",
+   "field_doc": "IP addresses or https:// URLs, asked in this order. Drag to change the order. An IP address is asked over plain DNS, an https:// URL over DNS-over-HTTPS. b4 moves on to the next resolver after 300 ms without an answer, or at once after an error answer. The first answer without an error ends the lookup, so the most trusted resolver belongs first. Up to eight.",
+   "value": "",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.dns.resolvers",
+   "doc_keys": [
+    "sets.dns.resolversHelper",
+    "sets.dns.resolversInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/routing/DnsRedirect.tsx:378",
+   "facts_chars": 2760
+  }
+ },
+ {
+  "prompt_id": "dns-fragment-query",
+  "tags": [
+   "dns",
+   "en",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "dns.fragment_query",
+   "field_label": "Fragment DNS Queries",
+   "field_doc": "Splits each plain DNS query into IP fragments, for DPI that reads the names in queries.",
+   "value": "false",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.dns.fragmentQuery",
+   "doc_keys": [
+    "sets.dns.fragmentQueryDesc"
+   ],
+   "site": "src/http/ui/src/components/sets/routing/DnsRedirect.tsx:528",
+   "facts_chars": 1719
+  }
+ },
+ {
+  "prompt_id": "esc-dns-threshold",
+  "tags": [
+   "escalate",
+   "ru",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "escalate.dns_threshold",
+   "field_label": "Непригодные DNS-ответы",
+   "field_doc": "Сколько ответов NXDOMAIN, SERVFAIL или без адреса по одному домену придёт, прежде чем его разрешит резервный сет. Запросы IPv4 и IPv6 считаются отдельно. Пустой ответ на запрос IPv6 (AAAA) сбоем не считается: сайт без IPv6 так и отвечает. Запросы, кроме A и AAAA, не учитываются.",
+   "value": "2",
+   "context_json": "",
+   "question": "",
+   "language": "ru"
+  },
+  "meta": {
+   "label_key": "sets.escalation.dnsThreshold",
+   "doc_keys": [
+    "sets.escalation.dnsThresholdHelper",
+    "sets.escalation.dnsThresholdInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/Escalation.tsx:200",
+   "facts_chars": 1344
+  }
+ },
+ {
+  "prompt_id": "esc-ttl-short",
+  "tags": [
+   "escalate",
+   "en",
+   "odd",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "escalate.ttl_sec",
+   "field_label": "Remember switch for",
+   "field_doc": "After switching, the site stays on the backup set for this long. Then b4 tries this set again.",
+   "value": "5",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.escalation.ttlMin",
+   "doc_keys": [
+    "sets.escalation.ttlHelper"
+   ],
+   "site": "src/http/ui/src/components/sets/Escalation.tsx:221",
+   "facts_chars": 1218
+  }
+ },
+ {
+  "prompt_id": "esc-to",
+  "tags": [
+   "escalate",
+   "en",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "escalate.to",
+   "field_label": "Escalate to set",
+   "field_doc": "The set for sites this set keeps failing on. After a while, b4 tries this set again. b4 reacts to a stalled TLS handshake, forged resets, DNS answers that carry no usable address, and a destination that stops answering.\n\nA set that handles only calls is not offered, and neither is a set whose own escalation leads back to this one. A set marked \"disabled\" can be chosen: the link stays and sits idle until that set is enabled again.\n\nSets can form a chain: b4 moves a site along it as each set fails, up to eight steps.",
+   "value": "",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.escalation.escalateTo",
+   "doc_keys": [
+    "sets.escalation.escalateHelper",
+    "sets.escalation.escalateToInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/Escalation.tsx:99",
+   "facts_chars": 2781
+  }
+ },
+ {
+  "prompt_id": "routing-mode",
+  "tags": [
+   "routing",
+   "ru",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "routing.mode",
+   "field_label": "Режим маршрутизации",
+   "field_doc": "Трафик сета уходит через выходной интерфейс, например через VPN-туннель или второй канал. Когда устройство обращается к домену сета, b4 читает DNS-ответ, узнаёт адрес назначения и добавляет правило маршрутизации, чтобы трафик к этому адресу шёл через выходной интерфейс. Метки и таблицы маршрутизации назначаются автоматически для каждого выходного интерфейса.",
+   "value": "interface",
+   "context_json": "",
+   "question": "",
+   "language": "ru"
+  },
+  "meta": {
+   "label_key": "sets.routing.modeLabel",
+   "doc_keys": [
+    "sets.routing.modeInterfaceHelper",
+    "sets.routing.modeInterfaceInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/routing/TrafficRouting.tsx:387",
+   "facts_chars": 2725
+  }
+ },
+ {
+  "prompt_id": "routing-kill-switch",
+  "tags": [
+   "routing",
+   "en",
+   "changed",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "routing.kill_switch",
+   "field_label": "Kill switch",
+   "field_doc": "While the output interface is down or missing, drop this set's traffic instead of letting it leave by the normal uplink.",
+   "value": "true",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.routing.killSwitch",
+   "doc_keys": [
+    "sets.routing.killSwitchDesc"
+   ],
+   "site": "src/http/ui/src/components/sets/routing/TrafficRouting.tsx:677",
+   "facts_chars": 1847
+  }
+ },
+ {
+  "prompt_id": "routing-egress-gateway",
+  "tags": [
+   "routing",
+   "en",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "routing.egress_gateway",
+   "field_label": "Gateway (optional)",
+   "field_doc": "Pick an output interface first With the field empty, b4 looks for the interface's gateway in the main routing table. On an Ethernet, VLAN or bridge link it then looks in the table named by the router's rule for the interface's address, as KeeneticOS has for a second WAN, and else takes the gateway that every other table with a default route through the interface names.\n\nWith no gateway found, the set gets a plain route through the interface, with no next hop. A tunnel needs none. On an Ethernet uplink the set's connections then usually fail; b4 logs a warning and looks for the gateway again from time to time. Fill the field in with the address of that uplink's router.",
+   "value": "",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.routing.egressGateway",
+   "doc_keys": [
+    "sets.routing.egressGatewayNeedsInterface",
+    "sets.routing.egressGatewayInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/routing/TrafficRouting.tsx:662",
+   "facts_chars": 2798
+  }
+ },
+ {
+  "prompt_id": "routing-ip-ttl",
+  "tags": [
+   "routing",
+   "ru",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "routing.ip_ttl_seconds",
+   "field_label": "TTL разрешённых IP (секунды)",
+   "field_doc": "Сколько времени адрес, узнанный для доменов сета, остаётся в сете. IP-цели остаются, пока они перечислены в сете. После того как b4 узнаёт IP-адрес из DNS-ответа, он сохраняет правило маршрутизации на указанное количество секунд. Если IP домена изменится (например, ротация CDN), старое правило истечёт, и b4 подхватит новый IP при следующем DNS-запросе.",
+   "value": "3600",
+   "context_json": "",
+   "question": "",
+   "language": "ru"
+  },
+  "meta": {
+   "label_key": "sets.routing.ipTtl",
+   "doc_keys": [
+    "sets.routing.ipTtlHelper",
+    "sets.routing.ipTtlInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/routing/TrafficRouting.tsx:810",
+   "facts_chars": 974
+  }
+ },
+ {
+  "prompt_id": "targets-ip-priority",
+  "tags": [
+   "targets",
+   "en",
+   "changed",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "targets.ip_priority",
+   "field_label": "IP priority",
+   "field_doc": "Keeps connections to these addresses in this set. Not for shared CDN ranges. The set keeps them even when a set lower in the list matches the domain. Meant for servers that carry only this set's sites, such as an ISP's own Google Global Cache nodes; shared CDN ranges carry many sites. Sets limited to source devices or source IPs still come first, and 0.0.0.0/0 and ::/0 never count. For routing, the switch keeps routing sets lower in the list from learning these addresses for their domains. A routing set still routes connections to its own IP, GeoIP and ASN targets, and the switch does not make a set without routing route anything.",
+   "value": "true",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.targets.ipPriority",
+   "doc_keys": [
+    "sets.targets.ipPriorityDesc",
+    "sets.targets.ipPriorityInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/targets/IpsTab.tsx:224",
+   "facts_chars": 2775
+  }
+ },
+ {
+  "prompt_id": "targets-asns",
+  "tags": [
+   "targets",
+   "en",
+   "none",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "targets.asns",
+   "field_label": "Networks (ASN)",
+   "field_doc": "Only the AS number is stored in the configuration. b4 fetches the prefixes the network announces from RIPEstat, refreshes them daily and keeps the last good copy when a fetch fails.",
+   "value": "",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.targets.asn.title",
+   "doc_keys": [
+    "sets.targets.asn.hint"
+   ],
+   "site": "src/http/ui/src/components/sets/targets/AsnPanel.tsx:266",
+   "facts_chars": 2556
+  }
+ },
+ {
+  "prompt_id": "targets-tls",
+  "tags": [
+   "targets",
+   "ru",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "targets.tls",
+   "field_label": "Фильтр версии TLS",
+   "field_doc": "Сет применяется к соединениям с любой версией TLS. Версия - самая высокая из тех, что предлагает клиент.\n\nПри совпадении по домену фильтр задаёт предпочтение: среди сетов с этим доменом первым идёт тот, чей фильтр подходит, а если не подходит ни один, соединение всё равно берёт один из них.\n\nПри совпадении по адресу сет, чей фильтр не подходит, не берёт TCP-соединение. QUIC по адресу он берёт при любом фильтре, а при выборе между сетами с одним доменом QUIC считается TLS 1.3.",
+   "value": "",
+   "context_json": "",
+   "question": "",
+   "language": "ru"
+  },
+  "meta": {
+   "label_key": "sets.targets.tlsVersionFilter",
+   "doc_keys": [
+    "sets.targets.tlsHelperText",
+    "sets.targets.tlsInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/targets/DomainsTab.tsx:228",
+   "facts_chars": 1911
+  }
+ },
+ {
+  "prompt_id": "sys-dns-trusted-ifaces",
+  "tags": [
+   "system",
+   "en",
+   "none",
+   "facts",
+   "no-doc"
+  ],
+  "request": {
+   "topic": "system.dns.trusted_interfaces",
+   "field_label": "Trusted DNS interfaces",
+   "field_doc": "",
+   "value": "",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "settings.Dns.trustedInterfaces",
+   "doc_keys": [],
+   "site": "src/http/ui/src/components/settings/Dns.tsx:60",
+   "facts_chars": 2716
+  }
+ },
+ {
+  "prompt_id": "sys-ban-ttl",
+  "tags": [
+   "system",
+   "ru",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "system.ip_health.ban_ttl_sec",
+   "field_label": "Первый бан (часы)",
+   "field_doc": "Сколько адрес остаётся забаненным, когда его поймали впервые.",
+   "value": "24",
+   "context_json": "{\"ban_ttl_sec\":86400}",
+   "question": "",
+   "language": "ru"
+  },
+  "meta": {
+   "label_key": "settings.IPHealth.banTtl",
+   "doc_keys": [
+    "settings.IPHealth.banTtlHelper"
+   ],
+   "site": "src/http/ui/src/components/settings/IPHealth.tsx:122",
+   "facts_chars": 1871
+  }
+ },
+ {
+  "prompt_id": "sys-ai-upstream-set",
+  "tags": [
+   "system",
+   "en",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "system.ai.upstream_set",
+   "field_label": "Route through a set",
+   "field_doc": "Without a set, requests to the provider go out like the router's other connections.",
+   "value": "",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "settings.Ai.upstreamSet",
+   "doc_keys": [
+    "settings.Ai.upstreamSetNoneHelp"
+   ],
+   "site": "src/http/ui/src/components/settings/AiUpstreamSet.tsx:64",
+   "facts_chars": 1843
+  }
+ },
+ {
+  "prompt_id": "sys-mcp-allow-writes",
+  "tags": [
+   "system",
+   "en",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "system.web_server.mcp.allow_writes",
+   "field_label": "Allow configuration changes",
+   "field_doc": "Credentials, the web server, the capture engine and the firewall backend stay read-only. Any change can be undone by asking the AI to revert it.",
+   "value": "false",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "settings.Mcp.allowWrites",
+   "doc_keys": [
+    "settings.Mcp.allowWritesInfo"
+   ],
+   "site": "src/http/ui/src/components/settings/Api.tsx:647",
+   "facts_chars": 2794
+  }
+ },
+ {
+  "prompt_id": "sys-dscp-value",
+  "tags": [
+   "system",
+   "ru",
+   "default",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "system.tables.dscp.value",
+   "field_label": "Значение DSCP",
+   "field_doc": "Значение DSCP исходящих пакетов (0-63); 0 обнуляет поле. Роутер, который его читает, должен сбрасывать его на аплинке. 7 входит в диапазон для локального использования и сохраняет обычный приоритет в Wi-Fi и на роутерах с Linux.\n\nРоутер, который читает значение, должен сбрасывать его перед своим выходом в интернет: иначе провайдер видит его в каждом соединении, которое идёт через b4.",
+   "value": "0",
+   "context_json": "",
+   "question": "",
+   "language": "ru"
+  },
+  "meta": {
+   "label_key": "settings.Feature.dscpValue",
+   "doc_keys": [
+    "settings.Feature.dscpValueHelp",
+    "settings.Feature.dscpValueInfo"
+   ],
+   "site": "src/http/ui/src/components/settings/Firewall.tsx:275",
+   "facts_chars": 1677
+  }
+ },
+ {
+  "prompt_id": "mss-clamp",
+  "tags": [
+   "mss_clamp",
+   "en",
+   "changed",
+   "no-facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "mss_clamp",
+   "field_label": "Enable per-set MSS",
+   "field_doc": "Overrides TCP MSS for this set's IP, GeoIP, ASN, collected IP or device targets. MSS is set on the TCP SYN, before the TLS handshake, so only IP, GeoIP, ASN, collected IP, source device and source IP targets can scope it. Domain, GeoSite and TLS version filters take no part.",
+   "value": "true",
+   "context_json": "{\"size\":88}",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.tcp.general.mssEnable",
+   "doc_keys": [
+    "sets.tcp.general.mssEnableDesc",
+    "sets.tcp.general.mssInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/tcp/TcpGeneral.tsx:804",
+   "facts_chars": 0
+  }
+ },
+ {
+  "prompt_id": "set-dscp-value",
+  "tags": [
+   "dscp",
+   "en",
+   "odd",
+   "facts",
+   "doc"
+  ],
+  "request": {
+   "topic": "dscp.value",
+   "field_label": "DSCP value",
+   "field_doc": "Prefer 7 and 31, then 6 and 25: they keep normal priority in Linux Wi-Fi, cake and pfifo_fast. 0 clears the DSCP field. Other values can land in another queue: 1 (lowest priority); 2-5, 27 and 29 (cake or pfifo_fast); 8-23 (Wi-Fi background); 24, 26, 28, 30 and 32-63 (Wi-Fi video and voice). pfSense cannot match 7, 31, 6 or 25: of its classes, AF11-AF13 (10, 12, 14) disturb traffic least. OPNsense matches any value. The router that reads the value should reset it before its internet uplink.\n\nA device could write a set's value itself and take that set's route. With Set DSCP on, b4 overwrites the value of every other packet, which rules this out for devices whose traffic passes through b4. With it off, b4 writes only the sets' values, and a check on b4's address in the router that reads the value stops only the devices that reach that router directly.",
+   "value": "63",
+   "context_json": "",
+   "question": "",
+   "language": "en"
+  },
+  "meta": {
+   "label_key": "sets.routing.dscpValue",
+   "doc_keys": [
+    "sets.routing.dscpValueHelp",
+    "sets.routing.dscpValueInfo"
+   ],
+   "site": "src/http/ui/src/components/sets/routing/SetDscp.tsx:159",
+   "facts_chars": 2182
+  }
+ }
+]
