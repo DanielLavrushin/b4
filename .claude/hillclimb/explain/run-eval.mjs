@@ -387,7 +387,14 @@ async function main() {
   const errorsPath = join(vdir, 'errors.jsonl');
   for (const p of [resultsPath, errorsPath]) {
     const tail = readIfPresent(p);
-    if (tail && !tail.endsWith('\n')) appendFileNoFollow(p, '\n');
+    if (!tail || tail.endsWith('\n')) continue;
+    const keep = tail.slice(0, tail.lastIndexOf('\n') + 1);
+    let whole = true;
+    try { JSON.parse(tail.slice(keep.length)); } catch { whole = false; }
+    if (whole) { appendFileNoFollow(p, '\n'); continue; }
+    const fd = openNoFollow(p, FS.O_WRONLY);
+    try { ftruncateSync(fd, Buffer.byteLength(keep)); } finally { closeSync(fd); }
+    eprint(`dropped an incomplete last record from ${p}`);
   }
   async function worker() {
     while (i < tasks.length) {

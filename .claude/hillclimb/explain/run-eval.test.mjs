@@ -144,3 +144,31 @@ test('a variant judged by another judge model is not resumed, and review flags a
   assert.equal(review.code, 0, review.err);
   assert.match(review.out, /different harnesses or judges/);
 });
+
+test('a resume drops a half-written last record and keeps a whole one that lacks only its newline', async t => {
+  const f = flowDir(t);
+  const b4 = await fakeB4(t);
+  const judge = fakeJudge(t, { hang: false });
+  const jp = await judge.port;
+  const first = await runEval(f, b4, jp, ['--approve-harness']);
+  assert.equal(first.code, 0, first.err);
+  const results = join(f.flow, 'baseline', 'results.jsonl');
+  const scored = readFileSync(results, 'utf8');
+
+  const last = scored.lastIndexOf('\n', scored.length - 2) + 1;
+  writeFileSync(results, scored.slice(0, last + Math.floor((scored.length - last) / 2)));
+  const cut = await runEval(f, b4, jp, []);
+  assert.equal(cut.code, 0, cut.err);
+  assert.match(cut.err, /dropped an incomplete last record/);
+  assert.match(cut.err, /1 of 3 \(id,rep\) to run/);
+  assert.equal(jsonl(results).length, 3);
+  const review = await node([join(HERE, 'review.mjs'), f.flow, 'baseline']);
+  assert.equal(review.code, 0, review.err);
+
+  const whole = readFileSync(results, 'utf8');
+  writeFileSync(results, whole.slice(0, -1));
+  const unterminated = await runEval(f, b4, jp, []);
+  assert.equal(unterminated.code, 0, unterminated.err);
+  assert.match(unterminated.err, /0 of 3 \(id,rep\) to run/);
+  assert.equal(readFileSync(results, 'utf8'), whole);
+});
