@@ -46,13 +46,13 @@ function fakeJudge(t, { hang }) {
     calls.open++;
     calls.peak = Math.max(calls.peak, calls.open);
     res.once('close', () => calls.open--);
-    await body(req);
+    const model = JSON.parse(await body(req)).model;
     if (hang) return;
     const verdicts = Object.fromEntries(['faithful', 'explains', 'safe_advice', 'no_padding', 'covers_parts']
       .map(k => [k, { reason: 'fake', verdict: true }]));
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
-      id: 'msg_fake', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', stop_reason: 'end_turn', stop_sequence: null,
+      id: 'msg_fake', type: 'message', role: 'assistant', model, stop_reason: 'end_turn', stop_sequence: null,
       usage: { input_tokens: 1500, output_tokens: 300 }, content: [{ type: 'text', text: JSON.stringify(verdicts) }],
     }));
   });
@@ -121,4 +121,26 @@ test('a variant scored under another harness is not resumed, and review flags a 
   const review = await node([join(HERE, 'review.mjs'), f.flow, 'v1', 'baseline']);
   assert.equal(review.code, 0, review.err);
   assert.match(review.out, /different harnesses/);
+});
+
+test('a variant judged by another judge model is not resumed, and review flags a mixed comparison', async t => {
+  const f = flowDir(t);
+  const b4 = await fakeB4(t);
+  const judge = fakeJudge(t, { hang: false });
+  const jp = await judge.port;
+  const first = await runEval(f, b4, jp, ['--approve-harness']);
+  assert.equal(first.code, 0, first.err);
+  const results = join(f.flow, 'baseline', 'results.jsonl');
+  const scored = readFileSync(results, 'utf8');
+
+  const rerun = await runEval(f, b4, jp, ['--judge-model', 'claude-haiku-5-5']);
+  assert.equal(rerun.code, 2, rerun.err);
+  assert.match(rerun.err, /another harness or judge/);
+  assert.equal(readFileSync(results, 'utf8'), scored);
+
+  const v1 = await runEval(f, b4, jp, ['--variant', 'v1', '--judge-model', 'claude-haiku-5-5']);
+  assert.equal(v1.code, 0, v1.err);
+  const review = await node([join(HERE, 'review.mjs'), f.flow, 'v1', 'baseline']);
+  assert.equal(review.code, 0, review.err);
+  assert.match(review.out, /different harnesses or judges/);
 });

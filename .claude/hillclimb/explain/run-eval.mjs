@@ -342,12 +342,13 @@ async function main() {
     try {
       const r = JSON.parse(ln);
       done.add(`${r.prompt_id}\0${r.rep}`);
-      if (r.harness !== harness) other.add(r.harness?.slice(0, 12) ?? 'unrecorded');
+      if (r.harness !== harness || r.judge_model !== args.judgeModel)
+        other.add(`${r.harness?.slice(0, 12) ?? 'unrecorded'} judged by ${r.judge_model ?? 'unrecorded'}`);
     } catch {}
   }
   if (other.size) {
-    eprint(`${resultsPath} holds rows scored under another harness (${[...other].join(', ')}; now ${harness.slice(0, 12)}). `
-      + `Move ${vdir} aside to run ${args.variant} again.`);
+    eprint(`${resultsPath} holds rows scored under another harness or judge (${[...other].join(', ')}; `
+      + `now ${harness.slice(0, 12)} judged by ${args.judgeModel}). Move ${vdir} aside to run ${args.variant} again.`);
     process.exit(2);
   }
 
