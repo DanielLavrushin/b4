@@ -107,6 +107,7 @@ type openAIRequest struct {
 }
 
 type openAIChunk struct {
+	Model   string `json:"model"`
 	Choices []struct {
 		Delta struct {
 			Content string `json:"content"`
@@ -179,11 +180,12 @@ func parseOpenAIEvent(payload []byte) (Chunk, bool, bool) {
 	if err := json.Unmarshal(payload, &c); err != nil {
 		return Chunk{Err: fmt.Errorf("openai: bad chunk: %w", err)}, true, false
 	}
-	out := Chunk{}
+	out := Chunk{Model: c.Model}
 	if len(c.Choices) > 0 {
 		out.Delta = c.Choices[0].Delta.Content
 		if c.Choices[0].FinishReason != nil && *c.Choices[0].FinishReason != "" {
 			out.Done = true
+			out.StopReason = *c.Choices[0].FinishReason
 		}
 	}
 	if c.Usage != nil {

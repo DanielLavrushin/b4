@@ -17,7 +17,7 @@ func TestOllamaStreamHappyPath(t *testing.T) {
 	stream := strings.Join([]string{
 		`{"message":{"role":"assistant","content":"He"},"done":false}`,
 		`{"message":{"role":"assistant","content":"y"},"done":false}`,
-		`{"message":{"role":"assistant","content":""},"done":true,"prompt_eval_count":7,"eval_count":2}`,
+		`{"model":"llama3","message":{"role":"assistant","content":""},"done":true,"done_reason":"length","prompt_eval_count":7,"eval_count":2}`,
 		``,
 	}, "\n")
 
@@ -66,6 +66,9 @@ func TestOllamaStreamHappyPath(t *testing.T) {
 		}
 		if c.Done {
 			done = true
+			if c.Model != "llama3" || c.StopReason != "length" {
+				t.Fatalf("done chunk = %+v", c)
+			}
 		}
 	}
 

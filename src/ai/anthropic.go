@@ -90,6 +90,7 @@ type anthropicEvent struct {
 		StopReason string `json:"stop_reason"`
 	} `json:"delta"`
 	Message struct {
+		Model string `json:"model"`
 		Usage struct {
 			InputTokens  int `json:"input_tokens"`
 			OutputTokens int `json:"output_tokens"`
@@ -153,6 +154,7 @@ func (p *anthropicProvider) Stream(ctx context.Context, req Request) (<-chan Chu
 		defer resp.Body.Close()
 		defer close(out)
 		usage := Usage{}
+		var model, stopReason string
 		parseSSE(ctx, resp.Body, out, func(payload []byte) (Chunk, bool, bool) {
 			var ev anthropicEvent
 			if err := json.Unmarshal(payload, &ev); err != nil {
@@ -163,6 +165,7 @@ func (p *anthropicProvider) Stream(ctx context.Context, req Request) (<-chan Chu
 				if ev.Message.Usage.InputTokens > 0 {
 					usage.InputTokens = ev.Message.Usage.InputTokens
 				}
+				model = ev.Message.Model
 				return Chunk{}, false, false
 			case "content_block_delta":
 				if ev.Delta.Type == "text_delta" && ev.Delta.Text != "" {
@@ -173,10 +176,13 @@ func (p *anthropicProvider) Stream(ctx context.Context, req Request) (<-chan Chu
 				if ev.Usage.OutputTokens > 0 {
 					usage.OutputTokens = ev.Usage.OutputTokens
 				}
+				if ev.Delta.StopReason != "" {
+					stopReason = ev.Delta.StopReason
+				}
 				return Chunk{}, false, false
 			case "message_stop":
 				u := usage
-				return Chunk{Done: true, Usage: &u}, true, true
+				return Chunk{Done: true, Usage: &u, Model: model, StopReason: stopReason}, true, true
 			case "error":
 				msg := strings.TrimSpace(ev.Error.Message)
 				kind := strings.TrimSpace(ev.Error.Type)

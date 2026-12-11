@@ -92,7 +92,9 @@ type ollamaChunk struct {
 	Message struct {
 		Content string `json:"content"`
 	} `json:"message"`
+	Model           string `json:"model"`
 	Done            bool   `json:"done"`
+	DoneReason      string `json:"done_reason"`
 	PromptEvalCount int    `json:"prompt_eval_count"`
 	EvalCount       int    `json:"eval_count"`
 	Error           string `json:"error"`
@@ -165,6 +167,8 @@ func (p *ollamaProvider) Stream(ctx context.Context, req Request) (<-chan Chunk,
 				ch := Chunk{Delta: c.Message.Content, Done: c.Done}
 				if c.Done {
 					ch.Usage = &Usage{InputTokens: c.PromptEvalCount, OutputTokens: c.EvalCount}
+					ch.Model = c.Model
+					ch.StopReason = c.DoneReason
 				}
 				if (ch.Delta != "" || ch.Done) && !sendChunk(ctx, out, ch) {
 					return
