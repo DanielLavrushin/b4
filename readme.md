@@ -3,6 +3,7 @@
 ![GitHub Release](https://img.shields.io/github/v/release/daniellavrushin/b4)
 ![GitHub Downloads](https://img.shields.io/github/downloads/daniellavrushin/b4/total)
 ![Docker Pulls](https://img.shields.io/docker/pulls/lavrushin/b4)
+[![inspect.software](https://raw.githubusercontent.com/inspect-software/badges/main/v1/d/DanielLavrushin/b4.svg)](https://inspect.software/software/DanielLavrushin/b4)
 
 <a href="https://trendshift.io/repositories/22009?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-22009" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/22009/daily?language=Go" alt="DanielLavrushin%2Fb4 | Trendshift" width="250" height="55"/></a> <a href="https://trendshift.io/repositories/22009?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-22009" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/22009/weekly?language=Go" alt="DanielLavrushin%2Fb4 | Trendshift" width="250" height="55"/></a>
 
