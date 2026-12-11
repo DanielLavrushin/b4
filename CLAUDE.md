@@ -57,6 +57,7 @@ toolkit/labs/lab up debian8        # QEMU guest with kernel 3.16 (debian9: 4.9).
 toolkit/labs/lab ab debian8 TestX  # the netns tests in that guest, this checkout against origin/main. For changes to ip rules, routes or rule order.
 toolkit/wt-run wt-<slug>           # build UI + b4 from a worktree (or main) and run it rootless in its own netns, UI on 127.0.0.1:<port>; --shell enters it, --help for the rest.
 toolkit/b4-mcp.mjs tools <server>  # a box with MCP set up (make boxes), an address or a name from .mcp.json: its tools and their sizes; also call, snap, restore (--help). Needs Node; its tests: node --test toolkit/b4-mcp.test.mjs.
+node .claude/hillclimb/explain/run-eval.mjs  # eval of the settings explainer (POST /api/ai/explain) against a local b4, graded by a judge model; paid API calls. Steps in .claude/hillclimb/explain/README.md.
 make hub-build HUB_VERSION=1.0.0   # hub-build-ui (pnpm build in hub/ui), then the b4hub binary into out/. HUB_VERSION defaults to dev; the hub has its own version.
 make hub-test                      # go -C hub test ./... (compiles even with an unbuilt console, dist/.gitkeep)
 make hub-run                       # local hub on 0.0.0.0:7100; console at /admin, password from B4HUB_ADMIN_PASSWORD
@@ -181,8 +182,9 @@ credentials, the web server, the capture engine, the firewall backend and the pa
 ## Skills
 
 Every b4 skill is named `b4-*`, so `/b4-` lists them. They are committed under
-`.claude/skills/b4-*/`; the `.gitignore` re-includes only those folders, so a maintainer's
-private skills can sit next to them as symlinks.
+`.claude/skills/b4-*/`; the `.gitignore` re-includes only those folders there, so a maintainer's
+private skills can sit next to them as symlinks. The other tracked path under `.claude/` is
+`.claude/hillclimb/explain/`, the explainer eval.
 
 - `b4-check`: the pre-merge gate, mechanical rules plus the suites CI never runs. Run it
   before any push or PR.

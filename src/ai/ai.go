@@ -41,10 +41,12 @@ type Usage struct {
 }
 
 type Chunk struct {
-	Delta string
-	Done  bool
-	Usage *Usage
-	Err   error
+	Delta      string
+	Done       bool
+	Usage      *Usage
+	Model      string
+	StopReason string
+	Err        error
 }
 
 type Model struct {

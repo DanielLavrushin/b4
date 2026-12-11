@@ -313,7 +313,7 @@ var DefaultConfig = Config{
 			Model:       "",
 			Endpoint:    "",
 			APIKeyRef:   "",
-			MaxTokens:   1024,
+			MaxTokens:   4096,
 			Temperature: 0.2,
 			TimeoutSec:  120,
 		},
