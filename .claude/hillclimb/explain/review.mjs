@@ -33,6 +33,24 @@ lines.push('', `- stop_reason: ${tally('stop_reason')}`, `- model: ${tally('mode
   `- cost: app $${app.reduce((a, b) => a + b, 0).toFixed(3)} over ${app.length} rows, judge $${jud.reduce((a, b) => a + b, 0).toFixed(3)}, failed attempts $${errCost.reduce((a, b) => a + b, 0).toFixed(3)}`,
   `- retries: app ${rows.reduce((a, r) => a + (r.meta?.retries ?? 0), 0)}, judge ${rows.reduce((a, r) => a + (r.meta?.judge_retries ?? 0), 0)}`,
   `- failed attempts: ${errors.map(e => `${e.prompt_id} rep${e.rep} ${e.failure_class}: ${String(e.error).slice(0, 160)}`).join('; ') || 'none'}`);
+const base = process.argv[4];
+if (base) {
+  const caseMeans = (rs, get) => {
+    const m = new Map();
+    for (const r of rs) { const x = get(r); if (typeof x === 'number') m.set(r.prompt_id, [...(m.get(r.prompt_id) ?? []), x]); }
+    return new Map([...m].map(([k, v]) => [k, mean(v)]));
+  };
+  const baseRows = jsonl(join(flow, base, 'results.jsonl'));
+  const fields = [...metrics.map(m => [m, r => r.grade?.[m], 100]), ...['words', 'out_tokens', 'latency_s', 'ttft_s'].map(k => [k, r => r[k], 1])];
+  lines.push('', `${variant} - ${base}, paired per case (95% CI, points for metrics):`, '');
+  for (const [name, get, scale] of fields) {
+    const a = caseMeans(baseRows, get), b = caseMeans(rows, get);
+    const d = [...b.keys()].filter(k => a.has(k)).map(k => (b.get(k) - a.get(k)) * scale);
+    if (d.length < 2) { lines.push(`- ${name}: fewer than 2 paired cases`); continue; }
+    const mu = mean(d), ci = 1.96 * Math.sqrt(d.reduce((s, x) => s + (x - mu) ** 2, 0) / (d.length - 1)) / Math.sqrt(d.length);
+    lines.push(`- ${name}: ${mu >= 0 ? '+' : ''}${mu.toFixed(1)} ± ${ci.toFixed(1)}${Math.abs(mu) > ci ? ' (significant)' : ''}, ${d.length} cases`);
+  }
+}
 const summary = lines.join('\n');
 
 const fence = t => '`'.repeat(Math.max(3, ...[...String(t).matchAll(/`+/g)].map(m => m[0].length + 1)));
