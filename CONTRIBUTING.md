@@ -37,7 +37,7 @@ pnpm test                        # helper tests
 pnpm exec oxlint --type-aware    # lint without rewriting files
 ```
 
-A pull request gets only CodeQL's security analysis; tests, type checks and lint do not run on it. Run the ones for the parts you changed before you open one, and say in the pull request which ones you ran. Run `make test-netns` for any change in `src/tables`, `src/tproxy` or `src/tun`. A change to the parsers of network data in `src/sni`, `src/quic` or `src/dns` also gets a run of their fuzz targets (`Fuzz*` in each package's `fuzz_test.go`), for example `go -C src test ./dns/ -run '^$' -fuzz FuzzMessage -fuzztime 60s`.
+A pull request gets only CodeQL's security analysis; tests, type checks and lint do not run on it. Run the ones for the parts you changed before you open one, and say in the pull request which ones you ran. Run `make test-netns` for any change in `src/tables`, `src/tproxy` or `src/tun`. A change to the parsers of network data in `src/sni`, `src/quic` or `src/dns` also gets a run of their fuzz targets (`Fuzz*` in each package's `fuzz_test.go`), for example `go -C src test ./dns/ -run '^$' -fuzz FuzzMessage -fuzztime 60s`. Repeat the run with `GOARCH=386` in front: half of the release targets are 32-bit, and a length that overflows `int` there passes on amd64.
 
 ## Rules
 
