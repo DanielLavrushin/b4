@@ -339,7 +339,7 @@ A few English pages (DPI Detector, Connections, Logs and the Advanced section) a
 
 ## Contributing
 
-Contributions are accepted through GitHub pull requests.
+Contributions are accepted through GitHub pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md) for the build and test commands and the rules reviews check, and [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
 ## Community projects
 
