@@ -226,9 +226,11 @@ function usage() {
 
 function checkHarness(statePath, st, approve) {
   const self = fileURLToPath(import.meta.url);
+  const shaPath = join(dirname(statePath), 'harness.sha');
+  const approved = readIfPresent(shaPath)?.trim() || null;
   const listed = Array.isArray(st.harness_paths) ? st.harness_paths.map(String) : [];
-  const lockfiles = [...new Set([dirname(self), process.cwd()].flatMap(d =>
-    ['package-lock.json', 'bun.lock', 'bun.lockb', 'yarn.lock', 'pnpm-lock.yaml'].map(f => join(d, f))))]
+  const lockfiles = ['package-lock.json', 'bun.lock', 'bun.lockb', 'yarn.lock', 'pnpm-lock.yaml']
+    .map(f => join(dirname(self), f))
     .filter(f => existsSync(f));
   const paths = [...new Set([self, ...lockfiles, ...listed.map(p => resolve(p))])].sort();
   const h = createHash('sha256');
@@ -245,20 +247,19 @@ function checkHarness(statePath, st, approve) {
     hashed.push(relative(process.cwd(), p));
   }
   const sha = h.digest('hex');
-  if (st.harness_sha === sha) return;
-  if (!lockfiles.length) eprint('note: no lockfile beside the runner or in the current directory - dependency changes are outside the harness sha');
+  if (approved === sha) return;
+  if (!lockfiles.length) eprint('note: no lockfile beside the runner - dependency changes are outside the harness sha');
   if (approve) {
-    st.harness_sha = sha;
-    writeFileNoFollow(statePath, JSON.stringify(st, null, 2) + '\n');
-    eprint(`harness approved: sha256 ${sha.slice(0, 12)} over ${hashed.length} file(s) recorded in ${statePath}`);
+    writeFileNoFollow(shaPath, sha + '\n');
+    eprint(`harness approved: sha256 ${sha.slice(0, 12)} over ${hashed.length} file(s) recorded in ${shaPath}`);
     return;
   }
-  if (st.harness_sha == null) {
-    eprint(`no approved harness sha in ${statePath} (computed ${sha.slice(0, 12)} over: ${hashed.join(', ')}).`);
+  if (approved == null) {
+    eprint(`no approved harness sha in ${shaPath} (computed ${sha.slice(0, 12)} over: ${hashed.join(', ')}).`);
     eprint('Review the harness, then run once with --approve-harness to record it.');
   } else {
     eprint(`harness changed since last approved run (files: ${hashed.join(', ')}); `
-      + `approved ${String(st.harness_sha).slice(0, 12)}, now ${sha.slice(0, 12)}.`);
+      + `approved ${approved.slice(0, 12)}, now ${sha.slice(0, 12)}.`);
     eprint('Re-run with --approve-harness after reviewing the diff.');
   }
   process.exit(2);

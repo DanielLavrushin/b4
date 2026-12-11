@@ -86,6 +86,5 @@
     ".claude/hillclimb/explain/grade.mjs",
     ".claude/hillclimb/explain/cases.json",
     "src/ai/topics.json"
-  ],
-  "harness_sha": "cfb769d62d9ac470a99bb937861e28981f4644cd4db6c12e92f9d84cbd9fdfd0"
+  ]
 }
