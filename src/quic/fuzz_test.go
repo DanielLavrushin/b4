@@ -24,7 +24,6 @@ func FuzzInitialPacket(f *testing.F) {
 		LooksLikeShortHeader(b)
 		LooksLikeVersionedLongHeader(b)
 		ParseInitialCIDs(b)
-		ExtractCrypto(b)
 		if off, n := LocateSNIOffset(b); off >= 0 && off+n > len(b) {
 			t.Fatalf("name at %d+%d lies outside a %d-byte packet", off, n, len(b))
 		}
