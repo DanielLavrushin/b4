@@ -1,0 +1,111 @@
+# B4 - Bye Bye Big Bro
+
+> Сервис b4 для роутеров на Linux меняет вид пакетов выбранных сайтов для DPI провайдера, а при необходимости отправляет их через VPN или прокси.
+
+## Начало работы
+
+- [Что такое b4](https://docs.b4core.app/ru/docs/intro): Что b4 делает и чего не делает, как он обрабатывает трафик и что нужно для его работы.
+- [Основные понятия](https://docs.b4core.app/ru/docs/concepts): Термины веб-интерфейса и документации со ссылками на их страницы.
+- [Установка](https://docs.b4core.app/ru/docs/install/): Выбор страницы установки для роутера, компьютера с Linux или Docker.
+- [OpenWrt](https://docs.b4core.app/ru/docs/install/openwrt): Установка b4 на роутер с OpenWrt.
+- [ASUS Merlin](https://docs.b4core.app/ru/docs/install/merlin): Установка b4 на роутер ASUS с Asuswrt-Merlin.
+- [Keenetic](https://docs.b4core.app/ru/docs/install/keenetic): Установка b4 на роутер Keenetic с Entware.
+- [MikroTik](https://docs.b4core.app/ru/docs/install/mikrotik): Запуск b4 в контейнере на MikroTik RouterOS 7.
+- [Linux](https://docs.b4core.app/ru/docs/install/linux): Установка b4 на любой дистрибутив Linux.
+- [Docker](https://docs.b4core.app/ru/docs/install/docker): Запуск b4 в контейнере Docker.
+- [Обновление, бэкап и удаление](https://docs.b4core.app/ru/docs/install/update): Обновление b4 из веб-интерфейса или установщиком, бэкап настроек и удаление.
+- [Первые шаги](https://docs.b4core.app/ru/docs/quickstart): От открытия веб-интерфейса до первого сета, который открывает заблокированный сайт.
+
+## Руководства
+
+- [Обход блокировки сайта](https://docs.b4core.app/ru/docs/guides/unblock): Подобрать стратегию обхода для заблокированного сайта через Дискавери, применить её как сет и проверить результат.
+- [Добавление сайтов в сет](https://docs.b4core.app/ru/docs/guides/add-sites): Как добавить в сет домены, категории GeoSite, адреса, категории GeoIP и сети - в редакторе сета, на странице «Трафик» и на главной странице.
+- [Расширение браузера b4 Companion](https://docs.b4core.app/ru/docs/guides/companion): Подключение расширения b4 Companion к b4, добавление сайтов с ошибками на странице в сет, применение сета сообщества и запуск Дискавери для них из браузера.
+- [Поддержание работы сетов](https://docs.b4core.app/ru/docs/guides/keep-working): Мониторинг ищет новую стратегию, когда сет перестаёт работать, а эскалация переключает сайты на запасной сет.
+- [Маршрутизация сайтов через VPN или другой интерфейс](https://docs.b4core.app/ru/docs/guides/vpn): Трафик выбранных сайтов идёт через VPN-туннель или второй аплинк роутера, всё остальное - обычным маршрутом.
+- [Отправка сайтов через прокси SOCKS5](https://docs.b4core.app/ru/docs/guides/proxy): Соединения выбранных сайтов уходят на вышестоящий прокси SOCKS5, например Xray или sing-box, без настроек прокси на устройствах.
+- [DNS для сетов](https://docs.b4core.app/ru/docs/dns): Как сет отвечает на DNS-запросы к своим доменам - другой резолвер, DNS поверх HTTPS, закреплённые адреса, откат на IPv4 и ключи ECH.
+- [Блокировка рекламы и сайтов](https://docs.b4core.app/ru/docs/sets/blocking): Блокировка рекламы, трекеров или любого сайта для всех устройств в сети с помощью сета блокировки.
+- [b4 только для выбранных устройств](https://docs.b4core.app/ru/docs/guides/devices): Обход DPI только для части устройств, исключение устройств из обхода и сет только для некоторых устройств.
+- [Голосовые звонки Discord](https://docs.b4core.app/ru/docs/guides/discord-voice): Сет, который отправляет фейки перед пакетами, открывающими голосовой звонок Discord, для сетей, где звонки не соединяются, а остальной Discord открывается.
+- [Telegram](https://docs.b4core.app/ru/docs/mtproto): Три способа, которыми b4 переносит трафик Telegram, и как выбрать нужный.
+- [Telegram через WebSocket](https://docs.b4core.app/ru/docs/telegram/websocket-bridge): Telegram со всех устройств за b4 через один переключатель, без настройки на устройствах.
+- [MTProto-прокси](https://docs.b4core.app/ru/docs/telegram/mtproto-proxy): Прокси Telegram на b4, к которому Telegram подключается по секрету из локальной сети или снаружи.
+- [WEB-прокси Telegram Desktop](https://docs.b4core.app/ru/docs/telegram/web-proxy): MTProto-прокси в виде обычного HTTPS-сайта.
+- [Транспорт к Telegram](https://docs.b4core.app/ru/docs/telegram/upstream): Как b4 доходит до дата-центров Telegram - для MTProto-прокси и для Telegram через WebSocket.
+- [Релей на Cloudflare Worker](https://docs.b4core.app/ru/docs/telegram/cloudflare-worker): Cloudflare Worker как релей к дата-центрам Telegram, когда не загружаются медиа.
+- [DC Relay](https://docs.b4core.app/ru/docs/telegram/dc-relay): Прямые соединения MTProto-прокси с Telegram через VPS с socat.
+- [Поиск сета сообщества](https://docs.b4core.app/ru/docs/community/browsing): Поиск сета для сайта в каталоге Сообщества и выбор сета или группы сетов по оценке.
+- [Применение сета сообщества](https://docs.b4core.app/ru/docs/community/applying): Как сделать из опубликованного сета или группы локальные сеты, обновлять их и проверять, что они работают.
+- [Отчёты и жалобы](https://docs.b4core.app/ru/docs/community/feedback): Как сообщить хабу, работает ли применённый сет или группа, и как сообщить модераторам о проблеме с опубликованным сетом.
+- [Публикация сета или группы](https://docs.b4core.app/ru/docs/community/publishing): Как поделиться сетом или группой сетов с другими пользователями b4 через хаб сообщества.
+- [Передача сета](https://docs.b4core.app/ru/docs/sets/sharing): Как передать сет другому пользователю b4 в виде общего сета и что проверяет импорт на другом роутере.
+- [Импорт сетов](https://docs.b4core.app/ru/docs/sets/import): Добавление сетов на странице Сеты из сета, группы или общего сета, экспортированных из b4, или из командной строки и файла конфигурации zapret или byedpi.
+- [Защита веб-интерфейса](https://docs.b4core.app/ru/docs/settings/security): Вход по паролю, HTTPS и что открывают и чего не могут открыть переключатели «Доступ из интернета».
+- [b4 вместе с Xray или XrayUI](https://docs.b4core.app/ru/docs/guides/xray): Как сет маршрутизации b4 и TUN-вход Xray делят роутер и какие две схемы работают.
+- [Передача сетов другому роутеру](https://docs.b4core.app/ru/docs/guides/dscp): Значение DSCP помечает трафик сета, и роутер перед b4 отправляет его через VPN или второй аплинк.
+- [Подключение ИИ-ассистента](https://docs.b4core.app/ru/docs/settings/mcp): Как дать ИИ-приложению читать состояние b4 по MCP и, если разрешено, менять настройки.
+- [Навыки для ИИ-ассистентов](https://docs.b4core.app/ru/docs/guides/ai-skills): Установка навыков b4, по которым ИИ-ассистент проверяет и настраивает b4 через его MCP-сервер.
+- [Загрузка b4 при блокировке GitHub](https://docs.b4core.app/ru/docs/advanced/update-mirrors): Зеркала, личный Cloudflare Worker и установка из файла для сетей, где b4 не может скачивать с GitHub.
+
+## Веб-интерфейс
+
+- [Дашборд](https://docs.b4core.app/ru/docs/dashboard): Работает ли b4, какие сеты совпадают с трафиком и что требует внимания.
+- [Сеты](https://docs.b4core.app/ru/docs/sets/): Список сетов и групп сетов, карточка сета, табличный вид, экспорт и вкладки редактора сета.
+- [Цели](https://docs.b4core.app/ru/docs/sets/targets): Вкладка «Цели» редактора сета - к каким доменам, адресам, сетям и устройствам применяется сет.
+- [TCP](https://docs.b4core.app/ru/docs/sets/tcp/): Вкладка TCP редактора сета и её три подвкладки.
+- [Основные](https://docs.b4core.app/ru/docs/sets/tcp/general): Подвкладка «Основные» вкладки TCP сета - задержка сегмента, фильтр портов, окно реальных TCP-пакетов и повторное использование соединения, дублирование пакетов, обнаружение блокировки по IP и сбор адресов, защита от RST-инъекций и MSS clamping.
+- [Разделение](https://docs.b4core.app/ru/docs/sets/tcp/splitting): Подвкладка «Разделение» вкладки TCP сета - как b4 разделяет первый пакет данных соединения.
+- [Фейкинг](https://docs.b4core.app/ru/docs/sets/tcp/faking): Подвкладка «Фейкинг» вкладки TCP сета - фейковые пакеты, десинхронизация, манипуляции окном и входящими ответами, мутация ClientHello.
+- [Защита от RST-инъекций](https://docs.b4core.app/ru/docs/sets/tcp/rst-protection): Отбрасывание сбросов соединения, которые DPI вставляет от имени сервера.
+- [UDP](https://docs.b4core.app/ru/docs/sets/udp): Вкладка UDP редактора сета - с каким трафиком UDP и QUIC совпадает сет и что b4 с ним делает.
+- [DNS & Маршрутизация](https://docs.b4core.app/ru/docs/sets/routing): Вкладка редактора сета, которая выбирает резолвер для доменов сета и отправляет трафик сета через интерфейс, прокси или значение DSCP.
+- [Эскалация](https://docs.b4core.app/ru/docs/sets/escalation): Вкладка «Эскалация» редактора сета - запасной сет для сайтов, с которыми этот сет раз за разом не справляется.
+- [Дискавери](https://docs.b4core.app/ru/docs/sets/discovery): Страницы, которые Дискавери проверяет для сета, последний поиск для него и переключатель мониторинга.
+- [Дискавери](https://docs.b4core.app/ru/docs/discovery): Подбирает стратегию обхода для сайтов или для сета и превращает результат в сет.
+- [Сообщество](https://docs.b4core.app/ru/docs/community/): Каталог сетов, опубликованных другими пользователями b4, и подключение к хабу сообщества.
+- [Мониторинг](https://docs.b4core.app/ru/docs/watchdog): Сеты и домены, которые проверяет мониторинг, их статус и записанные им стратегии.
+- [DPI Детектор](https://docs.b4core.app/ru/docs/detector): Что провайдер делает с трафиком, уходящим с роутера, и исправляют ли это сеты b4.
+- [Трафик](https://docs.b4core.app/ru/docs/connections): Соединения, которые разбирает b4, в реальном времени, с сетом каждого, и кнопки для добавления доменов, адресов и сетей в сеты.
+- [Логи](https://docs.b4core.app/ru/docs/logs): Лог b4 в реальном времени, фильтры и запись трассировки для отчёта об ошибке.
+- [Настройки](https://docs.b4core.app/ru/docs/settings/): Вкладки страницы настроек, сохранение и применение изменений.
+- [Основные](https://docs.b4core.app/ru/docs/settings/core): Движок пакетов, устройства, файрвол, DNS, SOCKS5 и значения, с которых начинают новые сеты.
+- [Система](https://docs.b4core.app/ru/docs/settings/system): Перезапуск, диагностика, логирование, веб-сервер и бэкапы.
+- [Geodat настройки](https://docs.b4core.app/ru/docs/settings/geodata): Источники, скачивание и обновление баз GeoSite и GeoIP, которые сеты используют как цели.
+- [Дискавери](https://docs.b4core.app/ru/docs/settings/discovery): Время ожидания и доверенный DNS-сервер для запусков Дискавери, переключатель и интервалы мониторинга.
+- [Telegram](https://docs.b4core.app/ru/docs/settings/mtproto): Все поля вкладки Telegram в настройках - Telegram через WebSocket, MTProto-прокси, WEB-прокси и транспорт к Telegram.
+- [Интеграции](https://docs.b4core.app/ru/docs/settings/integrations): Токен IPinfo, AI-помощник, MCP-сервер и подключение к хабу сообщества.
+- [Payloads](https://docs.b4core.app/ru/docs/settings/payloads): Данные, которые несут фейковые пакеты, - генерация, загрузка и проверка payload, встроенные payload и их использование в сетах и Дискавери.
+
+## Решение проблем
+
+- [Решение проблем](https://docs.b4core.app/ru/docs/troubleshooting/): Где решается каждая проблема и что проверить, если сайт не открывается.
+- [b4 не видит трафик](https://docs.b4core.app/ru/docs/troubleshooting/traffic): Почему трафик устройств не доходит до b4 и как это исправить.
+- [Проблемы с Telegram](https://docs.b4core.app/ru/docs/telegram/troubleshooting): Симптомы MTProto-прокси, Telegram через WebSocket и WEB-прокси, их причины и способы устранения.
+- [Особенности платформ](https://docs.b4core.app/ru/docs/troubleshooting/platforms): Проблемы, характерные для OpenWrt, Keenetic и MikroTik, по их признакам.
+- [Сообщение о проблеме](https://docs.b4core.app/ru/docs/troubleshooting/reporting): Что собрать для отчёта об ошибке, что в нём может быть личным и куда его отправить.
+
+## Как это устроено
+
+- [Как сеты сопоставляются с трафиком](https://docs.b4core.app/ru/docs/internals/matching): В каком порядке b4 сопоставляет соединение с сетом, как выбирает между сетами и откуда берутся префиксы ASN.
+- [Изменение окна реальных TCP-пакетов](https://docs.b4core.app/ru/docs/internals/wssize): Какие пакеты изменяет настройка сета «Окно реальных TCP-пакетов (wssize)», где изменение прекращается, как долго b4 отслеживает соединение и где настройка не действует.
+- [Перехват пакетов](https://docs.b4core.app/ru/docs/internals/capture): Как пакеты попадают в b4 через NFQUEUE и TUN, какие правила файрвола ставит b4, что нужно от ядра и как запускается движок.
+- [Как b4 обрабатывает DNS](https://docs.b4core.app/ru/docs/internals/dns): Что и как перехватывает b4, каких клиентов он обслуживает, шаги обработки совпавшего запроса, копии запросов на KeeneticOS и старых ядрах и строки лога о них.
+- [Как работают сеты маршрутизации](https://docs.b4core.app/ru/docs/internals/routing): Правила файрвола, метки и таблицы маршрутизации за вкладкой «DNS & Маршрутизация» сета - для интеграторов и для отладки.
+- [Правила DSCP](https://docs.b4core.app/ru/docs/internals/dscp): Как b4 записывает собственное значение DSCP сета, какие пакеты его получают, почему сет получает отказ, какие правила файрвола за этим стоят и как Дискавери проверяет стратегии с этим значением.
+- [Как Дискавери ищет стратегию](https://docs.b4core.app/ru/docs/internals/discovery): Этапы запуска Дискавери, проверка DNS, альтернативные адреса, ECH и хосты страниц, как мониторинг проверяет и восстанавливает сет и как запрашивает сайты DPI Детектор.
+- [Какой интерфейс за что отвечает](https://docs.b4core.app/ru/docs/guides/interfaces): Три настройки b4 с именами интерфейсов, что фильтрует каждая и как найти ту, что настроена неверно.
+- [Метки пакетов](https://docs.b4core.app/ru/docs/guides/marks): Биты меток пакетов и соединений, которые использует b4, что он не трогает и какие сервисы работают с теми же битами.
+- [Как работает ТСПУ](https://docs.b4core.app/ru/docs/advanced/tspu): ТСПУ, российская система DPI, и где лежит её подробное техническое описание.
+
+## Справочник
+
+- [Конфигурационный файл](https://docs.b4core.app/ru/docs/advanced/config): Где b4 хранит конфигурацию, как устроен файл и в каком пути хранится каждая настройка веб-интерфейса.
+- [Параметры командной строки](https://docs.b4core.app/ru/docs/advanced/cli): Флаги, которые b4 принимает при запуске, и настройка конфигурации, которую переопределяет каждый из них.
+- [API и инструменты MCP](https://docs.b4core.app/ru/docs/advanced/api): REST API, через который работает веб-интерфейс, точки доступа, на которые ссылается документация, и инструменты и ресурсы MCP-сервера.
+- [Политика конфиденциальности b4 Companion](https://docs.b4core.app/ru/docs/advanced/companion-privacy): Что расширение браузера b4 Companion записывает, где хранит и куда отправляет.
+
+## Свой хаб
+
+- [Свой хаб или зеркало](https://docs.b4core.app/ru/docs/community/hosting): Как запустить b4hub как хаб со своим каталогом или как зеркало другого хаба.
+- [Консоль модерации](https://docs.b4core.app/ru/docs/community/moderation): Одобрение сетов, работа с жалобами, ключами и зеркалами и публикация каталога хаба.

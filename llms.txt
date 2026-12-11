@@ -1,0 +1,111 @@
+# B4 - Bye Bye Big Bro
+
+> Censorship bypass and traffic routing for Linux and routers
+
+## Get started
+
+- [What is b4](https://docs.b4core.app/docs/intro): What b4 does and does not do, how it handles traffic, and what it needs to run.
+- [Key concepts](https://docs.b4core.app/docs/concepts): The terms the web interface and the documentation use, each with a link to its page.
+- [Installation](https://docs.b4core.app/docs/install/): Choosing the installation page for a router, a Linux computer or Docker.
+- [OpenWrt](https://docs.b4core.app/docs/install/openwrt): Installing b4 on a router with OpenWrt.
+- [ASUS Merlin](https://docs.b4core.app/docs/install/merlin): Installing b4 on an ASUS router with Asuswrt-Merlin.
+- [Keenetic](https://docs.b4core.app/docs/install/keenetic): Installing b4 on a Keenetic router with Entware.
+- [MikroTik](https://docs.b4core.app/docs/install/mikrotik): Running b4 as a container on MikroTik RouterOS 7.
+- [Linux](https://docs.b4core.app/docs/install/linux): Installing b4 on any Linux distribution.
+- [Docker](https://docs.b4core.app/docs/install/docker): Running b4 in a Docker container.
+- [Updating, backing up and removing](https://docs.b4core.app/docs/install/update): Updating b4 from the web interface or with the installer, backing up its settings, and removing it.
+- [First steps](https://docs.b4core.app/docs/quickstart): From opening the web interface to a first set that opens a blocked site.
+
+## Guides
+
+- [Unblocking a site](https://docs.b4core.app/docs/guides/unblock): Find a bypass strategy for a blocked site with Discovery, apply it as a set, and check that it works.
+- [Adding sites to a set](https://docs.b4core.app/docs/guides/add-sites): Adding domains, GeoSite categories, addresses, GeoIP categories and networks to a set, from the set editor, the Traffic page or the dashboard.
+- [b4 Companion browser extension](https://docs.b4core.app/docs/guides/companion): Connect the b4 Companion extension to b4, then add the sites that fail on a page to a set, apply a community set or run Discovery for them from the browser.
+- [Keeping sets working](https://docs.b4core.app/docs/guides/keep-working): Let the watchdog search for a new strategy when a set stops working, and fall back to a backup set.
+- [Routing sites through a VPN or another interface](https://docs.b4core.app/docs/guides/vpn): Send the traffic of selected sites through a VPN tunnel or a second uplink of the router, and everything else by the normal route.
+- [Sending sites through a SOCKS5 proxy](https://docs.b4core.app/docs/guides/proxy): Hand the connections of selected sites to an upstream SOCKS5 proxy, such as Xray or sing-box, without proxy settings on the devices.
+- [DNS for sets](https://docs.b4core.app/docs/dns): How a set answers DNS for its domains - another resolver, DNS over HTTPS, pinned addresses, the IPv4 fallback and ECH keys.
+- [Blocking ads and sites](https://docs.b4core.app/docs/sets/blocking): Blocking ads, trackers or any site for every device on the network with a block set.
+- [Applying b4 to selected devices](https://docs.b4core.app/docs/guides/devices): Give DPI bypass only to some devices, exclude devices from it, or limit one set to some devices.
+- [Discord voice calls](https://docs.b4core.app/docs/guides/discord-voice): A set that sends fakes before the packets that open a Discord voice call, for networks where calls fail while the rest of Discord works.
+- [Telegram](https://docs.b4core.app/docs/mtproto): The three ways b4 carries Telegram traffic, and how to choose between them.
+- [Telegram over WebSocket](https://docs.b4core.app/docs/telegram/websocket-bridge): Relaying Telegram from every device behind b4 with one switch and nothing to set up on the devices.
+- [MTProto proxy](https://docs.b4core.app/docs/telegram/mtproto-proxy): Running a Telegram proxy on b4 that Telegram connects to with a secret, inside the network or from outside.
+- [Telegram Desktop WEB proxy](https://docs.b4core.app/docs/telegram/web-proxy): Serving the MTProto proxy as an ordinary HTTPS site.
+- [Telegram upstream](https://docs.b4core.app/docs/telegram/upstream): Choosing how b4 reaches Telegram's data centres, for the MTProto proxy and Telegram over WebSocket alike.
+- [Cloudflare Worker relay](https://docs.b4core.app/docs/telegram/cloudflare-worker): Setting up a Cloudflare Worker as a relay to Telegram's data centres, for media that does not load.
+- [DC Relay](https://docs.b4core.app/docs/telegram/dc-relay): Sending the MTProto proxy's direct connections to Telegram through a VPS with socat.
+- [Finding a community set](https://docs.b4core.app/docs/community/browsing): Searching the Community catalogue for a site and judging a set or a group of sets by its score.
+- [Applying a community set](https://docs.b4core.app/docs/community/applying): Turning a published set or group into local sets, keeping them up to date and checking that they work.
+- [Reports and complaints](https://docs.b4core.app/docs/community/feedback): Telling the hub whether an applied set or group works, and telling the moderators what is wrong with a published set.
+- [Publishing a set or a group](https://docs.b4core.app/docs/community/publishing): Offering a set or a group of sets to other b4 users through the Community Hub.
+- [Sharing a set](https://docs.b4core.app/docs/sets/sharing): Handing a set to another b4 user as a shared set, and what the import on the other router checks.
+- [Importing sets](https://docs.b4core.app/docs/sets/import): Adding sets on the Sets page from a set, a group or a shared set exported by b4, or from a zapret or byedpi command line or configuration file.
+- [Securing the web interface](https://docs.b4core.app/docs/settings/security): A login, HTTPS, and what the Expose to internet switches open and cannot open.
+- [Using b4 with Xray or XrayUI](https://docs.b4core.app/docs/guides/xray): How a b4 routing set and Xray's TUN inbound share the router, and the two arrangements that work.
+- [Passing sets to another router](https://docs.b4core.app/docs/guides/dscp): Mark a set's traffic with a DSCP value, so the router in front of b4 can send it through a VPN or a second uplink.
+- [Connecting an AI assistant](https://docs.b4core.app/docs/settings/mcp): Letting an AI application read b4's state over MCP and, when allowed, change settings.
+- [Skills for AI assistants](https://docs.b4core.app/docs/guides/ai-skills): Install the b4 skills, which guide an AI assistant through checking and adjusting b4 over its MCP server.
+- [Downloading b4 when GitHub is blocked](https://docs.b4core.app/docs/advanced/update-mirrors): Mirrors, a personal Cloudflare Worker and installing from a file, for networks where b4 cannot download from GitHub.
+
+## Web interface
+
+- [Dashboard](https://docs.b4core.app/docs/dashboard): Whether b4 is running, which sets match traffic, and what needs attention.
+- [Sets](https://docs.b4core.app/docs/sets/): The list of sets and set groups, the set card, the table view, export and the tabs of the set editor.
+- [Targets](https://docs.b4core.app/docs/sets/targets): The Targets tab of the set editor, which decides the domains, addresses, networks and devices a set applies to.
+- [TCP](https://docs.b4core.app/docs/sets/tcp/): The TCP tab of the set editor and its three sub-tabs.
+- [General](https://docs.b4core.app/docs/sets/tcp/general): The General sub-tab of a set's TCP tab, with the segment delay, port filter, real TCP window and its connection reuse, packet duplication, IP block detection and collection, RST injection protection and MSS clamping.
+- [Splitting](https://docs.b4core.app/docs/sets/tcp/splitting): The Splitting sub-tab of a set's TCP tab, which decides how b4 splits the first data packet of a connection.
+- [Faking](https://docs.b4core.app/docs/sets/tcp/faking): The Faking sub-tab of a set's TCP tab, with fake packets, desync, window and incoming manipulation, and ClientHello mutation.
+- [RST Injection Protection](https://docs.b4core.app/docs/sets/tcp/rst-protection): Dropping the connection resets that DPI injects in the server's name.
+- [UDP](https://docs.b4core.app/docs/sets/udp): The UDP tab of the set editor, which decides the UDP and QUIC traffic a set matches and what b4 does with it.
+- [DNS & Routing](https://docs.b4core.app/docs/sets/routing): The set editor tab that picks a resolver for the set's domains and sends the set's traffic through an interface, a proxy or a DSCP value.
+- [Escalation](https://docs.b4core.app/docs/sets/escalation): The Escalation tab of the set editor, which names a backup set for the sites this set keeps failing on.
+- [Discovery](https://docs.b4core.app/docs/sets/discovery): The pages Discovery tests for a set, the last search for it, and the watchdog switch.
+- [Discovery](https://docs.b4core.app/docs/discovery): Finds a bypass strategy for sites or for a set, and turns the result into a set.
+- [Community](https://docs.b4core.app/docs/community/): The catalogue of sets other b4 users published, and the connection to the Community Hub.
+- [Watchdog](https://docs.b4core.app/docs/watchdog): The sets and domains the watchdog checks, their status, and the strategies it wrote.
+- [DPI Detector](https://docs.b4core.app/docs/detector): What the ISP does to traffic leaving the router, and whether b4's sets fix it.
+- [Traffic](https://docs.b4core.app/docs/connections): The connections b4 inspects, live, with the set each one matched, and the buttons that add domains, addresses and networks to sets.
+- [Logs](https://docs.b4core.app/docs/logs): The b4 log in real time, with filters, and trace recording for bug reports.
+- [Settings](https://docs.b4core.app/docs/settings/): The tabs of the Settings page, and how changes are saved and applied.
+- [Core](https://docs.b4core.app/docs/settings/core): Packet engine, devices, firewall, DNS and SOCKS5 settings, and the values new sets start with.
+- [System](https://docs.b4core.app/docs/settings/system): Restart, diagnostics, logging, the web server and backups.
+- [Geodat Settings](https://docs.b4core.app/docs/settings/geodata): Sources, downloads and updates of the GeoSite and GeoIP databases that sets use as targets.
+- [Discovery](https://docs.b4core.app/docs/settings/discovery): The timings and the trusted DNS server of Discovery runs, and the watchdog's switch and timings.
+- [Telegram](https://docs.b4core.app/docs/settings/mtproto): Every field of the Telegram tab in Settings, for Telegram over WebSocket, the MTProto proxy, the WEB proxy and the Telegram upstream.
+- [Integrations](https://docs.b4core.app/docs/settings/integrations): The IPinfo token, the AI assistant, the MCP server and the Community Hub connection.
+- [Payloads](https://docs.b4core.app/docs/settings/payloads): The data fake packets carry - generating, uploading and checking payloads, the built-in ones, and their use in sets and Discovery.
+
+## Troubleshooting
+
+- [Troubleshooting](https://docs.b4core.app/docs/troubleshooting/): Where each problem is solved, and the checks for a site that does not open.
+- [b4 does not see traffic](https://docs.b4core.app/docs/troubleshooting/traffic): Why the traffic of the devices does not reach b4, and how to fix it.
+- [Telegram problems](https://docs.b4core.app/docs/telegram/troubleshooting): Symptoms of the MTProto proxy, Telegram over WebSocket and the WEB proxy, with their causes and fixes.
+- [Router platforms](https://docs.b4core.app/docs/troubleshooting/platforms): Problems specific to OpenWrt, Keenetic and MikroTik, listed by what shows up.
+- [Reporting a problem](https://docs.b4core.app/docs/troubleshooting/reporting): What to collect for a bug report, what in it can be private, and where to send it.
+
+## Under the hood
+
+- [How sets match traffic](https://docs.b4core.app/docs/internals/matching): The order in which b4 matches a connection to a set, how it chooses between sets, and how ASN targets are resolved.
+- [Real TCP window rewriting](https://docs.b4core.app/docs/internals/wssize): Which packets the Real TCP window (wssize) option of a set rewrites, where the rewrite stops, how long b4 follows a connection, and where the option does not apply.
+- [Packet capture](https://docs.b4core.app/docs/internals/capture): How packets reach b4 with NFQUEUE and TUN, the firewall rules b4 installs, kernel requirements, and how the engine starts.
+- [How b4 handles DNS](https://docs.b4core.app/docs/internals/dns): What b4 intercepts and how, which clients it serves, the steps of a matched query, copied requests on KeeneticOS and older kernels, and the log lines about them.
+- [How routing sets work](https://docs.b4core.app/docs/internals/routing): The firewall rules, marks and routing tables behind the DNS & Routing tab of a set, for integrators and for debugging.
+- [DSCP rules](https://docs.b4core.app/docs/internals/dscp): How b4 writes a set's own DSCP value, which packets carry it, why a set is refused, the firewall rules behind it, and how Discovery tests with it.
+- [How Discovery searches](https://docs.b4core.app/docs/internals/discovery): The phases of a Discovery run, the DNS check, alternative addresses, ECH and page hosts, how the watchdog checks and heals a set, and how the DPI Detector fetches.
+- [Which interface is which](https://docs.b4core.app/docs/guides/interfaces): The three interface settings of b4, what each one filters, and how to tell which one is wrong.
+- [Packet marks](https://docs.b4core.app/docs/guides/marks): The packet and connection mark bits b4 uses, what it leaves alone, and the services that use the same bits.
+- [How TSPU works](https://docs.b4core.app/docs/advanced/tspu): TSPU, the Russian DPI system, and where its detailed technical description lives.
+
+## Reference
+
+- [Configuration file](https://docs.b4core.app/docs/advanced/config): Where b4 keeps its configuration, how the file is laid out, and which path stores each setting of the web interface.
+- [Command-line flags](https://docs.b4core.app/docs/advanced/cli): The flags b4 accepts at startup and the configuration setting each one overrides.
+- [API and MCP tools](https://docs.b4core.app/docs/advanced/api): The REST API behind the web interface, the endpoints the documentation refers to, and the tools and resources of the MCP server.
+- [b4 Companion privacy policy](https://docs.b4core.app/docs/advanced/companion-privacy): What the b4 Companion browser extension records, where it keeps it and where it sends it.
+
+## Running a hub
+
+- [Hosting a hub or a mirror](https://docs.b4core.app/docs/community/hosting): Running b4hub as a hub with its own catalogue, or as a mirror of another hub.
+- [Moderation console](https://docs.b4core.app/docs/community/moderation): Approving sets, handling reports, keys and mirrors, and publishing the catalogue of a hub.
