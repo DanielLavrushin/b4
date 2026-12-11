@@ -1,0 +1,25 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[{*.go,go.mod,go.sum,Makefile}]
+indent_style = tab
+
+[{*.sh,*.awk}]
+indent_size = 4
+
+[{toolkit/labs/**.sh,toolkit/labs/lab,toolkit/labs/**.c}]
+indent_style = tab
+
+[*.md]
+trim_trailing_whitespace = false
+
+[{**/testdata/**,*.golden,docs/static/swagger**}]
+insert_final_newline = unset
+trim_trailing_whitespace = unset
