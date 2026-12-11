@@ -124,6 +124,12 @@ jobs:
         working-directory: src
         run: go test ./...
 
+      - name: Run packet parser tests on a 32-bit build
+        working-directory: src
+        env:
+          GOARCH: "386"
+        run: go test ./quic/ ./sni/ ./dns/
+
   hub-test:
     name: Run Hub Tests
     needs: preflight
@@ -199,9 +205,29 @@ jobs:
           path: out/assets/*
           retention-days: 1
 
+  attest:
+    name: Attest Provenance
+    needs: build-linux
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ env.BINARY_NAME }}-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: release-assets/*.tar.gz
+
   release:
     name: Create Release
-    needs: [preflight, build-linux]
+    needs: [preflight, build-linux, attest]
     runs-on: ubuntu-latest
     permissions:
       contents: write

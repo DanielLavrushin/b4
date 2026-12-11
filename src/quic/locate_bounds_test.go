@@ -69,3 +69,29 @@ func TestInitialPacketNumberParsersSurviveEveryTruncation(t *testing.T) {
 		CoalesceInitial(full[:i], 0)
 	}
 }
+
+func TestACryptoLengthPastTheIntRangeIsRejected(t *testing.T) {
+	dcid := []byte{0x83, 0x94, 0xc8, 0xf0, 0x3e, 0x51, 0x57, 0x08}
+	for _, c := range []struct {
+		name   string
+		length []byte
+	}{
+		{"2^31", []byte{0xc0, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00}},
+		{"2^32-1", []byte{0xc0, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff}},
+		{"2^62-1", []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			plain := append([]byte{0x06, 0x00}, c.length...)
+			plain = append(plain, make([]byte, 1000)...)
+			if frames := parseCryptoFrames(plain); len(frames) != 0 {
+				t.Fatalf("parsed %d frames from a frame longer than its payload", len(frames))
+			}
+			if off, length := locateSNIInCrypto(plain); off != -1 || length != 0 {
+				t.Fatalf("located a name at %d+%d in a frame longer than its payload", off, length)
+			}
+			if off, length := LocateSNIOffset(testSealInitial(t, dcid, plain)); off != -1 || length != 0 {
+				t.Fatalf("located a name at %d+%d in a sealed Initial whose frame is longer than its payload", off, length)
+			}
+		})
+	}
+}
