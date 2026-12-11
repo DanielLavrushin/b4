@@ -199,14 +199,32 @@ jobs:
           path: out/assets/*
           retention-days: 1
 
+  attest:
+    name: Attest Provenance
+    needs: build-linux
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ env.BINARY_NAME }}-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: release-assets/*.tar.gz
+
   release:
     name: Create Release
-    needs: [preflight, build-linux]
+    needs: [preflight, build-linux, attest]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write
-      attestations: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -232,11 +250,6 @@ jobs:
           # Display what we're releasing
           echo "📦 Release artifacts:"
           ls -la
-
-      - name: Attest build provenance
-        uses: actions/attest@v4
-        with:
-          subject-path: release-assets/*.tar.gz
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
