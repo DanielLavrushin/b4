@@ -288,6 +288,7 @@ if has '^(extensions/browser|shared/design)/|^pnpm-lock\.yaml$'; then
   suite "pnpm -C extensions/browser build && pnpm -C extensions/browser build:firefox"
 fi
 if has '^docs/'; then
+  suite "pnpm -C docs typecheck"
   suite "pnpm -C docs build"
 fi
 if has '^toolkit/labs/'; then
