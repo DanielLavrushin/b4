@@ -124,6 +124,12 @@ jobs:
         working-directory: src
         run: go test ./...
 
+      - name: Run packet parser tests on a 32-bit build
+        working-directory: src
+        env:
+          GOARCH: "386"
+        run: go test ./quic/ ./sni/ ./dns/
+
   hub-test:
     name: Run Hub Tests
     needs: preflight
