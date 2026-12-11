@@ -14,7 +14,7 @@ indent_style = tab
 [{*.sh,*.awk}]
 indent_size = 4
 
-[toolkit/labs/**.sh]
+[{toolkit/labs/**.sh,toolkit/labs/lab,toolkit/labs/**.c}]
 indent_style = tab
 
 [*.md]
