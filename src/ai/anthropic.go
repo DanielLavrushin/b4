@@ -122,7 +122,7 @@ func (p *anthropicProvider) Stream(ctx context.Context, req Request) (<-chan Chu
 			Model:     p.model,
 			System:    req.System,
 			Messages:  msgs,
-			MaxTokens: clampMaxTokens(req, 1024),
+			MaxTokens: clampMaxTokens(req, 4096),
 			Stream:    true,
 		}
 		if !omitTemperature {

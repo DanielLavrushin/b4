@@ -735,7 +735,7 @@
       "endpointHelp": "Override the API base URL (leave empty for the official provider)",
       "advanced": "Advanced",
       "maxTokens": "Max tokens",
-      "maxTokensHelp": "Upper bound on response length (default 1024)",
+      "maxTokensHelp": "Upper bound on response length (default 4096)",
       "temperature": "Temperature",
       "temperatureHelp": "Lower = more deterministic (0-2, default 0.2)",
       "timeout": "Timeout (s)",

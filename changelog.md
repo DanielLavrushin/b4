@@ -4,6 +4,10 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Ask AI** answers could stop mid-sentence, Russian ones more often, because the default **Max tokens** was only 1024.
+
 ### Security
 
 - On 32-bit routers (ARM v5-v7, MIPS, x86), a crafted QUIC packet from a device on the network stopped b4 when it went to a set whose UDP **Action Mode** is **Fake & Fragment**.

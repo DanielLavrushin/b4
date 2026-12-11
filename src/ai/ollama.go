@@ -116,7 +116,7 @@ func (p *ollamaProvider) Stream(ctx context.Context, req Request) (<-chan Chunk,
 		Stream:   true,
 		Options: &ollamaOptions{
 			Temperature: &temp,
-			NumPredict:  clampMaxTokens(req, 1024),
+			NumPredict:  clampMaxTokens(req, 4096),
 		},
 	}
 

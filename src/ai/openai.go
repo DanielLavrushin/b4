@@ -138,7 +138,7 @@ func (p *openAIProvider) Stream(ctx context.Context, req Request) (<-chan Chunk,
 			StreamOptions: &struct {
 				IncludeUsage bool `json:"include_usage"`
 			}{IncludeUsage: true},
-			MaxTokens: clampMaxTokens(req, 1024),
+			MaxTokens: clampMaxTokens(req, 4096),
 		}
 		if !omitTemperature {
 			t := clampTemperature(req)

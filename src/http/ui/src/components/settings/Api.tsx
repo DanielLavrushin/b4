@@ -447,7 +447,7 @@ const AICard = ({ config, onChange }: ApiSettingsProps) => {
           </Grid>
           <Grid size={{ xs: 12, md: 4 }}>
             <B4NumberField
-              value={ai?.max_tokens ?? 1024}
+              value={ai?.max_tokens ?? 4096}
               path="system.ai.max_tokens"
               onChange={(n) => onChange("system.ai.max_tokens", n)}
               min={1}
