@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { themes as prismThemes } from "prism-react-renderer";
 import type { Config, LoadContext, Plugin } from "@docusaurus/types";
@@ -18,6 +18,52 @@ function latestReleasePlugin(context: LoadContext): Plugin {
     },
     async contentLoaded({ content, actions }) {
       actions.setGlobalData(content);
+    },
+  };
+}
+
+type SidebarItem = {
+  type: string;
+  id?: string;
+  label?: string;
+  items?: SidebarItem[];
+  link?: { type: string; id?: string };
+};
+
+type DocsContent = {
+  loadedVersions: {
+    docs: { id: string; title: string; description: string; permalink: string }[];
+    sidebars: Record<string, SidebarItem[]>;
+  }[];
+};
+
+function llmsTxtPlugin(context: LoadContext): Plugin {
+  let text = "";
+  return {
+    name: "b4-llms-txt",
+    async allContentLoaded({ allContent }) {
+      const [version] = (allContent["docusaurus-plugin-content-docs"].default as DocsContent).loadedVersions;
+      const docs = new Map(version.docs.map((doc) => [doc.id, doc]));
+      const entry = (id?: string) => {
+        const doc = id ? docs.get(id) : undefined;
+        if (!doc) return [];
+        const description = doc.description ? `: ${doc.description}` : "";
+        return [`- [${doc.title}](${context.siteConfig.url}${doc.permalink})${description}`];
+      };
+      const entries = (items: SidebarItem[]): string[] =>
+        items.flatMap((item) =>
+          item.type === "category"
+            ? [...(item.link?.type === "doc" ? entry(item.link.id) : []), ...entries(item.items ?? [])]
+            : entry(item.id),
+        );
+      const sections = Object.values(version.sidebars)
+        .flat()
+        .flatMap((item) => (item.type === "category" ? [`## ${item.label}`, "", ...entries([item]), ""] : []));
+      const summary = context.codeTranslations["home.meta.description"] ?? context.siteConfig.tagline;
+      text = [`# ${context.siteConfig.title}`, "", `> ${summary}`, "", ...sections].join("\n");
+    },
+    async postBuild({ outDir }) {
+      await writeFile(join(outDir, "llms.txt"), text);
     },
   };
 }
@@ -51,6 +97,7 @@ const config: Config = {
 
   plugins: [
     latestReleasePlugin,
+    llmsTxtPlugin,
     [
       "@docusaurus/plugin-client-redirects",
       {

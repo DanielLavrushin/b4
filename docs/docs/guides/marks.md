@@ -1,6 +1,7 @@
 ---
 sidebar_position: 3
 title: Packet marks
+description: The packet and connection mark bits b4 uses, what it leaves alone, and the services that use the same bits.
 ---
 
 A mark is a 32-bit number the kernel keeps with a packet. Firewall rules set it and match
