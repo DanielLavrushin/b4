@@ -6,12 +6,12 @@ import type * as Preset from "@docusaurus/preset-classic";
 
 type LatestRelease = { version: string; date: string } | null;
 
-function latestReleasePlugin(context: LoadContext): Plugin<LatestRelease> {
+function latestReleasePlugin(context: LoadContext): Plugin {
   const changelog = join(context.siteDir, "..", "changelog.md");
   return {
     name: "b4-latest-release",
     getPathsToWatch: () => [changelog],
-    async loadContent() {
+    async loadContent(): Promise<LatestRelease> {
       const text = await readFile(changelog, "utf8");
       const match = text.match(/^## \[(\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})/m);
       return match ? { version: match[1], date: match[2] } : null;
