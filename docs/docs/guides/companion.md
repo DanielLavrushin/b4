@@ -3,7 +3,7 @@ title: b4 Companion browser extension
 description: Connect the b4 Companion extension to b4, then add the sites that fail on a page to a set or apply a community set from the browser, check the result and undo it.
 ---
 
-b4 Companion is a browser extension for b4. It lists the sites whose requests failed on the open page, adds them to a b4 set, applies a community set and [runs Discovery](./companion-discovery.md) for them. The sets it creates live in b4, so they apply to every device behind the router.
+b4 Companion is a browser extension for b4. It lists the sites whose requests failed on the open page, adds them to a b4 set, [applies a community set](./companion-community.md) and [runs Discovery](./companion-discovery.md) for them. The sets it creates live in b4, so they apply to every device behind the router.
 
 ## Requirements
 
@@ -62,15 +62,7 @@ A site can be listed in a set that is turned off. The line under it then reads *
 
 ## Applying a community set
 
-When no set covers a site, the extension looks for it in b4's copy of the community catalogue. This needs the [Community Hub](../community/index.md#switching-it-on) on in b4. While it is off, a line under the list says so, and **Open in b4** opens the settings tab with its switch. A match adds a line under the site, such as **Community set "Example CDN" covers it**. A [group of sets](../community/applying.md#groups) that covers the site is named ahead of a single set: **Community set group "Example streaming" covers it**. A group with a set that b4 already has, or with a set that routes traffic, is offered only on b4's **Community** page.
-
-**Apply** on that line creates the set in b4, see [What applying does](../community/applying.md#what-applying-does). The result names the new set, the domains moved out of other sets and the [other sets affected](../community/applying.md#other-sets-affected). Those sets stay as they are, and disabling one of them is done in b4. [**Undo**](#undoing-a-change) deletes the new set.
-
-For a group, **Apply** creates all of its sets, and the result names them. When b4 cannot apply one of them, none is created, and the result names that set.
-
-The number next to **Apply**, such as **2 more**, counts the other community sets and groups that cover the site and opens the list on the **Community** page.
-
-When a site still has failed requests or no answer after [**Reload and check**](#checking-the-result), and another community set or group covers it, the card has **Try another**. It deletes the set or group applied last, returns the domains it took and applies the next one. The tab is then reloaded again, unless the new result names other sets affected or warnings from b4: that result is shown first, with **Reload and check**. A set changed in b4 in the meantime is not deleted, and nothing else is applied. When b4 cannot apply the next one, the first stays deleted.
+When no set covers a site and b4's community catalogue has a set or a group of sets for it, the line under the site offers it with **Apply**, see [Applying community sets from b4 Companion](./companion-community.md).
 
 ## Running Discovery
 
@@ -82,11 +74,11 @@ After **Add**, **Move**, **Turn on** or **Apply**, and after a set is created or
 
 When the server of the page itself answers with an error, the site's line reads **answers 403**, with the code the server sent: the connection works, and the page still did not load.
 
-The card is kept while the tab stays on the same site, also when the extension's window closes.
+The card is kept while the tab stays on the same site, also when the extension's window closes. After a community set it can also have [**Try another**](./companion-community.md#try-another).
 
 ## Undoing a change
 
-The result of **Apply**, **Turn on** and Discovery's **Create set** has an **Undo** button, and so does the **Reload and check** card that follows it. **Undo** deletes the set just created and returns the domains it took from other sets, or turns the set off again. After a group, it deletes every set the group created. A new set that was changed in b4 in the meantime is not deleted, and the result says so. When one set of a group was changed, none of its sets is deleted.
+The result of **Apply**, **Turn on** and Discovery's **Create set** has an **Undo** button, and so does the **Reload and check** card that follows it. **Undo** deletes the set just created and returns the domains it took from other sets, or turns the set off again. After a [group](./companion-community.md#groups), it deletes every set the group created. A new set that was changed in b4 in the meantime is not deleted, and the result says so. When one set of a group was changed, none of its sets is deleted.
 
 **Add** and **Move** have no **Undo**, and neither have **Add to** and **Apply to** on a Discovery result. They are reversed in b4.
 
@@ -105,8 +97,6 @@ The extension's window closes on a click outside it. **Keep open**, the button n
 | **The extension's access to sites is limited.** | The browser's settings for the extension limit it to chosen sites or to a click on its icon. It sees a page's requests only with access to all sites. |
 | **The NFQUEUE engine did not start.** or **The TUN engine did not start.** | b4's packet engine is not running, and no set is applied, see [When the engine does not start](../settings/core.md#when-the-engine-does-not-start). |
 | **IPv6 traffic skips all sets.** | The router has IPv6 while **Enable IPv6 Support** is off in b4. A site that also answers over IPv6 is then reached past its set, see [IPv4 / IPv6](../settings/core.md#protocols). |
-| **b4 could not fetch the set from the Community Hub.** | The set needs a payload file that b4 did not get from the hub or a mirror. The [status line](../community/index.md#status-line) of b4's **Community** page shows the last sync and its error. |
-| **Group not applied, set Example video:** followed by b4's reason | b4 could not apply that set of the group and created none of its sets. When the reason starts with **b4 answered 400**, the line under the site then offers the next community set or group that covers it. |
 | **This strategy belongs to a community set group and is applied only with the whole group.** | The hub offers the set only inside a group, which b4's **Community** page applies, see [Applying a group](../community/applying.md#groups). |
 
 When the site still fails after its set exists, the checks under [Unblocking a site](./unblock.md#when-it-does-not-work) apply.
