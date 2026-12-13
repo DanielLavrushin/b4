@@ -577,11 +577,8 @@ export function Popup() {
     const key = tabKey(tabId);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-      if (area === "local" && "b4" in changes && changes.b4.oldValue !== changes.b4.newValue) {
-        setResult(null);
-        setCheck(null);
-        void chrome.storage.session.remove(keptKey(tabId));
-        void reload(tabId);
+      if (area === "local" && "b4" in changes && changes.b4.oldValue) {
+        location.reload();
         return;
       }
       if (area !== "session" || !(key in changes)) return;
@@ -595,7 +592,7 @@ export function Popup() {
       clearTimeout(timer);
       chrome.storage.onChanged.removeListener(onChange);
     };
-  }, [tabId, update, reload]);
+  }, [tabId, update]);
 
   useEffect(() => {
     const at = nextDeadline(data?.tab, data?.asOf ?? 0);
