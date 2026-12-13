@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   blockedBy,
   BLOCKED_LIMIT,
+  checkStatus,
   chunks,
   claimFor,
   errorClass,
@@ -28,6 +29,7 @@ import {
   sites,
   siteVerdict,
   start,
+  troubled,
   unseen,
   verdict,
 } from "./hosts.ts";
@@ -409,4 +411,26 @@ void test("a page counts as unseen until a load of it was recorded", () => {
   assert.equal(unseen(undefined, "about:blank"), false);
   assert.equal(unseen(undefined, "chrome://newtab/"), false);
   assert.equal(unseen(undefined, ""), false);
+});
+
+void test("a check with no answer yet is undecided while the page loads and an error once the load has ended", () => {
+  const row = { fail: 0, ok: 0, waiting: false, answer: 0 };
+  const silent = [{ ...row, waiting: true }];
+  const loaded = [{ ...row, ok: 4 }];
+  const failed = [{ ...row, ok: 4, fail: 1 }];
+  const refused = [{ ...row, ok: 1, answer: 403 }];
+  assert.equal(checkStatus(silent, true), "neutral");
+  assert.equal(checkStatus(silent, false), "error");
+  assert.equal(checkStatus(loaded, true), "neutral");
+  assert.equal(checkStatus(loaded, false), "ok");
+  assert.equal(checkStatus(failed, true), "error");
+  assert.equal(checkStatus(failed, false), "error");
+  assert.equal(checkStatus(refused, true), "warning");
+  assert.equal(checkStatus(refused, false), "warning");
+  assert.equal(checkStatus([row], false), "neutral");
+  assert.equal(checkStatus([...loaded, row], false), "neutral");
+  assert.equal(troubled(silent), true);
+  assert.equal(troubled(failed), true);
+  assert.equal(troubled(loaded), false);
+  assert.equal(troubled(refused), false);
 });

@@ -1,4 +1,4 @@
-import type { Moved } from "./api";
+import type { HubOffer, Moved } from "./api";
 
 export interface UndoSet {
   id: string;
@@ -13,6 +13,7 @@ export interface Undo {
   revision?: string;
   moved?: Moved[];
   hub?: string;
+  next?: HubOffer[];
   preset?: string;
   sets?: UndoSet[];
 }

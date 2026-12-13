@@ -178,6 +178,21 @@ export function since(tab: TabState | undefined, from: number): TabState | undef
   return { page: tab.page, started: from, hosts };
 }
 
+export interface CheckRow {
+  fail: number;
+  ok: number;
+  waiting: boolean;
+  answer: number;
+}
+
+export const troubled = (rows: readonly CheckRow[]): boolean => rows.some((r) => r.fail > 0 || r.waiting);
+
+export function checkStatus(rows: readonly CheckRow[], loading: boolean): "error" | "warning" | "ok" | "neutral" {
+  if (rows.some((r) => r.fail > 0 || (r.waiting && !loading))) return "error";
+  if (rows.some((r) => r.answer)) return "warning";
+  return !loading && rows.every((r) => r.ok > 0) ? "ok" : "neutral";
+}
+
 export function pageStatus(tab: TabState | undefined, site: string): number {
   const status = tab?.status ?? 0;
   return status >= HTTP_ERROR && siteOf(hostOf(tab?.page ?? "")) === site ? status : 0;

@@ -6,6 +6,7 @@ import {
   Checkbox,
   Chip,
   CircularProgress,
+  LinearProgress,
   List,
   ListItem,
   Stack,
@@ -24,6 +25,7 @@ import {
   OpenInNew as OpenIcon,
   Refresh as RefreshIcon,
   Science as DiscoveryIcon,
+  SkipNext as NextIcon,
   SwapHoriz as MoveIcon,
   ToggleOff as ToggleOffIcon,
   Undo as UndoIcon,
@@ -42,7 +44,7 @@ import {
   HubGroupApplied,
   HubOffer,
   Moved,
-  openOffer,
+  openOffers,
   openSetNamed,
   routes,
   saveAddress,
@@ -64,6 +66,7 @@ import {
   StrategyGroup,
 } from "@/discovery";
 import {
+  checkStatus,
   claimFor,
   handlerOf,
   hostOf,
@@ -81,6 +84,7 @@ import {
   sites,
   siteVerdict,
   TabState,
+  troubled,
   unseen,
   Verdict,
 } from "@/hosts";
@@ -374,43 +378,48 @@ interface CheckPanelProps {
   tab?: TabState;
   b4Host: string;
   quiet: Quiet;
+  loading: boolean;
   onClose: () => void;
+  another?: ReactNode;
   children?: ReactNode;
 }
 
-function CheckPanel({ check, tab, b4Host, quiet, onClose, children }: Readonly<CheckPanelProps>) {
+function CheckPanel({ check, tab, b4Host, quiet, loading, onClose, another, children }: Readonly<CheckPanelProps>) {
   const loaded = since(tab, check.since);
   const now = sites(loaded, Date.now(), b4Host, quiet);
-  const rows = Object.entries(check.before).map(([site, before]) => ({
-    site,
-    before,
-    after: now.find((g) => g.site === site) ?? { fail: 0, ok: 0, waiting: false },
-    answer: pageStatus(loaded, site),
-  }));
-  let status: "error" | "warning" | "ok" | "neutral" = "neutral";
-  if (rows.some((r) => r.after.fail > 0 || r.after.waiting)) status = "error";
-  else if (rows.some((r) => r.answer)) status = "warning";
-  else if (rows.every((r) => r.after.ok > 0)) status = "ok";
+  const rows = Object.entries(check.before).map(([site, before]) => {
+    const { fail, ok, waiting } = now.find((g) => g.site === site) ?? { fail: 0, ok: 0, waiting: false };
+    return { site, before, fail, ok, waiting, answer: pageStatus(loaded, site) };
+  });
+  const next = troubled(rows) ? another : undefined;
   return (
     <ResultCard
-      status={status}
+      status={checkStatus(rows, loading)}
       title={t("reloadCheck")}
       onClose={onClose}
       subtitle={
         <>
           {check.done && <Box>{check.done}</Box>}
-          {rows.map(({ site, before, after, answer }) => (
-            <Box key={site}>
+          {rows.map((row) => (
+            <Box key={row.site}>
               <Box component="span" sx={{ ...type.mono, color: colors.text.primary }}>
-                {site}
+                {row.site}
               </Box>{" "}
-              {answer ? t("answers", [String(answer)]) : checkText(before, after)}
+              {row.answer ? t("answers", [String(row.answer)]) : checkText(row.before, row)}
             </Box>
           ))}
         </>
       }
     >
-      {children}
+      {(loading || children || next) && (
+        <>
+          {loading && <LinearProgress color="secondary" sx={{ mb: children || next ? 1.5 : 0 }} />}
+          <Stack direction="row" useFlexGap flexWrap="wrap" sx={{ gap: 1 }}>
+            {children}
+            {next}
+          </Stack>
+        </>
+      )}
     </ResultCard>
   );
 }
@@ -653,14 +662,18 @@ export function Popup() {
     });
   };
 
-  const applyHub = async (group: SiteGroup, offer: HubOffer) => {
-    if (!tabId) return;
-    setBusy(true);
-    setCheck(null);
+  const spend = (add: string[], free: string[] = []) =>
+    setSpentHub((current) => {
+      const next = new Set(current);
+      for (const id of free) next.delete(id);
+      for (const id of add) next.add(id);
+      return next;
+    });
+
+  const hubApply = async (offer: HubOffer, rest: HubOffer[], before: Counts): Promise<Result> => {
     try {
       const path = `/api/hub/${offer.group ? "groups" : "sets"}/${encodeURIComponent(offer.id)}/apply`;
       const res = await call<HubApplied | HubGroupApplied>(path, { method: "POST", body: {} });
-      setSpentHub((current) => new Set(current).add(offer.id).add(offer.alt?.id ?? offer.id));
       const made = "group" in res ? (res.sets ?? []) : [{ ...res, created: true }];
       const moved = made.flatMap((s) => s.moved ?? []);
       const affected = [...new Set(made.flatMap((s) => (s.covered ?? []).map((c) => c.set_name)))];
@@ -671,11 +684,11 @@ export function Popup() {
       const sets = await Promise.all(made.map(async (s) => ({ id: s.id, name: s.name, revision: await setRevision(s.id) })));
       const whole = sets.length > 0 && made.every((s) => s.created) && sets.every((s) => s.revision);
       const names = made.map((s) => s.name).join(", ");
-      show({
+      return {
         status: affected.length || warnings.length ? "warning" : "ok",
         text: "group" in res ? t("createdGroup", [res.group, names]) : t("created", [names]),
         notes,
-        before: countsOf(groups, [group.site]),
+        before,
         open: "group" in res ? "/sets" : `/sets/${encodeURIComponent(res.id)}`,
         undo: whole
           ? {
@@ -685,17 +698,27 @@ export function Popup() {
               revision: sets[0].revision,
               moved,
               hub: offer.id,
+              next: rest,
               sets: "group" in res ? sets : undefined,
             }
           : undefined,
-      });
+      };
     } catch (e) {
       const member = offer.group && e instanceof B4Error ? e.member : "";
-      if (member && (e as B4Error).status < 500) setSpentHub((current) => new Set(current).add(offer.id));
+      if (e instanceof B4Error && (e.status === 400 || e.status === 404)) spend([offer.id]);
       const text = describeError(e);
-      show({ status: "error", text: member ? t("groupMemberFailed", [member, text]) : text });
+      return { status: "error", text: member ? t("groupMemberFailed", [member, text]) : text };
     }
+  };
+
+  const applyHub = async (group: SiteGroup, offer: HubOffer, rest: HubOffer[]) => {
+    if (!tabId) return;
+    setBusy(true);
+    setCheck(null);
+    const card = await hubApply(offer, rest, countsOf(groups, [group.site]));
     await reload(tabId);
+    if (card.status !== "error") spend([offer.id]);
+    show(card);
     setBusy(false);
   };
 
@@ -719,12 +742,7 @@ export function Popup() {
     setBusy(false);
   };
 
-  const undo = async (u: Undo) => {
-    if (!tabId) return;
-    setBusy(true);
-    setCheck(null);
-    let done: Result;
-    let back: Moved[] = [];
+  const revert = async (u: Undo, free: boolean): Promise<{ ok: boolean; done: Result; back: Moved[] }> => {
     let asked = u.name;
     try {
       const revisions: Record<string, string | undefined> = {};
@@ -733,29 +751,56 @@ export function Popup() {
         revisions[set.id] = (await call<B4Set>(`/api/sets/${encodeURIComponent(set.id)}`)).revision;
       }
       const request = undoRequest(u, revisions);
-      if (request) {
-        await call(request.path, { method: "POST", body: request.body });
-        if (u.hub) setSpentHub((current) => new Set([...current].filter((id) => id !== u.hub)));
-        const { run } = discovery;
-        if (u.preset && run) {
-          const created = Object.fromEntries(Object.entries(run.created).filter(([preset]) => preset !== u.preset));
-          await discovery.save({ ...run, created });
-        }
-        const text = u.kind === "off" ? "turnedOff" : u.sets ? "deletedGroup" : "deleted";
-        done = { status: "ok", text: t(text, [u.name]) };
-        if (u.kind === "delete") back = u.moved ?? [];
-      } else {
-        done = { status: "warning", text: t("undoChanged", [changedSet(u, revisions)?.name ?? u.name]) };
+      if (!request) {
+        const text = t("undoChanged", [changedSet(u, revisions)?.name ?? u.name]);
+        return { ok: false, done: { status: "warning", text }, back: [] };
       }
+      await call(request.path, { method: "POST", body: request.body });
+      if (free && u.hub) spend([], [u.hub]);
+      const { run } = discovery;
+      if (u.preset && run) {
+        const created = Object.fromEntries(Object.entries(run.created).filter(([preset]) => preset !== u.preset));
+        await discovery.save({ ...run, created });
+      }
+      const text = u.kind === "off" ? "turnedOff" : u.sets ? "deletedGroup" : "deleted";
+      return { ok: true, done: { status: "ok", text: t(text, [u.name]) }, back: u.kind === "delete" ? (u.moved ?? []) : [] };
     } catch (e) {
       const gone = e instanceof B4Error && e.status === 404;
-      done = gone
+      const done: Result = gone
         ? { status: "warning", text: t("undoGone", [asked]) }
         : { status: "error", text: describeError(e), undo: u };
+      return { ok: false, done, back: [] };
     }
-    await reload(tabId);
+  };
+
+  const restored = (back: Moved[]): string[] => {
     const sets = new Set([...(latest.current?.sets ?? []), ...(latest.current?.off ?? [])].map((s) => s.id));
-    show({ ...done, notes: restoredNotes(returned(back, sets)) });
+    return restoredNotes(returned(back, sets));
+  };
+
+  const undo = async (u: Undo) => {
+    if (!tabId) return;
+    setBusy(true);
+    setCheck(null);
+    const { done, back } = await revert(u, true);
+    await reload(tabId);
+    show({ ...done, notes: restored(back) });
+    setBusy(false);
+  };
+
+  const tryAnother = async (c: Check) => {
+    const [next, ...rest] = c.undo?.next ?? [];
+    if (!tabId || !c.undo || !next) return;
+    setBusy(true);
+    setCheck(null);
+    const { ok, done, back } = await revert(c.undo, false);
+    if (ok) keep(tabId, null);
+    const card = ok ? await hubApply(next, rest, c.before) : done;
+    await reload(tabId);
+    const applied = ok && card.status !== "error";
+    if (applied) spend([next.id]);
+    if (applied && card.status === "ok") recheck(card);
+    else show(ok ? { ...card, notes: [done.text, ...(applied ? (card.notes ?? []) : restored(back))] } : card);
     setBusy(false);
   };
 
@@ -1054,7 +1099,7 @@ export function Popup() {
   const row = (g: SiteGroup, failing: boolean) => {
     const v = verdicts.get(g.site) ?? null;
     const asked = v?.kind === "none" && v.addable ? probeHost(g, data?.tab, data?.matches ?? null) : "";
-    const offer = openOffer(canWrite && asked ? offers[asked] : undefined, spentHub);
+    const [offer, ...rest] = openOffers(canWrite && asked ? offers[asked] : undefined, spentHub);
     const sleeping = canWrite && v?.kind === "disabled" ? switchable(data?.off ?? [], v.setId) : undefined;
     const sets = data?.sets ?? [];
     const handler = v?.kind === "handled" ? sets.find((s) => s.id === v.setId) : undefined;
@@ -1080,7 +1125,7 @@ export function Popup() {
             title: offer.title,
             group: offer.group,
             disabled: busy,
-            onApply: () => void applyHub(g, offer),
+            onApply: () => void applyHub(g, offer, rest),
             more: offer.more,
             onMore: () => openB4(`/hub?domain=${encodeURIComponent(asked)}`),
           }
@@ -1336,10 +1381,25 @@ export function Popup() {
                 tab={data.tab}
                 b4Host={hostOf(data.address)}
                 quiet={{ hidden: data.hidden, blocked: data.blocked }}
+                loading={loading}
                 onClose={() => {
                   setCheck(null);
                   keep(tabId, null);
                 }}
+                another={
+                  check.undo?.hub && check.undo.next?.length ? (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      color="secondary"
+                      startIcon={<NextIcon />}
+                      disabled={busy || running}
+                      onClick={() => void tryAnother(check)}
+                    >
+                      {t("tryAnother")}
+                    </Button>
+                  ) : undefined
+                }
               >
                 {check.undo && undoButton(check.undo)}
               </CheckPanel>

@@ -332,6 +332,9 @@
   "answers": {
     "message": "отвечает $1"
   },
+  "tryAnother": {
+    "message": "Попробовать другой"
+  },
   "undo": {
     "message": "Отменить"
   },

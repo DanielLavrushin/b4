@@ -332,6 +332,9 @@
   "answers": {
     "message": "answers $1"
   },
+  "tryAnother": {
+    "message": "Try another"
+  },
   "undo": {
     "message": "Undo"
   },

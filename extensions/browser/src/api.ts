@@ -78,8 +78,8 @@ export interface HubApplied {
   warnings?: { code: string }[] | null;
 }
 
-export const hubOffer = (sets?: HubSet[] | null): HubSet | undefined =>
-  (sets ?? []).find((s) => !s.applied && !s.set?.routing?.enabled);
+export const hubOffers = (sets?: HubSet[] | null): HubSet[] =>
+  (sets ?? []).filter((s) => !s.applied && !s.set?.routing?.enabled);
 
 export interface HubGroup {
   id: string;
@@ -102,8 +102,8 @@ export interface HubGroupApplied {
     | null;
 }
 
-export const hubGroupOffer = (groups?: HubGroup[] | null): HubGroup | undefined =>
-  (groups ?? []).find(
+export const hubGroupOffers = (groups?: HubGroup[] | null): HubGroup[] =>
+  (groups ?? []).filter(
     (g) =>
       (g.applied?.state ?? "none") === "none" &&
       !!g.members?.length &&
@@ -116,35 +116,32 @@ export interface HubFound {
   total?: number;
 }
 
-export async function hubSearch(
-  ask: (limit: number) => Promise<HubFound | null>,
-  limit: number,
-): Promise<{ offer?: HubSet; group?: HubGroup; more: number } | null> {
-  let found = await ask(limit);
-  const total = found?.total ?? 0;
-  if (Array.isArray(found?.sets) && !hubOffer(found.sets) && total > found.sets.length) {
-    found = await ask(total);
-  }
-  if (!Array.isArray(found?.sets)) return null;
-  const listed = (found.total ?? found.sets.length) + (found.groups?.length ?? 0);
-  return { offer: hubOffer(found.sets), group: hubGroupOffer(found.groups), more: Math.max(listed - 1, 0) };
-}
-
 export interface HubOffer {
   id: string;
   title: string;
   more: number;
   group: boolean;
-  alt?: HubOffer;
 }
 
-export const offerOf = (found: { offer?: HubSet; group?: HubGroup; more: number }): HubOffer | undefined => {
-  const set = found.offer && { id: found.offer.id, title: found.offer.title, more: found.more, group: false };
-  return found.group ? { id: found.group.id, title: found.group.title, more: found.more, group: true, alt: set } : set;
-};
+export async function hubSearch(
+  ask: (limit: number) => Promise<HubFound | null>,
+  limit: number,
+): Promise<HubOffer[] | null> {
+  let found = await ask(limit);
+  const total = found?.total ?? 0;
+  if (Array.isArray(found?.sets) && !hubOffers(found.sets).length && total > found.sets.length) {
+    found = await ask(total);
+  }
+  if (!Array.isArray(found?.sets)) return null;
+  const more = Math.max((found.total ?? found.sets.length) + (found.groups?.length ?? 0) - 1, 0);
+  const offer =
+    (group: boolean) =>
+    (pick: { id: string; title: string }): HubOffer => ({ id: pick.id, title: pick.title, more, group });
+  return [...hubGroupOffers(found.groups).map(offer(true)), ...hubOffers(found.sets).map(offer(false))];
+}
 
-export const openOffer = (offer: HubOffer | undefined, spent: ReadonlySet<string>): HubOffer | undefined =>
-  [offer, offer?.alt].find((o) => o && !spent.has(o.id));
+export const openOffers = (offers: readonly HubOffer[] | undefined, spent: ReadonlySet<string>): HubOffer[] =>
+  (offers ?? []).filter((o) => !spent.has(o.id));
 
 export async function address(): Promise<string> {
   const { b4 = "" } = await chrome.storage.local.get<{ b4?: string }>("b4");

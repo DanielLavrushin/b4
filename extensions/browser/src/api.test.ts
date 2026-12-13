@@ -5,11 +5,10 @@ import {
   engineName,
   findB4,
   HubGroup,
-  hubGroupOffer,
-  hubOffer,
+  hubGroupOffers,
+  hubOffers,
   hubSearch,
-  offerOf,
-  openOffer,
+  openOffers,
   HubSet,
   isB4,
   openSetNamed,
@@ -58,16 +57,19 @@ void test("switchable finds the turned-off set by id and leaves out one that wou
   assert.equal(switchable(off), undefined);
 });
 
-void test("hubOffer takes the first community set that is not applied and does no routing", () => {
+void test("hubOffers keeps the community sets that are not applied and do no routing, in order", () => {
   const sets = [
     { id: "a", title: "applied", applied: { set_id: "x" } },
     { id: "b", title: "blocker", set: { routing: { enabled: true } }, applied: null },
     { id: "c", title: "first", set: { routing: { enabled: false } }, applied: null },
     { id: "d", title: "second" },
   ];
-  assert.equal(hubOffer(sets)?.id, "c");
-  assert.equal(hubOffer(sets.slice(0, 2)), undefined);
-  assert.equal(hubOffer(null), undefined);
+  assert.deepEqual(
+    hubOffers(sets).map((s) => s.id),
+    ["c", "d"],
+  );
+  assert.deepEqual(hubOffers(sets.slice(0, 2)), []);
+  assert.deepEqual(hubOffers(null), []);
 });
 
 void test("unhide takes the site out of the list as stored at that moment", async () => {
@@ -99,15 +101,15 @@ void test("hubSearch asks for the whole list when none of the first sets can be 
     };
     return { found: await hubSearch(ask, 5), limits };
   };
-  const none = { group: undefined };
-  assert.deepEqual(await search([...five, plain]), { found: { offer: plain, ...none, more: 5 }, limits: [5, 6] });
-  assert.deepEqual(await search([...five, routed("f")]), { found: { offer: undefined, ...none, more: 5 }, limits: [5, 6] });
-  assert.deepEqual(await search([plain, ...five]), { found: { offer: plain, ...none, more: 5 }, limits: [5] });
-  assert.deepEqual(await search(five.slice(0, 2)), { found: { offer: undefined, ...none, more: 1 }, limits: [5] });
+  const offer = (more: number) => [{ id: "plain", title: "Plain", more, group: false }];
+  assert.deepEqual(await search([...five, plain]), { found: offer(5), limits: [5, 6] });
+  assert.deepEqual(await search([...five, routed("f")]), { found: [], limits: [5, 6] });
+  assert.deepEqual(await search([plain, ...five]), { found: offer(5), limits: [5] });
+  assert.deepEqual(await search(five.slice(0, 2)), { found: [], limits: [5] });
   assert.equal(await hubSearch(() => Promise.resolve(null), 5), null);
 });
 
-void test("hubGroupOffer takes the first group that is new here, takes over no set and does no routing", () => {
+void test("hubGroupOffers keeps the groups that are new here, take over no set and do no routing", () => {
   const member = (id: string, extra: object = {}) => ({ set: { id, title: id }, ...extra });
   const groups: HubGroup[] = [
     { id: "applied", title: "Applied", members: [member("a")], applied: { state: "applied" } },
@@ -118,46 +120,37 @@ void test("hubGroupOffer takes the first group that is new here, takes over no s
     { id: "trio", title: "Trio", members: [member("f"), member("g")], applied: { state: "none" } },
     { id: "later", title: "Later", members: [member("h")] },
   ];
-  assert.equal(hubGroupOffer(groups)?.id, "trio");
-  assert.equal(hubGroupOffer(groups.slice(0, 5)), undefined);
-  assert.equal(hubGroupOffer(null), undefined);
+  assert.deepEqual(
+    hubGroupOffers(groups).map((g) => g.id),
+    ["trio", "later"],
+  );
+  assert.deepEqual(hubGroupOffers(groups.slice(0, 5)), []);
+  assert.deepEqual(hubGroupOffers(null), []);
 });
 
-void test("hubSearch returns a group next to the single set and counts the groups among the others", async () => {
-  const routed = (id: string): HubSet => ({ id, title: id, set: { routing: { enabled: true } } });
+void test("hubSearch lists the groups ahead of the single sets and counts the groups among the others", async () => {
   const plain: HubSet = { id: "plain", title: "Plain" };
+  const second: HubSet = { id: "second", title: "Second" };
   const trio: HubGroup = { id: "trio", title: "Trio", members: [{ set: { id: "m", title: "m" } }] };
   const taken: HubGroup = { id: "taken", title: "Taken", members: [{ set: { id: "n", title: "n" }, replaces: {} }] };
-  const five = ["a", "b", "c", "d", "e"].map(routed);
-  const search = async (sets: HubSet[], groups: HubGroup[]) => {
-    const limits: number[] = [];
-    const ask = (limit: number) => {
-      limits.push(limit);
-      return Promise.resolve({ sets: sets.slice(0, limit), groups, total: sets.length });
-    };
-    return { found: await hubSearch(ask, 5), limits };
-  };
-  assert.deepEqual(await search([plain], [trio]), { found: { offer: plain, group: trio, more: 1 }, limits: [5] });
-  assert.deepEqual(await search([...five, plain], [trio]), {
-    found: { offer: plain, group: trio, more: 6 },
-    limits: [5, 6],
-  });
-  assert.deepEqual(await search([plain], [taken]), { found: { offer: plain, group: undefined, more: 1 }, limits: [5] });
-  assert.deepEqual(await search([], [trio]), { found: { offer: undefined, group: trio, more: 0 }, limits: [5] });
+  const search = (sets: HubSet[], groups: HubGroup[]) =>
+    hubSearch(() => Promise.resolve({ sets, groups, total: sets.length }), 5);
+  assert.deepEqual(await search([plain, second], [trio]), [
+    { id: "trio", title: "Trio", more: 2, group: true },
+    { id: "plain", title: "Plain", more: 2, group: false },
+    { id: "second", title: "Second", more: 2, group: false },
+  ]);
+  assert.deepEqual(await search([plain], [taken]), [{ id: "plain", title: "Plain", more: 1, group: false }]);
+  assert.deepEqual(await search([], [trio]), [{ id: "trio", title: "Trio", more: 0, group: true }]);
 });
 
-void test("a group is offered first and its single set once the group's offer is spent", () => {
-  const plain: HubSet = { id: "plain", title: "Plain" };
-  const trio: HubGroup = { id: "trio", title: "Trio", members: [{ set: { id: "m", title: "m" } }] };
-  const set = { id: "plain", title: "Plain", more: 3, group: false };
-  const both = offerOf({ offer: plain, group: trio, more: 3 });
-  assert.deepEqual(both, { id: "trio", title: "Trio", more: 3, group: true, alt: set });
-  assert.deepEqual(offerOf({ offer: plain, more: 3 }), set);
-  assert.equal(offerOf({ more: 0 }), undefined);
-  assert.equal(openOffer(both, new Set())?.id, "trio");
-  assert.equal(openOffer(both, new Set(["trio"]))?.id, "plain");
-  assert.equal(openOffer(both, new Set(["trio", "plain"])), undefined);
-  assert.equal(openOffer(undefined, new Set()), undefined);
+void test("openOffers leaves out the offers already applied or refused", () => {
+  const offers = ["trio", "plain", "second"].map((id) => ({ id, title: id, more: 2, group: id === "trio" }));
+  const ids = (spent: string[]) => openOffers(offers, new Set(spent)).map((o) => o.id);
+  assert.deepEqual(ids([]), ["trio", "plain", "second"]);
+  assert.deepEqual(ids(["trio"]), ["plain", "second"]);
+  assert.deepEqual(ids(["trio", "plain", "second"]), []);
+  assert.deepEqual(openOffers(undefined, new Set()), []);
 });
 
 void test("isB4 needs the shape of both of b4's open answers", () => {
