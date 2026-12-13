@@ -25,10 +25,15 @@ export interface B4Set {
   enabled: boolean;
   routing?: { enabled?: boolean; mode?: string };
   discovery?: { urls?: string[] };
+  targets?: { source_ips?: string[]; source_devices?: string[]; source_devices_exclude?: boolean };
   revision?: string;
 }
 
 export const blocks = (set: B4Set): boolean => !!set.routing?.enabled && set.routing.mode === "block";
+
+export const scoped = (set: B4Set): boolean =>
+  !!set.targets?.source_ips?.some((ip) => ip.trim()) ||
+  (!!set.targets?.source_devices?.length && !set.targets.source_devices_exclude);
 
 export const switchable = (off: B4Set[], id?: string): B4Set | undefined => off.find((s) => s.id === id && !blocks(s));
 

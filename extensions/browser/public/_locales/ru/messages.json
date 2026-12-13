@@ -325,5 +325,23 @@
   },
   "use": {
     "message": "Использовать"
+  },
+  "addToSet": {
+    "message": "Добавить в сет $1"
+  },
+  "runAgain": {
+    "message": "Запустить снова"
+  },
+  "pageHostsAlso": {
+    "message": "Также добавит хосты страницы: $1"
+  },
+  "pageHostsAdded": {
+    "message": "Добавлены хосты страницы: $1."
+  },
+  "andMore": {
+    "message": "$1 и ещё $2"
+  },
+  "errSetChanged": {
+    "message": "Сет уже не использует эту стратегию."
   }
 }

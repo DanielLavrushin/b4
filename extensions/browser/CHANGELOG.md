@@ -7,6 +7,9 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 ### Added
 
 - A **Discovery** result that uses the strategy of one of the router's sets is labelled **Strategy of set** with that set's name.
+- When a set in b4 already uses the strategy **Discovery** found, the card offers **Add to** with that set's name next to **Create set**.
+- **Create set**, **Add to** and **Apply to** on a **Discovery** result also add the page hosts the run found to need the strategy. The card shows their count.
+- **Run again** on a **Discovery** result that kept no set, or that a change of firewall rules interrupted, starts the run again with the same addresses.
 - **Undo** on the result card of **Apply**, **Create set** and **Turn on** deletes the set just created, or turns the set off again, and returns the sites it took from other sets. The card is shown again when the popup is reopened.
 - With no address saved and b4's web interface open in the tab, the popup offers that address with **Use**. The settings page opens when the extension is installed.
 

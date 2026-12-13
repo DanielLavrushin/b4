@@ -11,11 +11,26 @@ export type Outcome =
   | "bad_link"
   | "not_found";
 
+export interface PageHost {
+  host: string;
+  verdict: string;
+  context?: string;
+  blocking?: boolean;
+  tracker?: boolean;
+  service?: string;
+}
+
 export interface DomainResult {
   best_preset?: string;
   outcome?: Outcome | "";
   unconfirmed?: boolean;
   link_status?: number;
+  page_hosts?: { preset: string; hosts?: PageHost[] };
+}
+
+export interface SimilarSet {
+  id: string;
+  name: string;
 }
 
 export interface StrategyGroup {
@@ -191,6 +206,64 @@ export function unappliedNote(suite: Suite): "rulesChanged" | "noSet" | "" {
 }
 
 export const groupSites = (group: StrategyGroup): string[] => [...new Set(group.domains.map(siteOf))];
+
+export const MAX_PAGE_HOSTS = 64;
+const TICKED_CONTEXTS = new Set(["stylesheet", "script", "image", "media", "preload", "css"]);
+const COVERING = new Set(["exact", "covered", "regexp"]);
+
+export function pageHosts(suite: Suite, domains: string[], preset: string, names: string[]): string[] {
+  const seen = new Map<string, { own: boolean; tracker: boolean; blocking: boolean; ticked: boolean }>();
+  for (const domain of domains) {
+    const check = suite.domain_discovery_results?.[domain]?.page_hosts;
+    if (check?.preset !== preset) continue;
+    for (const h of check.hosts ?? []) {
+      if (h.verdict !== "needed") continue;
+      const host = h.host.toLowerCase();
+      const s = seen.get(host) ?? { own: !h.service, tracker: !!h.tracker, blocking: false, ticked: false };
+      s.blocking ||= !!h.blocking;
+      s.ticked ||= TICKED_CONTEXTS.has(h.context ?? "");
+      seen.set(host, s);
+    }
+  }
+  const covered = (host: string) => names.some((name) => host === name || host.endsWith(`.${name}`));
+  return [...seen]
+    .filter(([host, s]) => s.own && s.ticked && (!s.tracker || s.blocking) && !covered(host))
+    .map(([host]) => host)
+    .slice(0, MAX_PAGE_HOSTS);
+}
+
+export function unclaimed(hosts: string[], matches: SetDomainMatch[]): string[] {
+  const taken = new Set(
+    matches.filter((m) => m.enabled && (COVERING.has(m.relation) || m.handles)).map((m) => m.domain.toLowerCase()),
+  );
+  return hosts.filter((host) => !taken.has(host));
+}
+
+export function hostPlans(suite: Suite): { preset: string; hosts: string[] }[] {
+  if (!ended(suite)) return [];
+  const v = suite.set_verdict;
+  if (suite.set_id) {
+    const preset = v?.winner_preset ?? "";
+    return canReplace(suite) ? [{ preset, hosts: pageHosts(suite, v?.covered ?? [], preset, []) }] : [];
+  }
+  return (suite.strategy_groups ?? [])
+    .filter((g) => g.set)
+    .map((g) => ({ preset: g.winner_preset, hosts: pageHosts(suite, g.domains, g.winner_preset, groupSites(g)) }));
+}
+
+export const joinable = (suite: Suite): StrategyGroup[] =>
+  !ended(suite) || suite.set_id
+    ? []
+    : (suite.strategy_groups ?? []).filter((g) => g.set && !(g.set.dns as { enabled?: boolean } | undefined)?.enabled);
+
+export const similarTarget = (preset: string, sets: SimilarSet[]): SimilarSet | undefined =>
+  sets.find((s) => preset === `${SET_PRESET_PREFIX}${s.name}` || preset === `${SET_PRESET_PREFIX}${s.name}#${s.id}`) ??
+  sets[0];
+
+export const rerunBody = (suite: Suite): { check_urls: string[]; set_id?: string } => ({
+  check_urls: (suite.domains ?? []).map((d) => d.check_url),
+  set_id: suite.set_id || undefined,
+});
 
 export function setFor(suite: Suite, group: StrategyGroup): Record<string, unknown> {
   const sites = groupSites(group);

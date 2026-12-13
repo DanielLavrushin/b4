@@ -30,15 +30,30 @@ import {
   VisibilityOffOutlined as HiddenIcon,
 } from "@mui/icons-material";
 import { colors } from "@design";
-import { B4Error, B4Set, blocks, call, HubApplied, HubSet, Moved, saveAddress, setRevision, switchable } from "@/api";
+import {
+  B4Error,
+  B4Set,
+  blocks,
+  call,
+  HubApplied,
+  HubSet,
+  Moved,
+  saveAddress,
+  scoped,
+  setRevision,
+  switchable,
+} from "@/api";
 import {
   ended,
   groupSites,
   pinsFor,
   probeHost,
   probeUrl,
+  rerunBody,
   setFor,
   setRunUrls,
+  similarTarget,
+  SimilarSet,
   StrategyGroup,
 } from "@/discovery";
 import {
@@ -70,7 +85,7 @@ import { useHubOffers } from "./hub";
 import { currentTabId, loadPopup, PopupData, readTab, rowsOf, tabKey, withTab } from "./load";
 import { NetLookup, useNetwork } from "./net";
 import { NetList } from "./NetList";
-import { useRun } from "./run";
+import { usePlans, useRun } from "./run";
 
 const LIVE_MS = 300;
 const HOSTS_LINE = 48;
@@ -379,6 +394,15 @@ function useTabLoading(tabId: number | null): boolean {
 
 const movedNotes = (moved?: Moved[] | null): string[] => (moved ?? []).map((m) => t("moved", [m.domain, m.set_name]));
 
+const NAMED_HOSTS = 4;
+
+function hostsNote(hosts: string[]): string[] {
+  if (!hosts.length) return [];
+  const named = hosts.slice(0, NAMED_HOSTS).join(", ");
+  const rest = hosts.length - NAMED_HOSTS;
+  return [t("pageHostsAdded", [rest > 0 ? t("andMore", [named, String(rest)]) : named])];
+}
+
 const restoredNotes = (moved?: Moved[]): string[] => (moved ?? []).map((m) => t("restored", [m.domain, m.set_name]));
 
 const pageOf = (data: PopupData | null): string => siteOf(hostOf(data?.tab?.page || data?.url || ""));
@@ -409,6 +433,12 @@ export function Popup() {
   const queue = useRef<Promise<void>>(Promise.resolve());
   const latest = useRef<PopupData | null>(null);
   const discovery = useRun(tabId, data?.access === "token" || data?.access === "open");
+  const plans = usePlans(discovery.suite);
+  const joins = useMemo(() => {
+    const usable = (s: SimilarSet) => (data?.sets ?? []).some((own) => own.id === s.id && !scoped(own) && !blocks(own));
+    const found = Object.entries(plans.similar).map(([preset, sets]) => [preset, similarTarget(preset, sets.filter(usable))]);
+    return Object.fromEntries(found.filter(([, set]) => set)) as Record<string, SimilarSet>;
+  }, [plans.similar, data?.sets]);
   const loading = useTabLoading(tabId);
   const groups = useMemo(() => rowsOf(data), [data]);
   const openHosts = useMemo(
@@ -686,6 +716,7 @@ export function Popup() {
     const set = data?.sets.find((s) => s.id === suite?.set_id);
     if (!tabId || !data || !run || !suite || !v?.set || !set) return;
     const preset = v.winner_preset ?? "";
+    const extra = plans.hosts[preset] ?? [];
     const before = countsOf(
       groups,
       (suite.domains ?? []).map((d) => siteOf(d.domain)),
@@ -704,6 +735,7 @@ export function Popup() {
           keep_targets: true,
           probe_urls: set.discovery?.urls?.length ? undefined : (suite.domains ?? []).map((d) => d.check_url),
           dscp_path: suite.dscp_path,
+          hosts: extra.length ? extra : undefined,
         },
       });
       await call("/api/discovery/history/applied", {
@@ -711,7 +743,8 @@ export function Popup() {
         body: { domains: v.covered, preset, set_id: set.id },
       }).catch(() => undefined);
       await discovery.save({ ...run, created: { ...run.created, [preset]: res.name } });
-      show({ status: "ok", text: t("replaced", [res.name]), notes: movedNotes(res.moved), before });
+      const notes = [...movedNotes(res.moved), ...hostsNote(extra)];
+      show({ status: "ok", text: t("replaced", [res.name]), notes, before });
     } catch (e) {
       show({ status: "error", text: describeError(e) });
     }
@@ -741,12 +774,13 @@ export function Popup() {
     const { run, suite } = discovery;
     if (!tabId || !data || !run || !suite) return;
     const before = countsOf(groups, groupSites(group));
+    const extra = plans.hosts[group.winner_preset] ?? [];
     setBusy(true);
     setCheck(null);
     try {
       const res = await call<{ id: string; name: string; moved?: Moved[] }>("/api/discovery/add", {
         method: "POST",
-        body: { set: setFor(suite, group), dscp_path: suite.dscp_path },
+        body: { set: setFor(suite, group), dscp_path: suite.dscp_path, hosts: extra.length ? extra : undefined },
       });
       await call("/api/discovery/history/applied", {
         method: "POST",
@@ -757,7 +791,7 @@ export function Popup() {
       show({
         status: "ok",
         text: t("created", [res.name]),
-        notes: movedNotes(res.moved),
+        notes: [...movedNotes(res.moved), ...hostsNote(extra)],
         before,
         undo: revision
           ? { kind: "delete", id: res.id, name: res.name, revision, moved: res.moved ?? [], preset: group.winner_preset }
@@ -768,6 +802,49 @@ export function Popup() {
     }
     await reload(tabId);
     setBusy(false);
+  };
+
+  const join = async (group: StrategyGroup) => {
+    const { run, suite } = discovery;
+    const target = joins[group.winner_preset];
+    if (!tabId || !run || !suite || !target) return;
+    const names = groupSites(group);
+    const extra = plans.hosts[group.winner_preset] ?? [];
+    const before = countsOf(groups, names);
+    const set = encodeURIComponent(target.id);
+    setBusy(true);
+    setCheck(null);
+    try {
+      const { moved } = await call<{ moved?: Moved[] }>(`/api/sets/${set}/add-domain`, {
+        method: "POST",
+        body: {
+          domains: [...names, ...extra],
+          pins: pinsFor(group.set ?? {}, group.domains),
+          tested: group.set,
+          dscp_path: suite.dscp_path,
+        },
+      });
+      await call("/api/discovery/history/applied", {
+        method: "POST",
+        body: { domains: group.domains, preset: group.winner_preset, set_id: target.id },
+      }).catch(() => undefined);
+      await discovery.save({ ...run, created: { ...run.created, [group.winner_preset]: target.name } });
+      show({
+        status: "ok",
+        text: t("added", [names.join(", "), target.name]),
+        notes: [...movedNotes(moved), ...hostsNote(extra)],
+        before,
+        open: `/sets/${set}`,
+      });
+    } catch (e) {
+      show({ status: "error", text: describeError(e) });
+    }
+    await reload(tabId);
+    setBusy(false);
+  };
+
+  const again = () => {
+    if (discovery.suite) void begin(rerunBody(discovery.suite));
   };
 
   const openB4 = (path: string) => {
@@ -902,10 +979,14 @@ export function Popup() {
             suite={discovery.suite}
             error={discovery.error}
             created={discovery.run.created}
-            busy={busy}
+            busy={busy || !plans.ready}
             setName={runSetName}
+            hosts={plans.hosts}
+            joins={joins}
             onStop={(now) => (discovery.run ? stop(discovery.run.id, now) : Promise.resolve(false))}
             onCreate={(g) => void create(g)}
+            onJoin={(g) => void join(g)}
+            onAgain={again}
             onReplace={() => void replace()}
             onOpen={openDiscovery}
             onClose={() => void discovery.save(null)}

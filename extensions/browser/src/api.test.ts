@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blocks, findB4, hubOffer, hubSearch, HubSet, isB4, switchable, unhide } from "./api.ts";
+import { blocks, findB4, hubOffer, hubSearch, HubSet, isB4, scoped, switchable, unhide } from "./api.ts";
+
+void test("scoped is true for a set limited to source addresses or to listed devices", () => {
+  const set = { id: "s", name: "S", enabled: true };
+  assert.equal(scoped(set), false);
+  assert.equal(scoped({ ...set, targets: { source_ips: ["192.168.1.5"] } }), true);
+  assert.equal(scoped({ ...set, targets: { source_ips: [" "] } }), false);
+  assert.equal(scoped({ ...set, targets: { source_devices: ["aa:bb:cc:dd:ee:ff"] } }), true);
+  assert.equal(scoped({ ...set, targets: { source_devices: ["aa:bb:cc:dd:ee:ff"], source_devices_exclude: true } }), false);
+});
 
 void test("blocks is true only for a set whose routing is on in block mode", () => {
   const set = { id: "1", name: "s", enabled: true };

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { B4Error, call } from "@/api";
-import { ended, Run, runKey, Suite } from "@/discovery";
+import { ended, hostPlans, joinable, Run, runKey, SimilarSet, Suite, unclaimed } from "@/discovery";
 import { describeError } from "@/i18n";
+import { lookup } from "./load";
 
 const POLL_MS = 1500;
 
@@ -89,4 +90,42 @@ export function useRun(tabId: number | null, online: boolean) {
     other: other.suite && !ended(other.suite) ? other.suite : null,
     watch,
   };
+}
+
+export interface Plans {
+  hosts: Record<string, string[]>;
+  similar: Record<string, SimilarSet[]>;
+}
+
+const NO_PLANS: Plans = { hosts: {}, similar: {} };
+
+export function usePlans(suite: Suite | null): Plans & { ready: boolean } {
+  const [state, setState] = useState<Plans & { id: string }>({ id: "", ...NO_PLANS });
+
+  useEffect(() => {
+    if (!suite || !ended(suite)) return undefined;
+    let stale = false;
+    const hosts = Promise.all(
+      hostPlans(suite).map(async (plan) => {
+        const matches = plan.hosts.length ? await lookup(plan.hosts).catch(() => null) : [];
+        return [plan.preset, matches ? unclaimed(plan.hosts, matches) : []] as const;
+      }),
+    );
+    const similar = Promise.all(
+      joinable(suite).map(async (group) => {
+        const body = { set: group.set, dscp_path: suite.dscp_path };
+        const sets = await call<SimilarSet[] | null>("/api/discovery/similar", { method: "POST", body }).catch(() => null);
+        return [group.winner_preset, sets ?? []] as const;
+      }),
+    );
+    void Promise.all([hosts, similar]).then(([h, s]) => {
+      if (!stale) setState({ id: suite.id, hosts: Object.fromEntries(h), similar: Object.fromEntries(s) });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [suite]);
+
+  if (!suite || !ended(suite)) return { ...NO_PLANS, ready: true };
+  return state.id === suite.id ? { ...state, ready: true } : { ...NO_PLANS, ready: false };
 }

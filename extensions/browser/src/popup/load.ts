@@ -51,7 +51,7 @@ export async function readTab(tabId: number): Promise<TabState | undefined> {
   return (await chrome.storage.session.get<Record<string, TabState>>(key))[key];
 }
 
-async function lookup(hosts: string[]): Promise<SetDomainMatch[]> {
+export async function lookup(hosts: string[]): Promise<SetDomainMatch[]> {
   const answers = await Promise.all(
     chunks(hosts).map((list) =>
       call<SetDomainMatch[]>(`/api/sets/check-domain?domain=${encodeURIComponent(list.join(","))}`),

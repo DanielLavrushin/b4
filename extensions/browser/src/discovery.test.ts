@@ -2,12 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   canReplace,
+  hostPlans,
+  joinable,
+  pageHosts,
   pinsFor,
   probeUrl,
   progressOf,
+  rerunBody,
   setFor,
   setPresetName,
   setRunUrls,
+  similarTarget,
   siteOutcomes,
   stopAction,
   stopKey,
@@ -15,6 +20,7 @@ import {
   Suite,
   toneOf,
   unappliedNote,
+  unclaimed,
   VerdictStatus,
 } from "./discovery.ts";
 import { failingSites, handlerOf, newTab, record, SetDomainMatch } from "./hosts.ts";
@@ -236,4 +242,132 @@ void test("a set's strategy is named after its set, with a short id when two set
   assert.equal(setPresetName("set:ntc#3f2a9c1e-4b5d-4e6f-8a9b-0c1d2e3f4a5b"), "ntc#3f2a9c1e");
   assert.equal(setPresetName("set-current"), undefined);
   assert.equal(setPresetName("cached-1-combo"), undefined);
+});
+
+const needed = (host: string, over: object = {}) => ({ host, verdict: "needed", context: "script", ...over });
+
+const hostRun = (over: Partial<Suite> = {}): Suite =>
+  suite({
+    status: "complete",
+    domain_discovery_results: {
+      "rr1.googlevideo.com": {
+        outcome: "found",
+        best_preset: "tcp-frag",
+        page_hosts: {
+          preset: "tcp-frag",
+          hosts: [
+            needed("Static.Example.net"),
+            needed("img.example.net", { context: "image" }),
+            needed("rr2.googlevideo.com"),
+            needed("stats.tracker.io", { tracker: true }),
+            needed("pay.tracker.io", { tracker: true }),
+            needed("player.video.io", { service: "Video", blocking: true }),
+            needed("frame.example.net", { context: "frame" }),
+            needed("hint.example.net", { context: "preconnect" }),
+            { host: "open.example.net", verdict: "loads_without", context: "script" },
+            { host: "dead.example.net", verdict: "not_fixed", context: "script" },
+          ],
+        },
+      },
+      "cdn.example.org": {
+        outcome: "found",
+        best_preset: "tcp-frag",
+        page_hosts: {
+          preset: "tcp-frag",
+          hosts: [
+            needed("pay.tracker.io", { tracker: true, blocking: true, context: "inline" }),
+            needed("frame.example.net", { context: "stylesheet" }),
+            needed("static.example.net"),
+          ],
+        },
+      },
+    },
+    ...over,
+  });
+
+void test("pageHosts keeps the hosts b4's own dialog ticks: needed, loaded by the page, no tracker or other service, not under a name being added", () => {
+  const both = ["rr1.googlevideo.com", "cdn.example.org"];
+  assert.deepEqual(pageHosts(hostRun(), both, "tcp-frag", ["googlevideo.com", "example.org"]), [
+    "static.example.net",
+    "img.example.net",
+    "pay.tracker.io",
+    "frame.example.net",
+  ]);
+  assert.deepEqual(pageHosts(hostRun(), ["rr1.googlevideo.com"], "tcp-frag", ["googlevideo.com"]), [
+    "static.example.net",
+    "img.example.net",
+  ]);
+  assert.deepEqual(pageHosts(hostRun(), both, "other-preset", []), []);
+  assert.deepEqual(pageHosts(hostRun(), both, "tcp-frag", ["example.net", "googlevideo.com", "tracker.io"]), []);
+});
+
+void test("pageHosts stops at the number of hosts b4 takes in one request", () => {
+  const many = Array.from({ length: 80 }, (_, i) => needed(`h${i}.example.net`));
+  const run = suite({
+    status: "complete",
+    domain_discovery_results: { "cdn.example.org": { page_hosts: { preset: "p", hosts: many } } },
+  });
+  assert.equal(pageHosts(run, ["cdn.example.org"], "p", []).length, 64);
+});
+
+void test("unclaimed drops a host an enabled set already covers or handles", () => {
+  const match = (domain: string, over: Partial<SetDomainMatch>): SetDomainMatch => ({
+    domain,
+    set_name: "S",
+    set_id: "s",
+    via: "sni",
+    relation: "exact",
+    entry: domain,
+    enabled: true,
+    ...over,
+  });
+  const matches = [
+    match("a.example.net", {}),
+    match("b.example.net", { relation: "covered", entry: "example.net" }),
+    match("c.example.net", { enabled: false }),
+    match("d.example.net", { relation: "covers", entry: "x.d.example.net" }),
+    match("e.example.net", { relation: "covers", handles: true }),
+  ];
+  const hosts = ["a.example.net", "b.example.net", "c.example.net", "d.example.net", "e.example.net", "f.example.net"];
+  assert.deepEqual(unclaimed(hosts, matches), ["c.example.net", "d.example.net", "f.example.net"]);
+});
+
+void test("hostPlans lists the page hosts per strategy a finished run can apply", () => {
+  const group = { winner_preset: "tcp-frag", domains: ["rr1.googlevideo.com"], set: {} };
+  assert.deepEqual(hostPlans(hostRun({ strategy_groups: [group, { winner_preset: "bare", domains: ["cdn.example.org"] }] })), [
+    { preset: "tcp-frag", hosts: ["static.example.net", "img.example.net"] },
+  ]);
+  assert.deepEqual(hostPlans(hostRun({ status: "running", strategy_groups: [group] })), []);
+  const verdict = { status: "covered" as const, winner_preset: "tcp-frag", set: {}, covered: ["rr1.googlevideo.com"] };
+  assert.deepEqual(hostPlans(hostRun({ set_id: "yt", set_verdict: verdict })), [
+    { preset: "tcp-frag", hosts: ["static.example.net", "img.example.net", "rr2.googlevideo.com"] },
+  ]);
+  assert.deepEqual(hostPlans(hostRun({ set_id: "yt", set_verdict: { ...verdict, status: "partial" } })), []);
+});
+
+void test("similarTarget prefers the set the strategy was taken from", () => {
+  const sets = [
+    { id: "1", name: "First" },
+    { id: "0a1b2c3d-0000-4000-8000-000000000000", name: "Video" },
+  ];
+  assert.equal(similarTarget("set:Video", sets)?.name, "Video");
+  assert.equal(similarTarget("set:Video#0a1b2c3d-0000-4000-8000-000000000000", sets)?.name, "Video");
+  assert.equal(similarTarget("tcp-frag", sets)?.name, "First");
+  assert.equal(similarTarget("tcp-frag", []), undefined);
+});
+
+void test("rerunBody restarts a run with its own addresses and its set", () => {
+  const urls = ["https://rr1.googlevideo.com/", "https://cdn.example.org/"];
+  assert.deepEqual(rerunBody(suite({})), { check_urls: urls, set_id: undefined });
+  assert.deepEqual(rerunBody(suite({ set_id: "yt" })), { check_urls: urls, set_id: "yt" });
+});
+
+void test("joinable offers an existing set only for a finished plain run and a strategy without a DNS redirect", () => {
+  const plain = { winner_preset: "tcp-frag", domains: ["cdn.example.org"], set: {} };
+  const redirect = { winner_preset: "dns", domains: ["cdn.example.org"], set: { dns: { enabled: true } } };
+  const bare = { winner_preset: "bare", domains: ["cdn.example.org"] };
+  const groups = [plain, redirect, bare];
+  assert.deepEqual(joinable(suite({ status: "complete", strategy_groups: groups })), [plain]);
+  assert.deepEqual(joinable(suite({ status: "running", strategy_groups: groups })), []);
+  assert.deepEqual(joinable(suite({ status: "complete", set_id: "yt", strategy_groups: groups })), []);
 });

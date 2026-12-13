@@ -325,5 +325,23 @@
   },
   "use": {
     "message": "Use"
+  },
+  "addToSet": {
+    "message": "Add to $1"
+  },
+  "runAgain": {
+    "message": "Run again"
+  },
+  "pageHostsAlso": {
+    "message": "Also adds page hosts: $1"
+  },
+  "pageHostsAdded": {
+    "message": "Page hosts added: $1."
+  },
+  "andMore": {
+    "message": "$1 and $2 more"
+  },
+  "errSetChanged": {
+    "message": "The set no longer uses this strategy."
   }
 }
