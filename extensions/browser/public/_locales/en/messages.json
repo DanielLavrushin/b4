@@ -298,5 +298,32 @@
   },
   "errHubUnreachable": {
     "message": "b4 could not fetch the set from the Community Hub."
+  },
+  "answers": {
+    "message": "answers $1"
+  },
+  "undo": {
+    "message": "Undo"
+  },
+  "deleted": {
+    "message": "Set $1 deleted."
+  },
+  "turnedOff": {
+    "message": "Set $1 turned off."
+  },
+  "restored": {
+    "message": "$1 returned to set \"$2\"."
+  },
+  "undoChanged": {
+    "message": "Set $1 has changed since and was not deleted."
+  },
+  "undoGone": {
+    "message": "Set $1 is no longer in b4."
+  },
+  "b4Found": {
+    "message": "b4 found at $1."
+  },
+  "use": {
+    "message": "Use"
   }
 }

@@ -18,6 +18,7 @@ import {
   nextDeadline,
   NO_ANSWER_MS,
   pageSite,
+  pageStatus,
   record,
   settle,
   since,
@@ -356,4 +357,26 @@ void test("blockedBy keeps the hosts a blocking set handles, and mergeBlocked re
   assert.equal(capped.length, BLOCKED_LIMIT);
   assert.equal(capped.at(-1), "new.example");
   assert.equal(capped.includes("h0.example"), false);
+});
+
+void test("record leaves a request answered from the cache out of the counts", () => {
+  const tab = newTab("https://a.example/", 1);
+  start(tab, "https://a.example/app.js", "1", 10);
+  assert.equal(settle(tab, "https://a.example/app.js", "1", false), true);
+  assert.equal(record(tab, "https://a.example/app.js", undefined, 20, false, "", true), null);
+  assert.deepEqual(sites(tab, 20_000), [{ site: "a.example", hosts: [], fail: 0, ok: 0, waiting: false, errors: [] }]);
+  assert.equal(record(tab, "https://a.example/app.js", undefined, 30), "ok");
+  assert.equal(record(tab, "https://a.example/app.js", "net::ERR_CONNECTION_RESET", 40, false, "", true), "reset");
+  assert.deepEqual(tab.hosts["a.example"], { ok: 1, fail: 1, error: "reset", last: 40 });
+});
+
+void test("pageStatus is the error status of the page's own document, and since drops the one of the load before", () => {
+  assert.deepEqual(newTab("https://a.example/", 1), { page: "https://a.example/", started: 1, hosts: {} });
+  const refused = newTab("https://www.a.example/", 5000, 403);
+  assert.equal(pageStatus(refused, "a.example"), 403);
+  assert.equal(pageStatus(refused, "cdn.example"), 0);
+  assert.equal(pageStatus(since(refused, 4000), "a.example"), 403);
+  assert.equal(pageStatus(since(refused, 6000), "a.example"), 0);
+  assert.equal(pageStatus(newTab("https://a.example/", 1, 200), "a.example"), 0);
+  assert.equal(pageStatus(undefined, "a.example"), 0);
 });

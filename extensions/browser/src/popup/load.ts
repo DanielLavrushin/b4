@@ -1,4 +1,4 @@
-import { access, Access, address, B4Set, blocks, call } from "@/api";
+import { access, Access, address, B4Set, blocks, call, findB4 } from "@/api";
 import {
   blockedBy,
   chunks,
@@ -15,6 +15,7 @@ import { describeError } from "@/i18n";
 
 export interface PopupData {
   address: string;
+  found: string;
   url: string;
   access?: Access;
   tab?: TabState;
@@ -90,19 +91,20 @@ function learn(data: PopupData): PopupData {
 }
 
 export async function loadPopup(tabId: number): Promise<PopupData> {
-  const [tab, b4, kept, url] = await Promise.all([
+  const [tab, b4, kept, shown] = await Promise.all([
     readTab(tabId),
     address(),
     chrome.storage.local.get<Pick<Partial<PopupData>, "hidden" | "blocked" | "lastSet">>(["hidden", "blocked", "lastSet"]),
     chrome.tabs.get(tabId).then(
-      (t) => t.url ?? "",
-      () => "",
+      (t) => ({ url: t.url ?? "", title: t.title ?? "" }),
+      () => ({ url: "", title: "" }),
     ),
   ]);
   const data = arrange(
     {
       address: b4,
-      url,
+      found: "",
+      url: shown.url,
       asOf: 0,
       sites: [],
       hidden: kept.hidden ?? [],
@@ -118,7 +120,7 @@ export async function loadPopup(tabId: number): Promise<PopupData> {
     },
     tab,
   );
-  if (!data.address) return data;
+  if (!data.address) return { ...data, found: await findB4(shown.url, shown.title) };
   try {
     data.access = await access();
     if (data.access === "login") return data;

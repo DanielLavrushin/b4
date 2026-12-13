@@ -7,6 +7,12 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 ### Added
 
 - A **Discovery** result that uses the strategy of one of the router's sets is labelled **Strategy of set** with that set's name.
+- **Undo** on the result card of **Apply**, **Create set** and **Turn on** deletes the set just created, or turns the set off again, and returns the sites it took from other sets. The card is shown again when the popup is reopened.
+- With no address saved and b4's web interface open in the tab, the popup offers that address with **Use**. The settings page opens when the extension is installed.
+
+### Fixed
+
+- **Reload and check** counted answers taken from the browser's cache as loaded, and read a page as loaded when its server answered with an error such as 403.
 
 ## [1.2.0] - 2026-12-09
 

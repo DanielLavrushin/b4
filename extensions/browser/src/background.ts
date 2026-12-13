@@ -1,5 +1,6 @@
 import { colors } from "@design/tokens";
 import { runKey } from "./discovery";
+import { keptKey } from "./undo";
 import {
   failingSites,
   failureClass,
@@ -96,8 +97,8 @@ function changed(tabId: number) {
   arm(tabId);
 }
 
-function restart(tabId: number, url: string): TabState {
-  const tab = newTab(url, Date.now());
+function restart(tabId: number, url: string, status = 0): TabState {
+  const tab = newTab(url, Date.now(), status);
   tabs.set(tabId, tab);
   return tab;
 }
@@ -110,13 +111,20 @@ interface RequestDetails {
   type: string;
   documentLifecycle?: string;
   ip?: string;
+  statusCode?: number;
+  fromCache?: boolean;
 }
+
+const documentStatus = (details: RequestDetails): number => (details.fromCache ? 0 : (details.statusCode ?? 0));
 
 function prerender(details: RequestDetails, fresh: boolean): TabState {
   let frames = prerenders.get(details.tabId);
   if (!frames) prerenders.set(details.tabId, (frames = new Map()));
   let tab = frames.get(details.frameId);
-  if (!tab || fresh) frames.set(details.frameId, (tab = newTab(fresh ? details.url : "", Date.now())));
+  if (!tab || fresh) {
+    tab = newTab(fresh ? details.url : "", Date.now(), fresh ? documentStatus(details) : 0);
+    frames.set(details.frameId, tab);
+  }
   stage(details.tabId);
   return tab;
 }
@@ -128,14 +136,15 @@ function onRequestEnd(details: RequestDetails, error?: string) {
     if (details.documentLifecycle === "prerender") {
       const tab = prerender(details, false);
       settle(tab, details.url, details.requestId, false);
-      record(tab, details.url, error, Date.now(), mainFrame, details.ip);
+      record(tab, details.url, error, Date.now(), mainFrame, details.ip, details.fromCache);
       return;
     }
     let tab = tabs.get(details.tabId);
     if (mainFrame && error !== undefined && failureClass(error, true)) tab = restart(details.tabId, details.url);
     tab ??= restart(details.tabId, "");
     const settled = settle(tab, details.url, details.requestId, false);
-    if (record(tab, details.url, error, Date.now(), mainFrame, details.ip) || settled) changed(details.tabId);
+    const counted = record(tab, details.url, error, Date.now(), mainFrame, details.ip, details.fromCache);
+    if (counted || settled) changed(details.tabId);
   });
 }
 
@@ -161,7 +170,7 @@ function onMainFrame(details: RequestDetails, keepSamePage: boolean) {
     }
     if (keepSamePage && tabs.get(details.tabId)?.page === details.url) return;
     if (prerenders.delete(details.tabId)) stage(details.tabId);
-    restart(details.tabId, details.url);
+    restart(details.tabId, details.url, documentStatus(details));
     changed(details.tabId);
   });
 }
@@ -212,7 +221,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
     timers.delete(tabId);
     dirty.delete(tabId);
     staged.delete(tabId);
-    void chrome.storage.session.remove([KEY + tabId, PRE + tabId, runKey(tabId)]);
+    void chrome.storage.session.remove([KEY + tabId, PRE + tabId, runKey(tabId), keptKey(tabId)]);
   });
 });
 
@@ -225,6 +234,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     });
 });
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(({ reason }) => {
   void chrome.action.setBadgeBackgroundColor({ color: colors.primary });
+  if (reason === "install") void chrome.runtime.openOptionsPage();
 });

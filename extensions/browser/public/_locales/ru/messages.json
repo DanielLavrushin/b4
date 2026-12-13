@@ -298,5 +298,32 @@
   },
   "errHubUnreachable": {
     "message": "b4 не смог получить сет из хаба сообщества."
+  },
+  "answers": {
+    "message": "отвечает $1"
+  },
+  "undo": {
+    "message": "Отменить"
+  },
+  "deleted": {
+    "message": "Сет $1 удалён."
+  },
+  "turnedOff": {
+    "message": "Сет $1 выключен."
+  },
+  "restored": {
+    "message": "$1 возвращён в сет «$2»."
+  },
+  "undoChanged": {
+    "message": "Сет $1 с тех пор изменён и не удалён."
+  },
+  "undoGone": {
+    "message": "Сета $1 уже нет в b4."
+  },
+  "b4Found": {
+    "message": "b4 найден по адресу $1."
+  },
+  "use": {
+    "message": "Использовать"
   }
 }

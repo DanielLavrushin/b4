@@ -25,6 +25,7 @@ export interface B4Set {
   enabled: boolean;
   routing?: { enabled?: boolean; mode?: string };
   discovery?: { urls?: string[] };
+  revision?: string;
 }
 
 export const blocks = (set: B4Set): boolean => !!set.routing?.enabled && set.routing.mode === "block";
@@ -34,6 +35,7 @@ export const switchable = (off: B4Set[], id?: string): B4Set | undefined => off.
 export interface Moved {
   domain: string;
   set_name: string;
+  set_id?: string;
 }
 
 export interface HubSet {
@@ -93,6 +95,26 @@ export function normalizeAddress(raw: string): string {
   return u.origin;
 }
 
+const B4_TITLE = /(^| - )B4$/;
+const PROBE_MS = 3000;
+
+export const isB4 = (version: unknown, auth: unknown): boolean =>
+  typeof (version as { version?: unknown } | null)?.version === "string" &&
+  typeof (auth as { auth_required?: unknown } | null)?.auth_required === "boolean";
+
+export async function findB4(url: string, title: string): Promise<string> {
+  if (!B4_TITLE.test(title)) return "";
+  try {
+    const origin = normalizeAddress(url);
+    const get = async (path: string): Promise<unknown> =>
+      (await fetch(origin + path, { signal: AbortSignal.timeout(PROBE_MS) })).json();
+    const [version, auth] = await Promise.all([get("/api/version"), get("/api/auth/check")]);
+    return isB4(version, auth) ? origin : "";
+  } catch {
+    return "";
+  }
+}
+
 export async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const b4 = await address();
   if (!b4) throw new B4Error(0, "no-address");
@@ -119,6 +141,12 @@ export async function call<T>(path: string, init: { method?: string; body?: unkn
   }
   return data as T;
 }
+
+export const setRevision = (id: string): Promise<string | undefined> =>
+  call<B4Set>(`/api/sets/${encodeURIComponent(id)}`).then(
+    (set) => set.revision,
+    () => undefined,
+  );
 
 export async function access(): Promise<Access> {
   const auth = await call<{ auth_required: boolean; authenticated?: boolean }>("/api/auth/check");

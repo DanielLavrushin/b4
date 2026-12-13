@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blocks, hubOffer, hubSearch, HubSet, switchable, unhide } from "./api.ts";
+import { blocks, findB4, hubOffer, hubSearch, HubSet, isB4, switchable, unhide } from "./api.ts";
 
 void test("blocks is true only for a set whose routing is on in block mode", () => {
   const set = { id: "1", name: "s", enabled: true };
@@ -69,4 +69,34 @@ void test("hubSearch asks for the whole list when none of the first sets can be 
   assert.deepEqual(await search([plain, ...five]), { found: { offer: plain, more: 5 }, limits: [5] });
   assert.deepEqual(await search(five.slice(0, 2)), { found: { offer: undefined, more: 1 }, limits: [5] });
   assert.equal(await hubSearch(() => Promise.resolve(null), 5), null);
+});
+
+void test("isB4 needs the shape of both of b4's open answers", () => {
+  const version = { version: "1.80.0", commit: "abc", build_date: "" };
+  assert.equal(isB4(version, { auth_required: false }), true);
+  assert.equal(isB4(version, { auth_required: true, authenticated: false }), true);
+  assert.equal(isB4(version, {}), false);
+  assert.equal(isB4({ version: 2 }, { auth_required: false }), false);
+  assert.equal(isB4(null, null), false);
+});
+
+void test("findB4 asks only a page titled as b4's web interface and returns its origin", async () => {
+  const asked: string[] = [];
+  const answers: Record<string, unknown> = {
+    "/api/version": { version: "1.80.0" },
+    "/api/auth/check": { auth_required: false },
+  };
+  const fetch = (url: string) => {
+    asked.push(url);
+    return Promise.resolve({ json: () => Promise.resolve(answers[new URL(url).pathname]) });
+  };
+  Object.assign(globalThis, { fetch });
+  assert.equal(await findB4("https://shop.example/cart", "Cart - Shop"), "");
+  assert.equal(await findB4("https://shop.example/b4", "Vitamin B4"), "");
+  assert.equal(asked.length, 0);
+  assert.equal(await findB4("http://192.168.1.1:7000/sets", "Sets - B4"), "http://192.168.1.1:7000");
+  assert.deepEqual(asked.sort((a, b) => a.localeCompare(b)), ["http://192.168.1.1:7000/api/auth/check", "http://192.168.1.1:7000/api/version"]);
+  assert.equal(await findB4("chrome://extensions/", "B4"), "");
+  answers["/api/auth/check"] = "<!doctype html>";
+  assert.equal(await findB4("https://other.example/", "B4"), "");
 });

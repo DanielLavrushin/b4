@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -26,10 +26,11 @@ import {
   Science as DiscoveryIcon,
   SwapHoriz as MoveIcon,
   ToggleOff as ToggleOffIcon,
+  Undo as UndoIcon,
   VisibilityOffOutlined as HiddenIcon,
 } from "@mui/icons-material";
 import { colors } from "@design";
-import { B4Error, B4Set, blocks, call, HubApplied, HubSet, Moved, switchable } from "@/api";
+import { B4Error, B4Set, blocks, call, HubApplied, HubSet, Moved, saveAddress, setRevision, switchable } from "@/api";
 import {
   ended,
   groupSites,
@@ -47,6 +48,7 @@ import {
   keptBy,
   moves,
   nextDeadline,
+  pageStatus,
   Quiet,
   since,
   SiteGroup,
@@ -62,6 +64,7 @@ import { Header } from "@/ui/Header";
 import { LoginForm } from "@/ui/LoginForm";
 import { ResultCard } from "@/ui/ResultCard";
 import { CONTROL_HEIGHT, countPill, fieldSx, rowAction, type } from "@/ui/styles";
+import { keptKey, returned, Undo, undoRequest } from "@/undo";
 import { DiscoveryPanel } from "./DiscoveryPanel";
 import { useHubOffers } from "./hub";
 import { currentTabId, loadPopup, PopupData, readTab, rowsOf, tabKey, withTab } from "./load";
@@ -87,11 +90,20 @@ interface Result {
   notes?: string[];
   before?: Counts;
   open?: string;
+  undo?: Undo;
 }
 
 interface Check {
   before: Counts;
   since: number;
+  undo?: Undo;
+  done?: string;
+}
+
+interface Kept {
+  page: string;
+  result: Result;
+  since?: number;
 }
 
 const REPORT_MAX_HEIGHT = 300;
@@ -302,32 +314,43 @@ interface CheckPanelProps {
   b4Host: string;
   quiet: Quiet;
   onClose: () => void;
+  children?: ReactNode;
 }
 
-function CheckPanel({ check, tab, b4Host, quiet, onClose }: Readonly<CheckPanelProps>) {
-  const now = sites(since(tab, check.since), Date.now(), b4Host, quiet);
+function CheckPanel({ check, tab, b4Host, quiet, onClose, children }: Readonly<CheckPanelProps>) {
+  const loaded = since(tab, check.since);
+  const now = sites(loaded, Date.now(), b4Host, quiet);
   const rows = Object.entries(check.before).map(([site, before]) => ({
     site,
     before,
     after: now.find((g) => g.site === site) ?? { fail: 0, ok: 0, waiting: false },
+    answer: pageStatus(loaded, site),
   }));
-  let status: "error" | "ok" | "neutral" = "neutral";
+  let status: "error" | "warning" | "ok" | "neutral" = "neutral";
   if (rows.some((r) => r.after.fail > 0 || r.after.waiting)) status = "error";
+  else if (rows.some((r) => r.answer)) status = "warning";
   else if (rows.every((r) => r.after.ok > 0)) status = "ok";
   return (
     <ResultCard
       status={status}
       title={t("reloadCheck")}
       onClose={onClose}
-      subtitle={rows.map(({ site, before, after }) => (
-        <Box key={site}>
-          <Box component="span" sx={{ ...type.mono, color: colors.text.primary }}>
-            {site}
-          </Box>{" "}
-          {checkText(before, after)}
-        </Box>
-      ))}
-    />
+      subtitle={
+        <>
+          {check.done && <Box>{check.done}</Box>}
+          {rows.map(({ site, before, after, answer }) => (
+            <Box key={site}>
+              <Box component="span" sx={{ ...type.mono, color: colors.text.primary }}>
+                {site}
+              </Box>{" "}
+              {answer ? t("answers", [String(answer)]) : checkText(before, after)}
+            </Box>
+          ))}
+        </>
+      }
+    >
+      {children}
+    </ResultCard>
   );
 }
 
@@ -355,6 +378,17 @@ function useTabLoading(tabId: number | null): boolean {
 }
 
 const movedNotes = (moved?: Moved[] | null): string[] => (moved ?? []).map((m) => t("moved", [m.domain, m.set_name]));
+
+const restoredNotes = (moved?: Moved[]): string[] => (moved ?? []).map((m) => t("restored", [m.domain, m.set_name]));
+
+const pageOf = (data: PopupData | null): string => siteOf(hostOf(data?.tab?.page || data?.url || ""));
+
+const checkOf = (card: Result, at: number): Check => ({
+  before: card.before ?? {},
+  since: at,
+  undo: card.undo,
+  done: card.undo && card.text,
+});
 
 function countsOf(groups: SiteGroup[], names: string[]): Counts {
   return Object.fromEntries(
@@ -412,10 +446,32 @@ export function Popup() {
 
   const reload = useCallback((id: number) => update(() => loadPopup(id)), [update]);
 
+  const keep = (id: number, kept: Omit<Kept, "page"> | null) => {
+    const key = keptKey(id);
+    if (kept) void chrome.storage.session.set({ [key]: { ...kept, page: pageOf(latest.current) } });
+    else void chrome.storage.session.remove(key);
+  };
+
+  const show = (next: Result | null) => {
+    setResult(next);
+    if (tabId && next?.status !== "error") keep(tabId, next?.undo ? { result: next } : null);
+  };
+
   useEffect(() => {
+    const restore = async (id: number) => {
+      const key = keptKey(id);
+      const kept = (await chrome.storage.session.get<Record<string, Kept | undefined>>(key))[key];
+      if (!kept) return;
+      if (kept.page !== pageOf(latest.current)) void chrome.storage.session.remove(key);
+      else if (kept.since) setCheck(checkOf(kept.result, kept.since));
+      else setResult(kept.result);
+    };
     void currentTabId().then((id) => {
       setTabId(id ?? 0);
-      if (id) void reload(id);
+      if (id) void reload(id).then(
+        () => restore(id),
+        () => restore(id),
+      );
     });
   }, [reload]);
 
@@ -483,15 +539,19 @@ export function Popup() {
       const notes = movedNotes(res.moved);
       if (affected.length) notes.push(t("hubAffected", [affected.join(", ")]));
       if (warnings.length) notes.push(t("hubWarnings", [warnings.join(", ")]));
-      setResult({
+      const revision = await setRevision(res.id);
+      show({
         status: affected.length || warnings.length ? "warning" : "ok",
         text: t("created", [res.name]),
         notes,
         before: countsOf(groups, [group.site]),
         open: `/sets/${encodeURIComponent(res.id)}`,
+        undo: revision
+          ? { kind: "delete", id: res.id, name: res.name, revision, moved: res.moved ?? [], hub: offer.id }
+          : undefined,
       });
     } catch (e) {
-      setResult({ status: "error", text: describeError(e) });
+      show({ status: "error", text: describeError(e) });
     }
     await reload(tabId);
     setBusy(false);
@@ -503,16 +563,51 @@ export function Popup() {
     setCheck(null);
     try {
       await call("/api/sets/batch-set-enabled", { method: "POST", body: { ids: [set.id], enabled: true } });
-      setResult({
+      show({
         status: "ok",
         text: t("turnedOn", [set.name]),
         before: countsOf(groups, [group.site]),
         open: `/sets/${encodeURIComponent(set.id)}`,
+        undo: { kind: "off", id: set.id, name: set.name },
       });
     } catch (e) {
-      setResult({ status: "error", text: describeError(e) });
+      show({ status: "error", text: describeError(e) });
     }
     await reload(tabId);
+    setBusy(false);
+  };
+
+  const undo = async (u: Undo) => {
+    if (!tabId) return;
+    setBusy(true);
+    setCheck(null);
+    let done: Result;
+    let back: Moved[] = [];
+    try {
+      const path = `/api/sets/${encodeURIComponent(u.id)}`;
+      const request = undoRequest(u, u.kind === "delete" ? (await call<B4Set>(path)).revision : undefined);
+      if (request) {
+        await call(request.path, { method: "POST", body: request.body });
+        if (u.hub) setAppliedHub((current) => new Set([...current].filter((id) => id !== u.hub)));
+        const { run } = discovery;
+        if (u.preset && run) {
+          const created = Object.fromEntries(Object.entries(run.created).filter(([preset]) => preset !== u.preset));
+          await discovery.save({ ...run, created });
+        }
+        done = { status: "ok", text: t(u.kind === "off" ? "turnedOff" : "deleted", [u.name]) };
+        if (u.kind === "delete") back = u.moved ?? [];
+      } else {
+        done = { status: "warning", text: t("undoChanged", [u.name]) };
+      }
+    } catch (e) {
+      const gone = e instanceof B4Error && e.status === 404;
+      done = gone
+        ? { status: "warning", text: t("undoGone", [u.name]) }
+        : { status: "error", text: describeError(e), undo: u };
+    }
+    await reload(tabId);
+    const sets = new Set([...(latest.current?.sets ?? []), ...(latest.current?.off ?? [])].map((s) => s.id));
+    show({ ...done, notes: restoredNotes(returned(back, sets)) });
     setBusy(false);
   };
 
@@ -540,14 +635,14 @@ export function Popup() {
       keptBy(g, latest.current?.matches ?? [], setId).map((other) => t("stillHandled", [g.site, other])),
     );
     if (done.status === "ok" && kept.length) done = { ...done, status: "warning", notes: [...(done.notes ?? []), ...kept] };
-    setResult(done);
+    show(done);
     setBusy(false);
   };
 
   const begin = async (body: { check_urls: string[]; set_id?: string }) => {
     if (!tabId) return;
     setBusy(true);
-    setResult(null);
+    show(null);
     setCheck(null);
     try {
       const { id } = await call<{ id: string }>("/api/discovery/start", { method: "POST", body });
@@ -555,7 +650,7 @@ export function Popup() {
       setPicked(new Set());
     } catch (e) {
       const running = e instanceof B4Error && e.status === 409 && !e.code;
-      if (!(running && (await discovery.watch()))) setResult({ status: "error", text: describeError(e) });
+      if (!(running && (await discovery.watch()))) show({ status: "error", text: describeError(e) });
     }
     window.scrollTo({ top: 0 });
     setBusy(false);
@@ -616,9 +711,9 @@ export function Popup() {
         body: { domains: v.covered, preset, set_id: set.id },
       }).catch(() => undefined);
       await discovery.save({ ...run, created: { ...run.created, [preset]: res.name } });
-      setResult({ status: "ok", text: t("replaced", [res.name]), notes: movedNotes(res.moved), before });
+      show({ status: "ok", text: t("replaced", [res.name]), notes: movedNotes(res.moved), before });
     } catch (e) {
-      setResult({ status: "error", text: describeError(e) });
+      show({ status: "error", text: describeError(e) });
     }
     await reload(tabId);
     setBusy(false);
@@ -636,7 +731,7 @@ export function Popup() {
     return call(`/api/discovery/cancel/${run}`, { method: "DELETE" }).then(
       () => true,
       (e: unknown) => {
-        setResult({ status: "error", text: describeError(e) });
+        show({ status: "error", text: describeError(e) });
         return false;
       },
     );
@@ -658,9 +753,18 @@ export function Popup() {
         body: { domains: group.domains, preset: group.winner_preset, set_id: res.id },
       }).catch(() => undefined);
       await discovery.save({ ...run, created: { ...run.created, [group.winner_preset]: res.name } });
-      setResult({ status: "ok", text: t("created", [res.name]), notes: movedNotes(res.moved), before });
+      const revision = await setRevision(res.id);
+      show({
+        status: "ok",
+        text: t("created", [res.name]),
+        notes: movedNotes(res.moved),
+        before,
+        undo: revision
+          ? { kind: "delete", id: res.id, name: res.name, revision, moved: res.moved ?? [], preset: group.winner_preset }
+          : undefined,
+      });
     } catch (e) {
-      setResult({ status: "error", text: describeError(e) });
+      show({ status: "error", text: describeError(e) });
     }
     await reload(tabId);
     setBusy(false);
@@ -672,11 +776,18 @@ export function Popup() {
 
   const openDiscovery = () => openB4("/discovery");
 
-  const recheck = (before: Counts) => {
-    if (!tabId) return;
+  const recheck = (card: Result) => {
+    if (!tabId || !card.before) return;
+    const at = Date.now();
     setResult(null);
-    setCheck({ before, since: Date.now() });
-    void chrome.tabs.reload(tabId);
+    setCheck(checkOf(card, at));
+    keep(tabId, card.undo ? { result: card, since: at } : null);
+    void chrome.tabs.reload(tabId, { bypassCache: true });
+  };
+
+  const adopt = async (origin: string) => {
+    await saveAddress(origin);
+    if (tabId) await reload(tabId);
   };
 
   const canAdd = canWrite && data.sets.length > 0;
@@ -694,6 +805,19 @@ export function Popup() {
     const name = data?.sets.find((s) => s.id === data.blocked[host])?.name;
     if (name) blockedLines.set(name, [...(blockedLines.get(name) ?? []), host]);
   }
+
+  const undoButton = (u: Undo) => (
+    <Button
+      size="small"
+      variant="outlined"
+      color="secondary"
+      startIcon={<UndoIcon />}
+      disabled={busy || running}
+      onClick={() => void undo(u)}
+    >
+      {t("undo")}
+    </Button>
+  );
 
   const row = (g: SiteGroup, failing: boolean) => {
     const v = verdicts.get(g.site) ?? null;
@@ -757,12 +881,17 @@ export function Popup() {
           <Alert
             severity="info"
             action={
-              <Button color="inherit" size="small" sx={{ whiteSpace: "nowrap" }} onClick={openSettings}>
-                {t("openSettings")}
+              <Button
+                color="inherit"
+                size="small"
+                sx={{ whiteSpace: "nowrap" }}
+                onClick={data.found ? () => void adopt(data.found) : openSettings}
+              >
+                {t(data.found ? "use" : "openSettings")}
               </Button>
             }
           >
-            {t("errNoAddress")}
+            {data.found ? t("b4Found", [new URL(data.found).host]) : t("errNoAddress")}
           </Alert>
         )}
         {data.error && <Alert severity="warning">{data.error}</Alert>}
@@ -873,9 +1002,9 @@ export function Popup() {
                 status={result.status}
                 title={result.text}
                 subtitle={result.notes?.length ? result.notes.map((note) => <Box key={note}>{note}</Box>) : undefined}
-                onClose={() => setResult(null)}
+                onClose={() => show(null)}
               >
-                {(result.before || result.open) && (
+                {(result.before || result.undo || result.open) && (
                   <Stack direction="row" useFlexGap flexWrap="wrap" sx={{ gap: 1 }}>
                     {result.before && (
                       <Button
@@ -883,11 +1012,12 @@ export function Popup() {
                         variant="outlined"
                         color="secondary"
                         startIcon={<RefreshIcon />}
-                        onClick={() => recheck(result.before!)}
+                        onClick={() => recheck(result)}
                       >
                         {t("reloadCheck")}
                       </Button>
                     )}
+                    {result.undo && undoButton(result.undo)}
                     {result.open && (
                       <Button
                         size="small"
@@ -909,8 +1039,13 @@ export function Popup() {
                 tab={data.tab}
                 b4Host={hostOf(data.address)}
                 quiet={{ hidden: data.hidden, blocked: data.blocked }}
-                onClose={() => setCheck(null)}
-              />
+                onClose={() => {
+                  setCheck(null);
+                  keep(tabId, null);
+                }}
+              >
+                {check.undo && undoButton(check.undo)}
+              </CheckPanel>
             )}
           </Stack>
         )}

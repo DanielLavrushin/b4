@@ -15,6 +15,7 @@ export interface HostStats {
 export interface TabState {
   page: string;
   started?: number;
+  status?: number;
   hosts: Record<string, HostStats>;
 }
 
@@ -75,6 +76,8 @@ export const MAX_HOST_IPS = 4;
 
 export const NO_ANSWER_MS = 10_000;
 
+export const HTTP_ERROR = 400;
+
 export const WATCHED_TYPES = ["main_frame", "sub_frame", "stylesheet", "script", "image", "font"] as const;
 
 const CATCH_ALL_PATTERNS = new Set([".*", "^.*$", ".+", "^.+$", "(.*)", "^(.*)$"]);
@@ -117,8 +120,8 @@ export function isLocal(host: string): boolean {
   return LOCAL_HOST.test(host);
 }
 
-export function newTab(page: string, started = 0): TabState {
-  return { page, started, hosts: {} };
+export function newTab(page: string, started = 0, status = 0): TabState {
+  return status ? { page, started, status, hosts: {} } : { page, started, hosts: {} };
 }
 
 function statsOf(tab: TabState, host: string): HostStats {
@@ -161,7 +164,12 @@ export function since(tab: TabState | undefined, from: number): TabState | undef
     const open = Object.entries(h.open ?? {}).filter(([, t]) => t >= from);
     if (open.length) hosts[host] = { ok: 0, fail: 0, error: "", last: 0, open: Object.fromEntries(open) };
   }
-  return { ...tab, started: from, hosts };
+  return { page: tab.page, started: from, hosts };
+}
+
+export function pageStatus(tab: TabState | undefined, site: string): number {
+  const status = tab?.status ?? 0;
+  return status >= HTTP_ERROR && siteOf(hostOf(tab?.page ?? "")) === site ? status : 0;
 }
 
 export function record(
@@ -171,11 +179,12 @@ export function record(
   now: number,
   mainFrame = false,
   ip = "",
+  cached = false,
 ): ErrorClass | "ok" | null {
   const host = hostOf(url);
   if (!host) return null;
   const cls = error === undefined ? "ok" : failureClass(error, mainFrame);
-  if (!cls) return null;
+  if (!cls || (cached && cls === "ok")) return null;
   const h = statsOf(tab, host);
   if (cls === "ok") {
     h.ok++;
