@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changedSet, keptKey, returned, Undo, undoRequest } from "./undo.ts";
+import { changedSet, inScope, keptKey, returned, Undo, undoRequest } from "./undo.ts";
 
 void test("returned keeps only the names whose set is still in b4", () => {
   const moved = [
@@ -48,4 +48,12 @@ void test("undoRequest turns a set off again whatever its revision", () => {
     body: { ids: ["s"], enabled: false },
   });
   assert.equal(keptKey(7), "kept:7");
+});
+
+void test("a kept card belongs to the b4 address and the page it was made on", () => {
+  const kept = { page: "example.org", address: "http://192.168.1.1:7000" };
+  assert.equal(inScope(kept, "http://192.168.1.1:7000", "example.org"), true);
+  assert.equal(inScope(kept, "http://192.168.2.1:7000", "example.org"), false);
+  assert.equal(inScope(kept, "http://192.168.1.1:7000", "example.com"), false);
+  assert.equal(inScope({ page: "example.org" }, "http://192.168.1.1:7000", "example.org"), false);
 });

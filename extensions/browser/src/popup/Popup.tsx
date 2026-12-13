@@ -94,7 +94,7 @@ import { Header } from "@/ui/Header";
 import { LoginForm } from "@/ui/LoginForm";
 import { ResultCard } from "@/ui/ResultCard";
 import { CONTROL_HEIGHT, countPill, fieldSx, rowAction, textAction, type } from "@/ui/styles";
-import { changedSet, keptKey, returned, Undo, undoRequest, undoSets } from "@/undo";
+import { changedSet, inScope, keptKey, returned, Undo, undoRequest, undoSets } from "@/undo";
 import { DiscoveryPanel } from "./DiscoveryPanel";
 import { useHubOffers } from "./hub";
 import {
@@ -148,6 +148,7 @@ interface Check {
 
 interface Kept {
   page: string;
+  address: string;
   result: Result;
   since?: number;
 }
@@ -536,9 +537,10 @@ export function Popup() {
 
   const reload = useCallback((id: number) => update(() => loadPopup(id)), [update]);
 
-  const keep = (id: number, kept: Omit<Kept, "page"> | null) => {
+  const keep = (id: number, kept: Omit<Kept, "page" | "address"> | null) => {
     const key = keptKey(id);
-    if (kept) void chrome.storage.session.set({ [key]: { ...kept, page: pageOf(latest.current) } });
+    const scope = { page: pageOf(latest.current), address: latest.current?.address ?? "" };
+    if (kept) void chrome.storage.session.set({ [key]: { ...kept, ...scope } });
     else void chrome.storage.session.remove(key);
   };
 
@@ -552,7 +554,7 @@ export function Popup() {
       const key = keptKey(id);
       const kept = (await chrome.storage.session.get<Record<string, Kept | undefined>>(key))[key];
       if (!kept) return;
-      if (kept.page !== pageOf(latest.current)) void chrome.storage.session.remove(key);
+      if (!inScope(kept, latest.current?.address ?? "", pageOf(latest.current))) void chrome.storage.session.remove(key);
       else if (kept.since) setCheck(checkOf(kept.result, kept.since));
       else setResult(kept.result);
     };
@@ -574,7 +576,14 @@ export function Popup() {
     if (!tabId) return undefined;
     const key = tabKey(tabId);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const onChange = (changes: Record<string, unknown>, area: string) => {
+    const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === "local" && "b4" in changes && changes.b4.oldValue !== changes.b4.newValue) {
+        setResult(null);
+        setCheck(null);
+        void chrome.storage.session.remove(keptKey(tabId));
+        void reload(tabId);
+        return;
+      }
       if (area !== "session" || !(key in changes)) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -586,7 +595,7 @@ export function Popup() {
       clearTimeout(timer);
       chrome.storage.onChanged.removeListener(onChange);
     };
-  }, [tabId, update]);
+  }, [tabId, update, reload]);
 
   useEffect(() => {
     const at = nextDeadline(data?.tab, data?.asOf ?? 0);

@@ -20,6 +20,9 @@ export interface Undo {
 
 export const keptKey = (tabId: number) => `kept:${tabId}`;
 
+export const inScope = (kept: { page: string; address?: string }, address: string, page: string): boolean =>
+  kept.page === page && kept.address === address;
+
 export const returned = (moved: Moved[] | undefined, sets: ReadonlySet<string>): Moved[] =>
   (moved ?? []).filter((m) => !!m.set_id && sets.has(m.set_id));
 
