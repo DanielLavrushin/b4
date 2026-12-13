@@ -15,6 +15,7 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 - **Keep open** in the popup's header opens the popup in a window of its own for the tab. The window stays open across a reload of the page and a **Discovery** run, and closes with the tab.
 - **Undo** on the result card of **Apply**, **Create set** and **Turn on** deletes the set just created, or turns the set off again, and returns the sites it took from other sets. The card is shown again when the popup is reopened.
 - With no address saved and b4's web interface open in the tab, the popup offers that address with **Use**. The settings page opens when the extension is installed.
+- When a failing site has no set and the **Community Hub** is off in b4, the popup says so, with **Open in b4** to the hub's switch.
 
 ### Changed
 
@@ -23,6 +24,8 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 ### Fixed
 
 - **Reload and check** counted answers taken from the browser's cache as loaded, and read a page as loaded when its server answered with an error such as 403.
+- The popup said no request had failed on a page whose load the extension had not seen, such as a page opened before the extension was installed, and when the extension's site access was limited in the browser.
+- While b4 did not answer, the popup showed only a spinner until the browser gave up on the connection.
 
 ## [1.2.0] - 2026-12-09
 

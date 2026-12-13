@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { Box, Chip, IconButton, Stack } from "@mui/material";
+import { Box, Chip, CircularProgress, IconButton, Stack } from "@mui/material";
 import { FiberManualRecord as DotIcon, OpenInNew as KeepOpenIcon, Settings as SettingsIcon } from "@mui/icons-material";
 import { colors, gradients, Logo } from "@design";
 import type { Access } from "@/api";
@@ -10,12 +10,13 @@ const ACCESS_DOT = { token: colors.state.success, open: colors.state.success, lo
 interface Props {
   access?: Access;
   address?: string;
+  waiting?: boolean;
   onSettings?: () => void;
   onOpen?: () => void;
   onKeepOpen?: () => void;
 }
 
-export function Header({ access, address, onSettings, onOpen, onKeepOpen }: Readonly<Props>) {
+export function Header({ access, address, waiting, onSettings, onOpen, onKeepOpen }: Readonly<Props>) {
   return (
     <Box component="header">
       <Box sx={{ height: 3, background: gradients.appBar }} />
@@ -27,7 +28,7 @@ export function Header({ access, address, onSettings, onOpen, onKeepOpen }: Read
       >
         <Logo subtitle="Companion" />
         <Box sx={{ flex: 1 }} />
-        {access && address && (
+        {address && (access || waiting) && (
           <Chip
             component="a"
             href={address}
@@ -43,10 +44,10 @@ export function Header({ access, address, onSettings, onOpen, onKeepOpen }: Read
             clickable
             size="small"
             variant="outlined"
-            icon={<DotIcon />}
+            icon={waiting ? <CircularProgress size={10} color="inherit" /> : <DotIcon />}
             label={new URL(address).host}
-            title={t(`badge_${access}`)}
-            sx={{ maxWidth: 220, "& .MuiChip-icon": { fontSize: 10, ml: 1, color: ACCESS_DOT[access] } }}
+            title={access && t(`badge_${access}`)}
+            sx={{ maxWidth: 220, "& .MuiChip-icon": { fontSize: 10, ml: 1, color: access && ACCESS_DOT[access] } }}
           />
         )}
         {onKeepOpen && (

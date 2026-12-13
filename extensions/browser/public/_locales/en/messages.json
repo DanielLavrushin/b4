@@ -358,5 +358,20 @@
   },
   "errSetChanged": {
     "message": "The set no longer uses this strategy."
+  },
+  "pageUnseen": {
+    "message": "The extension did not see this page load."
+  },
+  "reload": {
+    "message": "Reload"
+  },
+  "retry": {
+    "message": "Retry"
+  },
+  "limitedAccess": {
+    "message": "The extension's access to sites is limited."
+  },
+  "hubOff": {
+    "message": "The Community Hub is off in b4."
   }
 }

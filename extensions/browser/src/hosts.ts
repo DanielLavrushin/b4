@@ -165,6 +165,8 @@ export function nextDeadline(tab: TabState | undefined, now: number): number | u
   return due.length ? Math.min(...due) : undefined;
 }
 
+export const unseen = (tab: TabState | undefined, url: string): boolean => !tab?.page && /^https?:\/\//i.test(url);
+
 export function since(tab: TabState | undefined, from: number): TabState | undefined {
   if (!tab || (tab.started ?? 0) >= from) return tab;
   const hosts: Record<string, HostStats> = {};

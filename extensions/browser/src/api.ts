@@ -46,6 +46,7 @@ export interface SystemInfo {
 }
 
 export const ENGINE_SETTINGS = "/settings/general/engine";
+export const HUB_SETTINGS = "/settings/api";
 
 export const engineName = (system?: SystemInfo): string =>
   system?.engine_failure ? (system.engine_failure.mode === "tun" ? "TUN" : "NFQUEUE") : "";
@@ -135,7 +136,10 @@ export async function findB4(url: string, title: string): Promise<string> {
   }
 }
 
-export async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function call<T>(
+  path: string,
+  init: { method?: string; body?: unknown; timeout?: number } = {},
+): Promise<T> {
   const b4 = await address();
   if (!b4) throw new B4Error(0, "no-address");
   const { token = "" } = await chrome.storage.local.get<{ token?: string }>("token");
@@ -148,6 +152,7 @@ export async function call<T>(path: string, init: { method?: string; body?: unkn
       method: init.method ?? "GET",
       headers,
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      signal: init.timeout ? AbortSignal.timeout(init.timeout) : undefined,
     });
   } catch {
     throw new B4Error(0, "unreachable");
@@ -168,8 +173,8 @@ export const setRevision = (id: string): Promise<string | undefined> =>
     () => undefined,
   );
 
-export async function access(): Promise<Access> {
-  const auth = await call<{ auth_required: boolean; authenticated?: boolean }>("/api/auth/check");
+export async function access(timeout?: number): Promise<Access> {
+  const auth = await call<{ auth_required: boolean; authenticated?: boolean }>("/api/auth/check", { timeout });
   if (!auth.auth_required) return "open";
   if (auth.authenticated) return "token";
   await chrome.storage.local.remove("token");

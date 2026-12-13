@@ -28,6 +28,7 @@ import {
   sites,
   siteVerdict,
   start,
+  unseen,
   verdict,
 } from "./hosts.ts";
 
@@ -394,4 +395,14 @@ void test("the row's line follows what b4 does with the site", () => {
   assert.deepEqual(lineOf(none, { byAddress: "Cdn", engineDown: true }), { kind: "none", set: "" });
   assert.deepEqual(lineOf(none, { scoped: true }), { kind: "none", set: "" });
   assert.deepEqual(lineOf(off, { byAddress: "Cdn" }), { kind: "disabled", set: "Old" });
+});
+
+void test("a page counts as unseen until a load of it was recorded", () => {
+  const url = "https://example.net/a";
+  assert.equal(unseen(undefined, url), true);
+  assert.equal(unseen(newTab("", 1), url), true);
+  assert.equal(unseen(newTab(url, 1), url), false);
+  assert.equal(unseen(undefined, "about:blank"), false);
+  assert.equal(unseen(undefined, "chrome://newtab/"), false);
+  assert.equal(unseen(undefined, ""), false);
 });

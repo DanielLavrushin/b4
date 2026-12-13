@@ -37,6 +37,7 @@ import {
   call,
   ENGINE_SETTINGS,
   engineName,
+  HUB_SETTINGS,
   HubApplied,
   HubSet,
   Moved,
@@ -77,6 +78,7 @@ import {
   sites,
   siteVerdict,
   TabState,
+  unseen,
   Verdict,
 } from "@/hosts";
 import { describeError, t } from "@/i18n";
@@ -87,12 +89,25 @@ import { CONTROL_HEIGHT, countPill, fieldSx, rowAction, type } from "@/ui/styles
 import { keptKey, returned, Undo, undoRequest } from "@/undo";
 import { DiscoveryPanel } from "./DiscoveryPanel";
 import { useHubOffers } from "./hub";
-import { canKeepOpen, currentTabId, inWindow, loadPopup, PopupData, readTab, rowsOf, tabKey, windowKey, withTab } from "./load";
+import {
+  canKeepOpen,
+  currentTabId,
+  inWindow,
+  loadLocal,
+  loadPopup,
+  PopupData,
+  readTab,
+  rowsOf,
+  tabKey,
+  windowKey,
+  withTab,
+} from "./load";
 import { NetLookup, useNetwork } from "./net";
 import { NetList } from "./NetList";
 import { usePlans, useRun } from "./run";
 
 const LIVE_MS = 300;
+const GRACE_MS = 400;
 const HOSTS_LINE = 48;
 
 const VERDICT_LOOK: Record<LineKind, { icon: typeof SuccessIcon; color: string }> = {
@@ -455,6 +470,7 @@ export function Popup() {
   const [result, setResult] = useState<Result | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [busy, setBusy] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [netOpen, setNetOpen] = useState<ReadonlySet<string>>(new Set());
   const [appliedHub, setAppliedHub] = useState<ReadonlySet<string>>(new Set());
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -485,7 +501,8 @@ export function Popup() {
     const open = groups.filter((g) => verdicts.get(g.site)?.kind === "none" && verdicts.get(g.site)?.addable);
     return open.map((g) => probeHost(g, data.tab, data.matches));
   }, [canWrite, data, groups, verdicts]);
-  const offers = useHubOffers(uncovered);
+  const hub = useHubOffers(uncovered);
+  const offers = hub.offers;
 
   const update = useCallback((step: (current: PopupData | null) => Promise<PopupData>) => {
     const run = queue.current.then(async () => {
@@ -527,10 +544,15 @@ export function Popup() {
     };
     void currentTabId().then((id) => {
       setTabId(id ?? 0);
-      if (id) void reload(id).then(
-        () => restore(id),
-        () => restore(id),
-      );
+      if (!id) return;
+      const early = setTimeout(() => {
+        void loadLocal(id).then((local) => local.address && setData((current) => current ?? local));
+      }, GRACE_MS);
+      const loaded = () => {
+        clearTimeout(early);
+        return restore(id);
+      };
+      void reload(id).then(loaded, loaded);
     });
   }, [reload]);
 
@@ -939,6 +961,12 @@ export function Popup() {
     void chrome.tabs.reload(tabId, { bypassCache: true });
   };
 
+  const retry = () => {
+    if (!tabId) return;
+    setRetrying(true);
+    void reload(tabId).finally(() => setRetrying(false));
+  };
+
   const adopt = async (origin: string) => {
     await saveAddress(origin);
     if (tabId) await reload(tabId);
@@ -969,6 +997,10 @@ export function Popup() {
     const name = data?.sets.find((s) => s.id === data.blocked[host])?.name;
     if (name) blockedLines.set(name, [...(blockedLines.get(name) ?? []), host]);
   }
+  const connecting = !!data?.address && !data.access && !data.error;
+  const hubOff = hub.off && failedAs("none");
+  const quietPage =
+    !!data && data.sites.length === 0 && !loading && !data.limited && blockedLines.size === 0 && data.hiddenHere.length === 0;
 
   const undoButton = (u: Undo) => (
     <Button
@@ -1066,7 +1098,19 @@ export function Popup() {
             {data.found ? t("b4Found", [new URL(data.found).host]) : t("errNoAddress")}
           </Alert>
         )}
-        {data.error && <Alert severity="warning">{data.error}</Alert>}
+        {data.limited && <Alert severity="warning">{t("limitedAccess")}</Alert>}
+        {data.error && (
+          <Alert
+            severity="warning"
+            action={
+              <Button color="inherit" size="small" disabled={retrying} onClick={retry}>
+                {t("retry")}
+              </Button>
+            }
+          >
+            {data.error}
+          </Alert>
+        )}
         {engine && (
           <Alert severity="warning" action={engineLink}>
             {t("engineFailed", [engine])}
@@ -1117,10 +1161,27 @@ export function Popup() {
             <Typography sx={type.mono}>{hostOf(data.tab?.page ?? "")}</Typography>
           </Stack>
         )}
-        {data.sites.length === 0 && !loading && blockedLines.size === 0 && data.hiddenHere.length === 0 && (
+        {quietPage && !unseen(data.tab, data.url) && (
           <Stack direction="row" spacing={1} alignItems="center" sx={{ py: 1 }}>
             <SuccessIcon fontSize="small" sx={{ color: colors.state.success }} />
             <Typography variant="body2">{t("noFailures")}</Typography>
+          </Stack>
+        )}
+        {quietPage && unseen(data.tab, data.url) && (
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ py: 1 }}>
+            <InfoOutlinedIcon fontSize="small" sx={{ color: colors.state.info }} />
+            <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>
+              {t("pageUnseen")}
+            </Typography>
+            <Button
+              size="small"
+              color="secondary"
+              startIcon={<RefreshIcon />}
+              sx={rowAction}
+              onClick={() => void chrome.tabs.reload(tabId, { bypassCache: true })}
+            >
+              {t("reload")}
+            </Button>
           </Stack>
         )}
         {data.sites.length > 0 && (
@@ -1148,8 +1209,21 @@ export function Popup() {
             </List>
           </Box>
         )}
-        {(blockedLines.size > 0 || data.hiddenHere.length > 0) && (
+        {(blockedLines.size > 0 || data.hiddenHere.length > 0 || hubOff) && (
           <Stack spacing={0.75}>
+            {hubOff && (
+              <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+                <IconNote icon={HubIcon} text={t("hubOff")} />
+                <Button
+                  size="small"
+                  color="inherit"
+                  sx={{ ...rowAction, color: "text.secondary" }}
+                  onClick={() => openB4(HUB_SETTINGS)}
+                >
+                  {t("openInB4")}
+                </Button>
+              </Stack>
+            )}
             {[...blockedLines].map(([name, hosts]) => (
               <IconNote
                 key={name}
@@ -1296,6 +1370,7 @@ export function Popup() {
       <Header
         access={data?.access}
         address={data?.address}
+        waiting={connecting || retrying}
         onSettings={openSettings}
         onOpen={inWindow ? () => openB4("") : undefined}
         onKeepOpen={canKeepOpen && tabId ? () => void keepOpen(tabId) : undefined}

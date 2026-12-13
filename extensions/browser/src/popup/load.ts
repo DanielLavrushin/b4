@@ -17,6 +17,7 @@ export interface PopupData {
   address: string;
   found: string;
   url: string;
+  limited: boolean;
   access?: Access;
   tab?: TabState;
   asOf: number;
@@ -34,6 +35,8 @@ export interface PopupData {
   system?: SystemInfo;
   error: string;
 }
+
+export const ANSWER_MS = 5000;
 
 export const tabKey = (tabId: number) => `tab:${tabId}`;
 export const windowKey = (tabId: number) => `window:${tabId}`;
@@ -94,8 +97,8 @@ function learn(data: PopupData): PopupData {
   return arrange({ ...data, blocked }, data.tab);
 }
 
-export async function loadPopup(tabId: number): Promise<PopupData> {
-  const [tab, b4, kept, shown] = await Promise.all([
+async function local(tabId: number): Promise<[PopupData, string]> {
+  const [tab, b4, kept, shown, granted] = await Promise.all([
     readTab(tabId),
     address(),
     chrome.storage.local.get<Pick<Partial<PopupData>, "hidden" | "blocked" | "lastSet">>(["hidden", "blocked", "lastSet"]),
@@ -103,12 +106,14 @@ export async function loadPopup(tabId: number): Promise<PopupData> {
       (t) => ({ url: t.url ?? "", title: t.title ?? "" }),
       () => ({ url: "", title: "" }),
     ),
+    chrome.permissions.contains({ origins: ["<all_urls>"] }),
   ]);
   const data = arrange(
     {
       address: b4,
       found: "",
       url: shown.url,
+      limited: !granted,
       asOf: 0,
       sites: [],
       hidden: kept.hidden ?? [],
@@ -124,9 +129,16 @@ export async function loadPopup(tabId: number): Promise<PopupData> {
     },
     tab,
   );
-  if (!data.address) return { ...data, found: await findB4(shown.url, shown.title) };
+  return [data, shown.title];
+}
+
+export const loadLocal = async (tabId: number): Promise<PopupData> => (await local(tabId))[0];
+
+export async function loadPopup(tabId: number): Promise<PopupData> {
+  const [data, title] = await local(tabId);
+  if (!data.address) return { ...data, found: await findB4(data.url, title) };
   try {
-    data.access = await access();
+    data.access = await access(ANSWER_MS);
     if (data.access === "login") return data;
     const hosts = wanted(data);
     data.matches = await lookup(hosts);
