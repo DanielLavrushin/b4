@@ -6,6 +6,7 @@ import {
   joinable,
   pageHosts,
   pinsFor,
+  probeUnresolved,
   probeUrl,
   progressOf,
   rerunBody,
@@ -55,6 +56,29 @@ void test("probeUrl probes the host of the site that failed most", () => {
     handles: true,
   };
   assert.equal(probeUrl(group, tab, [handled]), "https://a.googlevideo.com/");
+});
+
+void test("probeUnresolved follows the host Discovery will probe", () => {
+  const tab = newTab("https://www.youtube.com/");
+  record(tab, "https://a.googlevideo.com/x", "net::ERR_NAME_NOT_RESOLVED", 1);
+  const [alone] = failingSites(tab);
+  assert.equal(probeUnresolved(alone, tab, null), true);
+  for (let i = 0; i < 3; i++) record(tab, "https://rr3.googlevideo.com/x", "net::ERR_TIMED_OUT", 1);
+  const [group] = failingSites(tab);
+  assert.deepEqual(group.errors, ["dns", "timeout"]);
+  assert.equal(probeUnresolved(group, tab, null), false);
+  const handled: SetDomainMatch = {
+    domain: "rr3.googlevideo.com",
+    set_name: "yt",
+    set_id: "yt",
+    via: "manual",
+    relation: "exact",
+    entry: "rr3.googlevideo.com",
+    enabled: true,
+    handles: true,
+  };
+  assert.equal(probeUnresolved(group, tab, [handled]), true);
+  assert.equal(probeUnresolved({ ...group, hosts: [] }, tab, null), false);
 });
 
 void test("siteOutcomes names each probed host by its site and waits for b4's outcome", () => {

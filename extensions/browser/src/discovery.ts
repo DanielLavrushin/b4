@@ -108,6 +108,12 @@ export function probeHost(group: SiteGroup, tab: TabState | undefined, matches: 
 export const probeUrl = (group: SiteGroup, tab: TabState | undefined, matches: SetDomainMatch[] | null): string =>
   `https://${probeHost(group, tab, matches)}/`;
 
+export const probeUnresolved = (
+  group: SiteGroup,
+  tab: TabState | undefined,
+  matches: SetDomainMatch[] | null,
+): boolean => tab?.hosts[probeHost(group, tab, matches)]?.error === "dns";
+
 export function setRunUrls(probes: string[], stored: string[] = []): string[] {
   const out: string[] = [];
   const seen = new Set<string>();

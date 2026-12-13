@@ -108,7 +108,7 @@
     "message": "No answer yet"
   },
   "partlyFailed": {
-    "message": "$1 of $2 failed"
+    "message": "$1 of $2 requests failed"
   },
   "verdict_handled": {
     "message": "Set \"$1\" handles it"
@@ -142,6 +142,9 @@
   },
   "verdict_none": {
     "message": "No set covers it"
+  },
+  "dnsHint": {
+    "message": "Discovery also checks the DNS answer"
   },
   "pickHint": {
     "message": "Tick only the sites the page needs."
