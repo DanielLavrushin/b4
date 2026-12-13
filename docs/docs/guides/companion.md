@@ -33,10 +33,12 @@ The extension follows the requests of every tab. The number on its icon counts t
 
 - The red label is the browser's error, such as **Connection reset**, **Timed out** or **Name not resolved**.
 - **No answer yet** marks a site whose requests got no answer for 10 seconds. The browser can wait minutes before it reports a timeout.
-- **1 of 3 failed** appears when part of the site's requests loaded.
+- **1 of 3 requests failed** appears when part of the requests to the site loaded. The count covers the requests to every host of the site, while the hosts listed under the site are only those that failed or have no answer yet.
 - The line under the site names the set that covers it, or reads **No set covers it**.
 - **Set "Video" handles it for selected devices only** marks a set limited to [some devices](./devices.md#applying-one-set-to-some-devices) or [source addresses](../sets/targets.md#source-ips). The device with the browser may not be among them.
 - **Set "Video" handles it by address** appears when no set lists the site by name. It names the set that handled the site's latest connection through its [IP addresses](../sets/targets.md#ip-addresses).
+- **Set "VPN" routes it** marks a site whose set sends its traffic through [an interface or a proxy](../sets/routing.md#traffic-routing).
+- **Discovery also checks the DNS answer** appears under a site that no set covers when the name of its host with the most failed requests did not resolve, see [The DNS check](./companion-discovery.md#dns-check).
 - **IP and AS** lists the addresses b4 saw for the site's hosts, with their network (AS) and address range. The city and country appear when b4 has an [IPinfo token](../settings/integrations.md#ipinfo).
 
 **This site** lists the site of the open page when none of its requests failed. It can be added to a set or sent to Discovery as well.
@@ -60,11 +62,15 @@ A site can be listed in a set that is turned off. The line under it then reads *
 
 ## Applying a community set
 
-When no set covers a site, the extension looks for it in b4's copy of the community catalogue. This needs the [Community Hub](../community/index.md#switching-it-on) on in b4. While it is off, a line under the list says so, and **Open in b4** opens the settings tab with its switch. A match adds a line under the site, such as **Community set "Example CDN" covers it**.
+When no set covers a site, the extension looks for it in b4's copy of the community catalogue. This needs the [Community Hub](../community/index.md#switching-it-on) on in b4. While it is off, a line under the list says so, and **Open in b4** opens the settings tab with its switch. A match adds a line under the site, such as **Community set "Example CDN" covers it**. A [group of sets](../community/applying.md#groups) that covers the site is named ahead of a single set: **Community set group "Example streaming" covers it**. A group with a set that b4 already has, or with a set that routes traffic, is offered only on b4's **Community** page.
 
 **Apply** on that line creates the set in b4, see [What applying does](../community/applying.md#what-applying-does). The result names the new set, the domains moved out of other sets and the [other sets affected](../community/applying.md#other-sets-affected). Those sets stay as they are, and disabling one of them is done in b4. [**Undo**](#undoing-a-change) deletes the new set.
 
-The number next to **Apply**, such as **2 more**, counts the other community sets that cover the site and opens the list on the **Community** page.
+For a group, **Apply** creates all of its sets, and the result names them. When b4 cannot apply one of them, none is created, and the result names that set.
+
+The number next to **Apply**, such as **2 more**, counts the other community sets and groups that cover the site and opens the list on the **Community** page.
+
+When a site still has failed requests or no answer after [**Reload and check**](#checking-the-result), and another community set or group covers it, the card has **Try another**. It deletes the set or group applied last, returns the domains it took and applies the next one. The tab is then reloaded again, unless the new result names other sets affected or warnings from b4: that result is shown first, with **Reload and check**. A set changed in b4 in the meantime is not deleted, and nothing else is applied. When b4 cannot apply the next one, the first stays deleted.
 
 ## Running Discovery
 
@@ -72,7 +78,7 @@ When no set has a working strategy for a site, **Discovery** searches for one, s
 
 ## Checking the result
 
-After **Add**, **Move**, **Turn on** or **Apply**, and after a set is created or changed from a [Discovery result](./companion-discovery.md), **Reload and check** reloads the tab past the browser's cache. For each site it shows the failed requests before and after the reload and the requests that loaded, such as `6 → 0 failed, 40 loaded`. The line under the site then names the set that handles it.
+After **Add**, **Move**, **Turn on** or **Apply**, and after a set is created or changed from a [Discovery result](./companion-discovery.md), **Reload and check** reloads the tab past the browser's cache. For each site it shows the failed requests before and after the reload and the requests that loaded, such as `6 → 0 failed, 40 loaded`. The line under the site then names the set that handles it. While the page is still loading, the card shows a bar, and its counts are not final.
 
 When the server of the page itself answers with an error, the site's line reads **answers 403**, with the code the server sent: the connection works, and the page still did not load.
 
@@ -80,7 +86,7 @@ The card is kept while the tab stays on the same site, also when the extension's
 
 ## Undoing a change
 
-The result of **Apply**, **Turn on** and Discovery's **Create set** has an **Undo** button, and so does the **Reload and check** card that follows it. **Undo** deletes the set just created and returns the domains it took from other sets, or turns the set off again. A new set that was changed in b4 in the meantime is not deleted, and the result says so.
+The result of **Apply**, **Turn on** and Discovery's **Create set** has an **Undo** button, and so does the **Reload and check** card that follows it. **Undo** deletes the set just created and returns the domains it took from other sets, or turns the set off again. After a group, it deletes every set the group created. A new set that was changed in b4 in the meantime is not deleted, and the result says so. When one set of a group was changed, none of its sets is deleted.
 
 **Add** and **Move** have no **Undo**, and neither have **Add to** and **Apply to** on a Discovery result. They are reversed in b4.
 
@@ -100,6 +106,7 @@ The extension's window closes on a click outside it. **Keep open**, the button n
 | **The NFQUEUE engine did not start.** or **The TUN engine did not start.** | b4's packet engine is not running, and no set is applied, see [When the engine does not start](../settings/core.md#when-the-engine-does-not-start). |
 | **IPv6 traffic skips all sets.** | The router has IPv6 while **Enable IPv6 Support** is off in b4. A site that also answers over IPv6 is then reached past its set, see [IPv4 / IPv6](../settings/core.md#protocols). |
 | **b4 could not fetch the set from the Community Hub.** | The set needs a payload file that b4 did not get from the hub or a mirror. The [status line](../community/index.md#status-line) of b4's **Community** page shows the last sync and its error. |
+| **Group not applied, set Example video:** followed by b4's reason | b4 could not apply that set of the group and created none of its sets. When the reason starts with **b4 answered 400**, the line under the site then offers the next community set or group that covers it. |
 | **This strategy belongs to a community set group and is applied only with the whole group.** | The hub offers the set only inside a group, which b4's **Community** page applies, see [Applying a group](../community/applying.md#groups). |
 
 When the site still fails after its set exists, the checks under [Unblocking a site](./unblock.md#when-it-does-not-work) apply.

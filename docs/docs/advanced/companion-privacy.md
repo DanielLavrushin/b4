@@ -14,7 +14,7 @@ These records stay in the browser's session storage. They are deleted when the t
 The extension's window keeps more records of a tab in session storage:
 
 - the id of a **Discovery** run started from the tab, with the names of the sets made from its result;
-- the result card that offers **Undo**, or the **Reload and check** card: the site, the set's name and id, the domains moved between sets and the request counts;
+- the result card that offers **Undo**, or the **Reload and check** card: the site, the names and ids of the sets, the domains moved between sets and the request counts. After **Apply** on a community set or group, also its id and the ids and titles of the other community sets and groups found for the site;
 - the id of the tab's **Keep open** window.
 
 They are deleted when the tab or the browser closes. A card is also deleted when it is closed, and when the extension's window next shows another site in the tab.
@@ -42,21 +42,22 @@ Every request goes to the saved b4 address. The first row of the table is the on
 | The extension's window stays open | The same host names for the hosts that fail later. In a **Keep open** window this covers every page the tab opens while the window is open, and the requests repeat each time the window gets the focus. |
 | A site is added or moved to a set | The site's domain names and the chosen set. |
 | **Turn on** on a turned-off set | The id of the set. |
-| **Apply** on a community set | The id of the community set. |
-| **Undo** | The id of the set to delete or turn off. For a deleted set, the domains to return and the sets they came from. |
+| **Apply** on a community set or group | The id of the community set or group. |
+| **Undo** | The id of the set to turn off, or the ids of the sets to delete: one set, or every set of a group. For deleted sets, the domains to return and the sets they came from. |
+| **Try another** | What **Undo** sends for the set or group applied last, then the id of the next community set or group. |
 | **Discovery** or **Run again** starts a run | The site's host names as `https://<host>/` addresses, and the chosen set. Full page addresses are never sent. |
 | A **Discovery** run ends | The host names the run found on the sites' pages, to show which b4 sets cover them, and the strategy it found, to find the sets that use it. b4 produced both. |
 | **Create set**, **Add to** or **Apply to** on a Discovery result | The strategy, the sites and the page hosts of the run's result, and the set to add to or change. |
 | **IP and AS** opens under a site | The site's host names, to get the addresses from the DNS answers b4 kept for them. A request for b4's connection log, open while the section is open. Each address, to get its network (AS) and address range, and its city, country and host name when b4 has an **IPinfo** token. |
 | Sign-in | The username and password, in exchange for a login token. |
 
-**Reload and check** and **Reload** reload the tab past the browser's cache. They send nothing to b4.
+**Reload and check** and **Reload** reload the tab past the browser's cache, and **Try another** can reload it the same way after its requests. The reload sends nothing to b4.
 
 The extension has no analytics, no advertising and no tracking, shares data with no third party and loads no code from the network.
 
 For **IP and AS**, b4 itself contacts two services: RIPEstat for the network and address range of an address, and IPinfo for its location and host name when an IPinfo token is set in b4. They receive the address, never the page or its host names, and b4 sends them no private or reserved address. b4 keeps the addresses from the DNS answers it handles for 30 minutes, in memory.
 
-b4 searches for a community set in its own copy of the catalogue, so the host name is not sent to the Community Hub. While the Community Hub is on in b4, b4 itself contacts the hub in two cases. **Apply** on a set marked **needs payload** requests the payload file. A **Discovery** run can sync the catalogue and request the payload files of the community sets it tests. The default hub, `hub.b4core.app`, is run by the b4 developers. The hub or a mirror sees the router's public address and b4 version in these requests, see [What leaves the router](../community/index.md#what-leaves-the-router).
+b4 searches for a community set in its own copy of the catalogue, so the host name is not sent to the Community Hub. While the Community Hub is on in b4, b4 itself contacts the hub in two cases. **Apply** or **Try another** on a community set that needs a payload file, alone or in a group, requests that file. A **Discovery** run can sync the catalogue and request the payload files of the community sets it tests. The default hub, `hub.b4core.app`, is run by the b4 developers. The hub or a mirror sees the router's public address and b4 version in these requests, see [What leaves the router](../community/index.md#what-leaves-the-router).
 
 **Open in b4** and the number of other community sets open a page of b4 in a new tab. The address of the **Community** page carries the site's host name.
 

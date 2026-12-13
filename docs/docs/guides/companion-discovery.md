@@ -31,9 +31,19 @@ When a set in b4 already uses the strategy the run found, **Add to** with that s
 
 The run also tests the other hosts the site's page loads its files from, see [Page hosts](../discovery.md#page-hosts). When some of them need the strategy too, the panel reads **Also adds page hosts** with their number, and **Create set** or **Add to** adds them with the site. They are the hosts b4's **Discovery** page ticks by default, without those another set already handles. The result names the hosts added.
 
+## The DNS check {#dns-check}
+
+A run started from the extension includes Discovery's DNS check: b4 compares each site's address with a trusted resolver's answer, see **Check DNS for tampering** under [Options](../discovery.md#options). The set made from the result gets a DNS redirect only for a site that needed one, see [Creating a set](../discovery.md#creating-a-set).
+
+**Discovery also checks the DNS answer** under a failed site means that the browser did not resolve the name of the host the run would test, and that no set covers the site. When the trusted resolver has no address for the name either, the site's result is **does not resolve**.
+
+A site that a set already handles has no such line. The set's resolvers are set in b4, see [DNS Redirect](../sets/routing.md#dns-redirect). A browser with its own secure DNS resolves names past b4, see [What b4 sees](../dns.md#what-b4-intercepts).
+
 ## A site that a set handles but still fails
 
 When the line under a failed site names the set that handles it, that set's strategy does not work for the site. The **Discovery** button on that line runs Discovery for the set. It tests the page's failed hosts that the set handles, then the set's own [Discovery addresses](../sets/discovery.md#discovery-addresses). When one strategy works for all of them, **Apply to** with the set's name replaces the set's strategy and keeps its sites. It also adds the page hosts the panel counts, which **Apply to** on b4's **Discovery** page leaves out. Any other result is described in the panel, and **Open in b4** shows the rest.
+
+A site whose set [routes its traffic](../sets/routing.md#traffic-routing) has no **Discovery** on its line, which reads **Set "VPN" routes it**. Ticking such a site alone leaves the bottom **Discovery** off, with the note **Discovery does not run for a routed site.**
 
 Ticking the site moves it to another set instead, see [Adding a site to a set](./companion.md#adding-a-site-to-a-set).
 
