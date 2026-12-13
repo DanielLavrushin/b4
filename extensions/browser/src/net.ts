@@ -51,7 +51,10 @@ export function rememberSet(sets: Map<string, string>, line: string): boolean {
   const seen = connection(line);
   if (!seen) return false;
   const set = seen.byName ? "" : seen.byAddress;
-  if ((sets.get(seen.host) ?? "") === set) return false;
+  if ((sets.get(seen.host) ?? "") === set) {
+    if (set) put(sets, seen.host, set);
+    return false;
+  }
   if (set) put(sets, seen.host, set);
   else sets.delete(seen.host);
   return true;
@@ -61,7 +64,10 @@ export function remember(known: Map<string, string[]>, line: string): boolean {
   const seen = connectionAddress(line);
   if (!seen) return false;
   const list = known.get(seen.host) ?? [];
-  if (list[0] === seen.ip) return false;
+  if (list[0] === seen.ip) {
+    put(known, seen.host, list);
+    return false;
+  }
   put(known, seen.host, [seen.ip, ...list.filter((ip) => ip !== seen.ip)].slice(0, MAX_HOST_IPS));
   return true;
 }

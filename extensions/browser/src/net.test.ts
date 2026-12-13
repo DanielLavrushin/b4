@@ -157,3 +157,22 @@ void test("the feed's maps keep the hosts seen last and drop the oldest past the
   assert.equal(known.has("h1.test"), false);
   assert.equal(sets.get(`h${MAX_FEED_HOSTS}.test`), "S");
 });
+
+void test("a host seen again with the same value outlives the hosts seen once before it", () => {
+  const line = (host: string) => `2026/12/13 17:26:32.4,TCP,,${host},10.0.2.100:5,S,203.0.113.7:443,,1.3`;
+  const sets = new Map<string, string>();
+  const known = new Map<string, string[]>();
+  rememberSet(sets, line("busy.test"));
+  remember(known, line("busy.test"));
+  for (let i = 0; i < MAX_FEED_HOSTS; i++) {
+    assert.equal(rememberSet(sets, line("busy.test")), false);
+    assert.equal(remember(known, line("busy.test")), false);
+    rememberSet(sets, line(`h${i}.test`));
+    remember(known, line(`h${i}.test`));
+  }
+  assert.equal(sets.get("busy.test"), "S");
+  assert.deepEqual(known.get("busy.test"), ["203.0.113.7"]);
+  assert.equal(sets.has("h0.test"), false);
+  assert.equal(known.has("h0.test"), false);
+  assert.equal(sets.size, MAX_FEED_HOSTS);
+});
