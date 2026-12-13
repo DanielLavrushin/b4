@@ -336,6 +336,8 @@ make help           # all targets
 
 <https://docs.b4core.app/> · [Русская версия](https://docs.b4core.app/ru/)
 
+For AI assistants: [llms.txt](https://docs.b4core.app/llms.txt) ([RU](https://docs.b4core.app/ru/llms.txt)) lists every page with a one-line description. Give its link to an assistant before asking it about b4. The b4-guide skill from [b4 agent skills](https://github.com/DanielLavrushin/b4-agent-skills) reads it on its own.
+
 A few English pages (DPI Detector, Connections, Logs and the Advanced section) are still being translated. Use the language switcher for the Russian originals.
 
 ## Contributing
