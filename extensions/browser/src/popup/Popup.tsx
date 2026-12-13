@@ -87,7 +87,7 @@ import { CONTROL_HEIGHT, countPill, fieldSx, rowAction, type } from "@/ui/styles
 import { keptKey, returned, Undo, undoRequest } from "@/undo";
 import { DiscoveryPanel } from "./DiscoveryPanel";
 import { useHubOffers } from "./hub";
-import { currentTabId, loadPopup, PopupData, readTab, rowsOf, tabKey, withTab } from "./load";
+import { canKeepOpen, currentTabId, inWindow, loadPopup, PopupData, readTab, rowsOf, tabKey, windowKey, withTab } from "./load";
 import { NetLookup, useNetwork } from "./net";
 import { NetList } from "./NetList";
 import { usePlans, useRun } from "./run";
@@ -131,6 +131,24 @@ interface Kept {
 const REPORT_MAX_HEIGHT = 300;
 
 const openSettings = () => void chrome.runtime.openOptionsPage();
+
+async function openTab(url: string, tabId: number | null) {
+  const home = inWindow && tabId ? await chrome.tabs.get(tabId).catch(() => null) : null;
+  await chrome.tabs.create({ url, windowId: home?.windowId });
+  if (home) void chrome.windows.update(home.windowId, { focused: true });
+}
+
+async function keepOpen(tabId: number) {
+  const key = windowKey(tabId);
+  const known = (await chrome.storage.session.get<Record<string, number | undefined>>(key))[key];
+  const shown = known ? await chrome.windows.update(known, { focused: true }).catch(() => null) : null;
+  if (!shown) {
+    await chrome.storage.session.set({ [key]: 0 });
+    const url = chrome.runtime.getURL(`popup.html?tabId=${tabId}&window=1`);
+    await chrome.windows.create({ url, type: "popup", width: 420, height: 640 });
+  }
+  window.close();
+}
 
 interface IconNoteProps {
   icon: typeof SuccessIcon;
@@ -543,6 +561,48 @@ export function Popup() {
     return () => clearTimeout(timer);
   }, [data, tabId, update]);
 
+  useEffect(() => {
+    if (!inWindow || !tabId) return undefined;
+    const key = windowKey(tabId);
+    void Promise.all([
+      chrome.storage.session.get<Record<string, number>>(key),
+      chrome.tabs.get(tabId).catch(() => null),
+      chrome.windows.getCurrent(),
+    ]).then(([stored, tab, own]) => {
+      if (!tab || !(key in stored)) window.close();
+      else void chrome.storage.session.set({ [key]: own.id });
+    });
+    const onRemoved = (id: number) => {
+      if (id === tabId) window.close();
+    };
+    chrome.tabs.onRemoved.addListener(onRemoved);
+    return () => chrome.tabs.onRemoved.removeListener(onRemoved);
+  }, [tabId]);
+
+  const watchRuns = discovery.watch;
+  useEffect(() => {
+    if (!inWindow || !tabId) return undefined;
+    const onFocus = () => {
+      void reload(tabId);
+      void watchRuns();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [tabId, reload, watchRuns]);
+
+  const page = pageOf(data);
+  const shownPage = useRef("");
+  useEffect(() => {
+    if (!page) return;
+    if (inWindow) document.title = `${page} - ${t("extName")}`;
+    if (shownPage.current && shownPage.current !== page) {
+      setResult(null);
+      setCheck(null);
+      if (tabId) void chrome.storage.session.remove(keptKey(tabId));
+    }
+    shownPage.current = page;
+  }, [page, tabId]);
+
   const toggleNet = (site: string) =>
     setNetOpen((current) => {
       const next = new Set(current);
@@ -859,7 +919,7 @@ export function Popup() {
   };
 
   const openB4 = (path: string) => {
-    if (data?.address) void chrome.tabs.create({ url: data.address + path });
+    if (data?.address) void openTab(data.address + path, tabId);
   };
 
   const openDiscovery = () => openB4("/discovery");
@@ -875,7 +935,7 @@ export function Popup() {
     const at = Date.now();
     setResult(null);
     setCheck(checkOf(card, at));
-    keep(tabId, card.undo ? { result: card, since: at } : null);
+    keep(tabId, { result: card, since: at });
     void chrome.tabs.reload(tabId, { bypassCache: true });
   };
 
@@ -892,7 +952,17 @@ export function Popup() {
   const nothingToAdd = chosen.every((g) => g.hosts.every((h) => handlerOf(h, data?.matches ?? [])?.set_id === setId));
   const other = discovery.other;
   const running = (!!discovery.run && (!discovery.suite || !ended(discovery.suite))) || !!other;
-  const pending = new Set([...Object.keys(result?.before ?? {}), ...Object.keys(check?.before ?? {})]);
+  const counted = check
+    ? sites(since(data?.tab, check.since), Date.now(), hostOf(data?.address ?? ""), {
+        hidden: data?.hidden,
+        blocked: data?.blocked,
+      })
+    : [];
+  const uncounted = (site: string) => !counted.some((g) => g.site === site && g.fail + g.ok > 0);
+  const pending = new Set([
+    ...Object.keys(result?.before ?? {}),
+    ...Object.keys(check?.before ?? {}).filter(uncounted),
+  ]);
   const runSetName = data?.sets.find((s) => s.id === discovery.suite?.set_id)?.name;
   const blockedLines = new Map<string, string[]>();
   for (const host of data?.blockedHere ?? []) {
@@ -1215,8 +1285,21 @@ export function Popup() {
   }
 
   return (
-    <Box sx={{ width: 400, minHeight: 240, display: "flex", flexDirection: "column" }}>
-      <Header access={data?.access} address={data?.address} onSettings={openSettings} />
+    <Box
+      sx={{
+        width: inWindow ? "100%" : 400,
+        minHeight: inWindow ? "100vh" : 240,
+        display: "flex",
+        flexDirection: "column",
+      }}
+    >
+      <Header
+        access={data?.access}
+        address={data?.address}
+        onSettings={openSettings}
+        onOpen={inWindow ? () => openB4("") : undefined}
+        onKeepOpen={canKeepOpen && tabId ? () => void keepOpen(tabId) : undefined}
+      />
       <Box sx={{ p: 2, flex: 1 }}>{body}</Box>
       {footer}
     </Box>

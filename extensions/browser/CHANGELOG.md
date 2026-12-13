@@ -12,8 +12,13 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 - **Run again** on a **Discovery** result that kept no set, or that a change of firewall rules interrupted, starts the run again with the same addresses.
 - The popup shows a notice when b4's engine did not start, and when IPv6 traffic skips all sets while a set handles a failing site. **Open in b4** on the notice opens the engine settings.
 - The row of a failing site says when its set handles it for selected devices only, and names the set that handled its latest connection by address when no set lists the site.
+- **Keep open** in the popup's header opens the popup in a window of its own for the tab. The window stays open across a reload of the page and a **Discovery** run, and closes with the tab.
 - **Undo** on the result card of **Apply**, **Create set** and **Turn on** deletes the set just created, or turns the set off again, and returns the sites it took from other sets. The card is shown again when the popup is reopened.
 - With no address saved and b4's web interface open in the tab, the popup offers that address with **Use**. The settings page opens when the extension is installed.
+
+### Changed
+
+- The **Reload and check** card stays when the popup is closed: reopening the popup on the same site shows its counts again.
 
 ### Fixed
 

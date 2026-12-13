@@ -55,9 +55,20 @@ function useFeed(active: boolean) {
   const [snapshot, setSnapshot] = useState<ReadonlyMap<string, string[]>>(new Map());
   const [bySet, setBySet] = useState<ReadonlyMap<string, string>>(new Map());
   const [settled, setSettled] = useState(false);
+  const [again, setAgain] = useState(0);
+  const open = useRef(false);
+
+  useEffect(() => {
+    const wake = () => {
+      if (!open.current) setAgain((n) => n + 1);
+    };
+    window.addEventListener("focus", wake);
+    return () => window.removeEventListener("focus", wake);
+  }, []);
 
   useEffect(() => {
     if (!active) return undefined;
+    open.current = true;
     let ws: WebSocket | undefined;
     let closed = false;
     let quiet: ReturnType<typeof setTimeout> | undefined;
@@ -69,13 +80,17 @@ function useFeed(active: boolean) {
       setSettled(true);
     };
     const cap = setTimeout(settle, SETTLE_MS);
+    const lost = () => {
+      open.current = false;
+      settle();
+    };
     void feedUrl().then((url) => {
       if (closed) return;
-      if (!url) return settle();
+      if (!url) return lost();
       try {
         ws = new WebSocket(url);
       } catch {
-        return settle();
+        return lost();
       }
       ws.onopen = () => (quiet = setTimeout(settle, QUIET_MS));
       ws.onmessage = (e: MessageEvent) => {
@@ -92,10 +107,11 @@ function useFeed(active: boolean) {
             setBySet(new Map(sets.current));
           }, FLUSH_MS);
       };
-      ws.onerror = ws.onclose = settle;
+      ws.onerror = ws.onclose = lost;
     });
     return () => {
       closed = true;
+      open.current = false;
       clearTimeout(quiet);
       clearTimeout(cap);
       clearTimeout(flush);
@@ -103,7 +119,7 @@ function useFeed(active: boolean) {
       ws?.close();
       setSettled(false);
     };
-  }, [active]);
+  }, [active, again]);
 
   return { known: snapshot, bySet, settled };
 }

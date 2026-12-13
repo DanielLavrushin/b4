@@ -36,6 +36,9 @@ export interface PopupData {
 }
 
 export const tabKey = (tabId: number) => `tab:${tabId}`;
+export const windowKey = (tabId: number) => `window:${tabId}`;
+export const inWindow = new URLSearchParams(location.search).has("window");
+export const canKeepOpen = !inWindow && "windows" in chrome;
 
 export const rowsOf = (data: PopupData | null): SiteGroup[] =>
   data ? [...data.sites, ...(data.page ? [data.page] : [])] : [];

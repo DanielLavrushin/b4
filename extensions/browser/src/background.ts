@@ -17,6 +17,7 @@ import {
 
 const KEY = "tab:";
 const PRE = "pre:";
+const WINDOW = "window:";
 const FLUSH_MS = 250;
 const tabs = new Map<number, TabState>();
 const prerenders = new Map<number, Map<number, TabState>>();
@@ -221,7 +222,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
     timers.delete(tabId);
     dirty.delete(tabId);
     staged.delete(tabId);
-    void chrome.storage.session.remove([KEY + tabId, PRE + tabId, runKey(tabId), keptKey(tabId)]);
+    void chrome.storage.session.remove([KEY + tabId, PRE + tabId, WINDOW + tabId, runKey(tabId), keptKey(tabId)]);
   });
 });
 

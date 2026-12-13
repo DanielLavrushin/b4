@@ -53,6 +53,9 @@
   "errB4": {
     "message": "b4 ответил $1: $2"
   },
+  "keepOpen": {
+    "message": "Оставить открытым"
+  },
   "settings": {
     "message": "Настройки"
   },

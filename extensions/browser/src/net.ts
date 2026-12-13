@@ -19,6 +19,14 @@ export interface IpInfo {
 }
 
 const DNS_PORT = "53";
+export const MAX_FEED_HOSTS = 2000;
+
+function put<V>(map: Map<string, V>, host: string, value: V) {
+  map.delete(host);
+  map.set(host, value);
+  const [oldest] = map.keys();
+  if (map.size > MAX_FEED_HOSTS && oldest !== undefined) map.delete(oldest);
+}
 
 export function splitHostPort(value: string): { ip: string; port: string } | null {
   const m = /^\[([^\]]+)\]:(\d+)$/.exec(value) ?? /^([^:\s]+):(\d+)$/.exec(value);
@@ -44,7 +52,7 @@ export function rememberSet(sets: Map<string, string>, line: string): boolean {
   if (!seen) return false;
   const set = seen.byName ? "" : seen.byAddress;
   if ((sets.get(seen.host) ?? "") === set) return false;
-  if (set) sets.set(seen.host, set);
+  if (set) put(sets, seen.host, set);
   else sets.delete(seen.host);
   return true;
 }
@@ -54,7 +62,7 @@ export function remember(known: Map<string, string[]>, line: string): boolean {
   if (!seen) return false;
   const list = known.get(seen.host) ?? [];
   if (list[0] === seen.ip) return false;
-  known.set(seen.host, [seen.ip, ...list.filter((ip) => ip !== seen.ip)].slice(0, MAX_HOST_IPS));
+  put(known, seen.host, [seen.ip, ...list.filter((ip) => ip !== seen.ip)].slice(0, MAX_HOST_IPS));
   return true;
 }
 

@@ -53,6 +53,9 @@
   "errB4": {
     "message": "b4 answered $1: $2"
   },
+  "keepOpen": {
+    "message": "Keep open"
+  },
   "settings": {
     "message": "Settings"
   },

@@ -5,6 +5,7 @@ import {
   asnText,
   connectionAddress,
   hostsToAsk,
+  MAX_FEED_HOSTS,
   mergeAddresses,
   placeText,
   remember,
@@ -134,4 +135,25 @@ void test("rememberSet keeps the set that took a host's latest connection by add
   assert.equal(sets.has("example.org"), false);
   assert.equal(rememberSet(sets, flow("example.org", "ByName", "ByAddr")), false);
   assert.equal(sets.has("example.org"), false);
+});
+
+void test("the feed's maps keep the hosts seen last and drop the oldest past the limit", () => {
+  const line = (host: string, set = "S") => `2026/12/13 17:26:32.4,TCP,,${host},10.0.2.100:5,${set},203.0.113.7:443,,1.3`;
+  const sets = new Map<string, string>();
+  const known = new Map<string, string[]>();
+  for (let i = 0; i <= MAX_FEED_HOSTS; i++) {
+    if (i === MAX_FEED_HOSTS) {
+      rememberSet(sets, line("h0.test", "Other"));
+      remember(known, line("h0.test").replace("203.0.113.7", "203.0.113.8"));
+    }
+    rememberSet(sets, line(`h${i}.test`));
+    remember(known, line(`h${i}.test`));
+  }
+  assert.equal(sets.size, MAX_FEED_HOSTS);
+  assert.equal(known.size, MAX_FEED_HOSTS);
+  assert.equal(sets.get("h0.test"), "Other");
+  assert.deepEqual(known.get("h0.test"), ["203.0.113.8", "203.0.113.7"]);
+  assert.equal(sets.has("h1.test"), false);
+  assert.equal(known.has("h1.test"), false);
+  assert.equal(sets.get(`h${MAX_FEED_HOSTS}.test`), "S");
 });

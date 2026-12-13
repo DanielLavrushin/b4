@@ -1,5 +1,6 @@
+import type { MouseEvent } from "react";
 import { Box, Chip, IconButton, Stack } from "@mui/material";
-import { FiberManualRecord as DotIcon, Settings as SettingsIcon } from "@mui/icons-material";
+import { FiberManualRecord as DotIcon, OpenInNew as KeepOpenIcon, Settings as SettingsIcon } from "@mui/icons-material";
 import { colors, gradients, Logo } from "@design";
 import type { Access } from "@/api";
 import { t } from "@/i18n";
@@ -10,9 +11,11 @@ interface Props {
   access?: Access;
   address?: string;
   onSettings?: () => void;
+  onOpen?: () => void;
+  onKeepOpen?: () => void;
 }
 
-export function Header({ access, address, onSettings }: Readonly<Props>) {
+export function Header({ access, address, onSettings, onOpen, onKeepOpen }: Readonly<Props>) {
   return (
     <Box component="header">
       <Box sx={{ height: 3, background: gradients.appBar }} />
@@ -30,6 +33,13 @@ export function Header({ access, address, onSettings }: Readonly<Props>) {
             href={address}
             target="_blank"
             rel="noreferrer"
+            onClick={
+              onOpen &&
+              ((e: MouseEvent) => {
+                e.preventDefault();
+                onOpen();
+              })
+            }
             clickable
             size="small"
             variant="outlined"
@@ -38,6 +48,11 @@ export function Header({ access, address, onSettings }: Readonly<Props>) {
             title={t(`badge_${access}`)}
             sx={{ maxWidth: 220, "& .MuiChip-icon": { fontSize: 10, ml: 1, color: ACCESS_DOT[access] } }}
           />
+        )}
+        {onKeepOpen && (
+          <IconButton size="small" onClick={onKeepOpen} aria-label={t("keepOpen")} title={t("keepOpen")}>
+            <KeepOpenIcon fontSize="small" />
+          </IconButton>
         )}
         {onSettings && (
           <IconButton size="small" onClick={onSettings} aria-label={t("settings")} title={t("settings")}>
