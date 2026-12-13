@@ -35,9 +35,9 @@ The run also tests the other hosts the site's page loads its files from, see [Pa
 
 A run started from the extension includes Discovery's DNS check: b4 compares each site's address with a trusted resolver's answer, see **Check DNS for tampering** under [Options](../discovery.md#options). The set made from the result gets a DNS redirect only for a site that needed one, see [Creating a set](../discovery.md#creating-a-set).
 
-**Discovery also checks the DNS answer** under a failed site means that the browser did not resolve the name of the host the run would test, and that no set covers the site. When the trusted resolver has no address for the name either, the site's result is **does not resolve**.
+**Discovery also checks the DNS answer** under a failed site means that the browser did not resolve the name of the host the run would test. The line appears under a site that no set covers, and under a site with the **Discovery** button on its line, see [A site that a set handles but still fails](#a-site-that-a-set-handles-but-still-fails). When the trusted resolver has no address for the name either, the site's result is **does not resolve**.
 
-A site that a set already handles has no such line. The **Discovery** button on its line runs the same check, see [A site that a set handles but still fails](#a-site-that-a-set-handles-but-still-fails). A browser with its own secure DNS resolves names past b4, see [What b4 sees](../dns.md#what-b4-intercepts).
+A browser with its own secure DNS resolves names past b4, see [What b4 sees](../dns.md#what-b4-intercepts).
 
 ## A site that a set handles but still fails
 

@@ -38,7 +38,7 @@ The extension follows the requests of every tab. The number on its icon counts t
 - **Set "Video" handles it for selected devices only** marks a set limited to [some devices](./devices.md#applying-one-set-to-some-devices) or [source addresses](../sets/targets.md#source-ips). The device with the browser may not be among them.
 - **Set "Video" handles it by address** appears when no set lists the site by name. It names the set that handled the site's latest connection through its [IP addresses](../sets/targets.md#ip-addresses).
 - **Set "VPN" routes it** marks a site whose set sends its traffic through [an interface or a proxy](../sets/routing.md#traffic-routing).
-- **Discovery also checks the DNS answer** appears under a site that no set covers when the name of its host with the most failed requests did not resolve, see [The DNS check](./companion-discovery.md#dns-check).
+- **Discovery also checks the DNS answer** appears under a site when the name of its host with the most failed requests did not resolve, and no set covers the site or its line has the **Discovery** button, see [The DNS check](./companion-discovery.md#dns-check).
 - **IP and AS** lists the addresses b4 saw for the site's hosts, with their network (AS) and address range. The city and country appear when b4 has an [IPinfo token](../settings/integrations.md#ipinfo).
 
 **This site** lists the site of the open page when none of its requests failed. It can be added to a set or sent to Discovery as well.

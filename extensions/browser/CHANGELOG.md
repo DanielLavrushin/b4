@@ -18,7 +18,7 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 - When a failing site has no set and the **Community Hub** is off in b4, the popup says so, with **Open in b4** to the hub's switch.
 - When a set group from b4's **Community Hub** covers a site that no set covers, the popup names the group ahead of a single set: **Apply** creates all its sets in b4, and **Undo** deletes them.
 - **Try another** on the **Reload and check** card of a community set that left the site failing deletes that set, applies the next community set or group that covers the site, and reloads the page again.
-- The row of a failing site whose name did not resolve, and that no set covers, says that **Discovery** also checks the DNS answer.
+- The row of a failing site whose name did not resolve says that **Discovery** also checks the DNS answer, when no set covers the site or the row has **Discovery** for the set that handles it.
 
 ### Changed
 

@@ -1108,6 +1108,7 @@ export function Popup() {
     const sleeping = canWrite && v?.kind === "disabled" ? switchable(data?.off ?? [], v.setId) : undefined;
     const sets = data?.sets ?? [];
     const handler = v?.kind === "handled" ? sets.find((s) => s.id === v.setId) : undefined;
+    const rerunnable = canWrite && v?.kind === "handled" && !pending.has(g.site) && !!rerunSet(g);
     const facts: LineFacts = {
       engineDown: !!engine,
       scoped: !!handler && scoped(handler),
@@ -1135,13 +1136,13 @@ export function Popup() {
             onMore: () => openB4(`/hub?domain=${encodeURIComponent(asked)}`),
           }
         }
-        rerun={
-          canWrite && v?.kind === "handled" && !pending.has(g.site) && rerunSet(g)
-            ? { disabled: busy || running, onClick: () => rerun(g) }
-            : undefined
-        }
+        rerun={rerunnable ? { disabled: busy || running, onClick: () => rerun(g) } : undefined}
         enable={sleeping && { disabled: busy || running, onClick: () => void turnOn(g, sleeping) }}
-        dnsHint={canWrite && !engine && !!asked && probeUnresolved(g, data?.tab, data?.matches ?? null)}
+        dnsHint={
+          canWrite &&
+          !engine &&
+          (asked ? probeUnresolved(g, data?.tab, data?.matches ?? null) : rerunnable && probeUnresolved(g, data?.tab, null))
+        }
         net={
           data?.matches
             ? {
