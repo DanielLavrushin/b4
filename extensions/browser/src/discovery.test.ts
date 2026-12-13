@@ -167,7 +167,7 @@ void test("pinsFor keeps the pins of the covered names and their parents only", 
   assert.equal(pinsFor({}, ["www.example.org"]), undefined);
 });
 
-void test("canReplace offers a replace only for a confirmed new strategy that covers the whole set", () => {
+void test("canReplace offers a replace for every verdict that covers the whole set with something to write", () => {
   const covered: Suite = suite({
     status: "complete",
     set_id: "yt",
@@ -177,7 +177,8 @@ void test("canReplace offers a replace only for a confirmed new strategy that co
   const verdict = covered.set_verdict!;
   assert.equal(canReplace({ ...covered, set_id: undefined }), false);
   assert.equal(canReplace({ ...covered, set_verdict: { ...verdict, status: "partial" } }), false);
-  assert.equal(canReplace({ ...covered, set_verdict: { ...verdict, winner_preset: "set-current" } }), false);
+  assert.equal(canReplace({ ...covered, set_verdict: { ...verdict, winner_preset: "set-current" } }), true);
+  assert.equal(canReplace({ ...covered, set_verdict: { ...verdict, status: "current_works", winner_preset: "set-current" } }), false);
   assert.equal(canReplace({ ...covered, set_verdict: { ...verdict, family: "alt_address" } }), false);
   assert.equal(canReplace({ ...covered, set_verdict: { ...verdict, set: undefined } }), false);
 });
@@ -367,6 +368,13 @@ void test("hostPlans lists the page hosts per strategy a finished run can apply"
     { preset: "tcp-frag", hosts: ["static.example.net", "img.example.net", "rr2.googlevideo.com"] },
   ]);
   assert.deepEqual(hostPlans(hostRun({ set_id: "yt", set_verdict: { ...verdict, status: "partial" } })), []);
+  const own = {
+    "gone.example.com": { page_hosts: { preset: "set-current", hosts: [needed("cdn.example.com")] } },
+  };
+  const fixed = { ...verdict, winner_preset: "set-current", covered: ["gone.example.com"] };
+  assert.deepEqual(hostPlans(hostRun({ set_id: "yt", set_verdict: fixed, domain_discovery_results: own })), [
+    { preset: "set-current", hosts: ["cdn.example.com"] },
+  ]);
 });
 
 void test("similarTarget prefers the set the strategy was taken from", () => {

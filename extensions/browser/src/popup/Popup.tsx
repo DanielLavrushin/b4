@@ -53,6 +53,7 @@ import {
   switchable,
 } from "@/api";
 import {
+  CURRENT_PRESET,
   ended,
   groupSites,
   pinsFor,
@@ -921,7 +922,7 @@ export function Popup() {
       }).catch(() => undefined);
       await discovery.save({ ...run, created: { ...run.created, [preset]: res.name } });
       const notes = [...movedNotes(res.moved), ...hostsNote(extra)];
-      show({ status: "ok", text: t("replaced", [res.name]), notes, before });
+      show({ status: "ok", text: t(preset === CURRENT_PRESET ? "dnsFixed" : "replaced", [res.name]), notes, before });
     } catch (e) {
       show({ status: "error", text: describeError(e) });
     }

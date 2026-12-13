@@ -31,6 +31,7 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 - While b4 did not answer, the popup showed only a spinner until the browser gave up on the connection.
 - A failing site whose set routes its traffic had no **Discovery** in its row and a disabled **Discovery** at the bottom, with no reason given.
 - The **Reload and check** card turned red after 10 seconds without an answer, and green on the first answers, while the page was still loading.
+- When **Discovery** for a set found that the set's own strategy works once the DNS answer is corrected, its result read **one strategy covers every address** with no **Apply to**.
 
 ## [1.2.0] - 2026-12-09
 

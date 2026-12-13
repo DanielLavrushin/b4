@@ -239,8 +239,14 @@
   "replaced": {
     "message": "Strategy in $1 replaced."
   },
+  "dnsFixed": {
+    "message": "DNS fix added to set $1."
+  },
   "presetCurrent": {
     "message": "Current strategy of the set"
+  },
+  "presetCurrentDns": {
+    "message": "Current strategy with a DNS fix"
   },
   "presetSet": {
     "message": "Strategy of set $1"

@@ -147,7 +147,6 @@ export function canReplace(suite: Suite): boolean {
     !!v.set &&
     !!v.covered?.length &&
     !!v.winner_preset &&
-    v.winner_preset !== CURRENT_PRESET &&
     !PLAIN_FIX_FAMILIES.has(v.family ?? "")
   );
 }

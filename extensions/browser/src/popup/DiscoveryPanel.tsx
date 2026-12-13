@@ -194,7 +194,7 @@ export function DiscoveryPanel({
           flexWrap="wrap"
           sx={{ mt: 1 }}
         >
-          <PresetName preset={winner} />
+          {winner === CURRENT_PRESET ? t("presetCurrentDns") : <PresetName preset={winner} />}
           {created[winner] ? (
             <Done text={created[winner]} />
           ) : (
