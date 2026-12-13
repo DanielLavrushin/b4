@@ -1,6 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blocks, findB4, hubOffer, hubSearch, HubSet, isB4, scoped, switchable, unhide } from "./api.ts";
+import {
+  blocks,
+  engineName,
+  findB4,
+  hubOffer,
+  hubSearch,
+  HubSet,
+  isB4,
+  openSetNamed,
+  scoped,
+  switchable,
+  unhide,
+} from "./api.ts";
 
 void test("scoped is true for a set limited to source addresses or to listed devices", () => {
   const set = { id: "s", name: "S", enabled: true };
@@ -108,4 +120,24 @@ void test("findB4 asks only a page titled as b4's web interface and returns its 
   assert.equal(await findB4("chrome://extensions/", "B4"), "");
   answers["/api/auth/check"] = "<!doctype html>";
   assert.equal(await findB4("https://other.example/", "B4"), "");
+});
+
+void test("openSetNamed finds a set only by a name one set has, and never a set limited to devices", () => {
+  const open = { id: "a", name: "Video", enabled: true };
+  const twin = { id: "b", name: "Twin", enabled: true };
+  const limited = { id: "d", name: "Kids", enabled: true, targets: { source_devices: ["aa:bb:cc:dd:ee:ff"] } };
+  const sets = [open, twin, { ...twin, id: "c" }, limited];
+  assert.equal(openSetNamed(sets, "Video"), open);
+  assert.equal(openSetNamed(sets, "Twin"), undefined);
+  assert.equal(openSetNamed(sets, "Kids"), undefined);
+  assert.equal(openSetNamed(sets, "Gone"), undefined);
+  assert.equal(openSetNamed(sets, ""), undefined);
+});
+
+void test("engineName names the engine that did not start, and nothing while it runs", () => {
+  assert.equal(engineName(undefined), "");
+  assert.equal(engineName({ ipv6_bypasses_sets: true }), "");
+  assert.equal(engineName({ engine_failure: { mode: "tun" } }), "TUN");
+  assert.equal(engineName({ engine_failure: { mode: "nfqueue" } }), "NFQUEUE");
+  assert.equal(engineName({ engine_failure: {} }), "NFQUEUE");
 });

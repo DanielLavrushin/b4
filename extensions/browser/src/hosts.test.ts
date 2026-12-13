@@ -11,6 +11,7 @@ import {
   hostOf,
   isCatchAll,
   keptBy,
+  lineOf,
   lookupHosts,
   moves,
   mergeBlocked,
@@ -148,7 +149,7 @@ void test("siteVerdict reports the first host no set handles, and every named si
   const handlesA = match({ domain: "a.googlevideo.com", set_name: "yt", relation: "covered", handles: true });
   assert.deepEqual(siteVerdict(group, [handlesA]), { kind: "none", set: "", addable: true });
   const handlesB = { ...handlesA, domain: "b.googlevideo.com" };
-  assert.deepEqual(siteVerdict(group, [handlesA, handlesB]), { kind: "handled", set: "yt", addable: true });
+  assert.deepEqual(siteVerdict(group, [handlesA, handlesB]), { kind: "handled", set: "yt", setId: "yt", addable: true });
   const ip = { site: "10.0.0.1", hosts: ["10.0.0.1"], fail: 1, ok: 0, waiting: false, errors: [] };
   assert.deepEqual(siteVerdict(ip, []), { kind: "none", set: "", addable: false });
 });
@@ -216,7 +217,7 @@ void test("verdict prefers the set that handles the host and ignores sets that o
     match({ domain: "b.test", set_name: "Off", enabled: false }),
     match({ domain: "c.test", set_name: "Sub", relation: "covers" }),
   ];
-  assert.deepEqual(verdict("a.test", matches), { kind: "handled", set: "On", addable: true });
+  assert.deepEqual(verdict("a.test", matches), { kind: "handled", set: "On", setId: "On", addable: true });
   assert.deepEqual(verdict("b.test", matches), { kind: "disabled", set: "Off", setId: "Off", addable: true });
   assert.deepEqual(verdict("c.test", matches), { kind: "none", set: "", addable: true });
   assert.deepEqual(verdict("10.0.0.1", []), { kind: "none", set: "", addable: false });
@@ -228,7 +229,7 @@ void test("a catch-all entry names a set only when that set handles the host", (
   const named = match({ domain: "x.test", set_name: "Named", enabled: false });
   assert.deepEqual(verdict("x.test", [off, named]), { kind: "disabled", set: "Named", setId: "Named", addable: true });
   const on = { ...off, set_name: "Everything", enabled: true, handles: true };
-  assert.deepEqual(verdict("x.test", [on]), { kind: "handled", set: "Everything", addable: true });
+  assert.deepEqual(verdict("x.test", [on]), { kind: "handled", set: "Everything", setId: "all2doh", addable: true });
   assert.equal(isCatchAll("regexp: ^.+$ "), true);
   assert.equal(isCatchAll("regexp:.*\\.ru$"), false);
   assert.equal(isCatchAll("example.com"), false);
@@ -379,4 +380,18 @@ void test("pageStatus is the error status of the page's own document, and since 
   assert.equal(pageStatus(since(refused, 6000), "a.example"), 0);
   assert.equal(pageStatus(newTab("https://a.example/", 1, 200), "a.example"), 0);
   assert.equal(pageStatus(undefined, "a.example"), 0);
+});
+
+void test("the row's line follows what b4 does with the site", () => {
+  const handled = { kind: "handled" as const, set: "Home", setId: "1", addable: true };
+  const none = { kind: "none" as const, set: "", addable: true };
+  const off = { kind: "disabled" as const, set: "Old", setId: "2", addable: true };
+  assert.deepEqual(lineOf(handled, {}), { kind: "handled", set: "Home" });
+  assert.deepEqual(lineOf(handled, { scoped: true }), { kind: "scoped", set: "Home" });
+  assert.deepEqual(lineOf(handled, { scoped: true, engineDown: true }), { kind: "listed", set: "Home" });
+  assert.deepEqual(lineOf(handled, { byAddress: "Cdn" }), { kind: "handled", set: "Home" });
+  assert.deepEqual(lineOf(none, { byAddress: "Cdn" }), { kind: "address", set: "Cdn" });
+  assert.deepEqual(lineOf(none, { byAddress: "Cdn", engineDown: true }), { kind: "none", set: "" });
+  assert.deepEqual(lineOf(none, { scoped: true }), { kind: "none", set: "" });
+  assert.deepEqual(lineOf(off, { byAddress: "Cdn" }), { kind: "disabled", set: "Old" });
 });

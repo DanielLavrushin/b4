@@ -25,13 +25,28 @@ export function splitHostPort(value: string): { ip: string; port: string } | nul
   return m ? { ip: m[1], port: m[2] } : null;
 }
 
-export function connectionAddress(line: string): { host: string; ip: string } | null {
+function connection(line: string): { host: string; ip: string; byName: string; byAddress: string } | null {
   const fields = line.split(",");
   if (fields.length < 7) return null;
   const host = fields[3].trim().toLowerCase().replace(/\.$/, "");
   const dest = splitHostPort(fields[6].trim());
   if (!host || !dest || dest.port === DNS_PORT) return null;
-  return { host, ip: dest.ip };
+  return { host, ip: dest.ip, byName: fields[2].trim(), byAddress: fields[5].trim() };
+}
+
+export function connectionAddress(line: string): { host: string; ip: string } | null {
+  const seen = connection(line);
+  return seen && { host: seen.host, ip: seen.ip };
+}
+
+export function rememberSet(sets: Map<string, string>, line: string): boolean {
+  const seen = connection(line);
+  if (!seen) return false;
+  const set = seen.byName ? "" : seen.byAddress;
+  if ((sets.get(seen.host) ?? "") === set) return false;
+  if (set) sets.set(seen.host, set);
+  else sets.delete(seen.host);
+  return true;
 }
 
 export function remember(known: Map<string, string[]>, line: string): boolean {

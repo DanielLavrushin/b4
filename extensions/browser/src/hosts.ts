@@ -48,6 +48,14 @@ export interface Verdict {
   addable: boolean;
 }
 
+export type LineKind = VerdictKind | "scoped" | "address";
+
+export interface LineFacts {
+  engineDown?: boolean;
+  scoped?: boolean;
+  byAddress?: string;
+}
+
 const ERROR_CLASSES: Record<string, ErrorClass> = {
   "net::ERR_NAME_NOT_RESOLVED": "dns",
   "net::ERR_NAME_RESOLUTION_FAILED": "dns",
@@ -298,10 +306,19 @@ export function verdict(host: string, matches: SetDomainMatch[]): Verdict {
   const mine = matches.filter((m) => m.domain === host && m.relation !== "covers");
   const addable = !isIP(host);
   const handler = mine.find((m) => m.handles);
-  if (handler) return { kind: "handled", set: handler.set_name, addable };
+  if (handler) return { kind: "handled", set: handler.set_name, setId: handler.set_id, addable };
   const listed = mine.find((m) => !isCatchAll(m.entry));
   if (!listed) return { kind: "none", set: "", addable };
   return { kind: listed.enabled ? "listed" : "disabled", set: listed.set_name, setId: listed.set_id, addable };
+}
+
+export function lineOf(v: Verdict, facts: LineFacts): { kind: LineKind; set: string } {
+  if (v.kind === "handled") {
+    if (facts.engineDown) return { kind: "listed", set: v.set };
+    return { kind: facts.scoped ? "scoped" : "handled", set: v.set };
+  }
+  if (v.kind === "none" && facts.byAddress && !facts.engineDown) return { kind: "address", set: facts.byAddress };
+  return { kind: v.kind, set: v.set };
 }
 
 export function siteVerdict(group: SiteGroup, matches: SetDomainMatch[]): Verdict {

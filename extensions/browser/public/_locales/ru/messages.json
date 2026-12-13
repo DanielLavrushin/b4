@@ -110,6 +110,18 @@
   "verdict_handled": {
     "message": "Обрабатывается сетом «$1»"
   },
+  "verdict_scoped": {
+    "message": "Обрабатывается сетом «$1» только для выбранных устройств"
+  },
+  "verdict_address": {
+    "message": "Обрабатывается сетом «$1» по адресу"
+  },
+  "engineFailed": {
+    "message": "Движок $1 не запустился."
+  },
+  "ipv6Skips": {
+    "message": "Трафик IPv6 обходит все сеты."
+  },
   "verdict_listed": {
     "message": "Указан в сете «$1»"
   },

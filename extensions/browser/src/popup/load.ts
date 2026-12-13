@@ -1,4 +1,4 @@
-import { access, Access, address, B4Set, blocks, call, findB4 } from "@/api";
+import { access, Access, address, B4Set, blocks, call, findB4, SystemInfo } from "@/api";
 import {
   blockedBy,
   chunks,
@@ -31,6 +31,7 @@ export interface PopupData {
   queried: ReadonlySet<string>;
   sets: B4Set[];
   off: B4Set[];
+  system?: SystemInfo;
   error: string;
 }
 
@@ -127,7 +128,11 @@ export async function loadPopup(tabId: number): Promise<PopupData> {
     const hosts = wanted(data);
     data.matches = await lookup(hosts);
     data.queried = new Set(hosts);
-    const all = await call<B4Set[]>("/api/sets");
+    const [all, system] = await Promise.all([
+      call<B4Set[]>("/api/sets"),
+      call<SystemInfo | null>("/api/system/info").catch(() => null),
+    ]);
+    data.system = system ?? undefined;
     data.sets = all.filter((s) => s.enabled);
     data.off = all.filter((s) => !s.enabled);
     return learn(data);

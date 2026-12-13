@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { address, call } from "@/api";
 import { TabState } from "@/hosts";
 import { describeError } from "@/i18n";
-import { AsnLookup, hostsToAsk, IpInfo, mergeAddresses, remember } from "@/net";
+import { AsnLookup, hostsToAsk, IpInfo, mergeAddresses, remember, rememberSet } from "@/net";
 
 const QUIET_MS = 400;
 const SETTLE_MS = 1500;
@@ -51,7 +51,9 @@ async function lookup(ip: string, update: (part: NetLookup) => void): Promise<vo
 
 function useFeed(active: boolean) {
   const known = useRef(new Map<string, string[]>());
+  const sets = useRef(new Map<string, string>());
   const [snapshot, setSnapshot] = useState<ReadonlyMap<string, string[]>>(new Map());
+  const [bySet, setBySet] = useState<ReadonlyMap<string, string>>(new Map());
   const [settled, setSettled] = useState(false);
 
   useEffect(() => {
@@ -81,10 +83,13 @@ function useFeed(active: boolean) {
           clearTimeout(quiet);
           quiet = setTimeout(settle, QUIET_MS);
         }
-        if (remember(known.current, String(e.data)))
+        const line = String(e.data);
+        const address = remember(known.current, line);
+        if (rememberSet(sets.current, line) || address)
           flush ??= setTimeout(() => {
             flush = undefined;
             setSnapshot(new Map(known.current));
+            setBySet(new Map(sets.current));
           }, FLUSH_MS);
       };
       ws.onerror = ws.onclose = settle;
@@ -100,7 +105,7 @@ function useFeed(active: boolean) {
     };
   }, [active]);
 
-  return { known: snapshot, settled };
+  return { known: snapshot, bySet, settled };
 }
 
 function useAnswers(hosts: readonly string[]) {
@@ -122,8 +127,8 @@ function useAnswers(hosts: readonly string[]) {
   return answers;
 }
 
-export function useNetwork(tab: TabState | undefined, hosts: readonly string[]) {
-  const feed = useFeed(hosts.length > 0);
+export function useNetwork(tab: TabState | undefined, hosts: readonly string[], watch = false) {
+  const feed = useFeed(hosts.length > 0 || watch);
   const answers = useAnswers(hosts);
   const [lookups, setLookups] = useState<Record<string, NetLookup>>({});
   const asked = useRef(new Set<string>());
@@ -147,5 +152,5 @@ export function useNetwork(tab: TabState | undefined, hosts: readonly string[]) 
     }
   }, [hosts, addresses]);
 
-  return { addresses, lookups };
+  return { addresses, lookups, bySet: feed.bySet };
 }

@@ -1,7 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { newTab, record } from "./hosts.ts";
-import { asnText, connectionAddress, hostsToAsk, mergeAddresses, placeText, remember, splitHostPort } from "./net.ts";
+import {
+  asnText,
+  connectionAddress,
+  hostsToAsk,
+  mergeAddresses,
+  placeText,
+  remember,
+  rememberSet,
+  splitHostPort,
+} from "./net.ts";
 
 const line = (domain: string, destination: string, protocol = "TCP") =>
   `2026/12/07 10:00:00.000000,${protocol},,${domain},192.168.1.20:51000,,${destination},aa:bb:cc:dd:ee:ff,1.3`;
@@ -107,4 +116,22 @@ void test("placeText joins the IPInfo place and host name", () => {
   );
   assert.equal(placeText({ country: "NL" }), "NL");
   assert.equal(placeText({}), "");
+});
+
+void test("rememberSet keeps the set that took a host's latest connection by address alone", () => {
+  const flow = (host: string, byName: string, byAddress: string, destination = "172.66.157.237:443") =>
+    `2026/12/13 17:26:32.462208,TCP,${byName},${host},10.0.2.100:53764,${byAddress},${destination},,1.3`;
+  const sets = new Map<string, string>();
+  assert.equal(rememberSet(sets, flow("", "", "ByAddr")), false);
+  assert.equal(rememberSet(sets, flow("Example.org.", "", "ByAddr")), true);
+  assert.equal(rememberSet(sets, flow("example.org", "", "ByAddr")), false);
+  assert.equal(sets.get("example.org"), "ByAddr");
+  assert.equal(rememberSet(sets, flow("example.org", "", "", "192.168.1.1:53")), false);
+  assert.equal(sets.get("example.org"), "ByAddr");
+  assert.equal(rememberSet(sets, flow("named.test", "ByName", "")), false);
+  assert.equal(sets.has("named.test"), false);
+  assert.equal(rememberSet(sets, flow("example.org", "", "")), true);
+  assert.equal(sets.has("example.org"), false);
+  assert.equal(rememberSet(sets, flow("example.org", "ByName", "ByAddr")), false);
+  assert.equal(sets.has("example.org"), false);
 });

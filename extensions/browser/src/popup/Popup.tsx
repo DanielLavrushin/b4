@@ -35,9 +35,12 @@ import {
   B4Set,
   blocks,
   call,
+  ENGINE_SETTINGS,
+  engineName,
   HubApplied,
   HubSet,
   Moved,
+  openSetNamed,
   saveAddress,
   scoped,
   setRevision,
@@ -61,6 +64,9 @@ import {
   handlerOf,
   hostOf,
   keptBy,
+  LineFacts,
+  LineKind,
+  lineOf,
   moves,
   nextDeadline,
   pageStatus,
@@ -72,7 +78,6 @@ import {
   siteVerdict,
   TabState,
   Verdict,
-  VerdictKind,
 } from "@/hosts";
 import { describeError, t } from "@/i18n";
 import { Header } from "@/ui/Header";
@@ -90,8 +95,10 @@ import { usePlans, useRun } from "./run";
 const LIVE_MS = 300;
 const HOSTS_LINE = 48;
 
-const VERDICT_LOOK: Record<VerdictKind, { icon: typeof SuccessIcon; color: string }> = {
+const VERDICT_LOOK: Record<LineKind, { icon: typeof SuccessIcon; color: string }> = {
   handled: { icon: SuccessIcon, color: colors.state.success },
+  address: { icon: SuccessIcon, color: colors.state.success },
+  scoped: { icon: InfoOutlinedIcon, color: colors.state.info },
   listed: { icon: InfoOutlinedIcon, color: colors.state.info },
   disabled: { icon: ToggleOffIcon, color: colors.state.warning },
   none: { icon: UncoveredIcon, color: colors.secondary },
@@ -141,9 +148,9 @@ function IconNote({ icon: Icon, color = colors.text.secondary, text, title }: Re
   );
 }
 
-function VerdictLine({ v }: Readonly<{ v: Verdict }>) {
-  const { icon, color } = VERDICT_LOOK[v.kind];
-  return <IconNote icon={icon} color={color} text={t(`verdict_${v.kind}`, [v.set])} />;
+function VerdictLine({ line }: Readonly<{ line: { kind: LineKind; set: string } }>) {
+  const { icon, color } = VERDICT_LOOK[line.kind];
+  return <IconNote icon={icon} color={color} text={t(`verdict_${line.kind}`, [line.set])} />;
 }
 
 function brief(names: string[]): { names: string; rest: number } {
@@ -162,6 +169,7 @@ function briefText(list: string[]): string {
 interface SiteRowProps {
   group: SiteGroup;
   v: Verdict | null;
+  facts: LineFacts;
   gutter: boolean;
   tickable: boolean;
   picked: boolean;
@@ -181,6 +189,7 @@ interface SiteRowProps {
 function SiteRow({
   group,
   v,
+  facts,
   gutter,
   tickable,
   picked,
@@ -268,7 +277,7 @@ function SiteRow({
         )}
         {v && (
           <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
-            <VerdictLine v={v} />
+            <VerdictLine line={lineOf(v, facts)} />
             {rerun && (
               <Button
                 size="small"
@@ -445,12 +454,14 @@ export function Popup() {
     () => groups.filter((g) => netOpen.has(g.site)).flatMap((g) => g.hosts),
     [groups, netOpen],
   );
-  const network = useNetwork(data?.tab, openHosts);
   const canWrite = data?.access === "token" || data?.access === "open";
   const verdicts = useMemo(
     () => new Map(groups.map((g) => [g.site, data?.matches ? siteVerdict(g, data.matches) : null] as const)),
     [groups, data],
   );
+  const engine = engineName(data?.system);
+  const failedAs = (kind: Verdict["kind"]) => (data?.sites ?? []).some((g) => verdicts.get(g.site)?.kind === kind);
+  const network = useNetwork(data?.tab, openHosts, !engine && failedAs("none"));
   const uncovered = useMemo(() => {
     if (!canWrite || !data?.matches) return [];
     const open = groups.filter((g) => verdicts.get(g.site)?.kind === "none" && verdicts.get(g.site)?.addable);
@@ -853,6 +864,12 @@ export function Popup() {
 
   const openDiscovery = () => openB4("/discovery");
 
+  const engineLink = (
+    <Button color="inherit" size="small" sx={{ whiteSpace: "nowrap" }} onClick={() => openB4(ENGINE_SETTINGS)}>
+      {t("openInB4")}
+    </Button>
+  );
+
   const recheck = (card: Result) => {
     if (!tabId || !card.before) return;
     const at = Date.now();
@@ -902,11 +919,19 @@ export function Popup() {
     const found = canWrite && asked ? offers[asked] : undefined;
     const offer = found && !appliedHub.has(found.id) ? found : undefined;
     const sleeping = canWrite && v?.kind === "disabled" ? switchable(data?.off ?? [], v.setId) : undefined;
+    const sets = data?.sets ?? [];
+    const handler = v?.kind === "handled" ? sets.find((s) => s.id === v.setId) : undefined;
+    const facts: LineFacts = {
+      engineDown: !!engine,
+      scoped: !!handler && scoped(handler),
+      byAddress: failing ? g.hosts.map((h) => network.bySet.get(h) ?? "").find((name) => openSetNamed(sets, name)) : undefined,
+    };
     return (
       <SiteRow
         key={g.site}
         group={g}
         v={v}
+        facts={facts}
         gutter={pickBar}
         tickable={canWrite && !!v?.addable}
         picked={picked.has(g.site)}
@@ -972,6 +997,16 @@ export function Popup() {
           </Alert>
         )}
         {data.error && <Alert severity="warning">{data.error}</Alert>}
+        {engine && (
+          <Alert severity="warning" action={engineLink}>
+            {t("engineFailed", [engine])}
+          </Alert>
+        )}
+        {!engine && data.system?.ipv6_bypasses_sets && failedAs("handled") && (
+          <Alert severity="warning" action={engineLink}>
+            {t("ipv6Skips")}
+          </Alert>
+        )}
         {data.access === "login" && <LoginForm onDone={() => void reload(tabId)} />}
         {discovery.run && (
           <DiscoveryPanel

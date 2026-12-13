@@ -35,6 +35,21 @@ export const scoped = (set: B4Set): boolean =>
   !!set.targets?.source_ips?.some((ip) => ip.trim()) ||
   (!!set.targets?.source_devices?.length && !set.targets.source_devices_exclude);
 
+export function openSetNamed(sets: B4Set[], name: string): B4Set | undefined {
+  const same = sets.filter((s) => s.name === name);
+  return same.length === 1 && !scoped(same[0]) ? same[0] : undefined;
+}
+
+export interface SystemInfo {
+  ipv6_bypasses_sets?: boolean;
+  engine_failure?: { mode?: string };
+}
+
+export const ENGINE_SETTINGS = "/settings/general/engine";
+
+export const engineName = (system?: SystemInfo): string =>
+  system?.engine_failure ? (system.engine_failure.mode === "tun" ? "TUN" : "NFQUEUE") : "";
+
 export const switchable = (off: B4Set[], id?: string): B4Set | undefined => off.find((s) => s.id === id && !blocks(s));
 
 export interface Moved {

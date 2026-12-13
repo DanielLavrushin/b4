@@ -110,6 +110,18 @@
   "verdict_handled": {
     "message": "Set \"$1\" handles it"
   },
+  "verdict_scoped": {
+    "message": "Set \"$1\" handles it for selected devices only"
+  },
+  "verdict_address": {
+    "message": "Set \"$1\" handles it by address"
+  },
+  "engineFailed": {
+    "message": "The $1 engine did not start."
+  },
+  "ipv6Skips": {
+    "message": "IPv6 traffic skips all sets."
+  },
   "verdict_listed": {
     "message": "Listed in set \"$1\""
   },
