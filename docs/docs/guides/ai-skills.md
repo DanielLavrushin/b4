@@ -46,6 +46,10 @@ b4-guide needs an AI app that loads skills and can open web pages. For the other
 | Ollama | no | It does not connect to MCP servers on its own. |
 | b4's **AI Assistant** card | no | It explains settings in the web interface and does not use the skills. |
 
+## Without the skills
+
+An AI app without the skills can read this documentation through its index, [llms.txt](https://docs.b4core.app/llms.txt) (Russian: [/ru/llms.txt](https://docs.b4core.app/ru/llms.txt)). The file lists every page with a one-line description. For an app that can open web pages, a link to the file in the request is enough.
+
 ## Installing
 
 ### With the skills CLI
