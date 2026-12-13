@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { keptKey, returned, Undo, undoRequest } from "./undo.ts";
+import { changedSet, keptKey, returned, Undo, undoRequest } from "./undo.ts";
 
 void test("returned keeps only the names whose set is still in b4", () => {
   const moved = [
@@ -15,13 +15,31 @@ void test("returned keeps only the names whose set is still in b4", () => {
 void test("undoRequest deletes a created set only at the revision it was created with, and gives the moved names back", () => {
   const moved = [{ domain: "a.example", set_name: "Old", set_id: "old" }];
   const created: Undo = { kind: "delete", id: "new", name: "New", revision: "r1", moved };
-  assert.deepEqual(undoRequest(created, "r1"), {
+  assert.deepEqual(undoRequest(created, { new: "r1" }), {
     path: "/api/sets/batch-delete",
     body: { ids: ["new"], restore: moved },
   });
-  assert.equal(undoRequest(created, "r2"), null);
+  assert.equal(undoRequest(created, { new: "r2" }), null);
   assert.equal(undoRequest(created), null);
-  assert.equal(undoRequest({ ...created, revision: undefined }), null);
+  assert.equal(undoRequest({ ...created, revision: undefined }, { new: "r1" }), null);
+});
+
+void test("undoRequest deletes every set of a group in one request, or none when one of them changed", () => {
+  const moved = [{ domain: "a.example", set_name: "Old", set_id: "old" }];
+  const sets = [
+    { id: "one", name: "One", revision: "r1" },
+    { id: "two", name: "Two", revision: "r2" },
+  ];
+  const group: Undo = { kind: "delete", id: "one", name: "Trio", revision: "r1", moved, sets };
+  assert.deepEqual(undoRequest(group, { one: "r1", two: "r2" }), {
+    path: "/api/sets/batch-delete",
+    body: { ids: ["one", "two"], restore: moved },
+  });
+  assert.equal(undoRequest(group, { one: "r1", two: "r3" }), null);
+  assert.equal(changedSet(group, { one: "r1", two: "r3" })?.name, "Two");
+  assert.equal(changedSet(group, { one: "r1" })?.name, "Two");
+  assert.equal(changedSet(group, { one: "r1", two: "r2" }), undefined);
+  assert.equal(changedSet({ kind: "off", id: "s", name: "S" }, {}), undefined);
 });
 
 void test("undoRequest turns a set off again whatever its revision", () => {

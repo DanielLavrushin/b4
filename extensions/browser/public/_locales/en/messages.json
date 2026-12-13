@@ -119,6 +119,9 @@
   "verdict_address": {
     "message": "Set \"$1\" handles it by address"
   },
+  "verdict_routed": {
+    "message": "Set \"$1\" routes it"
+  },
   "engineFailed": {
     "message": "The $1 engine did not start."
   },
@@ -142,6 +145,9 @@
   },
   "pickHint": {
     "message": "Tick only the sites the page needs."
+  },
+  "routedHint": {
+    "message": "Discovery does not run for a routed site."
   },
   "added": {
     "message": "Added to set \"$2\": $1."
@@ -190,6 +196,12 @@
   },
   "created": {
     "message": "Created set $1."
+  },
+  "createdGroup": {
+    "message": "Created group $1: $2."
+  },
+  "groupMemberFailed": {
+    "message": "Group not applied, set $1: $2"
   },
   "openInB4": {
     "message": "Open in b4"
@@ -299,6 +311,9 @@
   "hubOffer": {
     "message": "Community set \"$1\" covers it"
   },
+  "hubGroupOffer": {
+    "message": "Community set group \"$1\" covers it"
+  },
   "apply": {
     "message": "Apply"
   },
@@ -322,6 +337,9 @@
   },
   "deleted": {
     "message": "Set $1 deleted."
+  },
+  "deletedGroup": {
+    "message": "Group $1 deleted."
   },
   "turnedOff": {
     "message": "Set $1 turned off."

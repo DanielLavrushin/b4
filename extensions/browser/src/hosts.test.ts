@@ -389,6 +389,10 @@ void test("the row's line follows what b4 does with the site", () => {
   const off = { kind: "disabled" as const, set: "Old", setId: "2", addable: true };
   assert.deepEqual(lineOf(handled, {}), { kind: "handled", set: "Home" });
   assert.deepEqual(lineOf(handled, { scoped: true }), { kind: "scoped", set: "Home" });
+  assert.deepEqual(lineOf(handled, { routed: "Vpn" }), { kind: "routed", set: "Vpn" });
+  assert.deepEqual(lineOf(handled, { routed: "Vpn", scoped: true }), { kind: "scoped", set: "Home" });
+  assert.deepEqual(lineOf(handled, { routed: "Vpn", engineDown: true }), { kind: "listed", set: "Home" });
+  assert.deepEqual(lineOf(none, { routed: "Vpn" }), { kind: "none", set: "" });
   assert.deepEqual(lineOf(handled, { scoped: true, engineDown: true }), { kind: "listed", set: "Home" });
   assert.deepEqual(lineOf(handled, { byAddress: "Cdn" }), { kind: "handled", set: "Home" });
   assert.deepEqual(lineOf(none, { byAddress: "Cdn" }), { kind: "address", set: "Cdn" });

@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { B4Error, call, HubFound, hubSearch, HubSet } from "@/api";
+import { B4Error, call, HubFound, HubOffer, hubSearch, offerOf } from "@/api";
 
 const HUB_LIMIT = 5;
-
-export type HubOffer = HubSet & { more: number };
 
 export function useHubOffers(hosts: readonly string[]): { offers: Record<string, HubOffer>; off: boolean } {
   const [offers, setOffers] = useState<Record<string, HubOffer>>({});
@@ -36,8 +34,8 @@ export function useHubOffers(hosts: readonly string[]): { offers: Record<string,
           const found = await hubSearch(ask, HUB_LIMIT);
           if (!found) return false;
           setOff(false);
-          const { offer, more } = found;
-          if (offer) setOffers((current) => ({ ...current, [host]: { ...offer, more } }));
+          const offer = offerOf(found);
+          if (offer) setOffers((current) => ({ ...current, [host]: offer }));
         } catch (e) {
           if (e instanceof B4Error && e.code === "hub_disabled") setOff(true);
           return false;

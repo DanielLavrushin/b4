@@ -39,9 +39,12 @@ import {
   engineName,
   HUB_SETTINGS,
   HubApplied,
-  HubSet,
+  HubGroupApplied,
+  HubOffer,
   Moved,
+  openOffer,
   openSetNamed,
+  routes,
   saveAddress,
   scoped,
   setRevision,
@@ -86,7 +89,7 @@ import { Header } from "@/ui/Header";
 import { LoginForm } from "@/ui/LoginForm";
 import { ResultCard } from "@/ui/ResultCard";
 import { CONTROL_HEIGHT, countPill, fieldSx, rowAction, type } from "@/ui/styles";
-import { keptKey, returned, Undo, undoRequest } from "@/undo";
+import { changedSet, keptKey, returned, Undo, undoRequest, undoSets } from "@/undo";
 import { DiscoveryPanel } from "./DiscoveryPanel";
 import { useHubOffers } from "./hub";
 import {
@@ -113,6 +116,7 @@ const HOSTS_LINE = 48;
 const VERDICT_LOOK: Record<LineKind, { icon: typeof SuccessIcon; color: string }> = {
   handled: { icon: SuccessIcon, color: colors.state.success },
   address: { icon: SuccessIcon, color: colors.state.success },
+  routed: { icon: SuccessIcon, color: colors.state.success },
   scoped: { icon: InfoOutlinedIcon, color: colors.state.info },
   listed: { icon: InfoOutlinedIcon, color: colors.state.info },
   disabled: { icon: ToggleOffIcon, color: colors.state.warning },
@@ -208,7 +212,7 @@ interface SiteRowProps {
   picked: boolean;
   onToggle: () => void;
   onHide?: () => void;
-  offer?: { title: string; disabled: boolean; onApply: () => void; more: number; onMore: () => void };
+  offer?: { title: string; group: boolean; disabled: boolean; onApply: () => void; more: number; onMore: () => void };
   rerun?: { disabled: boolean; onClick: () => void };
   enable?: { disabled: boolean; onClick: () => void };
   net?: {
@@ -332,7 +336,7 @@ function SiteRow({
         )}
         {offer && (
           <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
-            <IconNote icon={HubIcon} text={t("hubOffer", [offer.title])} />
+            <IconNote icon={HubIcon} text={t(offer.group ? "hubGroupOffer" : "hubOffer", [offer.title])} />
             <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flexShrink: 0 }}>
               {offer.more > 0 && (
                 <Button
@@ -472,7 +476,7 @@ export function Popup() {
   const [busy, setBusy] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [netOpen, setNetOpen] = useState<ReadonlySet<string>>(new Set());
-  const [appliedHub, setAppliedHub] = useState<ReadonlySet<string>>(new Set());
+  const [spentHub, setSpentHub] = useState<ReadonlySet<string>>(new Set());
   const queue = useRef<Promise<void>>(Promise.resolve());
   const latest = useRef<PopupData | null>(null);
   const discovery = useRun(tabId, data?.access === "token" || data?.access === "open");
@@ -649,32 +653,47 @@ export function Popup() {
     });
   };
 
-  const applyHub = async (group: SiteGroup, offer: HubSet) => {
+  const applyHub = async (group: SiteGroup, offer: HubOffer) => {
     if (!tabId) return;
     setBusy(true);
     setCheck(null);
     try {
-      const path = `/api/hub/sets/${encodeURIComponent(offer.id)}/apply`;
-      const res = await call<HubApplied>(path, { method: "POST", body: {} });
-      setAppliedHub((current) => new Set(current).add(offer.id));
-      const affected = (res.covered ?? []).map((c) => c.set_name);
-      const warnings = (res.warnings ?? []).map((w) => w.code);
-      const notes = movedNotes(res.moved);
+      const path = `/api/hub/${offer.group ? "groups" : "sets"}/${encodeURIComponent(offer.id)}/apply`;
+      const res = await call<HubApplied | HubGroupApplied>(path, { method: "POST", body: {} });
+      setSpentHub((current) => new Set(current).add(offer.id).add(offer.alt?.id ?? offer.id));
+      const made = "group" in res ? (res.sets ?? []) : [{ ...res, created: true }];
+      const moved = made.flatMap((s) => s.moved ?? []);
+      const affected = [...new Set(made.flatMap((s) => (s.covered ?? []).map((c) => c.set_name)))];
+      const warnings = [...new Set(made.flatMap((s) => (s.warnings ?? []).map((w) => w.code)))];
+      const notes = movedNotes(moved);
       if (affected.length) notes.push(t("hubAffected", [affected.join(", ")]));
       if (warnings.length) notes.push(t("hubWarnings", [warnings.join(", ")]));
-      const revision = await setRevision(res.id);
+      const sets = await Promise.all(made.map(async (s) => ({ id: s.id, name: s.name, revision: await setRevision(s.id) })));
+      const whole = sets.length > 0 && made.every((s) => s.created) && sets.every((s) => s.revision);
+      const names = made.map((s) => s.name).join(", ");
       show({
         status: affected.length || warnings.length ? "warning" : "ok",
-        text: t("created", [res.name]),
+        text: "group" in res ? t("createdGroup", [res.group, names]) : t("created", [names]),
         notes,
         before: countsOf(groups, [group.site]),
-        open: `/sets/${encodeURIComponent(res.id)}`,
-        undo: revision
-          ? { kind: "delete", id: res.id, name: res.name, revision, moved: res.moved ?? [], hub: offer.id }
+        open: "group" in res ? "/sets" : `/sets/${encodeURIComponent(res.id)}`,
+        undo: whole
+          ? {
+              kind: "delete",
+              id: sets[0].id,
+              name: "group" in res ? res.group : sets[0].name,
+              revision: sets[0].revision,
+              moved,
+              hub: offer.id,
+              sets: "group" in res ? sets : undefined,
+            }
           : undefined,
       });
     } catch (e) {
-      show({ status: "error", text: describeError(e) });
+      const member = offer.group && e instanceof B4Error ? e.member : "";
+      if (member && (e as B4Error).status < 500) setSpentHub((current) => new Set(current).add(offer.id));
+      const text = describeError(e);
+      show({ status: "error", text: member ? t("groupMemberFailed", [member, text]) : text });
     }
     await reload(tabId);
     setBusy(false);
@@ -706,26 +725,32 @@ export function Popup() {
     setCheck(null);
     let done: Result;
     let back: Moved[] = [];
+    let asked = u.name;
     try {
-      const path = `/api/sets/${encodeURIComponent(u.id)}`;
-      const request = undoRequest(u, u.kind === "delete" ? (await call<B4Set>(path)).revision : undefined);
+      const revisions: Record<string, string | undefined> = {};
+      for (const set of u.kind === "delete" ? undoSets(u) : []) {
+        asked = set.name;
+        revisions[set.id] = (await call<B4Set>(`/api/sets/${encodeURIComponent(set.id)}`)).revision;
+      }
+      const request = undoRequest(u, revisions);
       if (request) {
         await call(request.path, { method: "POST", body: request.body });
-        if (u.hub) setAppliedHub((current) => new Set([...current].filter((id) => id !== u.hub)));
+        if (u.hub) setSpentHub((current) => new Set([...current].filter((id) => id !== u.hub)));
         const { run } = discovery;
         if (u.preset && run) {
           const created = Object.fromEntries(Object.entries(run.created).filter(([preset]) => preset !== u.preset));
           await discovery.save({ ...run, created });
         }
-        done = { status: "ok", text: t(u.kind === "off" ? "turnedOff" : "deleted", [u.name]) };
+        const text = u.kind === "off" ? "turnedOff" : u.sets ? "deletedGroup" : "deleted";
+        done = { status: "ok", text: t(text, [u.name]) };
         if (u.kind === "delete") back = u.moved ?? [];
       } else {
-        done = { status: "warning", text: t("undoChanged", [u.name]) };
+        done = { status: "warning", text: t("undoChanged", [changedSet(u, revisions)?.name ?? u.name]) };
       }
     } catch (e) {
       const gone = e instanceof B4Error && e.status === 404;
       done = gone
-        ? { status: "warning", text: t("undoGone", [u.name]) }
+        ? { status: "warning", text: t("undoGone", [asked]) }
         : { status: "error", text: describeError(e), undo: u };
     }
     await reload(tabId);
@@ -784,12 +809,22 @@ export function Popup() {
     void begin({ check_urls: unhandled.map((g) => probeUrl(g, data.tab, data.matches)) });
   };
 
-  const rerunSet = (group: SiteGroup): { host: string; set: B4Set } | null => {
+  const handlerSet = (group: SiteGroup): { host: string; set: B4Set } | null => {
     if (!data?.matches) return null;
     const host = probeHost(group, data.tab, null);
     const handler = handlerOf(host, data.matches);
     const set = data.sets.find((s) => s.id === handler?.set_id);
-    return set && !set.routing?.enabled ? { host, set } : null;
+    return set ? { host, set } : null;
+  };
+
+  const rerunSet = (group: SiteGroup): { host: string; set: B4Set } | null => {
+    const found = handlerSet(group);
+    return found && !found.set.routing?.enabled ? found : null;
+  };
+
+  const routedBy = (group: SiteGroup): string | undefined => {
+    const set = handlerSet(group)?.set;
+    return set && routes(set) ? set.name : undefined;
   };
 
   const rerun = (group: SiteGroup) => {
@@ -978,6 +1013,7 @@ export function Popup() {
   const unhandled = chosen.filter((g) => verdicts.get(g.site)?.kind !== "handled");
   const moving = moves(chosen, data?.matches ?? [], setId);
   const nothingToAdd = chosen.every((g) => g.hosts.every((h) => handlerOf(h, data?.matches ?? [])?.set_id === setId));
+  const routedPick = chosen.length > 0 && unhandled.length === 0 && chosen.some((g) => routedBy(g));
   const other = discovery.other;
   const running = (!!discovery.run && (!discovery.suite || !ended(discovery.suite))) || !!other;
   const counted = check
@@ -1018,14 +1054,14 @@ export function Popup() {
   const row = (g: SiteGroup, failing: boolean) => {
     const v = verdicts.get(g.site) ?? null;
     const asked = v?.kind === "none" && v.addable ? probeHost(g, data?.tab, data?.matches ?? null) : "";
-    const found = canWrite && asked ? offers[asked] : undefined;
-    const offer = found && !appliedHub.has(found.id) ? found : undefined;
+    const offer = openOffer(canWrite && asked ? offers[asked] : undefined, spentHub);
     const sleeping = canWrite && v?.kind === "disabled" ? switchable(data?.off ?? [], v.setId) : undefined;
     const sets = data?.sets ?? [];
     const handler = v?.kind === "handled" ? sets.find((s) => s.id === v.setId) : undefined;
     const facts: LineFacts = {
       engineDown: !!engine,
       scoped: !!handler && scoped(handler),
+      routed: routedBy(g),
       byAddress: failing ? g.hosts.map((h) => network.bySet.get(h) ?? "").find((name) => openSetNamed(sets, name)) : undefined,
     };
     return (
@@ -1042,6 +1078,7 @@ export function Popup() {
         offer={
           offer && {
             title: offer.title,
+            group: offer.group,
             disabled: busy,
             onApply: () => void applyHub(g, offer),
             more: offer.more,
@@ -1342,7 +1379,7 @@ export function Popup() {
                 </Button>
               </>
             )}
-            <Typography sx={type.note}>{t("pickHint")}</Typography>
+            <Typography sx={type.note}>{t(routedPick ? "routedHint" : "pickHint")}</Typography>
             <Button
               variant="outlined"
               startIcon={<DiscoveryIcon />}

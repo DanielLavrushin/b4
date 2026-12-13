@@ -3,11 +3,13 @@ export type Access = "open" | "token" | "login";
 export class B4Error extends Error {
   status: number;
   code: string;
+  member: string;
 
-  constructor(status: number, message: string, code = "") {
+  constructor(status: number, message: string, code = "", member = "") {
     super(message);
     this.status = status;
     this.code = code;
+    this.member = member;
   }
 }
 
@@ -30,6 +32,8 @@ export interface B4Set {
 }
 
 export const blocks = (set: B4Set): boolean => !!set.routing?.enabled && set.routing.mode === "block";
+
+export const routes = (set: B4Set): boolean => !!set.routing?.enabled && !blocks(set);
 
 export const scoped = (set: B4Set): boolean =>
   !!set.targets?.source_ips?.some((ip) => ip.trim()) ||
@@ -77,21 +81,70 @@ export interface HubApplied {
 export const hubOffer = (sets?: HubSet[] | null): HubSet | undefined =>
   (sets ?? []).find((s) => !s.applied && !s.set?.routing?.enabled);
 
+export interface HubGroup {
+  id: string;
+  title: string;
+  members?: { set: HubSet; replaces?: object | null }[] | null;
+  applied?: { state?: string } | null;
+}
+
+export interface HubGroupApplied {
+  group: string;
+  sets?:
+    | {
+        id: string;
+        name: string;
+        created?: boolean;
+        moved?: Moved[] | null;
+        covered?: { set_name: string }[] | null;
+        warnings?: { code: string }[] | null;
+      }[]
+    | null;
+}
+
+export const hubGroupOffer = (groups?: HubGroup[] | null): HubGroup | undefined =>
+  (groups ?? []).find(
+    (g) =>
+      (g.applied?.state ?? "none") === "none" &&
+      !!g.members?.length &&
+      g.members.every((m) => !m.replaces && !m.set.applied && !m.set.set?.routing?.enabled),
+  );
+
 export interface HubFound {
   sets?: HubSet[] | null;
+  groups?: HubGroup[] | null;
   total?: number;
 }
 
 export async function hubSearch(
   ask: (limit: number) => Promise<HubFound | null>,
   limit: number,
-): Promise<{ offer?: HubSet; more: number } | null> {
+): Promise<{ offer?: HubSet; group?: HubGroup; more: number } | null> {
   let found = await ask(limit);
   const total = found?.total ?? 0;
-  if (Array.isArray(found?.sets) && !hubOffer(found.sets) && total > found.sets.length) found = await ask(total);
+  if (Array.isArray(found?.sets) && !hubOffer(found.sets) && total > found.sets.length) {
+    found = await ask(total);
+  }
   if (!Array.isArray(found?.sets)) return null;
-  return { offer: hubOffer(found.sets), more: Math.max((found.total ?? 1) - 1, 0) };
+  const listed = (found.total ?? found.sets.length) + (found.groups?.length ?? 0);
+  return { offer: hubOffer(found.sets), group: hubGroupOffer(found.groups), more: Math.max(listed - 1, 0) };
 }
+
+export interface HubOffer {
+  id: string;
+  title: string;
+  more: number;
+  group: boolean;
+  alt?: HubOffer;
+}
+
+export const offerOf = (found: { offer?: HubSet; group?: HubGroup; more: number }): HubOffer | undefined => {
+  const set = found.offer && { id: found.offer.id, title: found.offer.title, more: found.more, group: false };
+  return found.group ? { id: found.group.id, title: found.group.title, more: found.more, group: true, alt: set } : set;
+};
+
+export const openOffer = (offer: HubOffer | undefined, spent: ReadonlySet<string>): HubOffer | undefined =>
+  [offer, offer?.alt].find((o) => o && !spent.has(o.id));
 
 export async function address(): Promise<string> {
   const { b4 = "" } = await chrome.storage.local.get<{ b4?: string }>("b4");
@@ -161,8 +214,8 @@ export async function call<T>(
   const data = parse(text);
   if (res.status === 401 && token) await chrome.storage.local.remove("token");
   if (!res.ok) {
-    const err = (data ?? {}) as { error?: string; code?: string };
-    throw new B4Error(res.status, err.error || text.trim() || res.statusText, err.code);
+    const err = (data ?? {}) as { error?: string; code?: string; set_name?: string };
+    throw new B4Error(res.status, err.error || text.trim() || res.statusText, err.code, err.set_name);
   }
   return data as T;
 }

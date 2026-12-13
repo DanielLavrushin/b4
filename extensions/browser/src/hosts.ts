@@ -48,12 +48,13 @@ export interface Verdict {
   addable: boolean;
 }
 
-export type LineKind = VerdictKind | "scoped" | "address";
+export type LineKind = VerdictKind | "scoped" | "address" | "routed";
 
 export interface LineFacts {
   engineDown?: boolean;
   scoped?: boolean;
   byAddress?: string;
+  routed?: string;
 }
 
 const ERROR_CLASSES: Record<string, ErrorClass> = {
@@ -317,7 +318,8 @@ export function verdict(host: string, matches: SetDomainMatch[]): Verdict {
 export function lineOf(v: Verdict, facts: LineFacts): { kind: LineKind; set: string } {
   if (v.kind === "handled") {
     if (facts.engineDown) return { kind: "listed", set: v.set };
-    return { kind: facts.scoped ? "scoped" : "handled", set: v.set };
+    if (facts.scoped) return { kind: "scoped", set: v.set };
+    return facts.routed ? { kind: "routed", set: facts.routed } : { kind: "handled", set: v.set };
   }
   if (v.kind === "none" && facts.byAddress && !facts.engineDown) return { kind: "address", set: facts.byAddress };
   return { kind: v.kind, set: v.set };
