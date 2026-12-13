@@ -28,7 +28,7 @@ The **Advanced** section holds the connection details.
 | Field | What it does | Default |
 | --- | --- | --- |
 | **Endpoint** | The address of the provider's API, filled in for each provider. Another value points to another server, such as a self-hosted one. | Per provider |
-| **Max tokens** | The longest answer, in tokens. | `1024` |
+| **Max tokens** | The longest answer, in tokens. | `4096` |
 | **Temperature** | From 0 to 2. Lower values give more predictable answers. | `0.2` |
 | **Timeout (s)** | How long one request may take. | `120` |
 

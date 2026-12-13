@@ -381,6 +381,12 @@ func streamAI(w http.ResponseWriter, r *http.Request, req ai.Request) {
 			if chunk.Usage != nil {
 				payload["usage"] = chunk.Usage
 			}
+			if chunk.Model != "" {
+				payload["model"] = chunk.Model
+			}
+			if chunk.StopReason != "" {
+				payload["stop_reason"] = chunk.StopReason
+			}
 			writeSSE(w, flusher, "done", payload)
 			return
 		}

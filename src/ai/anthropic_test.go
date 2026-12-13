@@ -16,7 +16,7 @@ import (
 func TestAnthropicStreamHappyPath(t *testing.T) {
 	stream := strings.Join([]string{
 		`event: message_start`,
-		`data: {"type":"message_start","message":{"usage":{"input_tokens":15,"output_tokens":0}}}`,
+		`data: {"type":"message_start","message":{"model":"claude-haiku-4-5-20251001","usage":{"input_tokens":15,"output_tokens":0}}}`,
 		``,
 		`event: content_block_delta`,
 		`data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}`,
@@ -25,7 +25,7 @@ func TestAnthropicStreamHappyPath(t *testing.T) {
 		`data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"!"}}`,
 		``,
 		`event: message_delta`,
-		`data: {"type":"message_delta","usage":{"output_tokens":2}}`,
+		`data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":2}}`,
 		``,
 		`event: message_stop`,
 		`data: {"type":"message_stop"}`,
@@ -75,6 +75,7 @@ func TestAnthropicStreamHappyPath(t *testing.T) {
 
 	var text strings.Builder
 	var usage *Usage
+	var last Chunk
 	for c := range ch {
 		if c.Err != nil {
 			t.Fatalf("chunk err: %v", c.Err)
@@ -83,8 +84,12 @@ func TestAnthropicStreamHappyPath(t *testing.T) {
 		if c.Usage != nil {
 			usage = c.Usage
 		}
+		last = c
 	}
 
+	if !last.Done || last.Model != "claude-haiku-4-5-20251001" || last.StopReason != "max_tokens" {
+		t.Fatalf("done chunk = %+v", last)
+	}
 	if got := text.String(); got != "Hi!" {
 		t.Fatalf("text = %q", got)
 	}

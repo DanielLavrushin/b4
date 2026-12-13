@@ -165,7 +165,7 @@ func TestAIExplainStreamsSSE(t *testing.T) {
 		``,
 		`data: {"choices":[{"delta":{"content":"mentation"}}]}`,
 		``,
-		`data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2}}`,
+		`data: {"model":"gpt-4o-mini-2024-07-18","choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2}}`,
 		``,
 		`data: [DONE]`,
 		``,
@@ -208,6 +208,16 @@ func TestAIExplainStreamsSSE(t *testing.T) {
 			text.WriteString(d.Text)
 		case "done":
 			sawDone = true
+			var d struct {
+				Model      string `json:"model"`
+				StopReason string `json:"stop_reason"`
+			}
+			if err := json.Unmarshal([]byte(ev["data"]), &d); err != nil {
+				t.Fatalf("decode done: %v", err)
+			}
+			if d.Model != "gpt-4o-mini-2024-07-18" || d.StopReason != "stop" {
+				t.Fatalf("done = %s", ev["data"])
+			}
 		case "error":
 			t.Fatalf("unexpected error event: %s", ev["data"])
 		}

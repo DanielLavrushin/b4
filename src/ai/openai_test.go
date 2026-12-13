@@ -43,7 +43,7 @@ func TestOpenAIStreamHappyPath(t *testing.T) {
 		``,
 		`data: {"choices":[{"delta":{"content":"lo"}}]}`,
 		``,
-		`data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":12,"completion_tokens":3}}`,
+		`data: {"model":"gpt-4o-mini-2024-07-18","choices":[{"delta":{},"finish_reason":"length"}],"usage":{"prompt_tokens":12,"completion_tokens":3}}`,
 		``,
 		`data: [DONE]`,
 		``,
@@ -94,8 +94,11 @@ func TestOpenAIStreamHappyPath(t *testing.T) {
 		if c.Usage != nil {
 			usage = c.Usage
 		}
-		if c.Done {
+		if c.Done && !done {
 			done = true
+			if c.Model != "gpt-4o-mini-2024-07-18" || c.StopReason != "length" {
+				t.Fatalf("done chunk = %+v", c)
+			}
 		}
 	}
 
