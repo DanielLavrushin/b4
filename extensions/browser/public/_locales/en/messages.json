@@ -143,9 +143,6 @@
   "verdict_none": {
     "message": "No set covers it"
   },
-  "dnsHint": {
-    "message": "Discovery also checks the DNS answer"
-  },
   "pickHint": {
     "message": "Tick only the sites the page needs."
   },

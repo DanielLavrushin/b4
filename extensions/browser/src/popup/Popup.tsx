@@ -58,7 +58,6 @@ import {
   groupSites,
   pinsFor,
   probeHost,
-  probeUnresolved,
   probeUrl,
   rerunBody,
   setFor,
@@ -221,7 +220,6 @@ interface SiteRowProps {
   offer?: { title: string; group: boolean; disabled: boolean; onApply: () => void; more: number; onMore: () => void };
   rerun?: { disabled: boolean; onClick: () => void };
   enable?: { disabled: boolean; onClick: () => void };
-  dnsHint?: boolean;
   net?: {
     open: boolean;
     onToggle: () => void;
@@ -242,7 +240,6 @@ function SiteRow({
   offer,
   rerun,
   enable,
-  dnsHint,
   net,
 }: Readonly<SiteRowProps>) {
   const id = `site-${group.site}`;
@@ -342,7 +339,6 @@ function SiteRow({
             )}
           </Stack>
         )}
-        {dnsHint && <IconNote icon={DiscoveryIcon} text={t("dnsHint")} />}
         {offer && (
           <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
             <IconNote icon={HubIcon} text={t(offer.group ? "hubGroupOffer" : "hubOffer", [offer.title])} />
@@ -1138,11 +1134,6 @@ export function Popup() {
         }
         rerun={rerunnable ? { disabled: busy || running, onClick: () => rerun(g) } : undefined}
         enable={sleeping && { disabled: busy || running, onClick: () => void turnOn(g, sleeping) }}
-        dnsHint={
-          canWrite &&
-          !engine &&
-          (asked ? probeUnresolved(g, data?.tab, data?.matches ?? null) : rerunnable && probeUnresolved(g, data?.tab, null))
-        }
         net={
           data?.matches
             ? {
