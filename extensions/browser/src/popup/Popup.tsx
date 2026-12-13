@@ -94,7 +94,7 @@ import { describeError, t } from "@/i18n";
 import { Header } from "@/ui/Header";
 import { LoginForm } from "@/ui/LoginForm";
 import { ResultCard } from "@/ui/ResultCard";
-import { CONTROL_HEIGHT, countPill, fieldSx, rowAction, type } from "@/ui/styles";
+import { CONTROL_HEIGHT, countPill, fieldSx, rowAction, textAction, type } from "@/ui/styles";
 import { changedSet, keptKey, returned, Undo, undoRequest, undoSets } from "@/undo";
 import { DiscoveryPanel } from "./DiscoveryPanel";
 import { useHubOffers } from "./hub";
@@ -419,9 +419,9 @@ function CheckPanel({ check, tab, b4Host, quiet, loading, onClose, another, chil
       {(loading || children || next) && (
         <>
           {loading && <LinearProgress color="secondary" sx={{ mb: children || next ? 1.5 : 0 }} />}
-          <Stack direction="row" useFlexGap flexWrap="wrap" sx={{ gap: 1 }}>
-            {children}
+          <Stack direction="row" useFlexGap flexWrap="wrap" alignItems="center" sx={{ gap: 1 }}>
             {next}
+            {children}
           </Stack>
         </>
       )}
@@ -1091,10 +1091,10 @@ export function Popup() {
   const undoButton = (u: Undo) => (
     <Button
       size="small"
-      variant="outlined"
       color="secondary"
       startIcon={<UndoIcon />}
       disabled={busy || running}
+      sx={{ ...textAction, ml: "auto", mr: -0.75 }}
       onClick={() => void undo(u)}
     >
       {t("undo")}
@@ -1352,8 +1352,8 @@ export function Popup() {
                 subtitle={result.notes?.length ? result.notes.map((note) => <Box key={note}>{note}</Box>) : undefined}
                 onClose={() => show(null)}
               >
-                {(result.before || result.undo || result.open) && (
-                  <Stack direction="row" useFlexGap flexWrap="wrap" sx={{ gap: 1 }}>
+                {(result.before || (result.undo && !result.open)) && (
+                  <Stack direction="row" useFlexGap flexWrap="wrap" alignItems="center" sx={{ gap: 1 }}>
                     {result.before && (
                       <Button
                         size="small"
@@ -1365,18 +1365,21 @@ export function Popup() {
                         {t("reloadCheck")}
                       </Button>
                     )}
+                    {result.undo && !result.open && undoButton(result.undo)}
+                  </Stack>
+                )}
+                {result.open && (
+                  <Stack direction="row" alignItems="center" sx={{ mt: result.before ? 0.5 : 0 }}>
+                    <Button
+                      size="small"
+                      color="secondary"
+                      startIcon={<OpenIcon />}
+                      sx={{ ...textAction, ml: -0.75 }}
+                      onClick={() => openB4(result.open!)}
+                    >
+                      {t("openInB4")}
+                    </Button>
                     {result.undo && undoButton(result.undo)}
-                    {result.open && (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        color="secondary"
-                        startIcon={<OpenIcon />}
-                        onClick={() => openB4(result.open!)}
-                      >
-                        {t("openInB4")}
-                      </Button>
-                    )}
                   </Stack>
                 )}
               </ResultCard>
