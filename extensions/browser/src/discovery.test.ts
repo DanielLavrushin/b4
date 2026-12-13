@@ -6,6 +6,7 @@ import {
   joinable,
   pageHosts,
   pinsFor,
+  plansKey,
   probeUrl,
   progressOf,
   rerunBody,
@@ -331,6 +332,19 @@ void test("unclaimed drops a host an enabled set already covers or handles", () 
   ];
   const hosts = ["a.example.net", "b.example.net", "c.example.net", "d.example.net", "e.example.net", "f.example.net"];
   assert.deepEqual(unclaimed(hosts, matches), ["c.example.net", "d.example.net", "f.example.net"]);
+});
+
+void test("plansKey changes when a set is added, removed or edited, and with the run", () => {
+  const sets = [
+    { id: "a", revision: "1" },
+    { id: "b", revision: "2" },
+  ];
+  const key = plansKey("run-1", sets);
+  assert.equal(plansKey("run-1", [...sets]), key);
+  assert.notEqual(plansKey("run-1", [{ id: "c", revision: "3" }, ...sets]), key);
+  assert.notEqual(plansKey("run-1", sets.slice(1)), key);
+  assert.notEqual(plansKey("run-1", [{ id: "a", revision: "9" }, sets[1]]), key);
+  assert.notEqual(plansKey("run-2", sets), key);
 });
 
 void test("hostPlans lists the page hosts per strategy a finished run can apply", () => {

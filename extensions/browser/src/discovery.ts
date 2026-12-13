@@ -238,6 +238,9 @@ export function unclaimed(hosts: string[], matches: SetDomainMatch[]): string[] 
   return hosts.filter((host) => !taken.has(host));
 }
 
+export const plansKey = (suiteId: string, sets: readonly { id: string; revision?: string }[]): string =>
+  [suiteId, ...sets.map((s) => `${s.id}:${s.revision ?? ""}`)].join(" ");
+
 export function hostPlans(suite: Suite): { preset: string; hosts: string[] }[] {
   if (!ended(suite)) return [];
   const v = suite.set_verdict;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { B4Error, call } from "@/api";
-import { ended, hostPlans, joinable, Run, runKey, SimilarSet, Suite, unclaimed } from "@/discovery";
+import { B4Error, B4Set, call } from "@/api";
+import { ended, hostPlans, joinable, plansKey, Run, runKey, SimilarSet, Suite, unclaimed } from "@/discovery";
 import { describeError } from "@/i18n";
 import { lookup } from "./load";
 
@@ -99,8 +99,9 @@ export interface Plans {
 
 const NO_PLANS: Plans = { hosts: {}, similar: {} };
 
-export function usePlans(suite: Suite | null): Plans & { ready: boolean } {
-  const [state, setState] = useState<Plans & { id: string }>({ id: "", ...NO_PLANS });
+export function usePlans(suite: Suite | null, sets: readonly B4Set[]): Plans & { ready: boolean } {
+  const [state, setState] = useState<Plans & { id: string; key: string }>({ id: "", key: "", ...NO_PLANS });
+  const key = suite ? plansKey(suite.id, sets) : "";
 
   useEffect(() => {
     if (!suite || !ended(suite)) return undefined;
@@ -119,13 +120,13 @@ export function usePlans(suite: Suite | null): Plans & { ready: boolean } {
       }),
     );
     void Promise.all([hosts, similar]).then(([h, s]) => {
-      if (!stale) setState({ id: suite.id, hosts: Object.fromEntries(h), similar: Object.fromEntries(s) });
+      if (!stale) setState({ id: suite.id, key, hosts: Object.fromEntries(h), similar: Object.fromEntries(s) });
     });
     return () => {
       stale = true;
     };
-  }, [suite]);
+  }, [suite, key]);
 
   if (!suite || !ended(suite)) return { ...NO_PLANS, ready: true };
-  return state.id === suite.id ? { ...state, ready: true } : { ...NO_PLANS, ready: false };
+  return state.id === suite.id ? { ...state, ready: state.key === key } : { ...NO_PLANS, ready: false };
 }

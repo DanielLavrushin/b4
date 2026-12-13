@@ -491,7 +491,7 @@ export function Popup() {
   const queue = useRef<Promise<void>>(Promise.resolve());
   const latest = useRef<PopupData | null>(null);
   const discovery = useRun(tabId, data?.access === "token" || data?.access === "open");
-  const plans = usePlans(discovery.suite);
+  const plans = usePlans(discovery.suite, [...(data?.sets ?? []), ...(data?.off ?? [])]);
   const joins = useMemo(() => {
     const usable = (s: SimilarSet) => (data?.sets ?? []).some((own) => own.id === s.id && !scoped(own) && !blocks(own));
     const found = Object.entries(plans.similar).map(([preset, sets]) => [preset, similarTarget(preset, sets.filter(usable))]);
