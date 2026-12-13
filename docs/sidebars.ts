@@ -34,6 +34,7 @@ const sidebars: SidebarsConfig = {
         "guides/unblock",
         "guides/add-sites",
         "guides/companion",
+        "guides/companion-discovery",
         "guides/keep-working",
         "guides/vpn",
         "guides/proxy",

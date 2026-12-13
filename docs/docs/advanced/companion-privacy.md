@@ -3,19 +3,27 @@ title: b4 Companion privacy policy
 description: What the b4 Companion browser extension records, where it keeps it and where it sends it.
 ---
 
-b4 Companion is the browser extension for b4, published in the Chrome Web Store, Microsoft Edge Add-ons and addons.mozilla.org. It talks only to the b4 address entered on its options page, which is a router or server of the person who installs it. The b4 developers receive nothing from it. How the extension is set up and used is described in [b4 Companion browser extension](../guides/companion.md).
+b4 Companion is the browser extension for b4, published in the Chrome Web Store, Microsoft Edge Add-ons and addons.mozilla.org. It talks to the b4 address saved in it, which is a router or server of the person who installs it. Before an address is saved, it can also ask the page in the open tab whether it is b4, see [What the extension sends](#what-the-extension-sends). The b4 developers receive nothing from it. How the extension is set up and used is described in [b4 Companion browser extension](../guides/companion.md).
 
 ## What the extension records
 
-For each open tab, the extension records the address of the page and the host names of the requests the page made, with the number of failed and successful requests per host, the type of the last error, such as a timeout or a refused connection, and the start time of each request that has no answer yet. For requests that loaded, it also records the server's IP address, up to four per host.
+For each open tab, the extension records the address of the page and the host names of the requests the page made, with the number of failed and successful requests per host, the type of the last error, such as a timeout or a refused connection, and the start time of each request that has no answer yet. For requests that loaded, it also records the server's IP address, up to four per host, and for the page itself the status code of the server's answer, such as 403.
 
 These records stay in the browser's session storage. They are deleted when the tab closes, when the tab opens another page, and when the browser closes.
 
-When **IP and AS** is open under a site, the extension reads b4's connection log, which lists the connections of every device b4 handles, to find the addresses b4 saw for the page's hosts. The host names and addresses taken from the log stay in the memory of the extension's window and are dropped when the window closes. Only the addresses of the page's hosts are shown. The network, address range and location found for each address stay in session storage until the browser closes.
+The extension's window keeps more records of a tab in session storage:
+
+- the id of a **Discovery** run started from the tab, with the names of the sets made from its result;
+- the result card that offers **Undo**, or the **Reload and check** card: the site, the set's name and id, the domains moved between sets and the request counts;
+- the id of the tab's **Keep open** window.
+
+They are deleted when the tab or the browser closes. A card is also deleted when it is closed, and when the extension's window next shows another site in the tab.
+
+While a failing site has no set, and while **IP and AS** is open under a site, the extension reads b4's connection log, which lists the connections of every device b4 handles. It takes from the log the addresses b4 saw for the page's hosts and the set that handled a host's latest connection by address. The host names, addresses and set names taken from the log stay in the memory of the extension's window and are dropped when the window closes. A **Keep open** window can stay open as long as its tab. Only the lines of the page's hosts are shown. The network, address range and location found for each address stay in session storage until the browser closes.
 
 ## What the extension stores
 
-- The b4 address entered on the options page.
+- The b4 address, entered on the options page or taken from the open tab with **Use**.
 - After a sign-in to b4, the login token b4 returns. The username and password go to b4 once, at sign-in, and are not stored.
 - The sites hidden with **Hide**.
 - The host names a b4 set blocks, found on the pages where the extension's window was open, each with that set, up to 500.
@@ -25,17 +33,24 @@ All of it stays in the extension's local storage until the extension is removed.
 
 ## What the extension sends
 
-Every request goes to the b4 address on the options page, and nowhere else:
+Every request goes to the saved b4 address. The first row of the table is the one exception:
 
 | When | What is sent |
 | --- | --- |
-| The extension's window opens | The host names that failed or got no answer on the open page, and the host name of the page itself, to show which b4 sets cover them. For a site no set covers, one of its host names, to search b4's copy of the community catalogue. Requests for the list of sets, the b4 version, the sign-in state and a running **Discovery**. |
+| No b4 address is saved, and the extension's window opens on a tab titled like b4's web interface | Two requests to the address of that tab, for its version and sign-in state, to check that the tab shows b4. They carry no login token, no cookies and nothing about other tabs. |
+| The extension's window opens | The host names that failed or got no answer on the open page, and the host name of the page itself, to show which b4 sets cover them. For a site no set covers, one of its host names, to search b4's copy of the community catalogue. Requests for the list of sets, the b4 version, the sign-in state, the state of b4's packet engine and a running **Discovery**. While a failing site has no set, an open request for b4's connection log. |
+| The extension's window stays open | The same host names for the hosts that fail later. In a **Keep open** window this covers every page the tab opens while the window is open, and the requests repeat each time the window gets the focus. |
 | A site is added or moved to a set | The site's domain names and the chosen set. |
 | **Turn on** on a turned-off set | The id of the set. |
 | **Apply** on a community set | The id of the community set. |
-| **Discovery** runs for a site | The site's host names as `https://<host>/` addresses, and the chosen set. Full page addresses are never sent. |
+| **Undo** | The id of the set to delete or turn off. For a deleted set, the domains to return and the sets they came from. |
+| **Discovery** or **Run again** starts a run | The site's host names as `https://<host>/` addresses, and the chosen set. Full page addresses are never sent. |
+| A **Discovery** run ends | The host names the run found on the sites' pages, to show which b4 sets cover them, and the strategy it found, to find the sets that use it. b4 produced both. |
+| **Create set**, **Add to** or **Apply to** on a Discovery result | The strategy, the sites and the page hosts of the run's result, and the set to add to or change. |
 | **IP and AS** opens under a site | The site's host names, to get the addresses from the DNS answers b4 kept for them. A request for b4's connection log, open while the section is open. Each address, to get its network (AS) and address range, and its city, country and host name when b4 has an **IPinfo** token. |
 | Sign-in | The username and password, in exchange for a login token. |
+
+**Reload and check** and **Reload** reload the tab past the browser's cache. They send nothing to b4.
 
 The extension has no analytics, no advertising and no tracking, shares data with no third party and loads no code from the network.
 
@@ -49,11 +64,11 @@ b4 searches for a community set in its own copy of the catalogue, so the host na
 
 | Permission | Used for |
 | --- | --- |
-| `webRequest` | Seeing which requests in a tab failed and with which error, which have no answer yet, and the server address of those that loaded. |
-| Access to all sites | Receiving those request events for every site, and reaching the b4 address on the options page. |
+| `webRequest` | Seeing which requests in a tab failed and with which error, which have no answer yet, the server address of those that loaded and the status code of the page's own answer. |
+| Access to all sites | Receiving those request events for every site, reading the address and title of the open tab, and reaching the saved b4 address or, before one is saved, the tab that shows b4. |
 | `storage` | Keeping the b4 address, the login token, the hidden sites, the blocked hosts, the set chosen last, the per-tab records and the **IP and AS** results. |
 
-Firefox lists two data types when the extension is installed: browsing activity, which is the host names and server addresses above, and authentication information, which is the b4 sign-in. Both go only to the b4 address on the options page.
+Firefox lists two data types when the extension is installed: browsing activity, which is the host names and server addresses above, and authentication information, which is the b4 sign-in. Both go only to the saved b4 address.
 
 ## Contact
 
