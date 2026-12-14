@@ -227,15 +227,14 @@ export function pageHosts(suite: Suite, domains: string[], preset: string, names
   const covered = (host: string) => names.some((name) => host === name || host.endsWith(`.${name}`));
   return [...seen]
     .filter(([host, s]) => s.own && s.ticked && (!s.tracker || s.blocking) && !covered(host))
-    .map(([host]) => host)
-    .slice(0, MAX_PAGE_HOSTS);
+    .map(([host]) => host);
 }
 
 export function unclaimed(hosts: string[], matches: SetDomainMatch[]): string[] {
   const taken = new Set(
     matches.filter((m) => m.enabled && (COVERING.has(m.relation) || m.handles)).map((m) => m.domain.toLowerCase()),
   );
-  return hosts.filter((host) => !taken.has(host));
+  return hosts.filter((host) => !taken.has(host)).slice(0, MAX_PAGE_HOSTS);
 }
 
 export const plansKey = (suiteId: string, sets: readonly { id: string; revision?: string }[]): string =>

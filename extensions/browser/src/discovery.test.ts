@@ -303,13 +303,27 @@ void test("pageHosts keeps the hosts b4's own dialog ticks: needed, loaded by th
   assert.deepEqual(pageHosts(hostRun(), both, "tcp-frag", ["example.net", "googlevideo.com", "tracker.io"]), []);
 });
 
-void test("pageHosts stops at the number of hosts b4 takes in one request", () => {
+void test("unclaimed stops at the number of hosts b4 takes in one request, counted after the covered ones", () => {
   const many = Array.from({ length: 80 }, (_, i) => needed(`h${i}.example.net`));
   const run = suite({
     status: "complete",
     domain_discovery_results: { "cdn.example.org": { page_hosts: { preset: "p", hosts: many } } },
   });
-  assert.equal(pageHosts(run, ["cdn.example.org"], "p", []).length, 64);
+  const hosts = pageHosts(run, ["cdn.example.org"], "p", []);
+  const covered = hosts.slice(0, 20).map(
+    (domain): SetDomainMatch => ({
+      domain,
+      set_name: "S",
+      set_id: "s",
+      via: "sni",
+      relation: "exact",
+      entry: domain,
+      enabled: true,
+    }),
+  );
+  assert.equal(hosts.length, 80);
+  assert.equal(unclaimed(hosts, []).length, 64);
+  assert.equal(unclaimed(hosts, covered).length, 60);
 });
 
 void test("unclaimed drops a host an enabled set already covers or handles", () => {
