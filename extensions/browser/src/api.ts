@@ -130,7 +130,7 @@ export async function hubSearch(
   let found = await ask(limit);
   const total = found?.total ?? 0;
   if (Array.isArray(found?.sets) && hubOffers(found.sets).length < found.sets.length && total > found.sets.length) {
-    found = await ask(total);
+    found = (await ask(total).catch(() => null)) ?? found;
   }
   if (!Array.isArray(found?.sets)) return null;
   const more = Math.max((found.total ?? found.sets.length) + (found.groups?.length ?? 0) - 1, 0);

@@ -119,6 +119,17 @@ void test("hubSearch asks for the whole list when one of the first sets cannot b
   assert.equal(await hubSearch(() => Promise.resolve(null), 5), null);
 });
 
+void test("hubSearch keeps the first answer when the request for the whole list fails", async () => {
+  const plain: HubSet = { id: "plain", title: "Plain" };
+  const routed: HubSet = { id: "r", title: "r", set: { routing: { enabled: true } } };
+  const first = { sets: [plain, routed], total: 6 };
+  const offer = [{ id: "plain", title: "Plain", more: 5, group: false }];
+  const failing = (limit: number) => (limit === 5 ? Promise.resolve(first) : Promise.reject(new Error("down")));
+  const empty = (limit: number) => Promise.resolve(limit === 5 ? first : null);
+  assert.deepEqual(await hubSearch(failing, 5), offer);
+  assert.deepEqual(await hubSearch(empty, 5), offer);
+});
+
 void test("hubGroupOffers keeps the groups that are new here, take over no set and do no routing", () => {
   const member = (id: string, extra: object = {}) => ({ set: { id, title: id }, ...extra });
   const groups: HubGroup[] = [
