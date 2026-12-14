@@ -8,6 +8,10 @@ All notable changes to b4 are recorded in this file.
 
 - The default **Max tokens** for **Ask AI** is 4096 instead of 1024, at which longer answers, Russian ones most often, stopped mid-sentence.
 
+### Fixed
+
+- Two sets pinned with `routing.fwmark` and `routing.table` to the same table through different interfaces could leave a default route behind in that table after both sets were turned off or removed. [#747](https://github.com/DanielLavrushin/b4/issues/747)
+
 ### Security
 
 - On 32-bit routers (ARM v5-v7, MIPS, x86), a crafted QUIC packet from a device on the network stopped b4 when it went to a set whose UDP **Action Mode** is **Fake & Fragment**.

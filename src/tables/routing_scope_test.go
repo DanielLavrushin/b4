@@ -367,12 +367,15 @@ func TestCleanupTakesBackOnlyTaggedDefaultsWhereB4Tags(t *testing.T) {
 
 	joined := strings.Join(cmds, "\n")
 	for _, want := range []string{
-		"ip route del default dev wg0 proto " + routeProtoID + " table 137",
-		"ip -6 route del default dev wg0 metric 1024 proto " + routeProtoID + " table 137",
+		"ip route del default proto " + routeProtoID + " table 137",
+		"ip -6 route del default metric " + routeIPv6DefaultMetric + " proto " + routeProtoID + " table 137",
 	} {
 		if !strings.Contains(joined, want) {
-			t.Errorf("missing %q: once b4's own default is gone, a delete without proto takes another service's default through the device at any metric: %s", want, joined)
+			t.Errorf("missing %q: once b4's own default is gone, a delete without proto takes another service's default at any metric: %s", want, joined)
 		}
+	}
+	if strings.Contains(joined, "route del default dev") {
+		t.Errorf("a delete scoped to the leaving set's device cannot reach the default an earlier set's other interface left in the shared table: %s", joined)
 	}
 }
 
