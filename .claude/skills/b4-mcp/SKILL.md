@@ -6,7 +6,8 @@ description: Add or change a tool, description, schema, topic text or write guar
 # b4's MCP server
 
 b4 serves MCP at `/api/mcp`, off by default behind `system.web_server.mcp.enabled` and its own
-token. Read tools are in `mcp.go`. Writes sit behind a second switch, `allow_writes`, in
+token. The tools are spread over `src/http/handler/mcp*.go`; the read tools are the ones
+annotated `mcpReadOnly`. Writes sit behind a second switch, `allow_writes`, with their guards in
 `mcp_write.go`, and the tools that fetch a site or run a Discovery search sit behind "Allow
 active probes". Each switch changes the tool list a client sees.
 
