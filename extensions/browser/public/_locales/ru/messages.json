@@ -53,6 +53,9 @@
   "errB4": {
     "message": "b4 ответил $1: $2"
   },
+  "keepOpen": {
+    "message": "Оставить открытым"
+  },
   "settings": {
     "message": "Настройки"
   },
@@ -105,10 +108,25 @@
     "message": "Ответа пока нет"
   },
   "partlyFailed": {
-    "message": "ошибок: $1 из $2"
+    "message": "запросов с ошибкой: $1 из $2"
   },
   "verdict_handled": {
     "message": "Обрабатывается сетом «$1»"
+  },
+  "verdict_scoped": {
+    "message": "Обрабатывается сетом «$1» только для выбранных устройств"
+  },
+  "verdict_address": {
+    "message": "Обрабатывается сетом «$1» по адресу"
+  },
+  "verdict_routed": {
+    "message": "Маршрутизируется сетом «$1»"
+  },
+  "engineFailed": {
+    "message": "Движок $1 не запустился."
+  },
+  "ipv6Skips": {
+    "message": "Трафик IPv6 обходит все сеты."
   },
   "verdict_listed": {
     "message": "Указан в сете «$1»"
@@ -127,6 +145,9 @@
   },
   "pickHint": {
     "message": "Отмечайте только сайты, которые нужны странице."
+  },
+  "routedHint": {
+    "message": "Дискавери не запускается для маршрутизируемого сайта."
   },
   "added": {
     "message": "Добавлено в сет «$2»: $1."
@@ -176,6 +197,12 @@
   "created": {
     "message": "Сет $1 создан."
   },
+  "createdGroup": {
+    "message": "Группа $1 создана: $2."
+  },
+  "groupMemberFailed": {
+    "message": "Группа не применена, сет $1: $2"
+  },
   "openInB4": {
     "message": "Открыть в b4"
   },
@@ -209,8 +236,14 @@
   "replaced": {
     "message": "Стратегия в сете $1 заменена."
   },
+  "dnsFixed": {
+    "message": "Исправление DNS добавлено в сет $1."
+  },
   "presetCurrent": {
     "message": "Текущая стратегия сета"
+  },
+  "presetCurrentDns": {
+    "message": "Текущая стратегия с исправлением DNS"
   },
   "presetSet": {
     "message": "Стратегия сета $1"
@@ -284,6 +317,9 @@
   "hubOffer": {
     "message": "Его покрывает сет сообщества «$1»"
   },
+  "hubGroupOffer": {
+    "message": "Его покрывает группа сетов сообщества «$1»"
+  },
   "apply": {
     "message": "Применить"
   },
@@ -298,5 +334,71 @@
   },
   "errHubUnreachable": {
     "message": "b4 не смог получить сет из хаба сообщества."
+  },
+  "answers": {
+    "message": "отвечает $1"
+  },
+  "tryAnother": {
+    "message": "Попробовать другой"
+  },
+  "undo": {
+    "message": "Отменить"
+  },
+  "deleted": {
+    "message": "Сет $1 удалён."
+  },
+  "deletedGroup": {
+    "message": "Группа $1 удалена."
+  },
+  "turnedOff": {
+    "message": "Сет $1 выключен."
+  },
+  "restored": {
+    "message": "$1 возвращён в сет «$2»."
+  },
+  "undoChanged": {
+    "message": "Сет $1 с тех пор изменён и не удалён."
+  },
+  "undoGone": {
+    "message": "Сета $1 уже нет в b4."
+  },
+  "b4Found": {
+    "message": "b4 найден по адресу $1."
+  },
+  "use": {
+    "message": "Использовать"
+  },
+  "addToSet": {
+    "message": "Добавить в сет $1"
+  },
+  "runAgain": {
+    "message": "Запустить снова"
+  },
+  "pageHostsAlso": {
+    "message": "Также добавит хосты страницы: $1"
+  },
+  "pageHostsAdded": {
+    "message": "Добавлены хосты страницы: $1."
+  },
+  "andMore": {
+    "message": "$1 и ещё $2"
+  },
+  "errSetChanged": {
+    "message": "Сет уже не использует эту стратегию."
+  },
+  "pageUnseen": {
+    "message": "Расширение не видело загрузку этой страницы."
+  },
+  "reload": {
+    "message": "Обновить"
+  },
+  "retry": {
+    "message": "Повторить"
+  },
+  "limitedAccess": {
+    "message": "Доступ расширения к сайтам ограничен."
+  },
+  "hubOff": {
+    "message": "Хаб сообщества в b4 выключен."
   }
 }

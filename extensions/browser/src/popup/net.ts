@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { address, call } from "@/api";
 import { TabState } from "@/hosts";
 import { describeError } from "@/i18n";
-import { AsnLookup, hostsToAsk, IpInfo, mergeAddresses, remember } from "@/net";
+import { AsnLookup, hostsToAsk, IpInfo, mergeAddresses, remember, rememberSet } from "@/net";
 
 const QUIET_MS = 400;
 const SETTLE_MS = 1500;
@@ -51,11 +51,24 @@ async function lookup(ip: string, update: (part: NetLookup) => void): Promise<vo
 
 function useFeed(active: boolean) {
   const known = useRef(new Map<string, string[]>());
+  const sets = useRef(new Map<string, string>());
   const [snapshot, setSnapshot] = useState<ReadonlyMap<string, string[]>>(new Map());
+  const [bySet, setBySet] = useState<ReadonlyMap<string, string>>(new Map());
   const [settled, setSettled] = useState(false);
+  const [again, setAgain] = useState(0);
+  const open = useRef(false);
+
+  useEffect(() => {
+    const wake = () => {
+      if (!open.current) setAgain((n) => n + 1);
+    };
+    window.addEventListener("focus", wake);
+    return () => window.removeEventListener("focus", wake);
+  }, []);
 
   useEffect(() => {
     if (!active) return undefined;
+    open.current = true;
     let ws: WebSocket | undefined;
     let closed = false;
     let quiet: ReturnType<typeof setTimeout> | undefined;
@@ -67,13 +80,17 @@ function useFeed(active: boolean) {
       setSettled(true);
     };
     const cap = setTimeout(settle, SETTLE_MS);
+    const lost = () => {
+      open.current = false;
+      settle();
+    };
     void feedUrl().then((url) => {
       if (closed) return;
-      if (!url) return settle();
+      if (!url) return lost();
       try {
         ws = new WebSocket(url);
       } catch {
-        return settle();
+        return lost();
       }
       ws.onopen = () => (quiet = setTimeout(settle, QUIET_MS));
       ws.onmessage = (e: MessageEvent) => {
@@ -81,16 +98,20 @@ function useFeed(active: boolean) {
           clearTimeout(quiet);
           quiet = setTimeout(settle, QUIET_MS);
         }
-        if (remember(known.current, String(e.data)))
+        const line = String(e.data);
+        const address = remember(known.current, line);
+        if (rememberSet(sets.current, line) || address)
           flush ??= setTimeout(() => {
             flush = undefined;
             setSnapshot(new Map(known.current));
+            setBySet(new Map(sets.current));
           }, FLUSH_MS);
       };
-      ws.onerror = ws.onclose = settle;
+      ws.onerror = ws.onclose = lost;
     });
     return () => {
       closed = true;
+      open.current = false;
       clearTimeout(quiet);
       clearTimeout(cap);
       clearTimeout(flush);
@@ -98,9 +119,9 @@ function useFeed(active: boolean) {
       ws?.close();
       setSettled(false);
     };
-  }, [active]);
+  }, [active, again]);
 
-  return { known: snapshot, settled };
+  return { known: snapshot, bySet, settled };
 }
 
 function useAnswers(hosts: readonly string[]) {
@@ -122,8 +143,8 @@ function useAnswers(hosts: readonly string[]) {
   return answers;
 }
 
-export function useNetwork(tab: TabState | undefined, hosts: readonly string[]) {
-  const feed = useFeed(hosts.length > 0);
+export function useNetwork(tab: TabState | undefined, hosts: readonly string[], watch = false) {
+  const feed = useFeed(hosts.length > 0 || watch);
   const answers = useAnswers(hosts);
   const [lookups, setLookups] = useState<Record<string, NetLookup>>({});
   const asked = useRef(new Set<string>());
@@ -147,5 +168,5 @@ export function useNetwork(tab: TabState | undefined, hosts: readonly string[]) 
     }
   }, [hosts, addresses]);
 
-  return { addresses, lookups };
+  return { addresses, lookups, bySet: feed.bySet };
 }

@@ -4,7 +4,7 @@ title: Applying a community set
 description: Turning a published set or group into local sets, keeping them up to date and checking that they work.
 ---
 
-**Apply** creates a local set from a published one, and **Apply group** the sets of a published [group](#groups). The hub is not changed: the sets are created on this router and start working at once, without a restart.
+**Apply** creates a local set from a published one, and **Apply group** the sets of a published [group](#groups). The hub is not changed: the sets are created on this router and start working at once, without a restart. The b4 Companion browser extension [applies a community set](../guides/companion-community.md) to a site that fails on the open page.
 
 ## Requirements
 

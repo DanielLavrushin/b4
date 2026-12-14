@@ -1,4 +1,4 @@
-import { access, Access, address, B4Set, blocks, call } from "@/api";
+import { access, Access, address, B4Set, blocks, call, findB4, SystemInfo } from "@/api";
 import {
   blockedBy,
   chunks,
@@ -15,7 +15,9 @@ import { describeError } from "@/i18n";
 
 export interface PopupData {
   address: string;
+  found: string;
   url: string;
+  limited: boolean;
   access?: Access;
   tab?: TabState;
   asOf: number;
@@ -30,10 +32,16 @@ export interface PopupData {
   queried: ReadonlySet<string>;
   sets: B4Set[];
   off: B4Set[];
+  system?: SystemInfo;
   error: string;
 }
 
+export const ANSWER_MS = 5000;
+
 export const tabKey = (tabId: number) => `tab:${tabId}`;
+export const windowKey = (tabId: number) => `window:${tabId}`;
+export const inWindow = new URLSearchParams(location.search).has("window");
+export const canKeepOpen = !inWindow && "windows" in chrome;
 
 export const rowsOf = (data: PopupData | null): SiteGroup[] =>
   data ? [...data.sites, ...(data.page ? [data.page] : [])] : [];
@@ -50,7 +58,7 @@ export async function readTab(tabId: number): Promise<TabState | undefined> {
   return (await chrome.storage.session.get<Record<string, TabState>>(key))[key];
 }
 
-async function lookup(hosts: string[]): Promise<SetDomainMatch[]> {
+export async function lookup(hosts: string[]): Promise<SetDomainMatch[]> {
   const answers = await Promise.all(
     chunks(hosts).map((list) =>
       call<SetDomainMatch[]>(`/api/sets/check-domain?domain=${encodeURIComponent(list.join(","))}`),
@@ -89,20 +97,23 @@ function learn(data: PopupData): PopupData {
   return arrange({ ...data, blocked }, data.tab);
 }
 
-export async function loadPopup(tabId: number): Promise<PopupData> {
-  const [tab, b4, kept, url] = await Promise.all([
+async function local(tabId: number): Promise<[PopupData, string]> {
+  const [tab, b4, kept, shown, granted] = await Promise.all([
     readTab(tabId),
     address(),
     chrome.storage.local.get<Pick<Partial<PopupData>, "hidden" | "blocked" | "lastSet">>(["hidden", "blocked", "lastSet"]),
     chrome.tabs.get(tabId).then(
-      (t) => t.url ?? "",
-      () => "",
+      (t) => ({ url: t.url ?? "", title: t.title ?? "" }),
+      () => ({ url: "", title: "" }),
     ),
+    chrome.permissions.contains({ origins: ["<all_urls>"] }),
   ]);
   const data = arrange(
     {
       address: b4,
-      url,
+      found: "",
+      url: shown.url,
+      limited: !granted,
       asOf: 0,
       sites: [],
       hidden: kept.hidden ?? [],
@@ -118,14 +129,25 @@ export async function loadPopup(tabId: number): Promise<PopupData> {
     },
     tab,
   );
-  if (!data.address) return data;
+  return [data, shown.title];
+}
+
+export const loadLocal = async (tabId: number): Promise<PopupData> => (await local(tabId))[0];
+
+export async function loadPopup(tabId: number): Promise<PopupData> {
+  const [data, title] = await local(tabId);
+  if (!data.address) return { ...data, found: await findB4(data.url, title) };
   try {
-    data.access = await access();
+    data.access = await access(ANSWER_MS);
     if (data.access === "login") return data;
     const hosts = wanted(data);
     data.matches = await lookup(hosts);
     data.queried = new Set(hosts);
-    const all = await call<B4Set[]>("/api/sets");
+    const [all, system] = await Promise.all([
+      call<B4Set[]>("/api/sets"),
+      call<SystemInfo | null>("/api/system/info").catch(() => null),
+    ]);
+    data.system = system ?? undefined;
     data.sets = all.filter((s) => s.enabled);
     data.off = all.filter((s) => !s.enabled);
     return learn(data);

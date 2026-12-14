@@ -53,6 +53,9 @@
   "errB4": {
     "message": "b4 answered $1: $2"
   },
+  "keepOpen": {
+    "message": "Keep open"
+  },
   "settings": {
     "message": "Settings"
   },
@@ -105,10 +108,25 @@
     "message": "No answer yet"
   },
   "partlyFailed": {
-    "message": "$1 of $2 failed"
+    "message": "$1 of $2 requests failed"
   },
   "verdict_handled": {
     "message": "Set \"$1\" handles it"
+  },
+  "verdict_scoped": {
+    "message": "Set \"$1\" handles it for selected devices only"
+  },
+  "verdict_address": {
+    "message": "Set \"$1\" handles it by address"
+  },
+  "verdict_routed": {
+    "message": "Set \"$1\" routes it"
+  },
+  "engineFailed": {
+    "message": "The $1 engine did not start."
+  },
+  "ipv6Skips": {
+    "message": "IPv6 traffic skips all sets."
   },
   "verdict_listed": {
     "message": "Listed in set \"$1\""
@@ -127,6 +145,9 @@
   },
   "pickHint": {
     "message": "Tick only the sites the page needs."
+  },
+  "routedHint": {
+    "message": "Discovery does not run for a routed site."
   },
   "added": {
     "message": "Added to set \"$2\": $1."
@@ -176,6 +197,12 @@
   "created": {
     "message": "Created set $1."
   },
+  "createdGroup": {
+    "message": "Created group $1: $2."
+  },
+  "groupMemberFailed": {
+    "message": "Group not applied, set $1: $2"
+  },
   "openInB4": {
     "message": "Open in b4"
   },
@@ -209,8 +236,14 @@
   "replaced": {
     "message": "Strategy in $1 replaced."
   },
+  "dnsFixed": {
+    "message": "DNS fix added to set $1."
+  },
   "presetCurrent": {
     "message": "Current strategy of the set"
+  },
+  "presetCurrentDns": {
+    "message": "Current strategy with a DNS fix"
   },
   "presetSet": {
     "message": "Strategy of set $1"
@@ -284,6 +317,9 @@
   "hubOffer": {
     "message": "Community set \"$1\" covers it"
   },
+  "hubGroupOffer": {
+    "message": "Community set group \"$1\" covers it"
+  },
   "apply": {
     "message": "Apply"
   },
@@ -298,5 +334,71 @@
   },
   "errHubUnreachable": {
     "message": "b4 could not fetch the set from the Community Hub."
+  },
+  "answers": {
+    "message": "answers $1"
+  },
+  "tryAnother": {
+    "message": "Try another"
+  },
+  "undo": {
+    "message": "Undo"
+  },
+  "deleted": {
+    "message": "Set $1 deleted."
+  },
+  "deletedGroup": {
+    "message": "Group $1 deleted."
+  },
+  "turnedOff": {
+    "message": "Set $1 turned off."
+  },
+  "restored": {
+    "message": "$1 returned to set \"$2\"."
+  },
+  "undoChanged": {
+    "message": "Set $1 has changed since and was not deleted."
+  },
+  "undoGone": {
+    "message": "Set $1 is no longer in b4."
+  },
+  "b4Found": {
+    "message": "b4 found at $1."
+  },
+  "use": {
+    "message": "Use"
+  },
+  "addToSet": {
+    "message": "Add to $1"
+  },
+  "runAgain": {
+    "message": "Run again"
+  },
+  "pageHostsAlso": {
+    "message": "Also adds page hosts: $1"
+  },
+  "pageHostsAdded": {
+    "message": "Page hosts added: $1."
+  },
+  "andMore": {
+    "message": "$1 and $2 more"
+  },
+  "errSetChanged": {
+    "message": "The set no longer uses this strategy."
+  },
+  "pageUnseen": {
+    "message": "The extension did not see this page load."
+  },
+  "reload": {
+    "message": "Reload"
+  },
+  "retry": {
+    "message": "Retry"
+  },
+  "limitedAccess": {
+    "message": "The extension's access to sites is limited."
+  },
+  "hubOff": {
+    "message": "The Community Hub is off in b4."
   }
 }

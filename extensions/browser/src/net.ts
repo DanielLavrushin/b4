@@ -19,27 +19,56 @@ export interface IpInfo {
 }
 
 const DNS_PORT = "53";
+export const MAX_FEED_HOSTS = 2000;
+
+function put<V>(map: Map<string, V>, host: string, value: V) {
+  map.delete(host);
+  map.set(host, value);
+  const [oldest] = map.keys();
+  if (map.size > MAX_FEED_HOSTS && oldest !== undefined) map.delete(oldest);
+}
 
 export function splitHostPort(value: string): { ip: string; port: string } | null {
   const m = /^\[([^\]]+)\]:(\d+)$/.exec(value) ?? /^([^:\s]+):(\d+)$/.exec(value);
   return m ? { ip: m[1], port: m[2] } : null;
 }
 
-export function connectionAddress(line: string): { host: string; ip: string } | null {
+function connection(line: string): { host: string; ip: string; byName: string; byAddress: string } | null {
   const fields = line.split(",");
   if (fields.length < 7) return null;
   const host = fields[3].trim().toLowerCase().replace(/\.$/, "");
   const dest = splitHostPort(fields[6].trim());
   if (!host || !dest || dest.port === DNS_PORT) return null;
-  return { host, ip: dest.ip };
+  return { host, ip: dest.ip, byName: fields[2].trim(), byAddress: fields[5].trim() };
+}
+
+export function connectionAddress(line: string): { host: string; ip: string } | null {
+  const seen = connection(line);
+  return seen && { host: seen.host, ip: seen.ip };
+}
+
+export function rememberSet(sets: Map<string, string>, line: string): boolean {
+  const seen = connection(line);
+  if (!seen) return false;
+  const set = seen.byName ? "" : seen.byAddress;
+  if ((sets.get(seen.host) ?? "") === set) {
+    if (set) put(sets, seen.host, set);
+    return false;
+  }
+  if (set) put(sets, seen.host, set);
+  else sets.delete(seen.host);
+  return true;
 }
 
 export function remember(known: Map<string, string[]>, line: string): boolean {
   const seen = connectionAddress(line);
   if (!seen) return false;
   const list = known.get(seen.host) ?? [];
-  if (list[0] === seen.ip) return false;
-  known.set(seen.host, [seen.ip, ...list.filter((ip) => ip !== seen.ip)].slice(0, MAX_HOST_IPS));
+  if (list[0] === seen.ip) {
+    put(known, seen.host, list);
+    return false;
+  }
+  put(known, seen.host, [seen.ip, ...list.filter((ip) => ip !== seen.ip)].slice(0, MAX_HOST_IPS));
   return true;
 }
 

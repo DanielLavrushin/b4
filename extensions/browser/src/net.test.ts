@@ -1,7 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { newTab, record } from "./hosts.ts";
-import { asnText, connectionAddress, hostsToAsk, mergeAddresses, placeText, remember, splitHostPort } from "./net.ts";
+import {
+  asnText,
+  connectionAddress,
+  hostsToAsk,
+  MAX_FEED_HOSTS,
+  mergeAddresses,
+  placeText,
+  remember,
+  rememberSet,
+  splitHostPort,
+} from "./net.ts";
 
 const line = (domain: string, destination: string, protocol = "TCP") =>
   `2026/12/07 10:00:00.000000,${protocol},,${domain},192.168.1.20:51000,,${destination},aa:bb:cc:dd:ee:ff,1.3`;
@@ -107,4 +117,62 @@ void test("placeText joins the IPInfo place and host name", () => {
   );
   assert.equal(placeText({ country: "NL" }), "NL");
   assert.equal(placeText({}), "");
+});
+
+void test("rememberSet keeps the set that took a host's latest connection by address alone", () => {
+  const flow = (host: string, byName: string, byAddress: string, destination = "172.66.157.237:443") =>
+    `2026/12/13 17:26:32.462208,TCP,${byName},${host},10.0.2.100:53764,${byAddress},${destination},,1.3`;
+  const sets = new Map<string, string>();
+  assert.equal(rememberSet(sets, flow("", "", "ByAddr")), false);
+  assert.equal(rememberSet(sets, flow("Example.org.", "", "ByAddr")), true);
+  assert.equal(rememberSet(sets, flow("example.org", "", "ByAddr")), false);
+  assert.equal(sets.get("example.org"), "ByAddr");
+  assert.equal(rememberSet(sets, flow("example.org", "", "", "192.168.1.1:53")), false);
+  assert.equal(sets.get("example.org"), "ByAddr");
+  assert.equal(rememberSet(sets, flow("named.test", "ByName", "")), false);
+  assert.equal(sets.has("named.test"), false);
+  assert.equal(rememberSet(sets, flow("example.org", "", "")), true);
+  assert.equal(sets.has("example.org"), false);
+  assert.equal(rememberSet(sets, flow("example.org", "ByName", "ByAddr")), false);
+  assert.equal(sets.has("example.org"), false);
+});
+
+void test("the feed's maps keep the hosts seen last and drop the oldest past the limit", () => {
+  const line = (host: string, set = "S") => `2026/12/13 17:26:32.4,TCP,,${host},10.0.2.100:5,${set},203.0.113.7:443,,1.3`;
+  const sets = new Map<string, string>();
+  const known = new Map<string, string[]>();
+  for (let i = 0; i <= MAX_FEED_HOSTS; i++) {
+    if (i === MAX_FEED_HOSTS) {
+      rememberSet(sets, line("h0.test", "Other"));
+      remember(known, line("h0.test").replace("203.0.113.7", "203.0.113.8"));
+    }
+    rememberSet(sets, line(`h${i}.test`));
+    remember(known, line(`h${i}.test`));
+  }
+  assert.equal(sets.size, MAX_FEED_HOSTS);
+  assert.equal(known.size, MAX_FEED_HOSTS);
+  assert.equal(sets.get("h0.test"), "Other");
+  assert.deepEqual(known.get("h0.test"), ["203.0.113.8", "203.0.113.7"]);
+  assert.equal(sets.has("h1.test"), false);
+  assert.equal(known.has("h1.test"), false);
+  assert.equal(sets.get(`h${MAX_FEED_HOSTS}.test`), "S");
+});
+
+void test("a host seen again with the same value outlives the hosts seen once before it", () => {
+  const line = (host: string) => `2026/12/13 17:26:32.4,TCP,,${host},10.0.2.100:5,S,203.0.113.7:443,,1.3`;
+  const sets = new Map<string, string>();
+  const known = new Map<string, string[]>();
+  rememberSet(sets, line("busy.test"));
+  remember(known, line("busy.test"));
+  for (let i = 0; i < MAX_FEED_HOSTS; i++) {
+    assert.equal(rememberSet(sets, line("busy.test")), false);
+    assert.equal(remember(known, line("busy.test")), false);
+    rememberSet(sets, line(`h${i}.test`));
+    remember(known, line(`h${i}.test`));
+  }
+  assert.equal(sets.get("busy.test"), "S");
+  assert.deepEqual(known.get("busy.test"), ["203.0.113.7"]);
+  assert.equal(sets.has("h0.test"), false);
+  assert.equal(known.has("h0.test"), false);
+  assert.equal(sets.size, MAX_FEED_HOSTS);
 });

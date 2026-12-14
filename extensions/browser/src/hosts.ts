@@ -15,6 +15,7 @@ export interface HostStats {
 export interface TabState {
   page: string;
   started?: number;
+  status?: number;
   hosts: Record<string, HostStats>;
 }
 
@@ -47,6 +48,15 @@ export interface Verdict {
   addable: boolean;
 }
 
+export type LineKind = VerdictKind | "scoped" | "address" | "routed";
+
+export interface LineFacts {
+  engineDown?: boolean;
+  scoped?: boolean;
+  byAddress?: string;
+  routed?: string;
+}
+
 const ERROR_CLASSES: Record<string, ErrorClass> = {
   "net::ERR_NAME_NOT_RESOLVED": "dns",
   "net::ERR_NAME_RESOLUTION_FAILED": "dns",
@@ -74,6 +84,8 @@ export const CHECK_DOMAIN_LIMIT = 32;
 export const MAX_HOST_IPS = 4;
 
 export const NO_ANSWER_MS = 10_000;
+
+export const HTTP_ERROR = 400;
 
 export const WATCHED_TYPES = ["main_frame", "sub_frame", "stylesheet", "script", "image", "font"] as const;
 
@@ -117,8 +129,8 @@ export function isLocal(host: string): boolean {
   return LOCAL_HOST.test(host);
 }
 
-export function newTab(page: string, started = 0): TabState {
-  return { page, started, hosts: {} };
+export function newTab(page: string, started = 0, status = 0): TabState {
+  return status ? { page, started, status, hosts: {} } : { page, started, hosts: {} };
 }
 
 function statsOf(tab: TabState, host: string): HostStats {
@@ -154,6 +166,8 @@ export function nextDeadline(tab: TabState | undefined, now: number): number | u
   return due.length ? Math.min(...due) : undefined;
 }
 
+export const unseen = (tab: TabState | undefined, url: string): boolean => !tab?.page && /^https?:\/\//i.test(url);
+
 export function since(tab: TabState | undefined, from: number): TabState | undefined {
   if (!tab || (tab.started ?? 0) >= from) return tab;
   const hosts: Record<string, HostStats> = {};
@@ -161,7 +175,27 @@ export function since(tab: TabState | undefined, from: number): TabState | undef
     const open = Object.entries(h.open ?? {}).filter(([, t]) => t >= from);
     if (open.length) hosts[host] = { ok: 0, fail: 0, error: "", last: 0, open: Object.fromEntries(open) };
   }
-  return { ...tab, started: from, hosts };
+  return { page: tab.page, started: from, hosts };
+}
+
+export interface CheckRow {
+  fail: number;
+  ok: number;
+  waiting: boolean;
+  answer: number;
+}
+
+export const troubled = (rows: readonly CheckRow[]): boolean => rows.some((r) => r.fail > 0 || r.waiting);
+
+export function checkStatus(rows: readonly CheckRow[], loading: boolean): "error" | "warning" | "ok" | "neutral" {
+  if (rows.some((r) => r.fail > 0 || (r.waiting && !loading))) return "error";
+  if (rows.some((r) => r.answer)) return "warning";
+  return !loading && rows.every((r) => r.ok > 0) ? "ok" : "neutral";
+}
+
+export function pageStatus(tab: TabState | undefined, site: string): number {
+  const status = tab?.status ?? 0;
+  return status >= HTTP_ERROR && siteOf(hostOf(tab?.page ?? "")) === site ? status : 0;
 }
 
 export function record(
@@ -171,11 +205,12 @@ export function record(
   now: number,
   mainFrame = false,
   ip = "",
+  cached = false,
 ): ErrorClass | "ok" | null {
   const host = hostOf(url);
   if (!host) return null;
   const cls = error === undefined ? "ok" : failureClass(error, mainFrame);
-  if (!cls) return null;
+  if (!cls || (cached && cls === "ok")) return null;
   const h = statsOf(tab, host);
   if (cls === "ok") {
     h.ok++;
@@ -289,10 +324,20 @@ export function verdict(host: string, matches: SetDomainMatch[]): Verdict {
   const mine = matches.filter((m) => m.domain === host && m.relation !== "covers");
   const addable = !isIP(host);
   const handler = mine.find((m) => m.handles);
-  if (handler) return { kind: "handled", set: handler.set_name, addable };
+  if (handler) return { kind: "handled", set: handler.set_name, setId: handler.set_id, addable };
   const listed = mine.find((m) => !isCatchAll(m.entry));
   if (!listed) return { kind: "none", set: "", addable };
   return { kind: listed.enabled ? "listed" : "disabled", set: listed.set_name, setId: listed.set_id, addable };
+}
+
+export function lineOf(v: Verdict, facts: LineFacts): { kind: LineKind; set: string } {
+  if (v.kind === "handled") {
+    if (facts.engineDown) return { kind: "listed", set: v.set };
+    if (facts.scoped) return { kind: "scoped", set: v.set };
+    return facts.routed ? { kind: "routed", set: facts.routed } : { kind: "handled", set: v.set };
+  }
+  if (v.kind === "none" && facts.byAddress && !facts.engineDown) return { kind: "address", set: facts.byAddress };
+  return { kind: v.kind, set: v.set };
 }
 
 export function siteVerdict(group: SiteGroup, matches: SetDomainMatch[]): Verdict {

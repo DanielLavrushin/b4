@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Alert, Box, Button, LinearProgress, Stack, Typography } from "@mui/material";
 import { CheckCircle as SuccessIcon, OpenInNew as OpenInNewIcon, Stop as StopIcon } from "@mui/icons-material";
 import { colors } from "@design";
@@ -9,6 +9,7 @@ import {
   groupSites,
   progressOf,
   setPresetName,
+  SimilarSet,
   SiteOutcome,
   siteOutcomes,
   stopAction,
@@ -28,8 +29,12 @@ interface Props {
   created: Record<string, string>;
   busy: boolean;
   setName?: string;
+  hosts?: Record<string, string[]>;
+  joins?: Record<string, SimilarSet>;
   onStop: (now: boolean) => Promise<boolean>;
   onCreate: (group: StrategyGroup) => void;
+  onJoin?: (group: StrategyGroup) => void;
+  onAgain?: () => void;
   onReplace: () => void;
   onOpen: () => void;
   onClose: () => void;
@@ -80,8 +85,12 @@ export function DiscoveryPanel({
   created,
   busy,
   setName,
+  hosts = {},
+  joins = {},
   onStop,
   onCreate,
+  onJoin,
+  onAgain,
   onReplace,
   onOpen,
   onClose,
@@ -104,13 +113,28 @@ export function DiscoveryPanel({
   const replace = !!verdict && !!setName && canReplace(suite);
   const rows = siteOutcomes(suite);
   const single = groups.length === 1 ? groups[0] : undefined;
-  const groupAction = (g: StrategyGroup) =>
-    created[g.winner_preset] ? (
-      <Done text={created[g.winner_preset]} />
-    ) : (
-      <Button size="small" variant="contained" disabled={busy} sx={{ flexShrink: 0 }} onClick={() => onCreate(g)}>
-        {t("createSet")}
-      </Button>
+  const groupAction = (g: StrategyGroup) => {
+    if (created[g.winner_preset]) return <Done text={created[g.winner_preset]} />;
+    const join = joins[g.winner_preset];
+    return (
+      <Stack direction="row" useFlexGap flexWrap="wrap" justifyContent="flex-end" sx={{ gap: 1, minWidth: 0 }}>
+        {join && onJoin && (
+          <Button size="small" variant="outlined" color="secondary" disabled={busy} onClick={() => onJoin(g)}>
+            {t("addToSet", [join.name])}
+          </Button>
+        )}
+        <Button size="small" variant="contained" disabled={busy} sx={{ flexShrink: 0 }} onClick={() => onCreate(g)}>
+          {t("createSet")}
+        </Button>
+      </Stack>
+    );
+  };
+  const hostsLine = (preset: string) =>
+    !created[preset] &&
+    !!hosts[preset]?.length && (
+      <Typography sx={{ ...type.note, mt: 0.5, textAlign: "right" }}>
+        {t("pageHostsAlso", [String(hosts[preset].length)])}
+      </Typography>
     );
   const sameAsRow = rows.length === 1 && (verdict?.status === "not_needed" || verdict?.status === "none");
   const note = unappliedNote(suite);
@@ -147,17 +171,13 @@ export function DiscoveryPanel({
       {note && <Typography sx={{ ...type.note, mt: 1 }}>{t(note)}</Typography>}
       {!single &&
         groups.map((g) => (
-          <Stack
-            key={g.winner_preset}
-            direction="row"
-            spacing={1}
-            alignItems="center"
-            justifyContent="space-between"
-            sx={{ mt: 1 }}
-          >
-            <Box sx={{ ...type.mono, minWidth: 0 }}>{groupSites(g).join(", ")}</Box>
-            {groupAction(g)}
-          </Stack>
+          <Fragment key={g.winner_preset}>
+            <Stack direction="row" alignItems="center" useFlexGap flexWrap="wrap" sx={{ mt: 1, gap: 1 }}>
+              <Box sx={{ ...type.mono, flexShrink: 0, maxWidth: "100%" }}>{groupSites(g).join(", ")}</Box>
+              <Box sx={{ ml: "auto", maxWidth: "100%" }}>{groupAction(g)}</Box>
+            </Stack>
+            {hostsLine(g.winner_preset)}
+          </Fragment>
         ))}
       {verdict && !sameAsRow && (
         <Typography variant="body2" sx={{ fontWeight: 600, mt: 1 }}>
@@ -174,7 +194,7 @@ export function DiscoveryPanel({
           flexWrap="wrap"
           sx={{ mt: 1 }}
         >
-          <PresetName preset={winner} />
+          {winner === CURRENT_PRESET ? t("presetCurrentDns") : <PresetName preset={winner} />}
           {created[winner] ? (
             <Done text={created[winner]} />
           ) : (
@@ -182,7 +202,7 @@ export function DiscoveryPanel({
               size="small"
               variant="contained"
               disabled={busy}
-              sx={{ flexShrink: 0, ml: "auto" }}
+              sx={{ flexShrink: 0, maxWidth: "100%", ml: "auto" }}
               onClick={onReplace}
             >
               {t("applyTo", [setName ?? ""])}
@@ -190,7 +210,16 @@ export function DiscoveryPanel({
           )}
         </Stack>
       )}
-      <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" sx={{ mt: 1.5 }}>
+      {replace && hostsLine(winner)}
+      <Stack
+        direction="row"
+        spacing={1}
+        alignItems="center"
+        justifyContent="space-between"
+        useFlexGap
+        flexWrap="wrap"
+        sx={{ mt: 1.5 }}
+      >
         <Button
           size="small"
           color="secondary"
@@ -212,8 +241,14 @@ export function DiscoveryPanel({
             {t(action.label)}
           </Button>
         )}
+        {note && onAgain && (
+          <Button size="small" variant="contained" disabled={busy} onClick={onAgain}>
+            {t("runAgain")}
+          </Button>
+        )}
         {single && groupAction(single)}
       </Stack>
+      {single && hostsLine(single.winner_preset)}
     </ResultCard>
   );
 }

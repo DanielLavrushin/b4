@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   blockedBy,
   BLOCKED_LIMIT,
+  checkStatus,
   chunks,
   claimFor,
   errorClass,
@@ -11,6 +12,7 @@ import {
   hostOf,
   isCatchAll,
   keptBy,
+  lineOf,
   lookupHosts,
   moves,
   mergeBlocked,
@@ -18,6 +20,7 @@ import {
   nextDeadline,
   NO_ANSWER_MS,
   pageSite,
+  pageStatus,
   record,
   settle,
   since,
@@ -26,6 +29,8 @@ import {
   sites,
   siteVerdict,
   start,
+  troubled,
+  unseen,
   verdict,
 } from "./hosts.ts";
 
@@ -147,7 +152,7 @@ void test("siteVerdict reports the first host no set handles, and every named si
   const handlesA = match({ domain: "a.googlevideo.com", set_name: "yt", relation: "covered", handles: true });
   assert.deepEqual(siteVerdict(group, [handlesA]), { kind: "none", set: "", addable: true });
   const handlesB = { ...handlesA, domain: "b.googlevideo.com" };
-  assert.deepEqual(siteVerdict(group, [handlesA, handlesB]), { kind: "handled", set: "yt", addable: true });
+  assert.deepEqual(siteVerdict(group, [handlesA, handlesB]), { kind: "handled", set: "yt", setId: "yt", addable: true });
   const ip = { site: "10.0.0.1", hosts: ["10.0.0.1"], fail: 1, ok: 0, waiting: false, errors: [] };
   assert.deepEqual(siteVerdict(ip, []), { kind: "none", set: "", addable: false });
 });
@@ -215,7 +220,7 @@ void test("verdict prefers the set that handles the host and ignores sets that o
     match({ domain: "b.test", set_name: "Off", enabled: false }),
     match({ domain: "c.test", set_name: "Sub", relation: "covers" }),
   ];
-  assert.deepEqual(verdict("a.test", matches), { kind: "handled", set: "On", addable: true });
+  assert.deepEqual(verdict("a.test", matches), { kind: "handled", set: "On", setId: "On", addable: true });
   assert.deepEqual(verdict("b.test", matches), { kind: "disabled", set: "Off", setId: "Off", addable: true });
   assert.deepEqual(verdict("c.test", matches), { kind: "none", set: "", addable: true });
   assert.deepEqual(verdict("10.0.0.1", []), { kind: "none", set: "", addable: false });
@@ -227,7 +232,7 @@ void test("a catch-all entry names a set only when that set handles the host", (
   const named = match({ domain: "x.test", set_name: "Named", enabled: false });
   assert.deepEqual(verdict("x.test", [off, named]), { kind: "disabled", set: "Named", setId: "Named", addable: true });
   const on = { ...off, set_name: "Everything", enabled: true, handles: true };
-  assert.deepEqual(verdict("x.test", [on]), { kind: "handled", set: "Everything", addable: true });
+  assert.deepEqual(verdict("x.test", [on]), { kind: "handled", set: "Everything", setId: "all2doh", addable: true });
   assert.equal(isCatchAll("regexp: ^.+$ "), true);
   assert.equal(isCatchAll("regexp:.*\\.ru$"), false);
   assert.equal(isCatchAll("example.com"), false);
@@ -356,4 +361,76 @@ void test("blockedBy keeps the hosts a blocking set handles, and mergeBlocked re
   assert.equal(capped.length, BLOCKED_LIMIT);
   assert.equal(capped.at(-1), "new.example");
   assert.equal(capped.includes("h0.example"), false);
+});
+
+void test("record leaves a request answered from the cache out of the counts", () => {
+  const tab = newTab("https://a.example/", 1);
+  start(tab, "https://a.example/app.js", "1", 10);
+  assert.equal(settle(tab, "https://a.example/app.js", "1", false), true);
+  assert.equal(record(tab, "https://a.example/app.js", undefined, 20, false, "", true), null);
+  assert.deepEqual(sites(tab, 20_000), [{ site: "a.example", hosts: [], fail: 0, ok: 0, waiting: false, errors: [] }]);
+  assert.equal(record(tab, "https://a.example/app.js", undefined, 30), "ok");
+  assert.equal(record(tab, "https://a.example/app.js", "net::ERR_CONNECTION_RESET", 40, false, "", true), "reset");
+  assert.deepEqual(tab.hosts["a.example"], { ok: 1, fail: 1, error: "reset", last: 40 });
+});
+
+void test("pageStatus is the error status of the page's own document, and since drops the one of the load before", () => {
+  assert.deepEqual(newTab("https://a.example/", 1), { page: "https://a.example/", started: 1, hosts: {} });
+  const refused = newTab("https://www.a.example/", 5000, 403);
+  assert.equal(pageStatus(refused, "a.example"), 403);
+  assert.equal(pageStatus(refused, "cdn.example"), 0);
+  assert.equal(pageStatus(since(refused, 4000), "a.example"), 403);
+  assert.equal(pageStatus(since(refused, 6000), "a.example"), 0);
+  assert.equal(pageStatus(newTab("https://a.example/", 1, 200), "a.example"), 0);
+  assert.equal(pageStatus(undefined, "a.example"), 0);
+});
+
+void test("the row's line follows what b4 does with the site", () => {
+  const handled = { kind: "handled" as const, set: "Home", setId: "1", addable: true };
+  const none = { kind: "none" as const, set: "", addable: true };
+  const off = { kind: "disabled" as const, set: "Old", setId: "2", addable: true };
+  assert.deepEqual(lineOf(handled, {}), { kind: "handled", set: "Home" });
+  assert.deepEqual(lineOf(handled, { scoped: true }), { kind: "scoped", set: "Home" });
+  assert.deepEqual(lineOf(handled, { routed: "Vpn" }), { kind: "routed", set: "Vpn" });
+  assert.deepEqual(lineOf(handled, { routed: "Vpn", scoped: true }), { kind: "scoped", set: "Home" });
+  assert.deepEqual(lineOf(handled, { routed: "Vpn", engineDown: true }), { kind: "listed", set: "Home" });
+  assert.deepEqual(lineOf(none, { routed: "Vpn" }), { kind: "none", set: "" });
+  assert.deepEqual(lineOf(handled, { scoped: true, engineDown: true }), { kind: "listed", set: "Home" });
+  assert.deepEqual(lineOf(handled, { byAddress: "Cdn" }), { kind: "handled", set: "Home" });
+  assert.deepEqual(lineOf(none, { byAddress: "Cdn" }), { kind: "address", set: "Cdn" });
+  assert.deepEqual(lineOf(none, { byAddress: "Cdn", engineDown: true }), { kind: "none", set: "" });
+  assert.deepEqual(lineOf(none, { scoped: true }), { kind: "none", set: "" });
+  assert.deepEqual(lineOf(off, { byAddress: "Cdn" }), { kind: "disabled", set: "Old" });
+});
+
+void test("a page counts as unseen until a load of it was recorded", () => {
+  const url = "https://example.net/a";
+  assert.equal(unseen(undefined, url), true);
+  assert.equal(unseen(newTab("", 1), url), true);
+  assert.equal(unseen(newTab(url, 1), url), false);
+  assert.equal(unseen(undefined, "about:blank"), false);
+  assert.equal(unseen(undefined, "chrome://newtab/"), false);
+  assert.equal(unseen(undefined, ""), false);
+});
+
+void test("a check with no answer yet is undecided while the page loads and an error once the load has ended", () => {
+  const row = { fail: 0, ok: 0, waiting: false, answer: 0 };
+  const silent = [{ ...row, waiting: true }];
+  const loaded = [{ ...row, ok: 4 }];
+  const failed = [{ ...row, ok: 4, fail: 1 }];
+  const refused = [{ ...row, ok: 1, answer: 403 }];
+  assert.equal(checkStatus(silent, true), "neutral");
+  assert.equal(checkStatus(silent, false), "error");
+  assert.equal(checkStatus(loaded, true), "neutral");
+  assert.equal(checkStatus(loaded, false), "ok");
+  assert.equal(checkStatus(failed, true), "error");
+  assert.equal(checkStatus(failed, false), "error");
+  assert.equal(checkStatus(refused, true), "warning");
+  assert.equal(checkStatus(refused, false), "warning");
+  assert.equal(checkStatus([row], false), "neutral");
+  assert.equal(checkStatus([...loaded, row], false), "neutral");
+  assert.equal(troubled(silent), true);
+  assert.equal(troubled(failed), true);
+  assert.equal(troubled(loaded), false);
+  assert.equal(troubled(refused), false);
 });

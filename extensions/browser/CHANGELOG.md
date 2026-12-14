@@ -4,9 +4,35 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
 ### Added
 
 - A **Discovery** result that uses the strategy of one of the router's sets is labelled **Strategy of set** with that set's name.
+- When a set in b4 already uses the strategy **Discovery** found, the card offers **Add to** with that set's name next to **Create set**.
+- **Create set**, **Add to** and **Apply to** on a **Discovery** result also add the page hosts the run found to need the strategy. The card shows their count.
+- **Run again** on a **Discovery** result that kept no set, or that a change of firewall rules interrupted, starts the run again with the same addresses.
+- The popup shows a notice when b4's engine did not start, and when IPv6 traffic skips all sets while a set handles a failing site. **Open in b4** on the notice opens the engine settings.
+- The row of a failing site says when its set handles it for selected devices only, and names the set that handled its latest connection by address when no set lists the site.
+- **Keep open** in the popup's header opens the popup in a window of its own for the tab. The window stays open across a reload of the page and a **Discovery** run, and closes with the tab.
+- **Undo** on the result card of **Apply**, **Create set** and **Turn on** deletes the set just created, or turns the set off again, and returns the sites it took from other sets. The card is shown again when the popup is reopened.
+- With no address saved and b4's web interface open in the tab, the popup offers that address with **Use**. The settings page opens when the extension is installed.
+- When a failing site has no set and the **Community Hub** is off in b4, the popup says so, with **Open in b4** to the hub's switch.
+- When a set group from b4's **Community Hub** covers a site that no set covers, the popup names the group ahead of a single set: **Apply** creates all its sets in b4, and **Undo** deletes them.
+- **Try another** on the **Reload and check** card of a community set that left the site failing deletes that set, applies the next community set or group that covers the site, and reloads the page again.
+
+### Changed
+
+- The **Reload and check** card stays when the popup is closed: reopening the popup on the same site shows its counts again.
+
+### Fixed
+
+- **Reload and check** counted answers taken from the browser's cache as loaded, and read a page as loaded when its server answered with an error such as 403.
+- The popup said no request had failed on a page whose load the extension had not seen, such as a page opened before the extension was installed, and when the extension's site access was limited in the browser.
+- While b4 did not answer, the popup showed only a spinner until the browser gave up on the connection.
+- A failing site whose set routes its traffic had no **Discovery** in its row and a disabled **Discovery** at the bottom, with no reason given.
+- The **Reload and check** card turned red after 10 seconds without an answer, and green on the first answers, while the page was still loading.
+- When **Discovery** for a set found that the set's own strategy works once the DNS answer is corrected, its result read **one strategy covers every address** with no **Apply to**.
 
 ## [1.2.0] - 2026-12-09
 
