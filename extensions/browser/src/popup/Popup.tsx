@@ -163,7 +163,11 @@ async function openTab(url: string, tabId: number | null) {
   if (home) void chrome.windows.update(home.windowId, { focused: true });
 }
 
+let opening = false;
+
 async function keepOpen(tabId: number) {
+  if (opening) return;
+  opening = true;
   const key = windowKey(tabId);
   const known = (await chrome.storage.session.get<Record<string, number | undefined>>(key))[key];
   const shown = known ? await chrome.windows.update(known, { focused: true }).catch(() => null) : null;
