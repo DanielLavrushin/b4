@@ -4,6 +4,8 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
 ### Added
 
 - A **Discovery** result that uses the strategy of one of the router's sets is labelled **Strategy of set** with that set's name.
