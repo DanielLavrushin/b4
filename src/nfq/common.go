@@ -287,7 +287,7 @@ func BuildSeqOverlapSegmentV4(packet []byte, pi PacketInfo, origPayload []byte, 
 	return BuildSegmentV4(packet, pi, ext, seqOffset, idOffset)
 }
 
-func BuildFakeOverlapSegmentV4(packet []byte, pi PacketInfo, payloadLen int, seqOffset uint32, idOffset uint16, fakePattern []byte, fakeTTL uint8) []byte {
+func BuildFakeOverlapSegmentV4(packet []byte, pi PacketInfo, payloadLen int, seqOffset uint32, fakePattern []byte, fakeTTL uint8) []byte {
 	if payloadLen <= 0 {
 		return nil
 	}
@@ -308,7 +308,7 @@ func BuildFakeOverlapSegmentV4(packet []byte, pi PacketInfo, payloadLen int, seq
 	}
 
 	binary.BigEndian.PutUint32(seg[pi.IPHdrLen+4:pi.IPHdrLen+8], pi.Seq0+seqOffset)
-	binary.BigEndian.PutUint16(seg[4:6], pi.ID0+idOffset)
+	binary.BigEndian.PutUint16(seg[4:6], sock.DistinctIPID(pi.ID0))
 	binary.BigEndian.PutUint16(seg[2:4], uint16(segLen))
 
 	seg[8] = dynamicTTL(packet, false, fakeTTL)

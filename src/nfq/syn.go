@@ -32,6 +32,7 @@ func (w *Worker) sendFakeSyn(set *config.SetConfig, raw []byte, ipHdrLen, tcpHdr
 
 	copy(fakePkt[:ipHdrLen+tcpHdrLen], raw[:ipHdrLen+tcpHdrLen])
 	copy(fakePkt[ipHdrLen+tcpHdrLen:], fakePayload[:fakePayloadLen])
+	sock.SetDistinctIPID(fakePkt, raw)
 
 	binary.BigEndian.PutUint16(fakePkt[2:4], uint16(totalLen))
 
@@ -147,6 +148,7 @@ func (w *Worker) sendFakeSynV6(set *config.SetConfig, raw []byte, ipHdrLen, tcpH
 func (w *Worker) sendFakeSynWithMD5(set *config.SetConfig, raw []byte, ihl int, dst net.IP) {
 	fakeSyn := make([]byte, len(raw))
 	copy(fakeSyn, raw)
+	sock.SetDistinctIPID(fakeSyn, raw)
 
 	fakeSyn[8] = dynamicTTL(raw, false, set.Faking.TTL)
 

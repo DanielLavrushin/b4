@@ -1,0 +1,64 @@
+package sock
+
+import (
+	"encoding/binary"
+	"testing"
+
+	"github.com/daniellavrushin/b4/config"
+)
+
+func TestAFakeIPIDStaysClearOfTheConnectionsOwnIDs(t *testing.T) {
+	const repeats = 20
+	for _, original := range []uint16{0, 1, 5572, 0xF000, 0xFFFF} {
+		for _, r := range []uint16{0, 1, 0x7FFF, 1<<16 - 2*fakeIPIDGap, 1<<16 - 2*fakeIPIDGap + 1, 0xFFFF} {
+			base := distinctIPID(original, r)
+			for k := uint16(0); k < repeats; k++ {
+				ahead := base + k - original
+				if ahead < fakeIPIDGap-repeats || ahead > 1<<16-fakeIPIDGap+repeats {
+					t.Fatalf("original %d, r %d: fake %d of a run carries ID %d, only %d IDs from the original", original, r, k, base+k, min(ahead, -ahead))
+				}
+			}
+		}
+	}
+}
+
+func TestAFakeUDPDatagramStaysClearOfTheClientsNextIPIDs(t *testing.T) {
+	orig := make([]byte, 28+40)
+	orig[0] = 0x45
+	binary.BigEndian.PutUint16(orig[2:4], uint16(len(orig)))
+	binary.BigEndian.PutUint16(orig[4:6], 5572)
+	orig[8] = 64
+	orig[9] = 17
+	binary.BigEndian.PutUint16(orig[24:26], 48)
+	for i := 0; i < 1000; i++ {
+		fake, ok := BuildFakeUDPFromOriginalV4(orig, 32, 7, nil)
+		if !ok {
+			t.Fatal("no fake datagram was built")
+		}
+		id := binary.BigEndian.Uint16(fake[4:6])
+		if ahead := id - 5572; ahead < fakeIPIDGap || ahead > 1<<16-fakeIPIDGap {
+			t.Fatalf("the fake datagram carries IP ID %d, %d from the original's, which the client's next datagrams reach", id, min(ahead, -ahead))
+		}
+	}
+}
+
+func TestAFakeHelloNeverCarriesTheIPIDOfItsOriginal(t *testing.T) {
+	original := make([]byte, 60)
+	original[0] = 0x45
+	binary.BigEndian.PutUint16(original[2:4], uint16(len(original)))
+	binary.BigEndian.PutUint16(original[4:6], 5572)
+	original[8] = 64
+	original[9] = 6
+	original[32] = 5 << 4
+	cfg := config.NewSetConfig()
+	for i := 0; i < 1000; i++ {
+		fake := BuildFakeSNIPacketV4(original, &cfg)
+		if fake == nil {
+			t.Fatal("no fake was built")
+		}
+		id := binary.BigEndian.Uint16(fake[4:6])
+		if ahead := id - 5572; ahead < fakeIPIDGap || ahead > 1<<16-fakeIPIDGap {
+			t.Fatalf("the fake carries IP ID %d, %d from the original's", id, min(ahead, -ahead))
+		}
+	}
+}

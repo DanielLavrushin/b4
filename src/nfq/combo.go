@@ -97,7 +97,7 @@ func (w *Worker) sendComboFragments(cfg *config.SetConfig, packet []byte, dst ne
 			if seqovlLen <= payloadLen {
 				seqOffset := seg.Seq - pi.Seq0
 				for f := 0; f < fakePerSegCount; f++ {
-					fakeSeg := BuildFakeOverlapSegmentV4(packet, pi, payloadLen, seqOffset, 0, seqovlPattern, cfg.Faking.TTL)
+					fakeSeg := BuildFakeOverlapSegmentV4(packet, pi, payloadLen, seqOffset, seqovlPattern, cfg.Faking.TTL)
 					if fakeSeg != nil {
 						_ = w.sock.SendIPv4(fakeSeg, dst)
 						time.Sleep(50 * time.Microsecond)
@@ -157,14 +157,16 @@ func (w *Worker) sendDecoyPacket(cfg *config.SetConfig, packet []byte, pi Packet
 	sock.FixTCPChecksum(fakePacket)
 
 	splitPos := 2
+	decoy := pi
+	decoy.ID0 = sock.DistinctIPID(pi.ID0)
 
 	// Segment 1: first 2 bytes, WITH MD5
-	seg1 := BuildSegmentV4(fakePacket, pi, fakeBlob[:splitPos], 0, 0)
+	seg1 := BuildSegmentV4(fakePacket, decoy, fakeBlob[:splitPos], 0, 0)
 	ClearPSH(seg1, pi.IPHdrLen)
 	sock.FixTCPChecksum(seg1)
 
 	// Segment 2: rest of fake blob, WITH MD5
-	seg2 := BuildSegmentV4(fakePacket, pi, fakeBlob[splitPos:], uint32(splitPos), 1)
+	seg2 := BuildSegmentV4(fakePacket, decoy, fakeBlob[splitPos:], uint32(splitPos), 1)
 
 	_ = w.sock.SendIPv4(seg1, dst)
 	time.Sleep(50 * time.Microsecond)

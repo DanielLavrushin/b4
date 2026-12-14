@@ -68,6 +68,7 @@ func windowFake(packet []byte, l3Len int) []byte {
 	end := l3Len + int(packet[l3Len+12]>>4)*4
 	fake := make([]byte, end)
 	copy(fake, packet[:end])
+	sock.SetDistinctIPID(fake, packet)
 	return fake
 }
 
@@ -113,6 +114,7 @@ func (w *Worker) sendZeroWindow(packet []byte, dst net.IP, ipHdrLen int) {
 	// First, send fake packet with zero window
 	fake := make([]byte, len(packet))
 	copy(fake, packet)
+	sock.SetDistinctIPID(fake, packet)
 
 	// Set window to 0
 	binary.BigEndian.PutUint16(fake[ipHdrLen+14:ipHdrLen+16], 0)
@@ -132,6 +134,7 @@ func (w *Worker) sendZeroWindow(packet []byte, dst net.IP, ipHdrLen int) {
 	// Send another fake with max window
 	fake2 := make([]byte, len(packet))
 	copy(fake2, packet)
+	sock.SetDistinctIPID(fake2, packet)
 	binary.BigEndian.PutUint16(fake2[ipHdrLen+14:ipHdrLen+16], 65535)
 	fake2[8] = 2
 	sock.FixIPv4Checksum(fake2[:ipHdrLen])
