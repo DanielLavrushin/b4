@@ -89,7 +89,7 @@ void test("unhide takes the site out of the list as stored at that moment", asyn
   assert.deepEqual(stored.hidden, []);
 });
 
-void test("hubSearch asks for the whole list when none of the first sets can be offered", async () => {
+void test("hubSearch asks for the whole list when one of the first sets cannot be offered", async () => {
   const routed = (id: string): HubSet => ({ id, title: id, set: { routing: { enabled: true } } });
   const plain: HubSet = { id: "plain", title: "Plain" };
   const five = ["a", "b", "c", "d", "e"].map(routed);
@@ -104,7 +104,17 @@ void test("hubSearch asks for the whole list when none of the first sets can be 
   const offer = (more: number) => [{ id: "plain", title: "Plain", more, group: false }];
   assert.deepEqual(await search([...five, plain]), { found: offer(5), limits: [5, 6] });
   assert.deepEqual(await search([...five, routed("f")]), { found: [], limits: [5, 6] });
-  assert.deepEqual(await search([plain, ...five]), { found: offer(5), limits: [5] });
+  assert.deepEqual(await search([plain, ...five]), { found: offer(5), limits: [5, 6] });
+  const second: HubSet = { id: "second", title: "Second" };
+  assert.deepEqual(await search([plain, ...five.slice(0, 4), second]), {
+    found: [
+      { id: "plain", title: "Plain", more: 5, group: false },
+      { id: "second", title: "Second", more: 5, group: false },
+    ],
+    limits: [5, 6],
+  });
+  const six = ["p", "q", "r", "s", "t", "u"].map((id): HubSet => ({ id, title: id }));
+  assert.deepEqual((await search(six)).limits, [5]);
   assert.deepEqual(await search(five.slice(0, 2)), { found: [], limits: [5] });
   assert.equal(await hubSearch(() => Promise.resolve(null), 5), null);
 });

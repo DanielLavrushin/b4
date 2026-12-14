@@ -129,7 +129,7 @@ export async function hubSearch(
 ): Promise<HubOffer[] | null> {
   let found = await ask(limit);
   const total = found?.total ?? 0;
-  if (Array.isArray(found?.sets) && !hubOffers(found.sets).length && total > found.sets.length) {
+  if (Array.isArray(found?.sets) && hubOffers(found.sets).length < found.sets.length && total > found.sets.length) {
     found = await ask(total);
   }
   if (!Array.isArray(found?.sets)) return null;
