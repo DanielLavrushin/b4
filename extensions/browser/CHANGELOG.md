@@ -4,7 +4,7 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 
 ## [Unreleased]
 
-## [1.3.0] - 2026-12-14
+## [1.3.1] - 2026-12-14
 
 ### Added
 
