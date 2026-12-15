@@ -84,6 +84,7 @@ const MENU_GROUPS = 6;
 interface EscalationLink {
   id: string;
   name: string;
+  blocks?: boolean;
 }
 
 interface SetCardProps {
@@ -280,6 +281,7 @@ export const SetCard = ({
   const dscpRefusal = dscpRefusalText(set, deviceFilter, t);
   const facets = buildSetFacets(set, stats, t, escalatesTo?.name, {
     dscpRefusal,
+    escalatesToBlocks: escalatesTo?.blocks,
   });
   const openFacet = facets.find((f) => f.key === activeFacet);
   const telegramProblem = telegramSet?.problem ?? null;
