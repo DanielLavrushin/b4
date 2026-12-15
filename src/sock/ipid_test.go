@@ -90,7 +90,7 @@ func TestTheFragmentsOfAPacketWithIPIDZeroShareANonZeroID(t *testing.T) {
 		{"UDP datagram", 17, IPv4FragmentUDP},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var previous uint16
+			lastUse := map[uint16]int{}
 			for i := 0; i < 2*fakeIPIDGap; i++ {
 				for _, original := range []uint16{0, 5572} {
 					packet := make([]byte, 20+400)
@@ -120,10 +120,10 @@ func TestTheFragmentsOfAPacketWithIPIDZeroShareANonZeroID(t *testing.T) {
 					if first >= fakeIPIDGap {
 						t.Fatalf("the fragments carry IP ID %d, which a fake of the same packet can carry too", first)
 					}
-					if first == previous {
-						t.Fatalf("two packets in a row got fragments with IP ID %d, so the server can join pieces of different packets", first)
+					if last, used := lastUse[first]; used && i-last < fakeIPIDGap-1 {
+						t.Fatalf("packets %d and %d got fragments with the same IP ID %d, so the server can join pieces of different packets", last, i, first)
 					}
-					previous = first
+					lastUse[first] = i
 				}
 			}
 		})
