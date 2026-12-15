@@ -8,14 +8,8 @@ The MTProto proxy is a Telegram proxy server on b4. Telegram connects to it with
 
 ## Requirements
 
-- For devices outside the local network, the proxy port is reachable from the internet. **Expose to internet** opens it on the b4 host. A router or modem in front of the host also needs a port forward, and a WAN address behind carrier-grade NAT cannot be reached over IPv4 at all. See [Access from the internet](../settings/security.md#expose-to-internet).
+- For devices outside the local network, the proxy port is reachable from the internet. **Expose to internet** opens it on the b4 host. A router or modem in front of the host also needs a port forward, and a WAN address behind carrier-grade NAT cannot be reached over IPv4 at all. With b4 on a Keenetic router itself, that router needs no port forward, and one to `127.0.0.1` can [block the proxy](../troubleshooting/platforms.md#keenetic-port-forward). See [Access from the internet](../settings/security.md#expose-to-internet).
 - The clocks of the b4 host and of the devices agree within two minutes. NTP on both keeps them so.
-
-:::warning b4 on a Keenetic router with a public WAN IPv4 address
-When b4 runs directly on the router, **Expose to internet** adds a local TCP `INPUT` rule for the proxy port. Any Keenetic port forward from that port to `127.0.0.1` must be disabled. The forward rewrites the destination address (DNAT) before the connection reaches the proxy. If the proxy listens only on the WAN address, the router can refuse the connection before Fake TLS starts.
-
-**Bind Address** takes a local IP address. For WAN-only access, this is the IPv4 address assigned to the router's WAN interface. With the default `0.0.0.0`, the proxy listens on all interfaces. A public DNS name belongs in the **Internet** share link.
-:::
 
 ## Setup
 
@@ -52,7 +46,6 @@ To add the proxy by hand, open **Settings > Data and Storage > Proxy > Add proxy
 
 - In **Internet** mode, the share dialog warns when the link is not expected to work from outside, and names the cause.
 - A test from the same Wi-Fi says nothing about access from outside, because many routers do not loop a connection to their own public address back to the local network. A phone on mobile data connects from outside.
-- On Keenetic, with the proxy listening on the WAN address and **Expose to internet** on, disable only the forward to `127.0.0.1`. Restart b4 and check that Telegram connects over mobile data without temporary firewall rules.
 - The **Telegram** panel of the [dashboard](../dashboard.md#telegram) shows the networks, connections and traffic of each secret.
 - The [Traffic](../connections.md) page shows the proxy's connections with the secret's name.
 
