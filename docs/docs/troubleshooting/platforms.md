@@ -94,6 +94,15 @@ The same check can be started by hand:
 kill -USR1 $(cat /var/run/b4.pid)
 ```
 
+### The MTProto proxy refuses connections from outside {#keenetic-port-forward}
+
+A port forward in Keenetic sends the proxy port to `127.0.0.1`, while **Bind Address** holds the router's WAN address or a DNS name that points to it. The proxy does not listen on `127.0.0.1`, and the router refuses the connection.
+
+1. Turn off the port forward in Keenetic. With b4 on the router itself, the port needs none.
+2. In b4, open **Settings > Telegram** and turn on **Expose to internet** on the **MTProto Proxy** card.
+3. Set **Bind Address** to `0.0.0.0`, the default. A proxy on the WAN address stops answering when the provider changes that address.
+4. Click **Save Changes**.
+
 ### The log says b4 copies DNS queries with NFLOG {#keenetic-dns-queries}
 
 On KeeneticOS with a kernel before 4.18 (4.14 before 4.14.173), b4 does not hold DNS queries. It takes a copy of each one and acts on the resolver's reply. At start the log says:

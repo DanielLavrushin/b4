@@ -8,7 +8,7 @@ The MTProto proxy is a Telegram proxy server on b4. Telegram connects to it with
 
 ## Requirements
 
-- For devices outside the local network, the proxy port is reachable from the internet. **Expose to internet** opens it on the b4 host. A router or modem in front of the host also needs a port forward, and a WAN address behind carrier-grade NAT cannot be reached over IPv4 at all. See [Access from the internet](../settings/security.md#expose-to-internet).
+- For devices outside the local network, the proxy port is reachable from the internet. **Expose to internet** opens it on the b4 host. A router or modem in front of the host also needs a port forward, and a WAN address behind carrier-grade NAT cannot be reached over IPv4 at all. With b4 on a Keenetic router itself, that router needs no port forward, and one to `127.0.0.1` can [block the proxy](../troubleshooting/platforms.md#keenetic-port-forward). See [Access from the internet](../settings/security.md#expose-to-internet).
 - The clocks of the b4 host and of the devices agree within two minutes. NTP on both keeps them so.
 
 ## Setup

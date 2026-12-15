@@ -14,7 +14,7 @@ A working session of the MTProto proxy logs one line per client:
 [tg-bridge c=3] proxy relay [phone] 192.168.1.50:51234 <-> DC2 via ws:kws2.web.telegram.org
 ```
 
-- **No such line.** The connection does not reach b4. From outside, nothing arrives until **Expose to internet** is on for the proxy port, and a router or modem in front of the host also needs a port forward. In **Internet** mode the share dialog names the causes it detects, and [What the switch cannot open](../settings/security.md#expose-limits) lists the ones no rule on the b4 host fixes.
+- **No such line.** The connection does not reach b4. From outside, nothing arrives until **Expose to internet** is on for the proxy port, and a router or modem in front of the host also needs a port forward. In **Internet** mode the share dialog names the causes it detects, and [What the switch cannot open](../settings/security.md#expose-limits) lists the ones no rule on the b4 host fixes. On Keenetic, the cause can be [a port forward on the router](../troubleshooting/platforms.md#keenetic-port-forward).
 - **The line appears, and Telegram still waits.** The problem is between b4 and Telegram. **Test connection** on the **Telegram upstream (shared)** card shows which routes work.
 
 ## Telegram says the proxy is misconfigured and turns it off
