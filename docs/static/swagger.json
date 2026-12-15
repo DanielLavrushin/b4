@@ -4,7 +4,7 @@
         "description": "B4 network packet processor REST API",
         "title": "B4 API",
         "contact": {},
-        "version": "1.95.0"
+        "version": "1.95.3"
     },
     "basePath": "/api",
     "paths": {
@@ -8246,7 +8246,8 @@
                 "dns_redirect",
                 "ech_strip",
                 "community",
-                "current"
+                "current",
+                "set"
             ],
             "x-enum-varnames": [
                 "FamilyNone",
@@ -8273,7 +8274,8 @@
                 "FamilyDNSRedirect",
                 "FamilyECHStrip",
                 "FamilyCommunity",
-                "FamilyCurrent"
+                "FamilyCurrent",
+                "FamilySet"
             ]
         },
         "geodat.GeoAutoUpdateConfig": {
@@ -9781,6 +9783,9 @@
                     "type": "boolean"
                 },
                 "skip_dns": {
+                    "type": "boolean"
+                },
+                "skip_sets": {
                     "type": "boolean"
                 },
                 "stop_when_covered": {
