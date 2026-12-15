@@ -333,7 +333,7 @@ func TestPruneEscalations_DropsOnlyInvalidTargets(t *testing.T) {
 	b.SetEscalation("keep.example", "live", escalateReasonRST, 0)
 	b.SetEscalation("drop.example", "gone", escalateReasonRST, 0)
 
-	b.PruneEscalations(func(setId string) bool { return setId == "live" })
+	b.PruneEscalations(func(setId, _ string) bool { return setId == "live" })
 
 	if _, _, ok := b.GetEscalation("keep.example"); !ok {
 		t.Fatal("an escalation pointing at a live set must survive a config reload")
@@ -754,6 +754,35 @@ func TestAHostEscalatedToASetThatTurnsToCallsOnlyLosesItsEscalation(t *testing.T
 	pool.UpdateConfig(calls)
 	if _, _, ok := ds.GetEscalation("ntc.party"); ok {
 		t.Fatal("a set that handles only calls acts on nothing but the calls it selects, so a host escalated to it must lose that escalation")
+	}
+}
+
+func TestOnlyFailedLookupsAreForgottenWhenTheBackupTurnsToBlocking(t *testing.T) {
+	ds := newDestState()
+	ds.SetEscalation("dns.example", "b", escalateReasonDNS, 0)
+	ds.SetEscalation("stall.example", "b", escalateReasonStall, 0)
+	cfg := config.NewConfig()
+	cfg.Queue.IsDiscovery = true
+	from := config.NewSetConfig()
+	from.Id = "a"
+	from.Escalate.To = "b"
+	to := config.NewSetConfig()
+	to.Id = "b"
+	cfg.Sets = []*config.SetConfig{&from, &to}
+
+	w := &Worker{}
+	w.cfg.Store(&cfg)
+	w.matcher.Store(buildMatcher(&cfg))
+	pool := &Pool{Workers: []*Worker{w}, state: &runtimeState{destState: ds}}
+
+	blocking := cfg.Clone()
+	blocking.Sets[1].Routing.Enabled, blocking.Sets[1].Routing.Mode = true, config.RoutingModeBlock
+	pool.UpdateConfig(blocking)
+	if _, _, ok := ds.GetEscalation("dns.example"); ok {
+		t.Error("a set that blocks cannot resolve a name, so a host moved to it by failed lookups must go back to its own set")
+	}
+	if _, _, ok := ds.GetEscalation("stall.example"); !ok {
+		t.Error("a host moved by unanswered handshakes stays on a backup that turns to blocking")
 	}
 }
 

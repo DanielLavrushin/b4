@@ -533,8 +533,11 @@ func (p *Pool) UpdateConfig(newCfg *config.Config) {
 	}
 
 	if !reuse && p.state != nil && p.state.destState != nil {
-		p.state.destState.PruneEscalations(func(setId string) bool {
+		p.state.destState.PruneEscalations(func(setId, reason string) bool {
 			target := newCfg.GetSetById(setId)
+			if reason == escalateReasonDNS && routingBlocks(target) {
+				return false
+			}
 			return target != nil && target.Enabled && !target.SelectsL7() && slices.ContainsFunc(newCfg.Sets, func(s *config.SetConfig) bool { return s != nil && s.Id != setId && s.Escalate.To == setId })
 		})
 		p.state.destState.ForgetRouteRefreshes()
