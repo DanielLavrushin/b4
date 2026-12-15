@@ -173,8 +173,8 @@ func TestAFakeSYNNeverCarriesTheIPIDOfTheRealSYN(t *testing.T) {
 				t.Fatal("no fake SYN went out, so this test proves nothing")
 			}
 			for _, f := range fakes {
-				if id := binary.BigEndian.Uint16(f[4:6]); id == synID {
-					t.Fatalf("a fake SYN (TTL %d) carries IP ID %d, the ID of the real SYN sent after it", f[8], id)
+				if id := binary.BigEndian.Uint16(f[4:6]); min(id-synID, synID-id) < 1000 {
+					t.Fatalf("a fake SYN (TTL %d) carries IP ID %d, which the real SYN (%d) or the client's next packets carry too", f[8], id, synID)
 				}
 			}
 		})
