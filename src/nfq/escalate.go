@@ -20,6 +20,10 @@ func routingBlocks(set *config.SetConfig) bool {
 	return set != nil && set.Routing.Enabled && config.RoutingIsBlock(set.Routing.Mode)
 }
 
+func blockedBackup(to *config.SetConfig, reason string) bool {
+	return (reason == escalateReasonDNS || reason == escalateReasonDeadIP) && routingBlocks(to)
+}
+
 func (w *Worker) escalatedSetFor(cfg *config.Config, selected *config.SetConfig, host, srcMac string, keep ...sni.SetFilter) *config.SetConfig {
 	if w == nil || w.destState == nil || cfg == nil || host == "" || routingBlocks(selected) {
 		return nil
@@ -74,6 +78,10 @@ func (w *Worker) tryEscalate(cfg *config.Config, set *config.SetConfig, host, sr
 		if w.destState.ShouldLogHopCap(host) {
 			log.Warnf("escalation hop cap reached for %s, the chain stops at %s", host, set.Name)
 		}
+		return nil
+	}
+	if blockedBackup(w.getConfig().GetSetById(next.Id), reason) {
+		w.destState.ClearEscalation(host)
 		return nil
 	}
 	recordEscalation(cfg)

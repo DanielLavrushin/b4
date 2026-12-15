@@ -57,6 +57,9 @@ export const EscalationSettings = ({
     [allSets],
   );
   const escalateOn = !!config.escalate?.to;
+  const backupRouting = setsById.get(config.escalate?.to ?? "")?.routing;
+  const backupBlocks =
+    !!backupRouting?.enabled && backupRouting.mode === "block";
   const rstOn = config.tcp.rst_protection?.enabled === true;
   const showRstWarn = escalateOn && !rstOn;
 
@@ -184,22 +187,24 @@ export const EscalationSettings = ({
                   aiTopic="escalate.rst_window_sec"
                 />
               </Grid>
-              <Grid size={{ xs: 12, md: 6 }}>
-                <B4Slider
-                  value={config.escalate?.dns_threshold || 2}
-                  path="escalate.dns_threshold"
-                  onChange={(value: number) =>
-                    onChange("escalate.dns_threshold", value)
-                  }
-                  min={1}
-                  max={10}
-                  step={1}
-                  helperText={t("sets.escalation.dnsThresholdHelper")}
-                  info={t("sets.escalation.dnsThresholdInfo")}
-                  learnMore="sets/escalation"
-                  aiTopic="escalate.dns_threshold"
-                />
-              </Grid>
+              {!backupBlocks && (
+                <Grid size={{ xs: 12, md: 6 }}>
+                  <B4Slider
+                    value={config.escalate?.dns_threshold || 2}
+                    path="escalate.dns_threshold"
+                    onChange={(value: number) =>
+                      onChange("escalate.dns_threshold", value)
+                    }
+                    min={1}
+                    max={10}
+                    step={1}
+                    helperText={t("sets.escalation.dnsThresholdHelper")}
+                    info={t("sets.escalation.dnsThresholdInfo")}
+                    learnMore="sets/escalation"
+                    aiTopic="escalate.dns_threshold"
+                  />
+                </Grid>
+              )}
             </Grid>
 
             <B4FormHeader label={t("sets.escalation.tuning")} />

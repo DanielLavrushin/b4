@@ -183,6 +183,9 @@ func (w *Worker) noteDNSOutcome(cfg *config.Config, set *config.SetConfig, domai
 		w.destState.ClearDNSFailures(key)
 		return nil
 	}
+	if routingBlocks(cfg.GetSetById(set.Escalate.To)) {
+		return nil
+	}
 	if !w.destState.RecordDNSFailure(key, set.Escalate.ResolvedDNSThreshold(), DNSFailWindow) {
 		return nil
 	}

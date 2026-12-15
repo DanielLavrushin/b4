@@ -696,14 +696,14 @@ func (t *destStateTracker) NoteRoutedAddresses(host string, ips []net.IP) {
 	}
 }
 
-func (t *destStateTracker) PruneEscalations(valid func(setId string) bool) {
+func (t *destStateTracker) PruneEscalations(valid func(setId, reason string) bool) {
 	if valid == nil {
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for host, e := range t.escalations {
-		if !valid(e.setId) {
+		if !valid(e.setId, e.reason) {
 			delete(t.escalations, host)
 		}
 	}
