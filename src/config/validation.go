@@ -197,38 +197,40 @@ func IsReservedRouteTable(t int) bool {
 	return t >= 253 && t <= 255
 }
 
-type sharedTableGatewayClash struct {
+type sharedTableRouteClash struct {
 	names string
 	table int
 }
 
-func findSharedTableGatewayClashes(sets []*SetConfig) []sharedTableGatewayClash {
-	byTable := map[int]map[string][]string{}
+func findSharedTableRouteClashes(sets []*SetConfig) []sharedTableRouteClash {
+	type route struct{ iface, gateway string }
+	byTable := map[int]map[route][]string{}
 	for _, set := range sets {
 		if set == nil || !set.Enabled || !set.Routing.Enabled || set.Routing.Mode != RoutingModeInterface {
 			continue
 		}
-		if set.Routing.FWMark == 0 || set.Routing.Table == 0 {
+		if set.Routing.FWMark == 0 || set.Routing.Table == 0 || set.Routing.EgressInterface == "" {
 			continue
 		}
-		gws := byTable[set.Routing.Table]
-		if gws == nil {
-			gws = map[string][]string{}
-			byTable[set.Routing.Table] = gws
+		routes := byTable[set.Routing.Table]
+		if routes == nil {
+			routes = map[route][]string{}
+			byTable[set.Routing.Table] = routes
 		}
-		gws[set.Routing.EgressGateway] = append(gws[set.Routing.EgressGateway], set.Name)
+		r := route{set.Routing.EgressInterface, set.Routing.EgressGateway}
+		routes[r] = append(routes[r], set.Name)
 	}
-	var out []sharedTableGatewayClash
-	for table, gws := range byTable {
-		if len(gws) < 2 {
+	var out []sharedTableRouteClash
+	for table, routes := range byTable {
+		if len(routes) < 2 {
 			continue
 		}
 		var names []string
-		for _, ns := range gws {
+		for _, ns := range routes {
 			names = append(names, ns...)
 		}
 		sort.Strings(names)
-		out = append(out, sharedTableGatewayClash{names: strings.Join(names, ", "), table: table})
+		out = append(out, sharedTableRouteClash{names: strings.Join(names, ", "), table: table})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].table < out[j].table })
 	return out
@@ -574,8 +576,8 @@ func (c *Config) Validate() error {
 			return v.result()
 		}
 	}
-	for _, clash := range findSharedTableGatewayClashes(c.Sets) {
-		warnEgressGatewayOnce("Sets %s share routing table %d with different routing.egress_gateway values, so their default routes overwrite each other and the last written one wins for all of them; give each its own routing.table", clash.names, clash.table)
+	for _, clash := range findSharedTableRouteClashes(c.Sets) {
+		warnEgressGatewayOnce("Sets %s share routing table %d with different routing.egress_interface or routing.egress_gateway values, so their default routes overwrite each other and the last written one wins for all of them; give each its own routing.table", clash.names, clash.table)
 	}
 
 	c.sanitizeEscalation()

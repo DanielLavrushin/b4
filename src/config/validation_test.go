@@ -1123,7 +1123,7 @@ func TestValidate_EgressGatewayDropWarningLoggedOnce(t *testing.T) {
 	}
 }
 
-func TestValidate_SharedManualTableWithDifferentGatewaysWarns(t *testing.T) {
+func TestValidate_SharedManualTableWithDifferentRoutesWarns(t *testing.T) {
 	mk := func(name, gw string) *SetConfig {
 		set := gatewaySet()
 		set.Id = name
@@ -1134,25 +1134,40 @@ func TestValidate_SharedManualTableWithDifferentGatewaysWarns(t *testing.T) {
 		return &set
 	}
 	t.Run("different gateways clash", func(t *testing.T) {
-		got := findSharedTableGatewayClashes([]*SetConfig{mk("a", "192.0.2.1"), mk("b", "192.0.2.2")})
+		got := findSharedTableRouteClashes([]*SetConfig{mk("a", "192.0.2.1"), mk("b", "192.0.2.2")})
 		if len(got) != 1 || got[0].table != 200 {
 			t.Fatalf("expected one clash on table 200, got %+v", got)
 		}
 	})
 	t.Run("gateway against interface default clashes", func(t *testing.T) {
-		got := findSharedTableGatewayClashes([]*SetConfig{mk("a", "192.0.2.1"), mk("b", "")})
+		got := findSharedTableRouteClashes([]*SetConfig{mk("a", "192.0.2.1"), mk("b", "")})
 		if len(got) != 1 || got[0].table != 200 {
 			t.Fatalf("a gateway set sharing a pinned table with the interface default must warn, got %+v", got)
 		}
 	})
 	t.Run("two interface defaults share quietly", func(t *testing.T) {
-		got := findSharedTableGatewayClashes([]*SetConfig{mk("a", ""), mk("b", "")})
+		got := findSharedTableRouteClashes([]*SetConfig{mk("a", ""), mk("b", "")})
 		if len(got) != 0 {
 			t.Fatalf("two empty gateways write the same default, got %+v", got)
 		}
 	})
+	t.Run("different interfaces clash", func(t *testing.T) {
+		a, b := mk("a", ""), mk("b", "")
+		b.Routing.EgressInterface = "wg1"
+		got := findSharedTableRouteClashes([]*SetConfig{a, b})
+		if len(got) != 1 || got[0].table != 200 || got[0].names != "a, b" {
+			t.Fatalf("the table holds one default route, so only one of the two interfaces is used, got %+v", got)
+		}
+	})
+	t.Run("a set without an interface does not clash", func(t *testing.T) {
+		a, b := mk("a", ""), mk("b", "")
+		b.Routing.EgressInterface = ""
+		if got := findSharedTableRouteClashes([]*SetConfig{a, b}); len(got) != 0 {
+			t.Fatalf("a set that installs nothing writes no default route, got %+v", got)
+		}
+	})
 	t.Run("same gateway shares quietly", func(t *testing.T) {
-		got := findSharedTableGatewayClashes([]*SetConfig{mk("a", "192.0.2.1"), mk("b", "192.0.2.1")})
+		got := findSharedTableRouteClashes([]*SetConfig{mk("a", "192.0.2.1"), mk("b", "192.0.2.1")})
 		if len(got) != 0 {
 			t.Fatalf("one gateway per table needs no warning, got %+v", got)
 		}
@@ -1164,7 +1179,7 @@ func TestValidate_SharedManualTableWithDifferentGatewaysWarns(t *testing.T) {
 		} {
 			a, b := mk("a", "192.0.2.1"), mk("b", "192.0.2.2")
 			tune(b)
-			if got := findSharedTableGatewayClashes([]*SetConfig{a, b}); len(got) != 0 {
+			if got := findSharedTableRouteClashes([]*SetConfig{a, b}); len(got) != 0 {
 				t.Fatalf("a set that installs nothing writes no default route, got %+v", got)
 			}
 		}
@@ -1172,7 +1187,7 @@ func TestValidate_SharedManualTableWithDifferentGatewaysWarns(t *testing.T) {
 	t.Run("automatic tables do not clash", func(t *testing.T) {
 		a, b := mk("a", "192.0.2.1"), mk("b", "192.0.2.2")
 		a.Routing.FWMark, a.Routing.Table = 0, 0
-		if got := findSharedTableGatewayClashes([]*SetConfig{a, b}); len(got) != 0 {
+		if got := findSharedTableRouteClashes([]*SetConfig{a, b}); len(got) != 0 {
 			t.Fatalf("automatic tables are allocated apart, got %+v", got)
 		}
 	})
