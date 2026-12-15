@@ -13,6 +13,7 @@ All notable changes to b4 are recorded in this file.
 - Fakes sent by an **Overlap Pattern**, a **Decoy Packet**, **OOB (Out-of-Band)**, **TCP Desync Attack**, **Window Manipulation**, **SYN Fake Packets** and the UDP **Fake & Fragment** mode carried the IP identification number of a real packet of the same connection, which can give a fake away. [#793](https://github.com/DanielLavrushin/b4/issues/793)
 - With **IP Fragmentation** or the UDP **Fake & Fragment** mode, connections from iPhones, Macs and some other devices could fail, because the two fragments of a packet could not be joined again.
 - After failed DNS lookups or connections, as in an internet outage, **Escalation** kept a site on a blocking backup set until **Remember switch for** ran out, although the site was reachable again. [#797](https://github.com/DanielLavrushin/b4/issues/797)
+- Two sets pinned with `routing.fwmark` and `routing.table` to the same table through different interfaces could leave a default route behind in that table after both sets were turned off or removed. ([#799](https://github.com/DanielLavrushin/b4/pull/799), thanks [@tlq5l](https://github.com/tlq5l); [#747](https://github.com/DanielLavrushin/b4/issues/747))
 
 ### Security
 

@@ -121,7 +121,7 @@ A set without a gateway leaves every packet that arrives on its output interface
 
 A set with a usable IPv4 gateway on an Ethernet-type interface also drops the IPv4 ICMP redirects the router sends out of that interface. A redirect would point the devices there at the gateway directly, past b4.
 
-Sets that differ only in the gateway get separate marks and tables. Two sets pinned to one `routing.table` with different gateways overwrite each other's default route, and b4 logs a warning.
+Sets that differ only in the gateway get separate marks and tables. Two sets pinned to one `routing.table` with different interfaces or gateways overwrite each other's default route, and b4 logs a warning.
 
 A gateway that passes the check but does not forward the traffic, such as a mistyped address of another device on the network, breaks the set: packets leave, no reply comes back, and the rules look correct.
 

@@ -2,6 +2,8 @@ package tables
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -358,20 +360,56 @@ func TestCleanupTakesBackOnlyTheRoutesB4Added(t *testing.T) {
 
 func TestCleanupTakesBackOnlyTaggedDefaultsWhereB4Tags(t *testing.T) {
 	var cmds []string
-	prev, prevProto := runLogged, routeIPSupportsProto
+	prev, prevRun, prevProto := runLogged, run, routeIPSupportsProto
+	t.Cleanup(func() { runLogged, run, routeIPSupportsProto = prev, prevRun, prevProto })
 	runLogged = func(op string, args ...string) bool { cmds = append(cmds, strings.Join(args, " ")); return true }
 	routeIPSupportsProto = func() bool { return true }
-	t.Cleanup(func() { runLogged, routeIPSupportsProto = prev, prevProto })
-
-	routeDeleteOwnRoutes("wg0", "137", true, true)
-
-	joined := strings.Join(cmds, "\n")
-	for _, want := range []string{
-		"ip route del default dev wg0 proto " + routeProtoID + " table 137",
-		"ip -6 route del default dev wg0 metric 1024 proto " + routeProtoID + " table 137",
+	const v4show = "ip route show table 137 proto " + routeProtoID
+	const v6show = "ip -6 route show table 137 proto " + routeProtoID
+	const v4del = "ip route del default dev %s proto " + routeProtoID + " table 137"
+	const v6del = "ip -6 route del default dev %s metric " + routeIPv6DefaultMetric + " proto " + routeProtoID + " table 137"
+	for _, c := range []struct {
+		name   string
+		tagged map[string]string
+		err    error
+		want   []string
+	}{
+		{
+			"the default on the interface of a set that left earlier",
+			map[string]string{
+				v4show: "default dev wg1 scope link\n10.0.0.0/8 dev tun7\n",
+				v6show: "default dev wg1 metric " + routeIPv6DefaultMetric + " pref medium\n",
+			},
+			nil,
+			[]string{fmt.Sprintf(v4del, "wg1"), fmt.Sprintf(v6del, "wg1")},
+		},
+		{"nothing when no default carries b4's tag", map[string]string{v4show: "", v6show: ""}, nil, nil},
+		{
+			"the leaving set's own interface when the table cannot be listed",
+			nil,
+			errors.New("stubbed"),
+			[]string{fmt.Sprintf(v4del, "wg0"), fmt.Sprintf(v6del, "wg0")},
+		},
 	} {
-		if !strings.Contains(joined, want) {
-			t.Errorf("missing %q: once b4's own default is gone, a delete without proto takes another service's default through the device at any metric: %s", want, joined)
+		cmds = nil
+		run = func(args ...string) (string, error) {
+			cmd := strings.Join(args, " ")
+			out, ok := c.tagged[cmd]
+			if c.err == nil && !ok {
+				t.Errorf("%s: unexpected command %q", c.name, cmd)
+			}
+			return out, c.err
+		}
+		routeDeleteOwnRoutes("wg0", "137", true, true)
+
+		var got []string
+		for _, cmd := range cmds {
+			if strings.Contains(cmd, "route del default") {
+				got = append(got, cmd)
+			}
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %q, want %q; kernels before 4.10 ignore the protocol of an IPv6 delete, so one without a device takes another service's default", c.name, got, c.want)
 		}
 	}
 }
