@@ -618,7 +618,10 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
     const byId = new Map<string, B4SetConfig>();
     for (const s of sets) byId.set(s.id, s);
 
-    const escalatesTo = new Map<string, { id: string; name: string }>();
+    const escalatesTo = new Map<
+      string,
+      { id: string; name: string; blocks: boolean }
+    >();
     const escalatedFrom = new Map<string, { id: string; name: string }[]>();
 
     for (const s of sets) {
@@ -626,7 +629,11 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
       if (!targetId) continue;
       const target = byId.get(targetId);
       if (!target) continue;
-      escalatesTo.set(s.id, { id: target.id, name: target.name || target.id });
+      escalatesTo.set(s.id, {
+        id: target.id,
+        name: target.name || target.id,
+        blocks: !!target.routing?.enabled && target.routing.mode === "block",
+      });
       const list = escalatedFrom.get(target.id) ?? [];
       list.push({ id: s.id, name: s.name || s.id });
       escalatedFrom.set(target.id, list);

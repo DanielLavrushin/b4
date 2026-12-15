@@ -36,6 +36,8 @@ A fourth trigger has no field: connection attempts to an address go unanswered, 
 
 For DNS, IPv4 and IPv6 lookups count separately. An empty answer to an IPv6 (AAAA) lookup does not count, because a site without IPv6 answers that way. Lookups other than A and AAAA are not counted.
 
+A backup set that [blocks](./blocking.md) traffic can neither resolve a name nor reach an address. With such a backup, **Unusable DNS answers** are not counted, their field is hidden, and the fourth trigger does not act. Only **Unanswered TLS handshakes** and **Forged resets** move a site to it.
+
 ## Tuning
 
 | Field | What it does | Default |

@@ -546,6 +546,7 @@ const escalateRows = (
   set: FacetSetConfig,
   t: FacetTranslate,
   targetName?: string,
+  targetBlocks?: boolean,
 ): FacetRow[] => {
   const esc = set.escalate;
   if (!esc) return [];
@@ -566,7 +567,7 @@ const escalateRows = (
       muted: esc.stall_timeout_ms ? `/ ${esc.stall_timeout_ms}ms` : undefined,
     });
   }
-  if (esc.dns_threshold) {
+  if (esc.dns_threshold && !targetBlocks) {
     rows.push({ label: t(F("onDns")), value: String(esc.dns_threshold) });
   }
   if (esc.ttl_sec) {
@@ -588,7 +589,11 @@ export const buildSetFacets = (
   stats: FacetStats | undefined,
   t: FacetTranslate,
   escalatesToName?: string,
-  options?: { hideEmptyDnsServer?: boolean; dscpRefusal?: string },
+  options?: {
+    hideEmptyDnsServer?: boolean;
+    dscpRefusal?: string;
+    escalatesToBlocks?: boolean;
+  },
 ): SetFacet[] => {
   const routeMode = resolveRoutingMode(set.routing?.mode);
   const isBlock = !!set.routing?.enabled && routeMode === "block";
@@ -649,7 +654,7 @@ export const buildSetFacets = (
       color: FACET_COLORS.escalate,
       icon: <EscalateIcon />,
       active: !!set.escalate?.to,
-      rows: escalateRows(set, t, escalatesToName),
+      rows: escalateRows(set, t, escalatesToName, options?.escalatesToBlocks),
       section: FACET_SECTIONS.escalate,
     },
   ];

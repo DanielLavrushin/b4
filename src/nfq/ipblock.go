@@ -228,7 +228,7 @@ func (w *Worker) handleSynHealth(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 
 	host, hostTLS, hostIP := w.hostForDest(cfg, pkt.srcStr, pkt.dstStr, pkt.srcMac, vc.scope.filter())
 
-	if set.Escalate.Active() && host != "" {
+	if set.Escalate.Active() && host != "" && !routingBlocks(cfg.GetSetById(set.Escalate.To)) {
 		if next := w.tryEscalate(cfg, set, host, pkt.srcMac, pkt.dst, escalateReasonDeadIP, hostTLS, hostIP, vc.scope); next != nil {
 			log.LogConnection("TCP", set.Name, host, pkt.srcStr, sport, "", pkt.dstStr, dport, pkt.srcMac, "", "escalate->"+next.Name)
 		}
