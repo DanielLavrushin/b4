@@ -10,7 +10,7 @@ All notable changes to b4 are recorded in this file.
 
 ### Fixed
 
-- After failed DNS lookups, such as during an internet outage, **Escalation** moved a site to a backup set that blocks traffic, and the site stayed blocked until **Remember switch for** ran out, although lookups worked again. [#797](https://github.com/DanielLavrushin/b4/issues/797)
+- After failed DNS lookups, as in an internet outage, **Escalation** kept a site on a blocking backup set until **Remember switch for** ran out, although lookups worked again. [#797](https://github.com/DanielLavrushin/b4/issues/797)
 
 ### Security
 
