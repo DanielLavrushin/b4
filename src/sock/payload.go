@@ -3,6 +3,7 @@ package sock
 import (
 	"crypto/rand"
 	"encoding/binary"
+	"sync/atomic"
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
@@ -147,6 +148,15 @@ func SetDistinctIPID(fake, original []byte) {
 		return
 	}
 	binary.BigEndian.PutUint16(fake[4:6], DistinctIPID(binary.BigEndian.Uint16(original[4:6])))
+}
+
+var fragmentSeq atomic.Uint32
+
+func fragmentIPID(original uint16) uint16 {
+	if original != 0 {
+		return original
+	}
+	return 1 + uint16(fragmentSeq.Add(1)%(fakeIPIDGap-1))
 }
 
 func GetPayload(faking *config.FakingConfig) []byte {

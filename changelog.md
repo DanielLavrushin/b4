@@ -11,6 +11,7 @@ All notable changes to b4 are recorded in this file.
 ### Fixed
 
 - Fakes sent by an **Overlap Pattern**, a **Decoy Packet**, **OOB (Out-of-Band)**, **TCP Desync Attack**, **Window Manipulation**, **SYN Fake Packets** and the UDP **Fake & Fragment** mode carried the IP identification number of a real packet of the same connection, which can give a fake away. [#793](https://github.com/DanielLavrushin/b4/issues/793)
+- With **IP Fragmentation** or the UDP **Fake & Fragment** mode, sites could fail to open on devices that leave the IP identification number at zero, such as iPhones and Macs, because the two fragments of a packet got different numbers.
 
 ### Security
 

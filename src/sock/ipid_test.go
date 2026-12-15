@@ -79,3 +79,53 @@ func TestAnIPv6FakeKeepsItsPayloadLength(t *testing.T) {
 		t.Fatalf("an IPv6 packet has no IP ID, but bytes 4 and 5, its payload length, became %d", binary.BigEndian.Uint16(fake[4:6]))
 	}
 }
+
+func TestTheFragmentsOfAPacketWithIPIDZeroShareANonZeroID(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		proto byte
+		split func([]byte, int) ([][]byte, bool)
+	}{
+		{"TCP packet", 6, IPv4FragmentPacket},
+		{"UDP datagram", 17, IPv4FragmentUDP},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var previous uint16
+			for i := 0; i < 2*fakeIPIDGap; i++ {
+				for _, original := range []uint16{0, 5572} {
+					packet := make([]byte, 20+400)
+					packet[0] = 0x45
+					binary.BigEndian.PutUint16(packet[2:4], uint16(len(packet)))
+					binary.BigEndian.PutUint16(packet[4:6], original)
+					packet[6] = 0x40
+					packet[8] = 64
+					packet[9] = tc.proto
+					frags, ok := tc.split(packet, 100)
+					if !ok {
+						t.Fatal("the packet was not split")
+					}
+					first, second := binary.BigEndian.Uint16(frags[0][4:6]), binary.BigEndian.Uint16(frags[1][4:6])
+					if first != second {
+						t.Fatalf("original %d: the fragments carry IP IDs %d and %d, so the server cannot join them", original, first, second)
+					}
+					if original != 0 && first != original {
+						t.Fatalf("the fragments carry IP ID %d, not the original's %d", first, original)
+					}
+					if first == 0 {
+						t.Fatal("the fragments carry IP ID 0, which the kernel replaces with a different ID for each of them")
+					}
+					if original != 0 {
+						continue
+					}
+					if first >= fakeIPIDGap {
+						t.Fatalf("the fragments carry IP ID %d, which a fake of the same packet can carry too", first)
+					}
+					if first == previous {
+						t.Fatalf("two packets in a row got fragments with IP ID %d, so the server can join pieces of different packets", first)
+					}
+					previous = first
+				}
+			}
+		})
+	}
+}

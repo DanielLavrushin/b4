@@ -124,7 +124,7 @@ func IPv4FragmentUDP(orig []byte, split int) ([][]byte, bool) {
 	if firstDataAligned >= len(udp) {
 		return nil, false
 	}
-	id := binary.BigEndian.Uint16(orig[4:6])
+	id := fragmentIPID(binary.BigEndian.Uint16(orig[4:6]))
 	ip1 := make([]byte, 20+firstDataAligned)
 	copy(ip1, orig[:20])
 	ip1[0] = (ip1[0] & 0xF0) | 0x05
