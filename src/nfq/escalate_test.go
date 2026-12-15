@@ -17,12 +17,15 @@ import (
 )
 
 func newEscalateWorker() *Worker {
-	return &Worker{
+	w := &Worker{
 		destState: newDestState(),
 		goodIPs:   iphealth.NewKnownGood(),
 		hostHints: newHostHintCache(),
 		ipHealth:  iphealth.NewTracker(nil),
 	}
+	cfg := config.NewConfig()
+	w.cfg.Store(&cfg)
+	return w
 }
 
 func escalatePair(t *testing.T) (*config.Config, *config.SetConfig, *config.SetConfig) {
@@ -793,6 +796,77 @@ func TestASiteMovedByFailedLookupsOrADeadAddressIsReleasedWhenTheBackupTurnsToBl
 	}
 	if _, _, ok := ds.GetEscalation("stall.example"); !ok {
 		t.Error("a host moved by unanswered handshakes stays on a backup that turns to blocking")
+	}
+}
+
+func TestAFailureSeenAfterTheBackupTurnsToBlockingLeavesTheSiteOnItsSet(t *testing.T) {
+	const site = "www.youtube.com"
+	client, router, dead := net.ParseIP(rigDevice).To4(), net.ParseIP(rigRouter).To4(), net.ParseIP(healDeadIP).To4()
+	for _, c := range []struct {
+		name  string
+		asks  bool
+		start func(t *testing.T, w *Worker, cfg *config.Config, set *config.SetConfig) (finish func())
+	}{
+		{"a redirected lookup", true, func(t *testing.T, w *Worker, cfg *config.Config, set *config.SetConfig) func() {
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				w.resolveDNSRedirect(IPv4, set, cfg, dns.BuildQuery(site, 1, dnsTypeA), client, 40000, router, redirectServers(cfg, set), "", 0, false)
+			}()
+			return func() { <-done }
+		}},
+		{"a lookup over TCP", true, func(t *testing.T, w *Worker, _ *config.Config, _ *config.SetConfig) func() {
+			answered := dscpTCPAsk(t, w, dns.BuildQuery(site, 2, dnsTypeA))
+			return func() { dscpWithin(t, answered, "the client got no answer over TCP") }
+		}},
+		{"a dead address", false, func(_ *testing.T, w *Worker, cfg *config.Config, set *config.SetConfig) func() {
+			return func() { w.tryEscalate(cfg, set, site, "", dead, escalateReasonDeadIP, 0, 0) }
+		}},
+	} {
+		for _, saved := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, saved as blocking=%v", c.name, saved), func(t *testing.T) {
+				resetDNSAnswerCache()
+				t.Cleanup(resetDNSAnswerCache)
+				captureSends(t)
+				stubRouteHooks(t)
+				cfg, primary, _ := passiveDNSPair(t, 1)
+				w := dnsBlockWorker(t, cfg.Sets...)
+				cfg = w.getConfig()
+				w.goodIPs = iphealth.NewKnownGood()
+				w.ipHealth = iphealth.NewTracker(func(string, uint16, int) bool { return false })
+				t.Cleanup(w.ipHealth.Stop)
+				pool := &Pool{Workers: []*Worker{w}, state: &runtimeState{destState: w.destState}}
+
+				asked, release := make(chan struct{}, 4), make(chan struct{})
+				primary.DNS.Enabled = true
+				primary.DNS.DoHURL = dohServerReplying(t, w, func(query []byte) []byte {
+					asked <- struct{}{}
+					<-release
+					return dns.BuildServfailResponse(query)
+				})
+				finish := c.start(t, w, cfg, primary)
+				if c.asks {
+					select {
+					case <-asked:
+					case <-time.After(5 * time.Second):
+						close(release)
+						t.Fatal("the lookup never reached the resolver")
+					}
+				}
+				if saved {
+					blocking := cfg.Clone()
+					blocking.Queue.IsDiscovery = true
+					blocking.Sets[1].Routing.Enabled, blocking.Sets[1].Routing.Mode = true, config.RoutingModeBlock
+					pool.UpdateConfig(blocking)
+				}
+				close(release)
+				finish()
+
+				if _, _, moved := w.destState.GetEscalation(site); moved == saved {
+					t.Fatalf("site moved to the backup: %v, want %v", moved, !saved)
+				}
+			})
+		}
 	}
 }
 
