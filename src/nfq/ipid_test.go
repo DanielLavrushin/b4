@@ -30,7 +30,7 @@ func ipidReporterSet() config.SetConfig {
 	return set
 }
 
-func ipidIsReal(p, stream []byte, seq uint32, realTTL byte, frag *config.FragmentationConfig) bool {
+func isRealSegment(p, stream []byte, seq uint32, realTTL byte, frag *config.FragmentationConfig) bool {
 	pi, ok := ExtractPacketInfoV4(p)
 	if !ok || pi.PayloadLen == 0 || p[8] != realTTL || !rfc1071TCPChecksumValid(p) {
 		return false
@@ -57,7 +57,6 @@ func ipidIsReal(p, stream []byte, seq uint32, realTTL byte, frag *config.Fragmen
 
 func TestNoFakeSharesAnIPIDWithARealPacket(t *testing.T) {
 	const seq, realTTL = uint32(1_000_000), 64
-	firstID, secondID := uint16(5572), uint16(5573)
 	for _, tc := range []struct {
 		name string
 		set  func() config.SetConfig
@@ -106,6 +105,10 @@ func TestNoFakeSharesAnIPIDWithARealPacket(t *testing.T) {
 			hello := buildClientHello("rr1---sn-test.googlevideo.com", 1900, 0xAB)
 			dst := net.IPv4(1, 2, 3, 4)
 			for run := 0; run < 10; run++ {
+				firstID, secondID := uint16(5572), uint16(5573)
+				if run%2 == 1 {
+					firstID, secondID = 0, 0
+				}
 				cfg := config.NewConfig()
 				w := newTestWorker(t, &cfg)
 				sent := captureInjected(t, w)
@@ -122,7 +125,7 @@ func TestNoFakeSharesAnIPIDWithARealPacket(t *testing.T) {
 				var fakes [][]byte
 				lowTTL := 0
 				for _, p := range sent() {
-					if ipidIsReal(p, hello, seq, realTTL, &set.Fragmentation) {
+					if isRealSegment(p, hello, seq, realTTL, &set.Fragmentation) {
 						real[binary.BigEndian.Uint16(p[4:6])] = true
 						continue
 					}
@@ -135,7 +138,7 @@ func TestNoFakeSharesAnIPIDWithARealPacket(t *testing.T) {
 					t.Fatal("no low-TTL fake went out, so this test proves nothing")
 				}
 				for _, f := range fakes {
-					if id := binary.BigEndian.Uint16(f[4:6]); id != 0 && real[id] {
+					if id := binary.BigEndian.Uint16(f[4:6]); real[id] {
 						pi, _ := ExtractPacketInfoV4(f)
 						t.Fatalf("run %d: a fake (TTL %d, flags 0x%02x, %d bytes) carries IP ID %d, the ID of a real packet of the same connection", run, f[8], f[pi.IPHdrLen+13], pi.PayloadLen, id)
 					}

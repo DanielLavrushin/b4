@@ -1,6 +1,7 @@
 package sock
 
 import (
+	"bytes"
 	"encoding/binary"
 	"testing"
 
@@ -51,6 +52,7 @@ func TestAFakeHelloNeverCarriesTheIPIDOfItsOriginal(t *testing.T) {
 	original[9] = 6
 	original[32] = 5 << 4
 	cfg := config.NewSetConfig()
+	ids := map[uint16]bool{}
 	for i := 0; i < 1000; i++ {
 		fake := BuildFakeSNIPacketV4(original, &cfg)
 		if fake == nil {
@@ -60,5 +62,20 @@ func TestAFakeHelloNeverCarriesTheIPIDOfItsOriginal(t *testing.T) {
 		if ahead := id - 5572; ahead < fakeIPIDGap || ahead > 1<<16-fakeIPIDGap {
 			t.Fatalf("the fake carries IP ID %d, %d from the original's", id, min(ahead, -ahead))
 		}
+		ids[id] = true
+	}
+	if len(ids) < 500 {
+		t.Fatalf("1000 fakes carried only %d different IP IDs, so they are not random", len(ids))
+	}
+}
+
+func TestAnIPv6FakeKeepsItsPayloadLength(t *testing.T) {
+	original := make([]byte, 60)
+	original[0] = 0x60
+	binary.BigEndian.PutUint16(original[4:6], 20)
+	fake := cloneBytes(original)
+	SetDistinctIPID(fake, original)
+	if !bytes.Equal(fake, original) {
+		t.Fatalf("an IPv6 packet has no IP ID, but bytes 4 and 5, its payload length, became %d", binary.BigEndian.Uint16(fake[4:6]))
 	}
 }
