@@ -39,6 +39,7 @@ func (w *Worker) sendPostDesyncRST(cfg *config.SetConfig, raw []byte, ipHdrLen i
 		rstLen := ipHdrLen + tcpHdrLen
 		rst := make([]byte, rstLen)
 		copy(rst, raw[:rstLen])
+		sock.SetDistinctIPID(rst, raw)
 
 		rst[ipHdrLen+13] = ft.flags
 

@@ -34,7 +34,7 @@ func TestTheReuseCaptureReadsEitherZeroChecksumAsValid(t *testing.T) {
 	if !ok {
 		t.Fatal("the captured server segment does not parse")
 	}
-	if decoy := BuildFakeOverlapSegmentV4(served, info, info.PayloadLen, 0, 1, []byte{0}, 7); decoy == nil || reuseTCPChecksumValid(decoy) {
+	if decoy := BuildFakeOverlapSegmentV4(served, info, info.PayloadLen, 0, []byte{0}, 7); decoy == nil || reuseTCPChecksumValid(decoy) {
 		t.Error("an overlap decoy with its deliberately wrong checksum reads as valid, so the capture never holds it to the decoy rules")
 	}
 

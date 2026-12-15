@@ -33,10 +33,12 @@ func IPv4FragmentPacket(packet []byte, splitPos int) ([][]byte, bool) {
 	}
 
 	absPos := ipHdrLen + splitPos
+	id := fragmentIPID(binary.BigEndian.Uint16(packet[4:6]))
 
 	// Fragment 1: IP header + first splitPos bytes of IP payload, MF flag set
 	frag1 := make([]byte, absPos)
 	copy(frag1, packet[:absPos])
+	binary.BigEndian.PutUint16(frag1[4:6], id)
 	frag1[6] = 0x20
 	frag1[7] = 0x00
 	binary.BigEndian.PutUint16(frag1[2:4], uint16(absPos))
@@ -49,6 +51,7 @@ func IPv4FragmentPacket(packet []byte, splitPos int) ([][]byte, bool) {
 	copy(frag2, packet[:ipHdrLen])
 	copy(frag2[ipHdrLen:], packet[absPos:])
 	fragOff := uint16(splitPos) / 8
+	binary.BigEndian.PutUint16(frag2[4:6], id)
 	binary.BigEndian.PutUint16(frag2[6:8], fragOff)
 	binary.BigEndian.PutUint16(frag2[2:4], uint16(frag2Len))
 	FixIPv4Checksum(frag2[:ipHdrLen])
