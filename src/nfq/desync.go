@@ -105,6 +105,7 @@ func (w *Worker) sendDesyncRST(packet []byte, dst net.IP, da *DesyncAttacker) {
 	for i := 0; i < da.count; i++ {
 		fake := make([]byte, ipHdrLen+tcpHdrLen)
 		copy(fake, packet[:ipHdrLen+tcpHdrLen])
+		sock.SetDistinctIPID(fake, packet)
 
 		if i%2 == 0 {
 			fake[ipHdrLen+13] = 0x04
@@ -161,6 +162,7 @@ func (w *Worker) sendDesyncFIN(packet []byte, dst net.IP, da *DesyncAttacker) {
 	for i := 0; i < da.count; i++ {
 		fake := make([]byte, ipHdrLen+tcpHdrLen)
 		copy(fake, packet[:ipHdrLen+tcpHdrLen])
+		sock.SetDistinctIPID(fake, packet)
 
 		fake[ipHdrLen+13] = 0x11
 
@@ -204,6 +206,7 @@ func (w *Worker) sendDesyncACK(packet []byte, dst net.IP, da *DesyncAttacker) {
 	for i := 0; i < da.count; i++ {
 		fake := make([]byte, ipHdrLen+tcpHdrLen)
 		copy(fake, packet[:ipHdrLen+tcpHdrLen])
+		sock.SetDistinctIPID(fake, packet)
 
 		fake[ipHdrLen+13] = 0x10
 
@@ -266,6 +269,7 @@ func (w *Worker) sendDesyncFull(packet []byte, dst net.IP, da *DesyncAttacker) {
 
 	synFake := make([]byte, ipHdrLen+tcpHdrLen)
 	copy(synFake, packet[:ipHdrLen+tcpHdrLen])
+	sock.SetDistinctIPID(synFake, packet)
 	synFake[ipHdrLen+13] = 0x02
 	binary.BigEndian.PutUint32(synFake[ipHdrLen+4:ipHdrLen+8], origSeq-100000)
 	synFake[8] = ttl
@@ -280,6 +284,7 @@ func (w *Worker) sendDesyncFull(packet []byte, dst net.IP, da *DesyncAttacker) {
 	for i := 0; i < 3; i++ {
 		rstFake := make([]byte, ipHdrLen+tcpHdrLen)
 		copy(rstFake, packet[:ipHdrLen+tcpHdrLen])
+		sock.SetDistinctIPID(rstFake, packet)
 		rstFake[ipHdrLen+13] = 0x04
 
 		seq := origSeq + uint32(i*100)
@@ -297,6 +302,7 @@ func (w *Worker) sendDesyncFull(packet []byte, dst net.IP, da *DesyncAttacker) {
 
 	pushFake := make([]byte, ipHdrLen+tcpHdrLen)
 	copy(pushFake, packet[:ipHdrLen+tcpHdrLen])
+	sock.SetDistinctIPID(pushFake, packet)
 	pushFake[ipHdrLen+13] = 0x18
 	pushFake[8] = ttl
 	binary.BigEndian.PutUint16(pushFake[2:4], uint16(ipHdrLen+tcpHdrLen))
@@ -309,6 +315,7 @@ func (w *Worker) sendDesyncFull(packet []byte, dst net.IP, da *DesyncAttacker) {
 
 	urgFake := make([]byte, ipHdrLen+tcpHdrLen)
 	copy(urgFake, packet[:ipHdrLen+tcpHdrLen])
+	sock.SetDistinctIPID(urgFake, packet)
 	urgFake[ipHdrLen+13] = 0x39
 	binary.BigEndian.PutUint16(urgFake[ipHdrLen+18:ipHdrLen+20], 0xFFFF)
 	urgFake[8] = ttl
