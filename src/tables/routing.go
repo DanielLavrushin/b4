@@ -2382,32 +2382,40 @@ func routeDeleteOwnRoutes(iface, table string, ipv4, ipv6 bool) {
 	if routeTableArgUnset(table) {
 		return
 	}
-	proto := routeProtoArgs()
 	for _, fam := range routeFamilyArgs(ipv4, ipv6) {
 		base := append([]string{"ip"}, fam.flag...)
-		if len(proto) > 0 {
-			for i := 0; i < 8; i++ {
-				args := append(append([]string{}, base...), "route", "del", "default")
-				if len(fam.flag) > 0 {
-					args = append(args, "metric", routeIPv6DefaultMetric)
-				}
-				args = append(args, proto...)
-				args = append(args, "table", table)
-				if !runLogged("routing: remove route "+fam.name, args...) {
-					break
-				}
-			}
-		} else if iface != "" {
-			args := append(append([]string{}, base...), "route", "del", "default", "dev", iface)
+		for _, dev := range routeOwnDefaultDevs(fam, iface, table) {
+			args := append(append([]string{}, base...), "route", "del", "default", "dev", dev)
 			if len(fam.flag) > 0 {
 				args = append(args, "metric", routeIPv6DefaultMetric)
 			}
+			args = append(args, routeProtoArgs()...)
 			args = append(args, "table", table)
 			runLogged("routing: remove route "+fam.name, args...)
 		}
 		args := append(append([]string{}, base...), "route", "del", "blackhole", "default", "metric", routeKillSwitchMetric, "table", table)
 		runLogged("routing: remove kill switch "+fam.name, args...)
 	}
+}
+
+func routeOwnDefaultDevs(fam routeFamily, iface, table string) []string {
+	if routeIPSupportsProto() {
+		show := append(append([]string{"ip"}, fam.flag...), "route", "show", "table", table, "proto", routeProtoID)
+		if out, err := run(show...); err == nil {
+			var devs []string
+			for _, line := range strings.Split(out, "\n") {
+				dev := routeRuleField(line, "dev")
+				if strings.HasPrefix(line, "default ") && dev != "" {
+					devs = append(devs, dev)
+				}
+			}
+			return devs
+		}
+	}
+	if iface == "" {
+		return nil
+	}
+	return []string{iface}
 }
 
 func routeMarkTableUsers(mark uint32, table int) int {

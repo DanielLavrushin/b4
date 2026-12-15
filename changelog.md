@@ -10,7 +10,7 @@ All notable changes to b4 are recorded in this file.
 
 ### Fixed
 
-- Two sets pinned with `routing.fwmark` and `routing.table` to the same table through different interfaces could leave a default route behind in that table after both sets were turned off or removed. [#747](https://github.com/DanielLavrushin/b4/issues/747)
+- Two sets pinned with `routing.fwmark` and `routing.table` to the same table through different interfaces could leave a default route behind in that table after both sets were turned off or removed. ([#799](https://github.com/DanielLavrushin/b4/pull/799), thanks [@tlq5l](https://github.com/tlq5l); [#747](https://github.com/DanielLavrushin/b4/issues/747))
 
 ### Security
 
