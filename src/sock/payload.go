@@ -3,9 +3,11 @@ package sock
 import (
 	"crypto/rand"
 	"encoding/binary"
+	"sync/atomic"
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 func cloneBytes(src []byte) []byte {
@@ -128,21 +130,37 @@ func resolveFakeTTL(configured, originalTTL uint8) uint8 {
 	return ttl
 }
 
-func setDistinctIPID(fake, original []byte) {
-	if len(fake) < 6 || len(original) < 6 {
+const (
+	fakeIPIDGap = 4096
+	fakeIPIDRun = 64
+)
+
+func DistinctIPID(original uint16) uint16 {
+	id := distinctIPID(original, utils.RandUint16())
+	for id == 0 || id > 1<<16-fakeIPIDRun {
+		id = distinctIPID(original, utils.RandUint16())
+	}
+	return id
+}
+
+func distinctIPID(original, r uint16) uint16 {
+	return original + fakeIPIDGap + uint16(uint32(r)%(1<<16-2*fakeIPIDGap+1))
+}
+
+func SetDistinctIPID(fake, original []byte) {
+	if len(fake) < 6 || len(original) < 6 || fake[0]>>4 != 4 {
 		return
 	}
-	var r [2]byte
-	if _, err := rand.Read(r[:]); err != nil {
-		log.Warnf("crypto/rand read failed: %v", err)
-		return
+	binary.BigEndian.PutUint16(fake[4:6], DistinctIPID(binary.BigEndian.Uint16(original[4:6])))
+}
+
+var fragmentIPIDCounter atomic.Uint32
+
+func fragmentIPID(original uint16) uint16 {
+	if original != 0 {
+		return original
 	}
-	id := uint16(r[0])<<8 | uint16(r[1])
-	if id == uint16(original[4])<<8|uint16(original[5]) {
-		id++
-	}
-	fake[4] = byte(id >> 8)
-	fake[5] = byte(id)
+	return 1 + uint16(fragmentIPIDCounter.Add(1)%(fakeIPIDGap-1))
 }
 
 func GetPayload(faking *config.FakingConfig) []byte {

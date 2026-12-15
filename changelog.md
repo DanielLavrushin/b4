@@ -8,6 +8,11 @@ All notable changes to b4 are recorded in this file.
 
 - The default **Max tokens** for **Ask AI** is 4096 instead of 1024, at which longer answers, Russian ones most often, stopped mid-sentence.
 
+### Fixed
+
+- Fakes sent by an **Overlap Pattern**, a **Decoy Packet**, **OOB (Out-of-Band)**, **TCP Desync Attack**, **Window Manipulation**, **SYN Fake Packets** and the UDP **Fake & Fragment** mode carried the IP identification number of a real packet of the same connection, which can give a fake away. [#793](https://github.com/DanielLavrushin/b4/issues/793)
+- With **IP Fragmentation** or the UDP **Fake & Fragment** mode, connections from iPhones, Macs and some other devices could fail, because the two fragments of a packet could not be joined again.
+
 ### Security
 
 - On 32-bit routers (ARM v5-v7, MIPS, x86), a crafted QUIC packet from a device on the network stopped b4 when it went to a set whose UDP **Action Mode** is **Fake & Fragment**.

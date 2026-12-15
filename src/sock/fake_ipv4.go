@@ -32,7 +32,7 @@ func BuildFakeSNIPacketV4(original []byte, cfg *config.SetConfig) []byte {
 	copy(fake[ipHdrLen+tcpHdrLen:], fakePayload)
 
 	binary.BigEndian.PutUint16(fake[2:4], uint16(fakeLen))
-	setDistinctIPID(fake, original)
+	SetDistinctIPID(fake, original)
 
 	badsum := cfg.Faking.Strategy == "tcp_check"
 

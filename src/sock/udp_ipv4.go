@@ -83,8 +83,7 @@ func BuildFakeUDPFromOriginalV4(orig []byte, fakeLen int, ttl uint8, payload []b
 	copy(out, orig[:20])
 	out[0] = (out[0] & 0xF0) | 0x05
 	out[8] = fakeTTLOrDefault(ttl)
-	id := binary.BigEndian.Uint16(out[4:6])
-	binary.BigEndian.PutUint16(out[4:6], id+1)
+	SetDistinctIPID(out, orig)
 	out[6], out[7] = 0, 0
 	binary.BigEndian.PutUint16(out[2:4], uint16(20+8+fakeLen))
 	copy(out[20:], orig[ihl:ihl+8])
@@ -125,7 +124,7 @@ func IPv4FragmentUDP(orig []byte, split int) ([][]byte, bool) {
 	if firstDataAligned >= len(udp) {
 		return nil, false
 	}
-	id := binary.BigEndian.Uint16(orig[4:6])
+	id := fragmentIPID(binary.BigEndian.Uint16(orig[4:6]))
 	ip1 := make([]byte, 20+firstDataAligned)
 	copy(ip1, orig[:20])
 	ip1[0] = (ip1[0] & 0xF0) | 0x05

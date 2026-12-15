@@ -90,7 +90,7 @@ func (w *Worker) sendOOBFragments(cfg *config.SetConfig, packet []byte, dst net.
 	}
 
 	// Update IP ID and length
-	binary.BigEndian.PutUint16(fake[4:6], id+1)
+	sock.SetDistinctIPID(fake, packet)
 	binary.BigEndian.PutUint16(fake[2:4], uint16(fakeLen))
 
 	sock.FixIPv4Checksum(fake[:ipHdrLen])
