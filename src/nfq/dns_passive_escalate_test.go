@@ -112,12 +112,6 @@ func TestPassiveDNSEscalationRunsBeforeTheAnswerIsRewritten(t *testing.T) {
 	}
 }
 
-func servfail(query []byte) []byte {
-	resp := dns.BuildBlockResponse(query)
-	resp[3] = resp[3]&0xf0 | dns.RcodeServFail
-	return resp
-}
-
 func TestANameResolvesAgainAfterAResolverOutageWhenTheBackupBlocks(t *testing.T) {
 	t.Cleanup(stopDNSRouteCleanup)
 	const host = "www.ads.example"
@@ -132,7 +126,7 @@ func TestANameResolvesAgainAfterAResolverOutageWhenTheBackupBlocks(t *testing.T)
 		}
 		answerTo := func(txid uint16) []byte {
 			if txid <= 4 {
-				return servfail(dns.BuildQuery(host, txid, dnsTypeA))
+				return dns.BuildServfailResponse(dns.BuildQuery(host, txid, dnsTypeA))
 			}
 			return buildDNSResponse(txid, host, resolverIPs)
 		}
