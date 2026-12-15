@@ -131,7 +131,16 @@ jobs:
           if [ -n "$SF_KNOWN_HOSTS" ]; then
             printf '%s\n' "$SF_KNOWN_HOSTS" > ~/.ssh/known_hosts
           else
-            ssh-keyscan -t rsa,ecdsa,ed25519 "$SF_HOST" > ~/.ssh/known_hosts 2>/dev/null
+            ATTEMPT=1
+            until ssh-keyscan -t rsa,ecdsa,ed25519 "$SF_HOST" > ~/.ssh/known_hosts && [ -s ~/.ssh/known_hosts ]; do
+              if [ "$ATTEMPT" -ge 5 ]; then
+                echo "::error::No SSH host keys from $SF_HOST after $ATTEMPT attempts; run this workflow again once the server answers"
+                exit 1
+              fi
+              echo "No SSH host keys from $SF_HOST; retrying in $((ATTEMPT * 15)) seconds ($ATTEMPT/5)" >&2
+              sleep "$((ATTEMPT * 15))"
+              ATTEMPT=$((ATTEMPT + 1))
+            done
           fi
           chmod 600 ~/.ssh/known_hosts
 
