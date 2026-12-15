@@ -7,6 +7,7 @@ import (
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 func cloneBytes(src []byte) []byte {
@@ -132,11 +133,7 @@ func resolveFakeTTL(configured, originalTTL uint8) uint8 {
 const fakeIPIDGap = 4096
 
 func DistinctIPID(original uint16) uint16 {
-	var r [2]byte
-	if _, err := rand.Read(r[:]); err != nil {
-		log.Warnf("crypto/rand read failed: %v", err)
-	}
-	return distinctIPID(original, binary.BigEndian.Uint16(r[:]))
+	return distinctIPID(original, utils.RandUint16())
 }
 
 func distinctIPID(original, r uint16) uint16 {
@@ -150,13 +147,13 @@ func SetDistinctIPID(fake, original []byte) {
 	binary.BigEndian.PutUint16(fake[4:6], DistinctIPID(binary.BigEndian.Uint16(original[4:6])))
 }
 
-var fragmentSeq atomic.Uint32
+var fragmentIPIDCounter atomic.Uint32
 
 func fragmentIPID(original uint16) uint16 {
 	if original != 0 {
 		return original
 	}
-	return 1 + uint16(fragmentSeq.Add(1)%(fakeIPIDGap-1))
+	return 1 + uint16(fragmentIPIDCounter.Add(1)%(fakeIPIDGap-1))
 }
 
 func GetPayload(faking *config.FakingConfig) []byte {
