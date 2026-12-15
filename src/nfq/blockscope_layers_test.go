@@ -379,33 +379,54 @@ func TestAStallEscalatesToAScopedBlockSetOnlyFromItsInterface(t *testing.T) {
 	}
 }
 
-func TestADNSFailureEscalatesToAScopedBlockSetOnlyFromItsInterface(t *testing.T) {
-	idx := scopeIfaces(t)
-	thisHost(t, scopeRouter)
-	routeByClient(t, map[string]uint32{scopeGuest: idx["br-guest"], scopeLAN: idx["br0"]})
-	dpi, block := escalatingToGuestBlock()
-	dpi.Escalate.DNSThreshold = 1
+func guestBackup(t *testing.T, blocks bool) *config.SetConfig {
+	t.Helper()
+	backup := guestBlockFor("unused.example")
+	if blocks {
+		return backup
+	}
+	backup.Routing.Enabled = false
+	backup.Targets.SourceIPs = []string{scopeGuest + "/32"}
 	cfg := config.NewConfig()
-	cfg.Sets = []*config.SetConfig{dpi, block}
-	w := passiveDNSWorker(t, &cfg)
-
-	nx := dns.BuildBlockResponse(dns.BuildQuery("i.ytimg.com", 0x911, dnsTypeA))
-	answer := func(client string) {
-		raw := makeV4UDPPacket(nx, net.ParseIP(rigUpstream), net.ParseIP(client), 53, 40510)
-		pkt, ok := w.parseIPHeaders(raw)
-		if !ok {
-			t.Fatal("the answer did not parse")
-		}
-		w.processDnsPacket(&verdictCtx{verdict: engine.VerdictAccept}, pkt, 53, 40510, raw[28:])
+	cfg.Sets = []*config.SetConfig{backup}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
 	}
+	return backup
+}
 
-	answer(scopeLAN)
-	if setID, _, ok := w.destState.GetEscalation("i.ytimg.com"); ok {
-		t.Fatalf("a failed answer for br0 escalated the host to %q, a block set scoped to br-guest", setID)
-	}
-	answer(scopeGuest)
-	if setID, _, ok := w.destState.GetEscalation("i.ytimg.com"); !ok || setID != block.Id {
-		t.Fatalf("a failed answer for br-guest escalated to %q (%v), want the block set", setID, ok)
+func TestADNSFailureEscalatesOnlyForTheBackupsClientsAndNeverToABlockSet(t *testing.T) {
+	idx := scopeIfaces(t)
+	for _, blocks := range []bool{false, true} {
+		t.Run(fmt.Sprintf("blocks=%v", blocks), func(t *testing.T) {
+			thisHost(t, scopeRouter)
+			routeByClient(t, map[string]uint32{scopeGuest: idx["br-guest"], scopeLAN: idx["br0"]})
+			dpi, _ := escalatingToGuestBlock()
+			backup := guestBackup(t, blocks)
+			dpi.Escalate.DNSThreshold = 1
+			cfg := config.NewConfig()
+			cfg.Sets = []*config.SetConfig{dpi, backup}
+			w := passiveDNSWorker(t, &cfg)
+
+			nx := dns.BuildBlockResponse(dns.BuildQuery("i.ytimg.com", 0x911, dnsTypeA))
+			answer := func(client string) {
+				raw := makeV4UDPPacket(nx, net.ParseIP(rigUpstream), net.ParseIP(client), 53, 40510)
+				pkt, ok := w.parseIPHeaders(raw)
+				if !ok {
+					t.Fatal("the answer did not parse")
+				}
+				w.processDnsPacket(&verdictCtx{verdict: engine.VerdictAccept}, pkt, 53, 40510, raw[28:])
+			}
+
+			answer(scopeLAN)
+			if setID, _, ok := w.destState.GetEscalation("i.ytimg.com"); ok {
+				t.Fatalf("a failed answer for br0 escalated the host to %q, a backup for the guest client only", setID)
+			}
+			answer(scopeGuest)
+			if setID, _, ok := w.destState.GetEscalation("i.ytimg.com"); ok == blocks || (ok && setID != backup.Id) {
+				t.Fatalf("a failed answer for br-guest escalated to %q (%v), want an escalation: %v", setID, ok, !blocks)
+			}
+		})
 	}
 }
 
@@ -439,27 +460,31 @@ func TestAConnectionDecidedBeforeAReloadIsDecidedAgainWithTheScope(t *testing.T)
 	}
 }
 
-func TestAFailedRedirectEscalatesToAScopedBlockSetOnlyFromItsInterface(t *testing.T) {
+func TestAFailedRedirectEscalatesOnlyForTheBackupsClientsAndNeverToABlockSet(t *testing.T) {
 	idx := scopeIfaces(t)
 	for _, c := range []struct {
 		path        string
 		unreachable bool
-	}{{"UDP", false}, {"TCP", false}, {"UDP", true}, {"TCP", true}} {
+		blocks      bool
+	}{
+		{"UDP", false, false}, {"TCP", false, false}, {"UDP", true, false}, {"TCP", true, false},
+		{"UDP", false, true}, {"TCP", false, true}, {"UDP", true, true}, {"TCP", true, true},
+	} {
 		path := c.path
 		name := path + " NXDOMAIN"
 		if c.unreachable {
 			name = path + " unreachable"
 		}
-		t.Run(name, func(t *testing.T) {
+		t.Run(fmt.Sprintf("%s blocks=%v", name, c.blocks), func(t *testing.T) {
 			thisHost(t, scopeRouter)
 			routeByClient(t, map[string]uint32{scopeLAN: idx["br0"], scopeGuest: idx["br-guest"]})
 			redirect := config.NewSetConfig()
 			redirect.Id, redirect.Name, redirect.Enabled = "redirect", "Redirect", true
 			redirect.Targets.DomainsToMatch = []string{"ytimg.com"}
 			redirect.Escalate.To, redirect.Escalate.DNSThreshold = "block", 1
-			block := guestBlockFor("unused.example")
+			backup := guestBackup(t, c.blocks)
 			captureSends(t)
-			w := dnsBlockWorker(t, &redirect, block)
+			w := dnsBlockWorker(t, &redirect, backup)
 			redirect.DNS.Enabled, redirect.DNS.DoHURL = true, nxDoHServer(t, w)
 			if c.unreachable {
 				redirect.DNS.Strict, redirect.DNS.DoHURL = true, unreachableDoH
@@ -476,11 +501,11 @@ func TestAFailedRedirectEscalatesToAScopedBlockSetOnlyFromItsInterface(t *testin
 
 			ask(scopeLAN, idx["br0"], 40720, 0x981)
 			if setID, _, ok := w.destState.GetEscalation("i.ytimg.com"); ok {
-				t.Fatalf("a failed redirect for br0 escalated the host to %q, a block set scoped to br-guest", setID)
+				t.Fatalf("a failed redirect for br0 escalated the host to %q, a backup for the guest client only", setID)
 			}
 			ask(scopeGuest, idx["br-guest"], 40721, 0x982)
-			if setID, _, ok := w.destState.GetEscalation("i.ytimg.com"); !ok || setID != block.Id {
-				t.Fatalf("a failed redirect for br-guest escalated to %q (%v), want the block set", setID, ok)
+			if setID, _, ok := w.destState.GetEscalation("i.ytimg.com"); ok == c.blocks || (ok && setID != backup.Id) {
+				t.Fatalf("a failed redirect for br-guest escalated to %q (%v), want an escalation: %v", setID, ok, !c.blocks)
 			}
 		})
 	}
