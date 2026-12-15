@@ -4,6 +4,8 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+## [1.95.3] - 2026-12-15
+
 ### Changed
 
 - The default **Max tokens** for **Ask AI** is 4096 instead of 1024, at which longer answers, Russian ones most often, stopped mid-sentence.
