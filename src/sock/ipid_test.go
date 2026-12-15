@@ -23,6 +23,15 @@ func TestAFakeIPIDStaysClearOfTheConnectionsOwnIDs(t *testing.T) {
 	}
 }
 
+func TestNoFakeOfARunCarriesIPIDZero(t *testing.T) {
+	const run = 20
+	for i := 0; i < 1_000_000; i++ {
+		if id := DistinctIPID(5572); id == 0 || id > 1<<16-run {
+			t.Fatalf("a run of %d fakes that starts at IP ID %d reaches 0, which the kernel replaces with an ID of its own when DF is clear", run, id)
+		}
+	}
+}
+
 func TestAFakeUDPDatagramStaysClearOfTheClientsNextIPIDs(t *testing.T) {
 	orig := make([]byte, 28+40)
 	orig[0] = 0x45

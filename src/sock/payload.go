@@ -130,10 +130,17 @@ func resolveFakeTTL(configured, originalTTL uint8) uint8 {
 	return ttl
 }
 
-const fakeIPIDGap = 4096
+const (
+	fakeIPIDGap = 4096
+	fakeIPIDRun = 64
+)
 
 func DistinctIPID(original uint16) uint16 {
-	return distinctIPID(original, utils.RandUint16())
+	id := distinctIPID(original, utils.RandUint16())
+	for id == 0 || id > 1<<16-fakeIPIDRun {
+		id = distinctIPID(original, utils.RandUint16())
+	}
+	return id
 }
 
 func distinctIPID(original, r uint16) uint16 {
