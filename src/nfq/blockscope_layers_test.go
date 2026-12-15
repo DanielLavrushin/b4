@@ -527,22 +527,32 @@ func synFrom(src string, sport uint16) []byte {
 	return raw
 }
 
-func TestADeadAddressEscalatesToAScopedBlockSetOnlyFromItsInterface(t *testing.T) {
+func TestADeadAddressEscalatesOnlyForTheBackupsClientsAndNeverToABlockSet(t *testing.T) {
 	idx := scopeIfaces(t)
-	thisHost(t, scopeRouter)
-	dpi, block := escalatingToGuestBlock()
-	w := deadAddressWorker(t, dpi, block)
+	for _, c := range []struct{ blocks, detects bool }{{false, false}, {true, false}, {true, true}} {
+		t.Run(fmt.Sprintf("blocks=%v detects=%v", c.blocks, c.detects), func(t *testing.T) {
+			thisHost(t, scopeRouter)
+			dpi, _ := escalatingToGuestBlock()
+			dpi.TCP.IPBlockDetect.Enabled = c.detects
+			backup := guestBackup(t, c.blocks)
+			w := deadAddressWorker(t, dpi, backup)
+			syn := func(client string, in uint32) int {
+				w.hostHints.Store(client, "1.2.3.4", dpi.Id, "i.ytimg.com")
+				return queuedVerdict(t, w, synFrom(client, 12580), nil, 0, in)
+			}
 
-	for _, c := range []struct {
-		client string
-		in     uint32
-		want   bool
-	}{{"10.0.0.1", idx["br0"], false}, {"10.0.0.2", idx["br-guest"], true}} {
-		w.hostHints.Store(c.client, "1.2.3.4", dpi.Id, "i.ytimg.com")
-		queuedVerdict(t, w, synFrom(c.client, 12580), nil, 0, c.in)
-		if setID, _, ok := w.destState.GetEscalation("i.ytimg.com"); ok != c.want || (ok && setID != block.Id) {
-			t.Fatalf("%s: a SYN to a dead address escalated the host to %q (%v), want an escalation to the block set: %v", c.client, setID, ok, c.want)
-		}
+			syn(scopeLAN, idx["br0"])
+			if setID, _, ok := w.destState.GetEscalation("i.ytimg.com"); ok {
+				t.Fatalf("a SYN from br0 to a dead address escalated the host to %q, a backup for the guest client only", setID)
+			}
+			verdict := syn(scopeGuest, idx["br-guest"])
+			if setID, _, ok := w.destState.GetEscalation("i.ytimg.com"); ok == c.blocks || (ok && setID != backup.Id) {
+				t.Fatalf("a SYN from br-guest to a dead address escalated the host to %q (%v), want an escalation: %v", setID, ok, !c.blocks)
+			}
+			if dropped := verdict == nfqueue.NfDrop; dropped != c.detects {
+				t.Fatalf("the SYN to the dead address got verdict %d, want it reset only by IP block detection", verdict)
+			}
+		})
 	}
 }
 

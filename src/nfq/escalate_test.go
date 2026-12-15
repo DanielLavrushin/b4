@@ -757,9 +757,10 @@ func TestAHostEscalatedToASetThatTurnsToCallsOnlyLosesItsEscalation(t *testing.T
 	}
 }
 
-func TestOnlyFailedLookupsAreForgottenWhenTheBackupTurnsToBlocking(t *testing.T) {
+func TestASiteMovedByFailedLookupsOrADeadAddressIsReleasedWhenTheBackupTurnsToBlocking(t *testing.T) {
 	ds := newDestState()
 	ds.SetEscalation("dns.example", "b", escalateReasonDNS, 0)
+	ds.SetEscalation("dead.example", "b", escalateReasonDeadIP, 0)
 	ds.SetEscalation("stall.example", "b", escalateReasonStall, 0)
 	cfg := config.NewConfig()
 	cfg.Queue.IsDiscovery = true
@@ -775,11 +776,20 @@ func TestOnlyFailedLookupsAreForgottenWhenTheBackupTurnsToBlocking(t *testing.T)
 	w.matcher.Store(buildMatcher(&cfg))
 	pool := &Pool{Workers: []*Worker{w}, state: &runtimeState{destState: ds}}
 
+	renamed := cfg.Clone()
+	renamed.Sets[1].Name = "renamed"
+	pool.UpdateConfig(renamed)
+	if n := len(ds.ListEscalations()); n != 3 {
+		t.Fatalf("%d sites left after a save that keeps the backup out of block mode, want all 3", n)
+	}
+
 	blocking := cfg.Clone()
 	blocking.Sets[1].Routing.Enabled, blocking.Sets[1].Routing.Mode = true, config.RoutingModeBlock
 	pool.UpdateConfig(blocking)
-	if _, _, ok := ds.GetEscalation("dns.example"); ok {
-		t.Error("a set that blocks cannot resolve a name, so a host moved to it by failed lookups must go back to its own set")
+	for _, host := range []string{"dns.example", "dead.example"} {
+		if _, _, ok := ds.GetEscalation(host); ok {
+			t.Errorf("%s stayed on a backup that turned to blocking, which can neither resolve a name nor reach an address", host)
+		}
 	}
 	if _, _, ok := ds.GetEscalation("stall.example"); !ok {
 		t.Error("a host moved by unanswered handshakes stays on a backup that turns to blocking")
