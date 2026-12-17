@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/hubwire"
 	"github.com/daniellavrushin/b4hub/internal/hubdata"
 	"github.com/daniellavrushin/b4hub/internal/score"
@@ -239,7 +241,7 @@ func (b *Builder) catalogueSet(v *store.Version, set store.Set, votes []store.Vo
 		CreatedAt:   score.DayStamp(v.CreatedAt),
 		UpdatedAt:   score.DayStamp(v.UpdatedAt),
 		Geo:         hubwire.BuiltInGeo(v.Geo),
-		Set:         v.Projection,
+		Set:         withoutInvalidAddresses(v.Projection),
 		Payloads:    v.Payloads,
 		Scores:      score.Aggregate(ScoreVotes(votes), now),
 	}
@@ -256,6 +258,24 @@ func (b *Builder) catalogueSet(v *store.Version, set store.Set, votes []store.Vo
 		}
 	}
 	return cs
+}
+
+func withoutInvalidAddresses(projection map[string]interface{}) map[string]interface{} {
+	addresses := store.TargetList(projection, "ip")
+	valid := make([]interface{}, 0, len(addresses))
+	for _, address := range addresses {
+		if _, ok := config.CanonicalIPTarget(address); ok {
+			valid = append(valid, address)
+		}
+	}
+	if len(valid) == len(addresses) {
+		return projection
+	}
+	targets := maps.Clone(projection["targets"].(map[string]interface{}))
+	targets["ip"] = valid
+	out := maps.Clone(projection)
+	out["targets"] = targets
+	return out
 }
 
 func catalogueGroups(groups []store.ListedGroup, sets []hubwire.CatalogueSet, votesByGFP map[string][]store.Vote, now time.Time) []hubwire.CatalogueGroup {
@@ -707,6 +727,18 @@ func (b *Builder) ListedMirrors(ctx context.Context) ([]string, error) {
 	return b.listedMirrors(ctx)
 }
 
+func servesOutdated(m store.Mirror, latest *Result) bool {
+	if latest == nil || !m.Healthy() {
+		return false
+	}
+	ours, err := time.Parse(time.RFC3339, latest.Manifest.GeneratedAt)
+	if err != nil {
+		return false
+	}
+	served, err := time.Parse(time.RFC3339, m.ServedGeneratedAt)
+	return err == nil && ours.Sub(served) > 2*DefaultMaxAge && m.LastCheck.Sub(ours) > DefaultMirrorCheckInterval
+}
+
 func (b *Builder) listedMirrors(ctx context.Context) ([]string, error) {
 	if b.Mirrors == nil {
 		return nil, nil
@@ -716,26 +748,26 @@ func (b *Builder) listedMirrors(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]string, 0, len(healthy))
-	for _, u := range healthy {
-		if u != base {
-			out = append(out, u)
-		}
-	}
-	latest := b.Latest()
-	if len(out) > 0 || latest == nil {
-		return out, nil
-	}
 	approved, err := b.Store.MirrorsByStatus(ctx, store.MirrorApproved)
 	if err != nil {
 		return nil, err
 	}
-	still := make(map[string]bool, len(approved))
+	latest := b.Latest()
+	current := make(map[string]bool, len(approved))
 	for _, m := range approved {
-		still[m.URL] = true
+		current[m.URL] = !servesOutdated(m, latest)
+	}
+	out := make([]string, 0, len(healthy))
+	for _, u := range healthy {
+		if u != base && current[u] {
+			out = append(out, u)
+		}
+	}
+	if len(out) > 0 || latest == nil {
+		return out, nil
 	}
 	for _, u := range latest.Manifest.Mirrors {
-		if u != base && still[u] {
+		if u != base && current[u] {
 			out = append(out, u)
 		}
 	}

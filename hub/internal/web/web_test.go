@@ -351,6 +351,31 @@ func TestSessionLifecycle(t *testing.T) {
 	}
 }
 
+func TestBasicAuthSharesTheSignInLimit(t *testing.T) {
+	f := newFixture(t, password)
+	guess := func(pass string) int {
+		return f.request(http.MethodGet, PathAPI+"/sets", nil, func(req *http.Request) { req.SetBasicAuth("admin", pass) }).status
+	}
+	for i := 0; i < 2*loginAttempts; i++ {
+		if status := guess(password); status != http.StatusOK {
+			t.Fatalf("the right password must not spend the limit, request %d got %d", i, status)
+		}
+	}
+	for i := 0; i < loginAttempts; i++ {
+		guess("wrong")
+	}
+	if status := guess(password); status != http.StatusUnauthorized {
+		t.Fatalf("after %d wrong guesses even the right password must be refused, got %d", loginAttempts, status)
+	}
+	if resp := f.signIn(password); resp.status != http.StatusTooManyRequests {
+		t.Fatalf("the sign-in form shares the same limit, got %d", resp.status)
+	}
+	f.clock = f.clock.Add(loginWindow)
+	if status := guess(password); status != http.StatusOK {
+		t.Fatalf("the limit must end with its window, got %d", status)
+	}
+}
+
 func TestQueueAndActions(t *testing.T) {
 	f := newFixture(t, password)
 	pendingID, env := f.share("Queue <script>alert(1)</script>", authorAddress, "youtube.com")

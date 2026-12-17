@@ -74,8 +74,15 @@ var (
 	ErrNoModel         = errors.New("ai: no model configured")
 	ErrMissingAPIKey   = errors.New("ai: missing API key for provider")
 	ErrMissingEndpoint = errors.New("ai: endpoint is required for provider")
+	ErrUnsavedEndpoint = errors.New("ai: the saved API key is sent only to the saved endpoint, save the settings first")
 	ErrUnknownProvider = errors.New("ai: unknown provider")
 )
+
+var defaultEndpoints = map[string]string{
+	ProviderOpenAI:    "https://api.openai.com/v1",
+	ProviderAnthropic: "https://api.anthropic.com/v1",
+	ProviderOllama:    "http://127.0.0.1:11434",
+}
 
 type Manager struct {
 	mu      sync.RWMutex
@@ -134,7 +141,26 @@ func (m *Manager) Provider() (Provider, error) {
 }
 
 func (m *Manager) ProviderFor(provider, endpoint, apiKeyRef string) (Provider, error) {
+	if m.secrets.Has(keyRefFor(provider, apiKeyRef)) && !m.keyMayReach(provider, endpoint) {
+		return nil, ErrUnsavedEndpoint
+	}
 	return m.buildProvider(provider, endpoint, apiKeyRef, "")
+}
+
+func keyRefFor(provider, apiKeyRef string) string {
+	if apiKeyRef == "" {
+		return provider
+	}
+	return apiKeyRef
+}
+
+func (m *Manager) keyMayReach(provider, endpoint string) bool {
+	name := strings.ToLower(provider)
+	if name == ProviderOllama || endpoint == "" || endpoint == defaultEndpoints[name] {
+		return true
+	}
+	cfg := m.Config()
+	return provider == cfg.Provider && endpoint == strings.TrimSpace(cfg.Endpoint)
 }
 
 func (m *Manager) buildProvider(provider, endpoint, apiKeyRef, model string) (Provider, error) {
@@ -147,11 +173,7 @@ func (m *Manager) buildProvider(provider, endpoint, apiKeyRef, model string) (Pr
 		return nil, ErrNoProvider
 	}
 
-	keyRef := apiKeyRef
-	if keyRef == "" {
-		keyRef = provider
-	}
-	apiKey := m.secrets.Get(keyRef)
+	apiKey := m.secrets.Get(keyRefFor(provider, apiKeyRef))
 
 	switch strings.ToLower(provider) {
 	case ProviderOpenAI:
@@ -159,7 +181,7 @@ func (m *Manager) buildProvider(provider, endpoint, apiKeyRef, model string) (Pr
 			return nil, fmt.Errorf("%w: %s", ErrMissingAPIKey, provider)
 		}
 		return &openAIProvider{
-			endpoint: defaultIfEmpty(endpoint, "https://api.openai.com/v1"),
+			endpoint: defaultIfEmpty(endpoint, defaultEndpoints[ProviderOpenAI]),
 			apiKey:   apiKey,
 			model:    model,
 			httpc:    httpc,
@@ -170,7 +192,7 @@ func (m *Manager) buildProvider(provider, endpoint, apiKeyRef, model string) (Pr
 			return nil, fmt.Errorf("%w: %s", ErrMissingAPIKey, provider)
 		}
 		return &anthropicProvider{
-			endpoint: defaultIfEmpty(endpoint, "https://api.anthropic.com/v1"),
+			endpoint: defaultIfEmpty(endpoint, defaultEndpoints[ProviderAnthropic]),
 			apiKey:   apiKey,
 			model:    model,
 			httpc:    httpc,
@@ -178,7 +200,7 @@ func (m *Manager) buildProvider(provider, endpoint, apiKeyRef, model string) (Pr
 		}, nil
 	case ProviderOllama:
 		return &ollamaProvider{
-			endpoint: defaultIfEmpty(endpoint, "http://127.0.0.1:11434"),
+			endpoint: defaultIfEmpty(endpoint, defaultEndpoints[ProviderOllama]),
 			model:    model,
 			httpc:    httpc,
 			req:      cfg,

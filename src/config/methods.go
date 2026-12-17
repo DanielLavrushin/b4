@@ -1145,9 +1145,9 @@ func (cfg *Config) CollectSetMSSClamps() []SetMSSClampEntry {
 		entry := SetMSSClampEntry{SetID: set.Id, SetIdx: i, Size: set.MSSClamp.Size, Collected: set.Targets.UseCollectedIPs}
 		seen4 := make(map[string]struct{})
 		seen6 := make(map[string]struct{})
-		for _, ipStr := range set.Targets.IpsToMatch {
-			ipStr = strings.TrimSpace(ipStr)
-			if ipStr == "" {
+		for _, raw := range set.Targets.IpsToMatch {
+			ipStr, ok := CanonicalIPTarget(raw)
+			if !ok {
 				continue
 			}
 			if strings.Contains(ipStr, ":") {
@@ -1425,7 +1425,7 @@ func (cfg *Config) CollectDuplicateIPs() (ipv4 []string, ipv6 []string) {
 			continue
 		}
 		for _, raw := range set.Targets.IpsToMatch {
-			ipStr, ok := canonicalIPTarget(raw)
+			ipStr, ok := CanonicalIPTarget(raw)
 			if !ok {
 				continue
 			}
@@ -1445,7 +1445,7 @@ func (cfg *Config) CollectDuplicateIPs() (ipv4 []string, ipv6 []string) {
 	return
 }
 
-func canonicalIPTarget(raw string) (string, bool) {
+func CanonicalIPTarget(raw string) (string, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return "", false

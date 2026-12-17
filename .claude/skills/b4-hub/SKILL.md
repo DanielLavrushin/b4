@@ -73,7 +73,7 @@ make hub-seed                               # fill the database with generated a
 
 Point a router at `http://<this machine's LAN address>:7100` with the generated public key;
 `127.0.0.1` on a router is the router itself. The console allows 10 sign-ins per 15 minutes
-per address, so a test script signs in once and reuses the cookie.
+per /24 or /48 network, so a test script signs in once and reuses the cookie.
 
 ## Checks and changelog
 

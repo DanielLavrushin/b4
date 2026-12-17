@@ -600,7 +600,7 @@
       "leaving": "leaves at the next build",
       "joining": "joins at the next build",
       "notListed": "not announced",
-      "waiting": "joins after its next passing check"
+      "waiting": "joins after a passing check with a catalogue at most two days behind"
     },
     "dropsAt": "drops out at {{when}} without a passing check",
     "firstSeen": "first seen {{when}}",

@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -138,12 +139,41 @@ func TestProviderForOverride(t *testing.T) {
 	}, filepath.Join(dir, "config.json"))
 	m.Secrets().Set("openai", "sk-y")
 
-	p, err := m.ProviderFor(ProviderOpenAI, "https://custom-openai.example/v1", "")
+	p, err := m.ProviderFor(ProviderOpenAI, "https://api.openai.com/v1", "")
 	if err != nil {
 		t.Fatalf("ProviderFor: %v", err)
 	}
 	if p.Name() != ProviderOpenAI {
 		t.Fatalf("name = %s", p.Name())
+	}
+}
+
+func TestProviderForSendsTheSavedKeyOnlyToTheSavedEndpoint(t *testing.T) {
+	m := NewManager(config.AIConfig{
+		Enabled: true, Provider: ProviderOpenAICompatible, Model: "m", Endpoint: " https://saved.example/v1 ", APIKeyRef: "work",
+	}, filepath.Join(t.TempDir(), "config.json"))
+	for _, ref := range []string{"work", ProviderOpenAI, ProviderAnthropic} {
+		if err := m.Secrets().Set(ref, "sk-"+ref); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		provider, endpoint, ref string
+		want                    error
+	}{
+		{ProviderOpenAICompatible, "https://saved.example/v1", "work", nil},
+		{ProviderOpenAICompatible, "https://other.example/v1", "work", ErrUnsavedEndpoint},
+		{ProviderOpenAICompatible, "https://other.example/v1", "", nil},
+		{ProviderOpenAI, "", "", nil},
+		{ProviderOpenAI, "https://api.openai.com/v1", "", nil},
+		{ProviderOpenAI, "https://saved.example/v1", "", ErrUnsavedEndpoint},
+		{ProviderAnthropic, "https://other.example/v1", "", ErrUnsavedEndpoint},
+		{"Anthropic", "https://other.example/v1", ProviderAnthropic, ErrUnsavedEndpoint},
+		{ProviderOllama, "http://192.168.1.5:11434", "", nil},
+	} {
+		if _, err := m.ProviderFor(tc.provider, tc.endpoint, tc.ref); !errors.Is(err, tc.want) {
+			t.Errorf("%s at %q with key %q: got %v, want %v", tc.provider, tc.endpoint, tc.ref, err, tc.want)
+		}
 	}
 }
 
