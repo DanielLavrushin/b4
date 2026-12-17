@@ -10,7 +10,7 @@ The console names two things differently from the router: a **vote** here is a *
 
 ## Signing in
 
-The password is `B4HUB_ADMIN_PASSWORD` from the service environment. There are no accounts or roles: whoever has the password is a moderator. A session lasts seven days, and changing the password ends every open session. An address gets ten sign-in attempts in 15 minutes. The session cookie is marked secure when the request carries `X-Forwarded-Proto: https`, which the reverse proxy is expected to set.
+The password is `B4HUB_ADMIN_PASSWORD` from the service environment. There are no accounts or roles: whoever has the password is a moderator. A session lasts seven days, and changing the password ends every open session. A network, a /24 for IPv4 or a /48 for IPv6, gets ten sign-in attempts in 15 minutes. The session cookie is marked secure when the request carries `X-Forwarded-Proto: https`, which the reverse proxy is expected to set.
 
 Without the password, every sign-in is refused, and `b4hub moderate` is the only way to moderate, see [Without the console](#without-the-console).
 
@@ -152,7 +152,7 @@ Every hub that announced itself as a mirror of this one, pending first, with the
 | **announced** | Approved and in the manifest |
 | **joining**, **leaving** | Joins or leaves the manifest at the next build |
 | **kept** | Failing, and kept in the manifest while no mirror passes its check |
-| **not announced** | Approved, and joins the manifest after its next passing check |
+| **not announced** | Approved, and joins the manifest after a passing check with a catalogue at most two days behind this hub's |
 
 **Approve** runs a health check at once, and the mirror is listed once one passes. **Reject** needs a reason, and the mirror is never announced. **Remove** forgets the mirror, which can then announce itself again. **Check now** and **Check all** run the health check on demand, and the tooltip of a failed check names the step that failed. **Serves** compares the mirror's catalogue with this hub's: **current**, **behind by** some builds, **stale**, or **ahead of this hub**.
 
