@@ -76,6 +76,7 @@ export interface AttentionInput {
 export const IPV6_DISMISS = "ipv6";
 export const CONNTRACK_WARN_SHARE = 0.9;
 export const QUIET_AFTER_MS = 15 * 60_000;
+export const NFQUEUE_TAKEN_AFTER_MS = 2 * 60_000;
 const ENGINE_SETTINGS = "/settings/general/engine";
 
 export const START_FAILURE_LINK: Partial<Record<EventCode, string>> = {
@@ -328,6 +329,21 @@ function conntrackItem(input: AttentionInput, items: AttentionItem[]): void {
   });
 }
 
+function nfqueueTakenItem(input: AttentionInput, items: AttentionItem[]): boolean {
+  const { t, quiet, now, attention } = input;
+  if (!attention?.nfqueue_taken_by || !quiet || !(quiet.since > 0)) return false;
+  if (!(now - quiet.since >= NFQUEUE_TAKEN_AFTER_MS)) return false;
+  items.push({
+    key: "nfqueue-taken",
+    level: "error",
+    text: t("dashboard.attention.nfqueueTaken"),
+    detail: t("dashboard.attention.nfqueueTakenDetail"),
+    detailIsText: true,
+    time: quiet.since,
+  });
+  return true;
+}
+
 function quietItem(input: AttentionInput, items: AttentionItem[]): void {
   const { t, quiet, now } = input;
   if (!quiet || !(quiet.since > 0)) return;
@@ -363,12 +379,13 @@ function threadItem(input: AttentionInput, items: AttentionItem[]): void {
 export function buildAttentionItems(input: AttentionInput): AttentionItem[] {
   const { t } = input;
   const items: AttentionItem[] = [];
+  const queueTaken = nfqueueTakenItem(input, items);
   for (const upstream of input.attention?.upstreams ?? []) {
     if (upstream.failures > 0) items.push(upstreamItem(input, upstream));
   }
   bridgeItems(input, items);
   watchdogItems(input, items);
-  quietItem(input, items);
+  if (!queueTaken) quietItem(input, items);
   startFailureItems(input, items);
   if (input.attention?.binary_replaced) {
     items.push({

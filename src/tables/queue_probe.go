@@ -2,6 +2,8 @@ package tables
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -191,4 +193,27 @@ func containsFatalQueueModule(missing []string) bool {
 		}
 	}
 	return false
+}
+
+const arkModule = "ark"
+
+func NFQueueTakenBy() string {
+	if kmodListedInProcModules(arkModule) {
+		return arkModule
+	}
+	return ""
+}
+
+func NFQueueInstances() []string {
+	data, err := os.ReadFile(filepath.Join(kmodProcRoot, "net", "netfilter", "nfnetlink_queue"))
+	if err != nil {
+		return nil
+	}
+	var rows []string
+	for line := range strings.SplitSeq(string(data), "\n") {
+		if f := strings.Fields(line); len(f) > 0 {
+			rows = append(rows, strings.Join(f, " "))
+		}
+	}
+	return rows
 }

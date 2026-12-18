@@ -217,6 +217,7 @@ export interface Attention {
   binary_replaced: boolean;
   overload: Overload;
   conntrack?: Conntrack;
+  nfqueue_taken_by?: string;
 }
 
 export interface MTProtoSecretStat {

@@ -17,6 +17,7 @@ import { linkSx, srOnlySx } from "./panels/styles";
 import { writeChoice } from "./panels/storage";
 import {
   IPV6_DISMISS,
+  NFQUEUE_TAKEN_AFTER_MS,
   QUIET_AFTER_MS,
   buildAttentionItems,
   type AttentionItem,
@@ -292,12 +293,13 @@ export const Attention = memo(function Attention({ onRestart }: AttentionProps) 
   );
   const quiet = useMetricsFrame((f): QuietView => {
     if (f.engine.state !== "running" || f.engine_failure) return NOT_QUIET;
+    const after = f.attention.nfqueue_taken_by ? NFQUEUE_TAKEN_AFTER_MS : QUIET_AFTER_MS;
     if (f.last_packet_at > 0) {
-      return f.now - f.last_packet_at >= QUIET_AFTER_MS
+      return f.now - f.last_packet_at >= after
         ? { since: f.last_packet_at, fromStart: false }
         : NOT_QUIET;
     }
-    return f.uptime_s * 1000 >= QUIET_AFTER_MS
+    return f.uptime_s * 1000 >= after
       ? {
           since: Math.floor((f.now - f.uptime_s * 1000) / 60_000) * 60_000,
           fromStart: true,

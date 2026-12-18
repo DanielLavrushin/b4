@@ -1081,6 +1081,7 @@
       "engine": "Engine",
       "engineMode": "Mode",
       "engineStartError": "Start error",
+      "nfqueueTakenBy": "Taken over by {{module}}",
       "engineTun": "TUN",
       "engineNfqueue": "NFQUEUE",
       "tunDevice": "TUN Device",
@@ -1611,7 +1612,9 @@
       "conntrackDetail_other": "{{value}} of {{max}} entries in use",
       "threads": "b4 holds {{value}} OS threads; the Go runtime stops b4 at {{limit}}",
       "quiet": "No packets reached b4 in the last {{duration}}; if devices are in use, their traffic is not reaching b4",
-      "quietSinceStart": "No packets reached b4 since it started {{duration}} ago; if devices are in use, their traffic is not reaching b4"
+      "quietSinceStart": "No packets reached b4 since it started {{duration}} ago; if devices are in use, their traffic is not reaching b4",
+      "nfqueueTaken": "ASUS AiProtection, QoS or Parental Controls has taken over the packet queue; no packets reach b4",
+      "nfqueueTakenDetail": "Turn off AiProtection, QoS, Web & Apps Filters and Web History, then reboot the router"
     },
     "collected": {
       "title": "Collected IPs",

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/http/handler"
 	"github.com/daniellavrushin/b4/http/ws"
+	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/metrics"
 	"github.com/daniellavrushin/b4/tables"
 	"github.com/daniellavrushin/b4/tproxy"
@@ -332,5 +334,59 @@ func TestDashboardFramesCarryTheWiredState(t *testing.T) {
 	}
 	if tick.Type != metrics.FrameTick || len(tick.Sets) != 3 || tick.Engine.State != metrics.EngineRunning || !tick.Rules.Monitored || len(tick.Activity.Minute) == 0 {
 		t.Fatalf("the tick after the hello carries the same live state: %+v", tick)
+	}
+}
+
+func TestNFQueueTakenByOnlyUnderTheNFQueueEngine(t *testing.T) {
+	mc := metrics.GetMetricsCollector()
+	saved := mc.Engine()
+	t.Cleanup(func() { mc.SetEngine(saved) })
+
+	if nfqueueTakenBy(mc, nil) != nil {
+		t.Fatal("no module source must leave the provider unset")
+	}
+	module := "ark"
+	taken := nfqueueTakenBy(mc, func() string { return module })
+
+	mc.SetEngine(metrics.EngineInfo{State: metrics.EngineRunning, Mode: metrics.EngineModeTUN})
+	if got := taken(); got != "" {
+		t.Fatalf("TUN engine got %q", got)
+	}
+	mc.SetEngine(metrics.EngineInfo{State: metrics.EngineRunning, Mode: metrics.EngineModeNFQueue})
+	if got := taken(); got != "ark" {
+		t.Fatalf("NFQUEUE engine got %q", got)
+	}
+	module = ""
+	if got := taken(); got != "" {
+		t.Fatalf("module gone got %q", got)
+	}
+}
+
+func TestNFQueueTakenByWarnsOncePerAppearance(t *testing.T) {
+	mc := metrics.GetMetricsCollector()
+	saved := mc.Engine()
+	t.Cleanup(func() { mc.SetEngine(saved) })
+	mc.SetEngine(metrics.EngineInfo{State: metrics.EngineRunning, Mode: metrics.EngineModeNFQueue})
+
+	var buf bytes.Buffer
+	log.StartCapture(&buf)
+	t.Cleanup(func() { log.StopCapture(&buf) })
+
+	module := "ark"
+	taken := nfqueueTakenBy(mc, func() string { return module })
+	for range 3 {
+		taken()
+	}
+	log.Flush()
+	if n := strings.Count(buf.String(), "ark kernel module"); n != 1 {
+		t.Fatalf("warned %d times while the module stayed loaded:\n%s", n, buf.String())
+	}
+	module = ""
+	taken()
+	module = "ark"
+	taken()
+	log.Flush()
+	if n := strings.Count(buf.String(), "ark kernel module"); n != 2 {
+		t.Fatalf("a module loaded again must warn again, warned %d times", n)
 	}
 }

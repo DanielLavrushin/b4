@@ -3,9 +3,11 @@ package main
 import (
 	"fmt"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/metrics"
 	"github.com/daniellavrushin/b4/nfq"
 	"github.com/daniellavrushin/b4/sock"
@@ -14,14 +16,15 @@ import (
 )
 
 type dashboardSources struct {
-	config    func() *config.Config
-	packets   func() uint64
-	upstreams func() []tproxy.UpstreamHealth
-	open      func() map[string]int64
-	rules     func() tables.RulesStatus
-	replaced  func() bool
-	overload  func() (uint64, uint64, uint64)
-	mac       func(ip string) string
+	config       func() *config.Config
+	packets      func() uint64
+	upstreams    func() []tproxy.UpstreamHealth
+	open         func() map[string]int64
+	rules        func() tables.RulesStatus
+	replaced     func() bool
+	overload     func() (uint64, uint64, uint64)
+	mac          func(ip string) string
+	queueTakenBy func() string
 }
 
 func wireDashboard(mc *metrics.MetricsCollector, src dashboardSources) {
@@ -43,8 +46,30 @@ func wireDashboard(mc *metrics.MetricsCollector, src dashboardSources) {
 	metrics.SetPacketCounterProvider(src.packets)
 	metrics.SetProxyOpenProvider(src.open)
 	metrics.SetBinaryReplacedProvider(src.replaced)
+	metrics.SetNFQueueTakenByProvider(nfqueueTakenBy(mc, src.queueTakenBy))
 	metrics.SetOverloadProvider(src.overload)
 	metrics.SetMACProvider(src.mac)
+}
+
+func nfqueueTakenBy(mc *metrics.MetricsCollector, module func() string) func() string {
+	if module == nil {
+		return nil
+	}
+	var warned atomic.Bool
+	return func() string {
+		if mc.Engine().Mode != metrics.EngineModeNFQueue {
+			return ""
+		}
+		name := module()
+		if name == "" {
+			warned.Store(false)
+			return ""
+		}
+		if warned.CompareAndSwap(false, true) {
+			log.Warnf("The %s kernel module (ASUS AiProtection, QoS or Parental Controls) is loaded and has taken over the kernel's packet queue: NFQUEUE delivers no packets to b4 until AiProtection, QoS, Web & Apps Filters and Web History are turned off and the router is rebooted", name)
+		}
+		return name
+	}
 }
 
 func engineOverload() (injectSkipped, rawSendDropped, queueOverflow uint64) {

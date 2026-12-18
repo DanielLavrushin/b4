@@ -154,6 +154,8 @@ type DiagTUN struct {
 type DiagFirewall struct {
 	Backend                string          `json:"backend"`
 	NFQueueWorks           bool            `json:"nfqueue_works"`
+	NFQueueTakenBy         string          `json:"nfqueue_taken_by,omitempty"`
+	NFQueueInstances       []string        `json:"nfqueue_instances,omitempty"`
 	FlowOffload            string          `json:"flow_offload"`
 	FlowOffloadGuard       int             `json:"flow_offload_guard,omitempty"`
 	FlowOffloadSafe        bool            `json:"flow_offload_safe"`
