@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -204,6 +205,31 @@ func TestAStoredCustomGeodataAddressIsNotPublished(t *testing.T) {
 		if w := want[cs.ID]; (cs.Geo == nil) != (w == nil) || cs.Geo != nil && *cs.Geo != *w {
 			t.Errorf("set %s names %+v, want %+v", cs.ID, cs.Geo, w)
 		}
+	}
+}
+
+func TestAStoredInvalidAddressIsNotPublished(t *testing.T) {
+	b, st := testBuilder(t)
+	stored := map[string]interface{}{"targets": map[string]interface{}{
+		"sni_domains": []interface{}{"a.example"},
+		"ip":          []interface{}{"9.9.9.9", "1.1.1.1 } accept", "1.1.1.0/24", "1.1.1.1\nflush ruleset"},
+	}}
+	now := b.Now()
+	v := &store.Version{FP: "fp", TargetsKey: "t", Title: "set", Projection: stored, Status: hubwire.SetStatusPending, CreatedAt: now, UpdatedAt: now}
+	const id = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	if err := st.CreateSet(context.Background(), store.Set{ID: id, AuthorHMAC: "author", CreatedAt: now, UpdatedAt: now}, v); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Approve(context.Background(), id, 1, now); err != nil {
+		t.Fatal(err)
+	}
+	result, err := b.Build(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := result.ByID[id].Set
+	if got := fmt.Sprint(store.TargetList(set, "ip"), store.TargetList(set, "sni_domains")); got != "[9.9.9.9 1.1.1.0/24] [a.example]" {
+		t.Errorf("published targets: %q", got)
 	}
 }
 

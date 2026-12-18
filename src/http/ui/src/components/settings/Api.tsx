@@ -32,6 +32,7 @@ import {
   B4TextField,
 } from "@b4.elements";
 import { aiApi, mcpApi, AIModel } from "@api/ai";
+import { ApiError } from "@api/apiClient";
 import { useSnackbar } from "@context/SnackbarProvider";
 import { useAiStatus } from "@context/AiStatusProvider";
 import { colors } from "@design";
@@ -220,6 +221,10 @@ const AICard = ({ config, onChange }: ApiSettingsProps) => {
         setModelsLoadedFor(modelsKey);
       } catch (err) {
         setModels([]);
+        if (err instanceof ApiError && err.status === 409) {
+          setModelsError(t("settings.Ai.modelsUnsavedEndpoint"));
+          return;
+        }
         setModelsError(
           err instanceof Error ? err.message : t("settings.Ai.modelsError"),
         );

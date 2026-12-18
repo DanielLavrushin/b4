@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -138,12 +139,98 @@ func TestProviderForOverride(t *testing.T) {
 	}, filepath.Join(dir, "config.json"))
 	m.Secrets().Set("openai", "sk-y")
 
-	p, err := m.ProviderFor(ProviderOpenAI, "https://custom-openai.example/v1", "")
+	p, err := m.ProviderFor(ProviderOpenAI, "https://api.openai.com/v1", "")
 	if err != nil {
 		t.Fatalf("ProviderFor: %v", err)
 	}
 	if p.Name() != ProviderOpenAI {
 		t.Fatalf("name = %s", p.Name())
+	}
+}
+
+func TestProviderForSendsTheSavedKeyOnlyToTheSavedEndpoint(t *testing.T) {
+	m := NewManager(config.AIConfig{
+		Enabled: true, Provider: ProviderOpenAICompatible, Model: "m", Endpoint: " https://saved.example/v1 ", APIKeyRef: "work",
+	}, filepath.Join(t.TempDir(), "config.json"))
+	for _, ref := range []string{"work", ProviderOpenAI, ProviderAnthropic} {
+		if err := m.Secrets().Set(ref, "sk-"+ref); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		provider, endpoint, ref string
+		want                    error
+	}{
+		{ProviderOpenAICompatible, "https://saved.example/v1", "work", nil},
+		{ProviderOpenAICompatible, "https://other.example/v1", "work", ErrUnsavedEndpoint},
+		{ProviderOpenAICompatible, "https://other.example/v1", "", nil},
+		{ProviderOpenAI, "", "", nil},
+		{ProviderOpenAI, "https://api.openai.com/v1", "", nil},
+		{ProviderOpenAI, "https://saved.example/v1", "", ErrUnsavedEndpoint},
+		{ProviderAnthropic, "https://other.example/v1", "", ErrUnsavedEndpoint},
+		{"Anthropic", "https://other.example/v1", ProviderAnthropic, ErrUnsavedEndpoint},
+		{ProviderOllama, "http://192.168.1.5:11434", "", nil},
+	} {
+		if _, err := m.ProviderFor(tc.provider, tc.endpoint, tc.ref); !errors.Is(err, tc.want) {
+			t.Errorf("%s at %q with key %q: got %v, want %v", tc.provider, tc.endpoint, tc.ref, err, tc.want)
+		}
+	}
+}
+
+func TestProviderForKeepsAGatewayKeyFromTheOfficialEndpoint(t *testing.T) {
+	const gateway = "https://gateway.example/v1"
+	other := map[string]string{ProviderOpenAI: ProviderAnthropic, ProviderAnthropic: ProviderOpenAI}
+	for _, provider := range []string{ProviderOpenAI, ProviderAnthropic} {
+		for _, ref := range []string{"", "work"} {
+			m := NewManager(config.AIConfig{
+				Enabled: true, Provider: provider, Model: "m", Endpoint: gateway, APIKeyRef: ref,
+			}, filepath.Join(t.TempDir(), "config.json"))
+			for _, key := range []string{keyRefFor(provider, ref), other[provider]} {
+				if err := m.Secrets().Set(key, "sk-"+key); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, tc := range []struct {
+				provider, endpoint, ref string
+				want                    error
+			}{
+				{provider, gateway, ref, nil},
+				{provider, defaultEndpoints[provider], ref, ErrUnsavedEndpoint},
+				{provider, "", ref, ErrUnsavedEndpoint},
+				{other[provider], "", "", nil},
+				{other[provider], gateway, "", ErrUnsavedEndpoint},
+			} {
+				if _, err := m.ProviderFor(tc.provider, tc.endpoint, tc.ref); !errors.Is(err, tc.want) {
+					t.Errorf("saved %s behind a gateway with key %q, %s at %q: got %v, want %v", provider, ref, tc.provider, tc.endpoint, err, tc.want)
+				}
+			}
+		}
+	}
+}
+
+func TestProviderForChecksTheKeyItSends(t *testing.T) {
+	m := NewManager(config.AIConfig{
+		Enabled: true, Provider: ProviderOpenAICompatible, Model: "m", Endpoint: "https://saved.example/v1",
+	}, filepath.Join(t.TempDir(), "config.json"))
+	saved := make(chan struct{})
+	go func() {
+		defer close(saved)
+		for i := 0; i < 300; i++ {
+			_ = m.Secrets().Set(ProviderOpenAICompatible, "sk-late")
+			_ = m.Secrets().Delete(ProviderOpenAICompatible)
+		}
+	}()
+	for {
+		select {
+		case <-saved:
+			return
+		default:
+		}
+		p, err := m.ProviderFor(ProviderOpenAICompatible, "https://other.example/v1", "")
+		if err == nil && p.(*openAIProvider).apiKey != "" {
+			<-saved
+			t.Fatal("a key saved while the request was being built reached an unsaved endpoint")
+		}
 	}
 }
 

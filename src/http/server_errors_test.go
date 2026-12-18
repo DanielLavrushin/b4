@@ -246,7 +246,7 @@ func TestServerChainKeepsTheAIProviderAnswerOutOfTheLog(t *testing.T) {
 		resetServerErrors()
 		before := len(buf.lines())
 		echo = tc.echo
-		resp, err := http.Get(base + "/api/ai/models?provider=" + ai.ProviderOpenAICompatible + "&endpoint=" + url.QueryEscape(tc.endpoint))
+		resp, err := http.Post(base+"/api/ai/models?provider="+ai.ProviderOpenAICompatible+"&endpoint="+url.QueryEscape(tc.endpoint), "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -260,7 +260,7 @@ func TestServerChainKeepsTheAIProviderAnswerOutOfTheLog(t *testing.T) {
 		if len(lines) != before+1 {
 			t.Fatalf("%s: the 502 must be logged once, got %q", tc.name, lines[before:])
 		}
-		if !strings.HasSuffix(lines[before], "[ERROR] Web server: GET /api/ai/models answered 502") {
+		if !strings.HasSuffix(lines[before], "[ERROR] Web server: POST /api/ai/models answered 502") {
 			t.Errorf("%s: the line must name the route and the status and nothing of the provider's answer: %s", tc.name, lines[before])
 		}
 	}

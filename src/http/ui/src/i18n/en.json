@@ -730,6 +730,7 @@
       "model": "Model",
       "modelHelp": "Pick from the provider's list, or type a custom model id",
       "modelsError": "Could not load models",
+      "modelsUnsavedEndpoint": "Save the new endpoint first: the saved API key is sent only to the saved endpoint",
       "refreshModels": "Refresh model list",
       "endpoint": "Endpoint",
       "endpointHelp": "Override the API base URL (leave empty for the official provider)",

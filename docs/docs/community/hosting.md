@@ -121,7 +121,7 @@ b4hub mirror --data /var/lib/b4hub-mirror \
 
 The mirror is advertised only after a moderator approves it on the [Mirrors page](./moderation.md#mirrors). Announcing again never changes a decision. An announcement signed by a key other than the one the decision was made for is refused with `mirror_key_mismatch`.
 
-The hub checks every approved mirror every 10 minutes: `/b4/health` must answer `ok`, and the manifest must verify against the hub's key. A mirror stays listed while a check passed in the last 24 hours.
+The hub checks every approved mirror every 10 minutes: `/b4/health` must answer `ok`, and the manifest must verify against the hub's key. A mirror stays listed while a check passed in the last 24 hours and its catalogue is at most two days behind the hub's.
 
 ### Records sent through a mirror {#records-sent-through-a-mirror}
 

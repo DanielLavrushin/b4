@@ -21,6 +21,7 @@ const (
 	DefaultMirrorTimeout       = 5 * time.Second
 	DefaultMirrorWindow        = 24 * time.Hour
 	DefaultMirrorCheckInterval = 10 * time.Minute
+	MirrorMaxLag               = 2 * DefaultMaxAge
 	mirrorHealthLimit          = 64
 	mirrorManifestLimit        = 1 << 20
 

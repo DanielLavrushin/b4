@@ -456,7 +456,7 @@ func TestAIModelsEndpoint(t *testing.T) {
 	api := newAITestAPI(t, mgr)
 
 	rec := httptest.NewRecorder()
-	api.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/ai/models", nil))
+	api.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/ai/models", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
 	}
@@ -475,26 +475,33 @@ func TestAIModelsEndpoint(t *testing.T) {
 	}
 }
 
-func TestAIModelsOverrideUnsavedProvider(t *testing.T) {
-	dir := t.TempDir()
-	body := `{"data":[{"id":"claude-haiku-4-5","display_name":"Claude Haiku 4.5","created_at":"2026-02-04T00:00:00Z"}]}`
+func TestAIModelsKeepTheSavedKeyFromAnUnsavedEndpoint(t *testing.T) {
+	var asked int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, body)
+		asked++
+		_, _ = io.WriteString(w, `{"data":[]}`)
 	}))
 	defer srv.Close()
 
 	mgr := ai.NewManager(config.AIConfig{
 		Enabled: true, Provider: ai.ProviderOpenAI, Model: "gpt-4o-mini", Endpoint: "https://saved-openai",
-	}, filepath.Join(dir, "config.json"))
+	}, filepath.Join(t.TempDir(), "config.json"))
+	mgr.Secrets().Set("openai", "sk-x")
 	mgr.Secrets().Set("anthropic", "ant-x")
-
 	api := newAITestAPI(t, mgr)
 
-	url := "/api/ai/models?provider=anthropic&endpoint=" + srv.URL
-	rec := httptest.NewRecorder()
-	api.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, url, nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
+	for _, provider := range []string{ai.ProviderOpenAI, ai.ProviderAnthropic} {
+		url := "/api/ai/models?provider=" + provider + "&endpoint=" + srv.URL
+		for method, want := range map[string]int{http.MethodPost: http.StatusConflict, http.MethodGet: http.StatusMethodNotAllowed} {
+			rec := httptest.NewRecorder()
+			api.mux.ServeHTTP(rec, httptest.NewRequest(method, url, nil))
+			if rec.Code != want {
+				t.Errorf("%s %s = %d, want %d: %s", method, provider, rec.Code, want, rec.Body.String())
+			}
+		}
+	}
+	if asked != 0 {
+		t.Errorf("the unsaved endpoint got %d requests", asked)
 	}
 }
 
@@ -506,7 +513,7 @@ func TestAIModelsMissingKey(t *testing.T) {
 	api := newAITestAPI(t, mgr)
 
 	rec := httptest.NewRecorder()
-	api.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/ai/models", nil))
+	api.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/ai/models", nil))
 	if rec.Code != http.StatusPreconditionRequired {
 		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
 	}
