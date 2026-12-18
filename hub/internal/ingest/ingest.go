@@ -203,6 +203,11 @@ func (s *Service) HandleFrom(ctx context.Context, raw []byte, src Source) Respon
 	if !CanonicalEncoding(&rec) {
 		return fail(http.StatusBadRequest, CodeBadSignature, "the key or the signature is not in its canonical encoding")
 	}
+	signed, err := hubwire.Canonical(rec.Body)
+	if err != nil {
+		return fail(http.StatusBadRequest, CodeBadRecord, "record body does not decode: "+err.Error())
+	}
+	rec.Body = signed
 	keyHMAC := hubdata.KeyHMAC(s.Secret, rec.Key)
 	key, err := s.Store.GetKey(ctx, keyHMAC)
 	switch {

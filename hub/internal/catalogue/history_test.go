@@ -4,6 +4,9 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -389,6 +392,110 @@ func TestMirrorsDriftFollowsAnnounceableMirrors(t *testing.T) {
 	}
 	if len(result.Manifest.Mirrors) != 1 {
 		t.Fatalf("only the hub stays listed: %v", result.Manifest.Mirrors)
+	}
+}
+
+func TestAMirrorThatServesAnOldCatalogueIsNotListed(t *testing.T) {
+	b, st := testBuilder(t)
+	ctx := context.Background()
+	clock := b.Now()
+	b.Now = func() time.Time { return clock }
+	b.Mirrors = &MirrorHealth{Store: st, Now: b.Now}
+	generated := map[string]string{}
+	failing := map[string]bool{}
+	check := func() {
+		t.Helper()
+		mirrors, err := st.MirrorsByStatus(ctx, store.MirrorApproved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range mirrors {
+			if err := st.RecordMirrorCheck(ctx, m.ID, store.MirrorCheck{At: clock, OK: !failing[m.URL], Epoch: 1, Seq: 1, GeneratedAt: generated[m.URL]}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	build := func() *Result {
+		t.Helper()
+		result, err := b.Build(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	const frozen, fresh = "https://frozen.example", "https://fresh.example"
+	first := build()
+	for i, url := range []string{frozen, fresh} {
+		m, err := st.AnnounceMirror(ctx, url, strconv.Itoa(i), "1.0.0", clock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetMirrorStatus(ctx, m.ID, store.MirrorApproved, "", clock); err != nil {
+			t.Fatal(err)
+		}
+		generated[url] = first.Manifest.GeneratedAt
+	}
+	check()
+	listed := func() string {
+		t.Helper()
+		urls, err := b.ListedMirrors(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sort.Strings(urls)
+		return strings.Join(urls, " ")
+	}
+	if got := listed(); got != fresh+" "+frozen {
+		t.Fatalf("both serve the current catalogue: %q", got)
+	}
+
+	clock = clock.Add(MirrorMaxLag + time.Hour)
+	latest := build()
+	generated[fresh] = latest.Manifest.GeneratedAt
+	for round := 1; round <= 4; round++ {
+		clock = clock.Add(DefaultMirrorCheckInterval)
+		check()
+		if got := listed(); got != fresh {
+			t.Fatalf("check round %d: a mirror more than two days behind must stay off the list: %q", round, got)
+		}
+		if drift, err := b.MirrorsDrift(ctx); err != nil {
+			t.Fatal(err)
+		} else if drift {
+			build()
+		}
+	}
+	failing[frozen] = true
+	clock = clock.Add(DefaultMirrorCheckInterval)
+	check()
+	if got := listed(); got != fresh {
+		t.Errorf("a failed check must not bring an outdated mirror back while another mirror passes: %q", got)
+	}
+	failing[frozen] = false
+	generated[fresh] = first.Manifest.GeneratedAt
+	check()
+	if got := listed(); got != "" {
+		t.Errorf("the fallback to the published list must not bring an outdated mirror back: %q", got)
+	}
+	failing[fresh] = true
+	clock = clock.Add(DefaultMirrorCheckInterval)
+	check()
+	if got := listed(); got != "" {
+		t.Errorf("while another mirror passes its check, an outdated mirror whose check fails is not kept: %q", got)
+	}
+	failing[fresh] = false
+	generated[frozen] = latest.Manifest.GeneratedAt
+	check()
+	if got := listed(); got != frozen {
+		t.Errorf("a mirror that caught up is listed again: %q", got)
+	}
+
+	build()
+	failing[frozen], failing[fresh] = true, true
+	clock = clock.Add(DefaultMirrorWindow + MirrorMaxLag)
+	check()
+	build()
+	if got := listed(); got != frozen {
+		t.Errorf("while no check reaches a mirror, the published list is kept whatever its age: %q", got)
 	}
 }
 

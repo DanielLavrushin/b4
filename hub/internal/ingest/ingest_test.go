@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -205,6 +206,57 @@ func TestSetWithoutTargetsAndBadPayloadRefused(t *testing.T) {
 	env.Set = map[string]interface{}{"targets": map[string]interface{}{"sni_domains": []interface{}{"example.com"}}}
 	env.Payloads = []hubwire.Payload{{SHA256: "00", Protocol: hubwire.ProtocolTLS, Data: []byte("garbage")}}
 	expect(t, f.post(t, testkit.SignShare(t, author, env, f.clock), peerA), http.StatusBadRequest, CodePayloadInvalid)
+}
+
+func TestSetWithAnInvalidAddressRefused(t *testing.T) {
+	f := newFixture(t)
+	author := testkit.Identity(t)
+	for _, address := range []string{"1.1.1.1 } accept; add rule inet b4 x {", "1.1.1.1\nflush ruleset", "1.1.1.1-1.1.1.9", "example.com"} {
+		set := testkit.SampleSet("bad", "bad.example")
+		set.Targets.IPs = []string{"9.9.9.9", address}
+		expect(t, f.share(t, author, set, peerA), http.StatusBadRequest, CodeInvalidSet)
+		resp := f.group(t, author, groupOf(t, "bad", testkit.SampleSet("ok", "ok.example"), set), peerA)
+		expect(t, resp, http.StatusBadRequest, CodeInvalidSet)
+	}
+	assertNothingFiled(t, f, author)
+
+	set := testkit.SampleSet("good", "good.example")
+	set.Targets.IPs = []string{"9.9.9.9", "1.1.1.0/24", "2606:4700::/32"}
+	expect(t, f.share(t, author, set, peerA), http.StatusAccepted, "")
+}
+
+func TestOnlyWhatTheAuthorSignedIsStored(t *testing.T) {
+	f := newFixture(t)
+	author := testkit.Identity(t)
+	ctx := context.Background()
+	inject := func(raw []byte, old, new string) []byte {
+		t.Helper()
+		if !bytes.Contains(raw, []byte(old)) {
+			t.Fatalf("the record has no %s", old)
+		}
+		return bytes.Replace(raw, []byte(old), []byte(new), 1)
+	}
+	extra := `{"description":"injected","set":{"dns":{"pins":{"signed.example":["9.9.9.9"]}}}}`
+
+	share := testkit.SignShare(t, author, testkit.BuildEnvelope(t, ptr(testkit.SampleSet("signed", "signed.example"))), f.clock)
+	expect(t, f.post(t, inject(share, `"body":{`, `"body":{"envelope":`+extra+`,`), peerA), http.StatusAccepted, "")
+	body := groupOf(t, "signed", tuned("one", 3, "signed.example"), tuned("two", 4, "other.example"))
+	group := testkit.Sign(t, author, hubwire.RecordGroup, body, f.clock)
+	expect(t, f.post(t, inject(group, `"envelope":{`, `"envelope":`+extra+`,"envelope":{`), peerA), http.StatusAccepted, "")
+
+	sets, err := f.store.Sets(ctx)
+	if err != nil || len(sets) != 3 {
+		t.Fatalf("expected the share and both members, got %d %v", len(sets), err)
+	}
+	for _, set := range sets {
+		v, err := f.store.GetVersion(ctx, set.ID, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v.Description != "" || v.Projection["dns"] != nil {
+			t.Errorf("%s carries what its author never signed: %q %v", v.Title, v.Description, v.Projection["dns"])
+		}
+	}
 }
 
 func TestDuplicateRecordAnswers200(t *testing.T) {

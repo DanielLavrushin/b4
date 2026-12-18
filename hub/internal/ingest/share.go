@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/hubwire"
 	"github.com/daniellavrushin/b4hub/internal/hubdata"
 	"github.com/daniellavrushin/b4hub/internal/score"
@@ -48,6 +50,11 @@ func openMember(env *hubwire.Envelope, now time.Time) (*member, *Response) {
 			return refuse(CodePayloadInvalid, err.Error())
 		}
 		return refuse(CodeInvalidSet, err.Error())
+	}
+	for _, address := range imp.Set.Targets.IPs {
+		if _, ok := config.CanonicalIPTarget(address); !ok {
+			return refuse(CodeInvalidSet, fmt.Sprintf("the target %q is neither an IP address nor a CIDR range", clip(address, MaxHintRunes)))
+		}
 	}
 	projection, report, err := hubwire.Scrub(&imp.Set)
 	if err != nil {

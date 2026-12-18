@@ -449,6 +449,63 @@ func TestFetchBlobVerifiesTheHash(t *testing.T) {
 	}
 }
 
+func TestFetchBlobAsksTheNextBaseAfterAWrongPayload(t *testing.T) {
+	bad := hubtest.New(t)
+	good := hubtest.New(t)
+	payload := hubwire.Payload{SHA256: hubwire.BlobHash(config.FakeSNI1), Protocol: hubwire.ProtocolTLS, Domain: "www.google.com", Size: len(config.FakeSNI1), Data: config.FakeSNI1}
+	bad.AddBlob(payload)
+	ref := good.AddBlob(payload)
+	box := newTestBox(t, good, t.TempDir())
+	box.update(func(cfg *config.Config) { cfg.System.Hub.URLs = []string{bad.URL(), good.URL()} })
+
+	for name, data := range map[string][]byte{
+		"changed":   append([]byte("x"), config.FakeSNI1[1:]...),
+		"truncated": config.FakeSNI1[:10],
+	} {
+		bad.ReplaceBlob(ref.SHA256, data)
+		got, err := box.svc.FetchBlob(context.Background(), ref)
+		if err != nil || string(got) != string(config.FakeSNI1) {
+			t.Errorf("%s: the next address has the payload, got %d bytes, %v", name, len(got), err)
+		}
+	}
+}
+
+func TestHubClientsDoNotFollowRedirects(t *testing.T) {
+	var reached atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		reached.Add(1)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	t.Cleanup(target.Close)
+	redirect := httptest.NewTLSServer(http.RedirectHandler(target.URL+"/api/config/reset", http.StatusTemporaryRedirect))
+	t.Cleanup(redirect.Close)
+	f := hubtest.New(t)
+	client := hubClient(0)
+	client.Transport.(*http.Transport).TLSClientConfig = f.Client().Transport.(*http.Transport).TLSClientConfig
+	svc := serviceWithClients(t, f, client, nil, func(cfg *config.Config) { cfg.System.Hub.URLs = []string{redirect.URL, f.URL()} })
+
+	if err := svc.healthy(context.Background(), redirect.URL); err == nil {
+		t.Error("a redirect is not a passing health check")
+	}
+	vote, err := svc.Sign(hubwire.RecordVote, hubwire.VoteBody{SetID: "direct", Version: 1, FP: "ff", Kind: hubwire.VoteWorks})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Send(context.Background(), vote); err != nil || len(f.Records()) != 1 {
+		t.Errorf("a record a base only redirects must go to the next base: %d delivered, %v", len(f.Records()), err)
+	}
+	if n := reached.Load(); n != 0 {
+		t.Errorf("the redirect target got %d requests", n)
+	}
+
+	built := New(func() *config.Config { return f.Config(t, filepath.Join(t.TempDir(), "config.json")) }, Options{BuiltinBases: []string{}})
+	for name, c := range map[string]*http.Client{"marked": built.http, "plain": built.plainClient()} {
+		if c.CheckRedirect == nil || !errors.Is(c.CheckRedirect(nil, nil), http.ErrUseLastResponse) {
+			t.Errorf("the %s client follows redirects", name)
+		}
+	}
+}
+
 func TestSendOrQueueQueuesWhileTheHubIsDownAndFlushDrains(t *testing.T) {
 	f := hubtest.New(t)
 	box := newTestBox(t, f, t.TempDir())
