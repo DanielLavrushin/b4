@@ -59,7 +59,7 @@ func TestAConnectionOpenedUnderLoginKeepsNeedingATokenAfterLoginIsTurnedOff(t *t
 	if resp.StatusCode != http.StatusUnauthorized || !resp.Close {
 		t.Fatalf("a connection accepted while login was required must be refused and closed, got %d close=%v", resp.StatusCode, resp.Close)
 	}
-	token, err := issueToken()
+	token, err := issueToken(&withAuth, false)
 	if err != nil {
 		t.Fatalf("token: %v", err)
 	}

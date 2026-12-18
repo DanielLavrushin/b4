@@ -4,6 +4,14 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- A login to the web interface survives a restart or an update of b4: sessions are kept in `web_sessions.json` next to the configuration file.
+
+### Security
+
+- Sessions signed in to the web interface stayed valid after the username or password was changed under **Settings, System, Web Server**.
+
 ## [1.95.3] - 2026-12-15
 
 ### Changed

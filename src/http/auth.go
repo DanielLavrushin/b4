@@ -19,88 +19,109 @@ import (
 )
 
 const (
-	tokenTTL      = 24 * time.Hour
-	loginMaxFails = 5
-	loginWindow   = 15 * time.Minute
-	loginLockout  = 5 * time.Minute
+	tokenTTL         = 24 * time.Hour
+	rememberTokenTTL = 30 * 24 * time.Hour
+	loginMaxFails    = 5
+	loginWindow      = 15 * time.Minute
+	loginLockout     = 5 * time.Minute
 )
 
 var (
-	activeTokens   = make(map[string]time.Time)
+	activeTokens   = make(map[string]*webSession)
 	tokenSockets   = make(map[string]map[net.Conn]struct{})
 	activeTokensMu sync.Mutex
 )
 
-func issueToken() (string, error) {
+func issueToken(cfg *config.Config, remember bool) (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
 	tok := hex.EncodeToString(b)
-	now := time.Now()
-	activeTokensMu.Lock()
-	for t, exp := range activeTokens {
-		if now.After(exp) && len(tokenSockets[t]) == 0 {
-			delete(activeTokens, t)
-		}
+	ttl := tokenTTL
+	if remember {
+		ttl = rememberTokenTTL
 	}
-	activeTokens[tok] = now.Add(tokenTTL)
+	activeTokensMu.Lock()
+	stale := dropStaleLocked(cfg)
+	activeTokens[hashToken(tok)] = &webSession{Expires: time.Now().Add(ttl), TTL: ttl, Creds: credsFingerprint(cfg)}
 	activeTokensMu.Unlock()
+	closeSockets(stale...)
+	saveSessions()
 	return tok, nil
 }
 
-func validateToken(tok string) bool {
+func validateToken(cfg *config.Config, tok string) bool {
 	if tok == "" {
 		return false
 	}
+	h := hashToken(tok)
 	now := time.Now()
 	activeTokensMu.Lock()
-	defer activeTokensMu.Unlock()
-	exp, ok := activeTokens[tok]
+	s, ok := activeTokens[h]
 	if !ok {
+		activeTokensMu.Unlock()
 		return false
 	}
-	if now.After(exp) && len(tokenSockets[tok]) == 0 {
-		delete(activeTokens, tok)
-		return false
+	var stale []map[net.Conn]struct{}
+	valid, save := true, false
+	switch {
+	case credsMismatch(s, cfg):
+		stale = dropStaleLocked(cfg)
+		valid, save = false, true
+	case expiredLocked(h, s, now):
+		delete(activeTokens, h)
+		valid, save = false, true
+	default:
+		save = refreshSessionLocked(s, now)
 	}
-	activeTokens[tok] = now.Add(tokenTTL)
-	return true
+	activeTokensMu.Unlock()
+	closeSockets(stale...)
+	if save {
+		saveSessions()
+	}
+	return valid
 }
 
 func revokeToken(tok string) {
 	if tok == "" {
 		return
 	}
+	h := hashToken(tok)
 	activeTokensMu.Lock()
-	delete(activeTokens, tok)
-	sockets := tokenSockets[tok]
-	delete(tokenSockets, tok)
+	_, known := activeTokens[h]
+	sockets := dropSessionLocked(h)
 	activeTokensMu.Unlock()
-	for conn := range sockets {
-		conn.Close()
+	closeSockets(sockets)
+	if known {
+		saveSessions()
 	}
 }
 
 func trackSocket(tok string, conn net.Conn) (func(), bool) {
+	h := hashToken(tok)
 	activeTokensMu.Lock()
 	defer activeTokensMu.Unlock()
-	if _, live := activeTokens[tok]; !live {
+	if _, live := activeTokens[h]; !live {
 		return nil, false
 	}
-	if tokenSockets[tok] == nil {
-		tokenSockets[tok] = make(map[net.Conn]struct{})
+	if tokenSockets[h] == nil {
+		tokenSockets[h] = make(map[net.Conn]struct{})
 	}
-	tokenSockets[tok][conn] = struct{}{}
+	tokenSockets[h][conn] = struct{}{}
 	return func() {
 		activeTokensMu.Lock()
-		defer activeTokensMu.Unlock()
-		delete(tokenSockets[tok], conn)
-		if len(tokenSockets[tok]) == 0 {
-			delete(tokenSockets, tok)
+		delete(tokenSockets[h], conn)
+		if len(tokenSockets[h]) == 0 {
+			delete(tokenSockets, h)
 		}
-		if _, live := activeTokens[tok]; live {
-			activeTokens[tok] = time.Now().Add(tokenTTL)
+		save := false
+		if s, live := activeTokens[h]; live {
+			save = refreshSessionLocked(s, time.Now())
+		}
+		activeTokensMu.Unlock()
+		if save {
+			saveSessions()
 		}
 	}, true
 }
@@ -185,7 +206,7 @@ func registerAuthEndpoints(mux *http.ServeMux, cfgPtr *atomic.Pointer[config.Con
 // @Tags Auth
 // @Accept json
 // @Produce json
-// @Param body body object true "Login credentials (username, password)"
+// @Param body body object true "Login credentials (username, password) and an optional remember flag (bool) that keeps the session for 30 days instead of 24 hours"
 // @Success 200 {object} object
 // @Failure 401 {object} object
 // @Router /auth/login [post]
@@ -199,6 +220,7 @@ func handleLogin(cfgPtr *atomic.Pointer[config.Config]) http.HandlerFunc {
 		var req struct {
 			Username string `json:"username"`
 			Password string `json:"password"`
+			Remember bool   `json:"remember"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeAuthJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
@@ -230,7 +252,7 @@ func handleLogin(cfgPtr *atomic.Pointer[config.Config]) http.HandlerFunc {
 
 		recordLoginSuccess(ip)
 
-		token, err := issueToken()
+		token, err := issueToken(cfg, req.Remember)
 		if err != nil {
 			writeAuthJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 			return
@@ -248,7 +270,8 @@ func handleLogin(cfgPtr *atomic.Pointer[config.Config]) http.HandlerFunc {
 // @Router /auth/check [get]
 func handleAuthCheck(cfgPtr *atomic.Pointer[config.Config]) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !authEnabled(cfgPtr.Load()) {
+		cfg := cfgPtr.Load()
+		if !authEnabled(cfg) {
 			writeAuthJSON(w, http.StatusOK, map[string]bool{"auth_required": false})
 			return
 		}
@@ -259,7 +282,7 @@ func handleAuthCheck(cfgPtr *atomic.Pointer[config.Config]) http.HandlerFunc {
 			return
 		}
 
-		valid := validateToken(token)
+		valid := validateToken(cfg, token)
 
 		writeAuthJSON(w, http.StatusOK, map[string]interface{}{"auth_required": true, "authenticated": valid})
 	}
@@ -360,7 +383,7 @@ func authMiddleware(cfgPtr *atomic.Pointer[config.Config], next http.Handler) ht
 			return
 		}
 
-		if !validateToken(token) {
+		if !validateToken(cfgPtr.Load(), token) {
 			writeAuthJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid token"})
 			return
 		}

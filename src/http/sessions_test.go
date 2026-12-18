@@ -1,0 +1,635 @@
+package http
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/daniellavrushin/b4/config"
+)
+
+func useSessionStore(t *testing.T) (restart func(), file string) {
+	t.Helper()
+	cfgPath := filepath.Join(t.TempDir(), "b4.json")
+	loadSessions(cfgPath)
+	t.Cleanup(func() { loadSessions("") })
+	return func() { loadSessions(cfgPath) }, filepath.Join(filepath.Dir(cfgPath), sessionsFileName)
+}
+
+func storedSession(tok string) (webSession, bool) {
+	activeTokensMu.Lock()
+	defer activeTokensMu.Unlock()
+	s, ok := activeTokens[hashToken(tok)]
+	if !ok {
+		return webSession{}, false
+	}
+	return *s, true
+}
+
+func sessionCount() int {
+	activeTokensMu.Lock()
+	defer activeTokensMu.Unlock()
+	return len(activeTokens)
+}
+
+func mustIssue(t *testing.T, cfg *config.Config, remember bool) string {
+	t.Helper()
+	tok, err := issueToken(cfg, remember)
+	if err != nil {
+		t.Fatalf("issue token: %v", err)
+	}
+	return tok
+}
+
+func readFile(t *testing.T, path string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	return raw
+}
+
+func TestARestartedServerKeepsTheSessionsItIssued(t *testing.T) {
+	hash, err := config.HashPassword("admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.NewConfig()
+	cfg.ConfigPath = filepath.Join(t.TempDir(), "config.json")
+	cfg.System.WebServer.Username = "admin"
+	cfg.System.WebServer.Password = hash
+
+	base, srv := startChainWith(t, cfg)
+	token := chainLogin(t, base, `{"username":"admin","password":"admin","remember":true}`)
+	if err := srv.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	loadSessions("")
+
+	base, _ = startChainWith(t, cfg)
+	req, err := http.NewRequest(http.MethodGet, base+"/api/auth/check", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var check struct {
+		Authenticated bool `json:"authenticated"`
+	}
+	err = json.NewDecoder(resp.Body).Decode(&check)
+	resp.Body.Close()
+	if err != nil || !check.Authenticated {
+		t.Fatalf("a session issued before the restart is not authenticated after it: %v", err)
+	}
+	if code, err := openStream(t, base, liveStreams[0], "http://tool.example", token); err != nil {
+		t.Fatalf("a session issued before the restart cannot open a live stream after it, got %d: %v", code, err)
+	}
+	if s, ok := storedSession(token); !ok || s.TTL != rememberTokenTTL {
+		t.Fatalf("the restored session lost its remembered lifetime")
+	}
+}
+
+func TestASessionSurvivesARestart(t *testing.T) {
+	restart, _ := useSessionStore(t)
+	cfg := sessionCfg()
+	tok := mustIssue(t, cfg, false)
+
+	restart()
+
+	if !validateToken(cfg, tok) {
+		t.Fatalf("a session issued before a restart must still be valid after it")
+	}
+}
+
+func TestARememberedLoginKeepsItsThirtyDaysAcrossARestart(t *testing.T) {
+	restart, _ := useSessionStore(t)
+	hash, err := config.HashPassword("secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.NewConfig()
+	cfg.System.WebServer.Username = "admin"
+	cfg.System.WebServer.Password = hash
+	cfgPtr := &atomic.Pointer[config.Config]{}
+	cfgPtr.Store(&cfg)
+	login := handleLogin(cfgPtr)
+
+	signIn := func(body string) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		login(rec, httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(body)))
+		var resp struct {
+			Token string `json:"token"`
+		}
+		if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil || resp.Token == "" {
+			t.Fatalf("login %s answered %d: %v", body, rec.Code, err)
+		}
+		return resp.Token
+	}
+	remembered := signIn(`{"username":"admin","password":"secret","remember":true}`)
+	plain := signIn(`{"username":"admin","password":"secret"}`)
+
+	restart()
+
+	for _, tc := range []struct {
+		name string
+		tok  string
+		ttl  time.Duration
+	}{{"remembered", remembered, rememberTokenTTL}, {"plain", plain, tokenTTL}} {
+		if !validateToken(&cfg, tc.tok) {
+			t.Fatalf("the %s session must survive a restart", tc.name)
+		}
+		s, _ := storedSession(tc.tok)
+		left := time.Until(s.Expires)
+		if s.TTL != tc.ttl || left > tc.ttl || left < tc.ttl-time.Minute {
+			t.Fatalf("the %s session has ttl %s and %s left, want %s", tc.name, s.TTL, left, tc.ttl)
+		}
+	}
+}
+
+func TestAnExpiredSessionIsNotRestored(t *testing.T) {
+	restart, file := useSessionStore(t)
+	cfg := sessionCfg()
+	expired := mustIssue(t, cfg, true)
+	live := mustIssue(t, cfg, false)
+	activeTokensMu.Lock()
+	snapshot := make(map[string]webSession, len(activeTokens))
+	for h, s := range activeTokens {
+		snapshot[h] = *s
+	}
+	activeTokensMu.Unlock()
+	past := snapshot[hashToken(expired)]
+	past.Expires = time.Now().Add(-time.Minute)
+	snapshot[hashToken(expired)] = past
+	if err := writeSessions(file, snapshot); err != nil {
+		t.Fatal(err)
+	}
+
+	restart()
+
+	if _, ok := storedSession(expired); ok {
+		t.Fatalf("an expired session came back after a restart")
+	}
+	if _, ok := storedSession(live); !ok {
+		t.Fatalf("a live session saved next to an expired one must come back")
+	}
+}
+
+func TestALoggedOutSessionIsNotRestored(t *testing.T) {
+	restart, _ := useSessionStore(t)
+	cfg := sessionCfg()
+	leaving := mustIssue(t, cfg, true)
+	staying := mustIssue(t, cfg, true)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
+	req.Header.Set("Authorization", "Bearer "+leaving)
+	rec := httptest.NewRecorder()
+	handleLogout(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("logout answered %d", rec.Code)
+	}
+
+	restart()
+
+	if validateToken(cfg, leaving) {
+		t.Fatalf("a session ended by logout came back after a restart")
+	}
+	if !validateToken(cfg, staying) {
+		t.Fatalf("logging out one session must keep the other")
+	}
+}
+
+func TestTheSessionsFileHoldsNoTokenAndOnlyItsOwnerReadsIt(t *testing.T) {
+	_, file := useSessionStore(t)
+	tok := mustIssue(t, sessionCfg(), true)
+
+	raw := readFile(t, file)
+	if bytes.Contains(raw, []byte(tok)) {
+		t.Fatalf("the sessions file holds a raw token")
+	}
+	if !bytes.Contains(raw, []byte(hashToken(tok))) {
+		t.Fatalf("the sessions file does not hold the session")
+	}
+	if strings.Contains(string(raw), "hashed") {
+		t.Fatalf("the sessions file holds the stored password")
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Fatalf("the sessions file has mode %o, want 600", info.Mode().Perm())
+	}
+}
+
+func TestChangingTheCredentialsEndsEverySession(t *testing.T) {
+	restart, file := useSessionStore(t)
+	cfgPtr := &atomic.Pointer[config.Config]{}
+	cfgPtr.Store(sessionCfg())
+	h := authMiddleware(cfgPtr, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	get := func(tok string) int {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/api/config", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	for _, tc := range []struct {
+		name   string
+		change func(*config.Config)
+	}{
+		{"password", func(c *config.Config) { c.System.WebServer.Password = "rehashed" }},
+		{"username", func(c *config.Config) { c.System.WebServer.Username = "owner" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := sessionCfg()
+			cfgPtr.Store(before)
+			old := mustIssue(t, before, true)
+			if got := get(old); got != http.StatusOK {
+				t.Fatalf("a fresh session answered %d", got)
+			}
+
+			after := sessionCfg()
+			tc.change(after)
+			cfgPtr.Store(after)
+			if got := get(old); got != http.StatusUnauthorized {
+				t.Fatalf("a session issued under the old %s answered %d, want 401", tc.name, got)
+			}
+			if bytes.Contains(readFile(t, file), []byte(hashToken(old))) {
+				t.Fatalf("a session ended by a %s change is still in the sessions file", tc.name)
+			}
+			fresh := mustIssue(t, after, false)
+			if got := get(fresh); got != http.StatusOK {
+				t.Fatalf("a session issued after the %s change answered %d", tc.name, got)
+			}
+
+			cfgPtr.Store(before)
+			restart()
+			if got := get(old); got != http.StatusUnauthorized {
+				t.Fatalf("a session ended by a %s change came back when the old %s returned, answered %d", tc.name, tc.name, got)
+			}
+		})
+	}
+}
+
+func TestTheOwnersSessionKeepsWorkingRightAfterLoginIsTurnedOff(t *testing.T) {
+	withoutAuth := config.NewConfig()
+	cfgPtr := &atomic.Pointer[config.Config]{}
+	cfgPtr.Store(&withoutAuth)
+	t.Cleanup(func() { loginDroppedAt.Store(0) })
+	srv := httptest.NewUnstartedServer(authMiddleware(cfgPtr, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})))
+	srv.Config.ConnContext = authAtAccept(cfgPtr)
+	srv.Start()
+	t.Cleanup(srv.Close)
+	token := mustIssue(t, sessionCfg(), false)
+	t.Cleanup(func() { revokeToken(token) })
+
+	noteLoginDropped()
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/api/config", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("a session issued under the login must keep working while login is being turned off, got %d", resp.StatusCode)
+	}
+}
+
+func TestTheSlidingRefreshWritesAtMostOnceAnHour(t *testing.T) {
+	_, file := useSessionStore(t)
+	cfg := sessionCfg()
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatalf("the sessions file exists before any login: %v", err)
+	}
+	tok := mustIssue(t, cfg, false)
+	issued := readFile(t, file)
+
+	if !validateToken(cfg, tok) {
+		t.Fatalf("a fresh session must validate")
+	}
+	if !bytes.Equal(readFile(t, file), issued) {
+		t.Fatalf("a request within the hour rewrote the sessions file")
+	}
+
+	activeTokensMu.Lock()
+	s := activeTokens[hashToken(tok)]
+	s.written = s.Expires.Add(-sessionWriteSlack - time.Minute)
+	activeTokensMu.Unlock()
+	if !validateToken(cfg, tok) {
+		t.Fatalf("the session must still validate")
+	}
+	moved := readFile(t, file)
+	if bytes.Equal(moved, issued) {
+		t.Fatalf("an expiry that moved more than an hour was not written")
+	}
+	var stored map[string]webSession
+	if err := json.Unmarshal(moved, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := stored[hashToken(tok)].Expires, s.Expires; !got.Equal(want) {
+		t.Fatalf("the file holds expiry %s, want %s", got, want)
+	}
+}
+
+func TestARestoredSessionOpensALiveStream(t *testing.T) {
+	restart, _ := useSessionStore(t)
+	rig := newSocketRig(t, false)
+	tok := mustIssue(t, sessionCfg(), false)
+
+	restart()
+
+	rig.open(t, tok)
+	activeTokensMu.Lock()
+	tracked := len(tokenSockets[hashToken(tok)])
+	activeTokensMu.Unlock()
+	if tracked != 1 {
+		t.Fatalf("the restored session tracks %d sockets, want 1", tracked)
+	}
+}
+
+func TestAMissingOrCorruptSessionsFileStartsEmpty(t *testing.T) {
+	restart, file := useSessionStore(t)
+	cfg := sessionCfg()
+
+	restart()
+	if n := sessionCount(); n != 0 {
+		t.Fatalf("a missing file restored %d sessions", n)
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatalf("loading must not create the file: %v", err)
+	}
+
+	tok := mustIssue(t, cfg, false)
+	if err := os.WriteFile(file, []byte(`{"not json`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	restart()
+	if _, ok := storedSession(tok); ok || sessionCount() != 0 {
+		t.Fatalf("a corrupt file must start empty")
+	}
+	fresh := mustIssue(t, cfg, false)
+	var stored map[string]webSession
+	if err := json.Unmarshal(readFile(t, file), &stored); err != nil || len(stored) != 1 {
+		t.Fatalf("the next login must replace a corrupt file, got %d sessions: %v", len(stored), err)
+	}
+
+	future := time.Now().Add(time.Hour)
+	entries := map[string]any{
+		hashToken(fresh):     map[string]any{"expires": future, "ttl": tokenTTL, "creds": credsFingerprint(cfg)},
+		hashToken("no-ttl"):  map[string]any{"expires": future, "ttl": 0, "creds": credsFingerprint(cfg)},
+		hashToken("odd-ttl"): map[string]any{"expires": future, "ttl": time.Hour, "creds": credsFingerprint(cfg)},
+		hashToken("no-cred"): map[string]any{"expires": future, "ttl": tokenTTL},
+		hashToken("bad-exp"): map[string]any{"expires": "soon", "ttl": tokenTTL, "creds": credsFingerprint(cfg)},
+		hashToken("bad-ttl"): map[string]any{"expires": future, "ttl": "long", "creds": credsFingerprint(cfg)},
+		"not-a-hash":         map[string]any{"expires": future, "ttl": tokenTTL, "creds": credsFingerprint(cfg)},
+		hashToken("null"):    nil,
+	}
+	raw, err := json.Marshal(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	restart()
+	if n := sessionCount(); n != 1 || !validateToken(cfg, fresh) {
+		t.Fatalf("malformed entries must be skipped and the valid one kept, restored %d", n)
+	}
+}
+
+func TestABackupRestoreDoesNotBringBackALoggedOutSession(t *testing.T) {
+	hash, err := config.HashPassword("admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.NewConfig()
+	cfg.ConfigPath = filepath.Join(t.TempDir(), "config.json")
+	cfg.System.WebServer.Username = "admin"
+	cfg.System.WebServer.Password = hash
+	if err := os.WriteFile(cfg.ConfigPath, []byte(`{}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	base, srv := startChainWith(t, cfg)
+	lost := chainLogin(t, base, `{"username":"admin","password":"admin","remember":true}`)
+	owner := chainLogin(t, base, `{"username":"admin","password":"admin","remember":true}`)
+	send := func(base, method, path, token string, body *bytes.Buffer, contentType string) *http.Response {
+		t.Helper()
+		if body == nil {
+			body = &bytes.Buffer{}
+		}
+		req, err := http.NewRequest(method, base+path, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		if contentType != "" {
+			req.Header.Set("Content-Type", contentType)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+
+	resp := send(base, http.MethodGet, "/api/backup", owner, nil, "")
+	archive, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("backup answered %d: %v", resp.StatusCode, err)
+	}
+	gr, err := gzip.NewReader(bytes.NewReader(archive))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := tar.NewReader(gr)
+	for {
+		header, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(header.Name, sessionsFileName) {
+			t.Errorf("the backup carries the sessions file as %s", header.Name)
+		}
+	}
+
+	resp = send(base, http.MethodPost, "/api/auth/logout", lost, nil, "")
+	resp.Body.Close()
+
+	var form bytes.Buffer
+	mw := multipart.NewWriter(&form)
+	part, err := mw.CreateFormFile("file", "backup.tar.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	part.Write(archive)
+	mw.Close()
+	resp = send(base, http.MethodPost, "/api/backup/restore", owner, &form, mw.FormDataContentType())
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("restore answered %d", resp.StatusCode)
+	}
+
+	if err := srv.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	loadSessions("")
+	base, _ = startChainWith(t, cfg)
+
+	for _, tc := range []struct {
+		name  string
+		token string
+		want  bool
+	}{{"logged-out", lost, false}, {"owner's", owner, true}} {
+		resp := send(base, http.MethodGet, "/api/auth/check", tc.token, nil, "")
+		var check struct {
+			Authenticated bool `json:"authenticated"`
+		}
+		err := json.NewDecoder(resp.Body).Decode(&check)
+		resp.Body.Close()
+		if err != nil || check.Authenticated != tc.want {
+			t.Fatalf("the %s session is authenticated=%v after a restore and a restart, want %v: %v", tc.name, check.Authenticated, tc.want, err)
+		}
+	}
+}
+
+func TestACredentialChangeClosesTheStreamsOfEveryOldSession(t *testing.T) {
+	_, file := useSessionStore(t)
+	rig := newSocketRig(t, false)
+	other := mustIssue(t, sessionCfg(), true)
+	owner := mustIssue(t, sessionCfg(), true)
+	conn := rig.open(t, other)
+
+	changed := sessionCfg()
+	changed.System.WebServer.Password = "rehashed"
+	rig.cfg.Store(changed)
+	if validateToken(changed, owner) {
+		t.Fatalf("a session issued under the old password must be refused")
+	}
+
+	expectClosed(t, conn)
+	activeTokensMu.Lock()
+	_, inMemory := activeTokens[hashToken(other)]
+	tracked := len(tokenSockets[hashToken(other)])
+	activeTokensMu.Unlock()
+	if inMemory || tracked != 0 {
+		t.Fatalf("another old session is still live after the change: in memory %v, %d sockets", inMemory, tracked)
+	}
+	if bytes.Contains(readFile(t, file), []byte(hashToken(other))) {
+		t.Fatalf("another old session is still in the sessions file after the change")
+	}
+}
+
+func TestALogoutWhoseWriteFailsDoesNotComeBackAfterARestart(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only directory")
+	}
+	restart, file := useSessionStore(t)
+	cfg := sessionCfg()
+	leaving := mustIssue(t, cfg, true)
+	dir := filepath.Dir(file)
+	if err := os.Chmod(dir, 0500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0700) })
+
+	revokeToken(leaving)
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	restart()
+
+	if validateToken(cfg, leaving) {
+		t.Fatalf("a session ended by logout came back after a restart because the logout write failed")
+	}
+}
+
+func TestAWriteLeavesExpiredSessionsOutOfTheFile(t *testing.T) {
+	_, file := useSessionStore(t)
+	cfg := sessionCfg()
+	expired := mustIssue(t, cfg, true)
+	live := mustIssue(t, cfg, false)
+	activeTokensMu.Lock()
+	activeTokens[hashToken(expired)].Expires = time.Now().Add(-10 * 24 * time.Hour)
+	s := activeTokens[hashToken(live)]
+	s.written = s.Expires.Add(-sessionWriteSlack - time.Minute)
+	activeTokensMu.Unlock()
+
+	if !validateToken(cfg, live) {
+		t.Fatalf("the live session must validate")
+	}
+	var stored map[string]webSession
+	if err := json.Unmarshal(readFile(t, file), &stored); err != nil {
+		t.Fatal(err)
+	}
+	if e, ok := stored[hashToken(expired)]; ok {
+		t.Fatalf("a session that expired at %s is still written to the file", e.Expires)
+	}
+	if _, ok := stored[hashToken(live)]; !ok {
+		t.Fatalf("the live session is missing from the file")
+	}
+}
+
+func TestALeftoverTempFileNeitherStaysNorWidensTheSessionsFile(t *testing.T) {
+	_, file := useSessionStore(t)
+	dir := filepath.Dir(file)
+	leftover := filepath.Join(dir, "."+sessionsFileName+".tmp")
+	if err := os.WriteFile(leftover, []byte("{}"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(leftover, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	mustIssue(t, sessionCfg(), false)
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != sessionsFileName {
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Fatalf("the sessions directory holds %v, want only %s", names, sessionsFileName)
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Fatalf("a leftover temp file left the sessions file with mode %o, want 600", info.Mode().Perm())
+	}
+}

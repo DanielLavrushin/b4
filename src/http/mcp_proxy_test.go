@@ -15,7 +15,7 @@ import (
 )
 
 func TestMCPWorksBehindAReverseProxyOnALoopbackListener(t *testing.T) {
-	session, err := issueToken()
+	session, err := issueToken(sessionCfg(), false)
 	if err != nil {
 		t.Fatalf("token: %v", err)
 	}

@@ -446,3 +446,44 @@ func keysOf(m map[string]string) []string {
 	}
 	return out
 }
+
+func TestBackupLeavesOutTheWebSessions(t *testing.T) {
+	src := t.TempDir()
+	writeFileMode(t, filepath.Join(src, "b4.json"), `{}`, 0600)
+	writeFileMode(t, filepath.Join(src, "web_sessions.json"), `{}`, 0600)
+	writeFileMode(t, filepath.Join(src, ".web_sessions.json.tmp"), `{}`, 0600)
+
+	rec := httptest.NewRecorder()
+	newBackupAPI(t, src).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/backup", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("backup failed: %d %s", rec.Code, rec.Body.String())
+	}
+	got := readArchive(t, rec.Body)
+	if _, ok := got["b4.json"]; !ok || len(got) != 1 {
+		t.Fatalf("the backup must hold only b4.json, got %v", keysOf(got))
+	}
+}
+
+func TestRestoreKeepsTheLiveWebSessions(t *testing.T) {
+	var buf bytes.Buffer
+	gw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gw)
+	for name, body := range map[string]string{"b4.json": `{}`, "web_sessions.json": "planted"} {
+		tw.WriteHeader(&tar.Header{Name: name, Typeflag: tar.TypeReg, Mode: 0600, Size: int64(len(body))})
+		tw.Write([]byte(body))
+	}
+	tw.Close()
+	gw.Close()
+
+	dst := t.TempDir()
+	writeFileMode(t, filepath.Join(dst, "web_sessions.json"), "live", 0600)
+	rec := httptest.NewRecorder()
+	newBackupAPI(t, dst).ServeHTTP(rec, uploadRequest(t, buf.Bytes()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("restore failed: %d %s", rec.Code, rec.Body.String())
+	}
+	got, err := os.ReadFile(filepath.Join(dst, "web_sessions.json"))
+	if err != nil || string(got) != "live" {
+		t.Fatalf("a restore replaced the live sessions file with %q: %v", got, err)
+	}
+}
