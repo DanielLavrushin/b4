@@ -18,7 +18,7 @@ description: Запуск b4 в контейнере на MikroTik RouterOS 7.
 Кроме официального образа `lavrushin/b4` есть образ от сообщества [wiktorbgu/b4-mikrotik](https://hub.docker.com/r/wiktorbgu/b4-mikrotik), собранный под RouterOS. Он выходит следом за релизами b4 с теми же номерами версий. В отличие от официального образа:
 
 - b4 работает как сервис OpenRC, поэтому перезапускается без остановки контейнера;
-- бэкенд файрвола, nftables или iptables-legacy с ipset, выбирается по модулям ядра, которые RouterOS отдаёт контейнеру;
+- бэкенд файрвола выбирается по модулям ядра, которые RouterOS отдаёт контейнеру: nftables, если он есть в ядре, иначе iptables-legacy;
 - исправлены приоритеты правил маршрутизации `main` и `default`, которые RouterOS 7.22 передаёт в контейнер в виде, ломающем policy routing;
 - парный контейнер [wiktorbgu/dnsproxy-mikrotik](https://hub.docker.com/r/wiktorbgu/dnsproxy-mikrotik) пересылает DNS через DoH.
 

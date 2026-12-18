@@ -18,7 +18,7 @@ On 32-bit ARM, the RouterOS kernel has no NFQUEUE, ipset or nftables. b4 runs th
 Besides the official `lavrushin/b4` image, the community image [wiktorbgu/b4-mikrotik](https://hub.docker.com/r/wiktorbgu/b4-mikrotik) is built for RouterOS and follows b4 releases with the same version tags. Compared with the official image:
 
 - b4 runs as an OpenRC service, so it restarts without stopping the container;
-- the firewall backend, nftables or iptables-legacy with ipset, is picked from the kernel modules RouterOS exposes;
+- the firewall backend is picked from the kernel modules RouterOS exposes: nftables where the kernel has it, iptables-legacy otherwise;
 - the priorities of the `main` and `default` routing rules are fixed, which RouterOS 7.22 passes into containers in a form that breaks policy routing;
 - a companion container, [wiktorbgu/dnsproxy-mikrotik](https://hub.docker.com/r/wiktorbgu/dnsproxy-mikrotik), forwards DNS over DoH.
 
