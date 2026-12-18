@@ -710,10 +710,11 @@ func (a *API) pushConfigLocked(newCfg *config.Config) error {
 		}
 	}
 
-	loginWasOn := mcpAuthConfigured(a.getCfg())
+	oldWS, newWS := a.getCfg().System.WebServer, newCfg.System.WebServer
+	loginChanged := (mcpAuthConfigured(a.getCfg()) || mcpAuthConfigured(newCfg)) && (oldWS.Username != newWS.Username || oldWS.Password != newWS.Password)
 	a.cfgPtr.Store(newCfg)
-	if loginWasOn && !mcpAuthConfigured(newCfg) && loginDroppedFunc != nil {
-		loginDroppedFunc()
+	if loginChanged && loginChangedFunc != nil {
+		loginChangedFunc(newCfg)
 	}
 	NoteTraceConfig()
 	if setsChanged && configHasUnresolvedASNs(newCfg) {

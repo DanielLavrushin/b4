@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  addressFirst,
+  addressSet,
   blockedBy,
   BLOCKED_LIMIT,
   checkStatus,
@@ -19,8 +21,11 @@ import {
   newTab,
   nextDeadline,
   NO_ANSWER_MS,
+  offersRerun,
+  offersTurnOn,
   pageSite,
   pageStatus,
+  readsFeed,
   record,
   settle,
   since,
@@ -397,10 +402,167 @@ void test("the row's line follows what b4 does with the site", () => {
   assert.deepEqual(lineOf(none, { routed: "Vpn" }), { kind: "none", set: "" });
   assert.deepEqual(lineOf(handled, { scoped: true, engineDown: true }), { kind: "listed", set: "Home" });
   assert.deepEqual(lineOf(handled, { byAddress: "Cdn" }), { kind: "handled", set: "Home" });
+  assert.deepEqual(lineOf(handled, { byAddress: "Cdn", routed: "Vpn" }), { kind: "routed", set: "Vpn" });
+  assert.deepEqual(lineOf(handled, { byAddress: "Cdn", ipFirst: true }), { kind: "address", set: "Cdn" });
+  assert.deepEqual(lineOf(handled, { byAddress: "Cdn", ipFirst: true, routed: "Vpn" }), { kind: "address", set: "Cdn" });
+  assert.deepEqual(lineOf(handled, { byAddress: "Home", ipFirst: true }), { kind: "handled", set: "Home" });
+  assert.deepEqual(lineOf(handled, { byAddress: "Cdn", ipFirst: true, scoped: true }), { kind: "scoped", set: "Home" });
+  assert.deepEqual(lineOf(handled, { byAddress: "Cdn", ipFirst: true, engineDown: true }), { kind: "listed", set: "Home" });
+  assert.deepEqual(lineOf(handled, { ipFirst: true }), { kind: "handled", set: "Home" });
   assert.deepEqual(lineOf(none, { byAddress: "Cdn" }), { kind: "address", set: "Cdn" });
   assert.deepEqual(lineOf(none, { byAddress: "Cdn", engineDown: true }), { kind: "none", set: "" });
   assert.deepEqual(lineOf(none, { scoped: true }), { kind: "none", set: "" });
-  assert.deepEqual(lineOf(off, { byAddress: "Cdn" }), { kind: "disabled", set: "Old" });
+  assert.deepEqual(lineOf(off, { byAddress: "Cdn" }), { kind: "address", set: "Cdn" });
+  assert.deepEqual(lineOf({ ...off, kind: "listed" }, { byAddress: "Cdn" }), { kind: "address", set: "Cdn" });
+  assert.deepEqual(lineOf(off, { byAddress: "Cdn", engineDown: true }), { kind: "disabled", set: "Old" });
+  assert.deepEqual(lineOf(off, {}), { kind: "disabled", set: "Old" });
+});
+
+void test("the address set of a row comes from the hosts whose own verdict is the row's", () => {
+  const site = (name: string, hosts: string[]) => ({ site: name, hosts, fail: 1, ok: 0, waiting: false, errors: [] });
+  const sets = [
+    { id: "cdn", name: "Cdn", enabled: true },
+    { id: "tor", name: "Tor", enabled: true },
+    { id: "kids", name: "Kids", enabled: true, targets: { source_devices: ["aa:bb:cc:dd:ee:ff"] } },
+  ];
+  const off = (domain: string) => match({ domain, set_name: "Stun", relation: "covered", enabled: false });
+  const sibling = site("x.test", ["a.x.test", "b.x.test"]);
+  assert.equal(addressSet(sibling, [off("a.x.test")], new Map([["b.x.test", "Cdn"]]), sets), undefined);
+  assert.equal(addressSet(sibling, [off("a.x.test")], new Map([["a.x.test", "Cdn"]]), sets), sets[0]);
+  const meduza = site("medu.test", ["cdn.medu.test", "medu.test"]);
+  const listed = [off("cdn.medu.test"), off("medu.test")];
+  assert.equal(addressSet(meduza, listed, new Map([["medu.test", "Tor"]]), sets), sets[1]);
+  assert.equal(addressSet(meduza, listed, new Map([["medu.test", "Kids"]]), sets), undefined);
+  assert.equal(addressSet(meduza, listed, new Map(), sets), undefined);
+  const home = (domain: string, set: string) => match({ domain, set_name: set, relation: "covered", handles: true });
+  const handled = site("y.test", ["a.y.test", "b.y.test"]);
+  const two = [home("a.y.test", "Home"), home("b.y.test", "Other")];
+  assert.equal(addressSet(handled, two, new Map([["b.y.test", "Cdn"]]), sets), undefined);
+  assert.equal(addressSet(handled, two, new Map([["a.y.test", "Cdn"]]), sets), undefined);
+  const prio = [...sets, { id: "fast", name: "Fast", enabled: true, targets: { ip_priority: true } }];
+  assert.equal(addressSet(handled, two, new Map([["a.y.test", "Fast"]]), prio), prio[3]);
+});
+
+void test("a handled row takes the address set with IP priority whichever host carries its line", () => {
+  const group = { site: "q.test", hosts: ["a.q.test", "b.q.test"], fail: 1, ok: 0, waiting: false, errors: [] };
+  const sets = [
+    { id: "other", name: "Other", enabled: true },
+    { id: "cdn", name: "Cdn", enabled: true, targets: { ip_priority: true } },
+  ];
+  const home = (domain: string) => match({ domain, set_name: "Home", relation: "covered", handles: true });
+  const matches = [home("a.q.test"), home("b.q.test")];
+  const forward = new Map([
+    ["a.q.test", "Other"],
+    ["b.q.test", "Cdn"],
+  ]);
+  const backward = new Map([
+    ["a.q.test", "Cdn"],
+    ["b.q.test", "Other"],
+  ]);
+  assert.equal(addressSet(group, matches, forward, sets), sets[1]);
+  assert.equal(addressSet(group, matches, backward, sets), sets[1]);
+});
+
+void test("a handled row's line can move only while an unlimited set with IP priority runs", () => {
+  const prio = { id: "p", name: "P", enabled: true, targets: { ip_priority: true } };
+  assert.equal(addressFirst([prio], false), true);
+  assert.equal(addressFirst([prio], true), false);
+  assert.equal(addressFirst([{ ...prio, targets: { ip_priority: true, tls: "1.3" } }], false), false);
+  assert.equal(addressFirst([{ ...prio, targets: { ip_priority: true, source_ips: ["10.0.0.2"] } }], false), false);
+  assert.equal(addressFirst([{ id: "n", name: "N", enabled: true }], false), false);
+});
+
+void test("a handled row passes over a log line naming its own set and takes the next host's set", () => {
+  const site = (name: string, hosts: string[]) => ({ site: name, hosts, fail: 1, ok: 0, waiting: false, errors: [] });
+  const sets = [
+    { id: "Home", name: "Home", enabled: true },
+    { id: "Lst", name: "Lst", enabled: true },
+    { id: "cdn", name: "Cdn", enabled: true, targets: { ip_priority: true } },
+  ];
+  const group = site("z.test", ["a.z.test", "b.z.test"]);
+  const home = (domain: string) => match({ domain, set_name: "Home", relation: "covered", handles: true });
+  const log = new Map([
+    ["a.z.test", "Home"],
+    ["b.z.test", "Cdn"],
+  ]);
+  assert.equal(addressSet(group, [home("a.z.test"), home("b.z.test")], log, sets), sets[2]);
+  assert.equal(addressSet(group, [home("a.z.test"), home("b.z.test")], new Map([["a.z.test", "Home"]]), sets), undefined);
+  const lst = (domain: string) => match({ domain, set_name: "Lst", relation: "covered" });
+  const own = new Map([
+    ["a.z.test", "Lst"],
+    ["b.z.test", "Cdn"],
+  ]);
+  assert.equal(addressSet(group, [lst("a.z.test"), lst("b.z.test")], own, sets), sets[1]);
+});
+
+void test("a host handled by a set does not lend its log line to a row only listed in that set", () => {
+  const group = { site: "s.test", hosts: ["a.s.test", "b.s.test"], fail: 1, ok: 0, waiting: false, errors: [] };
+  const sets = [{ id: "cdn", name: "Cdn", enabled: true }];
+  const matches = [
+    match({ domain: "a.s.test", set_name: "S", relation: "covered", handles: true }),
+    match({ domain: "b.s.test", set_name: "S", relation: "covered" }),
+  ];
+  assert.equal(addressSet(group, matches, new Map([["a.s.test", "Cdn"]]), sets), undefined);
+});
+
+void test("the connection log is read for a row no set handles by name, or a handled row while a set puts addresses first", () => {
+  const handled = { kind: "handled" as const, set: "Home", setId: "1", addable: true };
+  const none = { kind: "none" as const, set: "", addable: true };
+  const off = { kind: "disabled" as const, set: "Old", setId: "2", addable: true };
+  const plain = { id: "cdn", name: "Cdn", enabled: true, targets: { ip_priority: false } };
+  const first = { id: "tor", name: "Tor", enabled: true, targets: { ip_priority: true } };
+  const tls = { id: "t13", name: "T13", enabled: true, targets: { ip_priority: true, tls: "1.3" } };
+  assert.equal(readsFeed([handled], [plain], false), false);
+  assert.equal(readsFeed([handled], [plain, first], false), true);
+  assert.equal(readsFeed([handled], [tls], false), false);
+  assert.equal(readsFeed([handled], [first], true), false);
+  assert.equal(readsFeed([handled, none], [plain], false), true);
+  assert.equal(readsFeed([off], [], false), true);
+  assert.equal(readsFeed([off], [], true), false);
+  assert.equal(readsFeed([null, undefined], [first], false), false);
+  assert.equal(readsFeed([], [first], false), false);
+});
+
+void test("a device-limited set that puts addresses first does not open the connection log for handled rows", () => {
+  const handled = { kind: "handled" as const, set: "Home", setId: "1", addable: true };
+  const kids = { id: "kids", name: "Kids", enabled: true, targets: { ip_priority: true, source_devices: ["aa:bb:cc:dd:ee:ff"] } };
+  const lan = { id: "lan", name: "Lan", enabled: true, targets: { ip_priority: true, source_ips: ["192.168.1.5"] } };
+  const first = { id: "tor", name: "Tor", enabled: true, targets: { ip_priority: true } };
+  assert.equal(readsFeed([handled], [kids], false), false);
+  assert.equal(readsFeed([handled], [lan], false), false);
+  assert.equal(readsFeed([handled], [kids, first], false), true);
+});
+
+void test("the Discovery re-run waits for the connection log replay while the popup reads it", () => {
+  const handled = { kind: "handled" as const, set: "Home", setId: "1", addable: true };
+  const none = { kind: "none" as const, set: "", addable: true };
+  assert.equal(offersRerun(handled, "handled", true, true, false), false);
+  assert.equal(offersRerun(handled, "handled", true, true, true), true);
+  assert.equal(offersRerun(handled, "handled", true, false, false), true);
+  assert.equal(offersRerun(handled, "scoped", true, true, true), true);
+  assert.equal(offersRerun(handled, "listed", true, false, false), true);
+  assert.equal(offersRerun(handled, "address", true, true, true), false);
+  assert.equal(offersRerun(handled, "handled", false, false, true), false);
+  assert.equal(offersRerun(none, "none", true, false, true), false);
+  assert.equal(offersRerun(null, undefined, true, false, true), false);
+});
+
+void test("Turn on waits for the connection log replay while the popup reads it", () => {
+  assert.equal(offersTurnOn("disabled", true, true, false), false);
+  assert.equal(offersTurnOn("disabled", true, true, true), true);
+  assert.equal(offersTurnOn("disabled", true, false, false), true);
+  assert.equal(offersTurnOn("disabled", false, false, true), false);
+  assert.equal(offersTurnOn("address", true, true, true), false);
+  assert.equal(offersTurnOn("listed", true, false, true), false);
+  assert.equal(offersTurnOn(undefined, true, false, true), false);
+});
+
+void test("a set that lists the host outranks a turned-off one when no set handles it", () => {
+  const off = match({ domain: "m.test", set_name: "Stun", enabled: false });
+  const on = match({ domain: "m.test", set_name: "Gpt", relation: "covered" });
+  assert.deepEqual(verdict("m.test", [off, on]), { kind: "listed", set: "Gpt", setId: "Gpt", addable: true });
+  assert.deepEqual(verdict("m.test", [on, off]), { kind: "listed", set: "Gpt", setId: "Gpt", addable: true });
+  assert.deepEqual(verdict("m.test", [off]), { kind: "disabled", set: "Stun", setId: "Stun", addable: true });
 });
 
 void test("a page counts as unseen until a load of it was recorded", () => {

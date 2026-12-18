@@ -336,7 +336,7 @@ Paths under the set editor are relative to one set object in the `sets` array, s
 | Community Hub | **Hub mirrors** | `system.hub.urls` |
 | Community Hub | **Hub public key** | `system.hub.public_key` |
 
-The AI API key is not part of this file. b4 keeps it in `ai_secrets.json`.
+The AI API key is not part of this file. b4 keeps it in `ai_secrets.json`. The saved sessions of the web interface are not part of this file either: b4 keeps them in `web_sessions.json`, in the directory of the configuration file.
 
 ### Set editor {#paths-sets}
 

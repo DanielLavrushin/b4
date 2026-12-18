@@ -9,6 +9,10 @@ All notable changes to b4 are recorded in this file.
 - **Remove AAAA records for this set's domains**, under a set's **DNS Redirect**, keeps devices on IPv4 for those domains, also while **Enable IPv6 Support** is on. ([#805](https://github.com/DanielLavrushin/b4/pull/805), thanks [@dps123](https://github.com/dps123))
 - When AiProtection, QoS or Parental Controls on an ASUS router take the packet queue away from b4, as on the RT-BE92U with firmware 3006.102.10, the **Dashboard** says so after two minutes without packets, and **System Info** names the module.
 
+### Changed
+
+- A login to the web interface survives a restart or an update of b4.
+
 ### Fixed
 
 - A set exported with **Import/Export**, **Export set** or **Export group**, or saved with **Use for new sets**, lost **Remove ECH keys from DNS answers** while **Enable DNS Redirect** was off.
@@ -18,6 +22,7 @@ All notable changes to b4 are recorded in this file.
 - A specially made set could change the router's firewall rules once it was imported or applied.
 - While the web interface had no login, a mirror of the community hub could change b4's settings.
 - While the web interface had no login, a mirror of the community hub or a site open in a browser on the same network could get the saved **AI Assistant** key. With a saved key, the model list of a new **Endpoint** loads only after the settings are saved.
+- Sessions signed in to the web interface stayed valid after the username or password was changed under **Settings, System, Web Server**.
 
 ## [1.95.3] - 2026-12-15
 
