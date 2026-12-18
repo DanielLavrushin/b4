@@ -25,7 +25,7 @@ The sub-tab sends the DNS queries for the set's domains to the set's own resolve
 | **Resolvers** | The set's resolvers, up to eight: IP addresses for plain DNS and `https://` URLs for DoH. b4 asks them in the order shown, see [A set with more than one resolver](../dns.md#more-resolvers). | Empty |
 | **Fragment DNS Queries** | Splits each query to a resolver given by its IP address into IP fragments, for DPI that reads names in DNS queries. Shown when **Resolvers** holds an IP address. | Off |
 | **Recommended DNS Servers** | Public resolvers to pick from, all of them or only **Plain DNS** or **DNS-over-HTTPS**. A click adds a server to **Resolvers**, and a click on an added server removes it. | **All** |
-| **Remove AAAA records for this set's domains** | Takes the IPv6 addresses out of the answers for the set's domains, so devices reach them over IPv4, whatever **Enable IPv6 Support** does. See [The IPv4 fallback](../dns.md#the-ipv4-fallback). | Off |
+| **Remove AAAA records for this set's domains** | Removes the IPv6 addresses from DNS answers for the set's domains, so devices reach them over IPv4, also while **Enable IPv6 Support** is on. See [The IPv4 fallback](../dns.md#the-ipv4-fallback). | Off |
 | **Remove ECH keys from DNS answers** | Browsers then send an ordinary ClientHello. See [Removing ECH keys](../dns.md#removing-ech-keys). | Off |
 | **Domain and addresses** | Pinned addresses in hosts file order: `157.240.0.174 www.instagram.com`. A pin applies only to names the set targets, also with the redirect off. | Empty |
 

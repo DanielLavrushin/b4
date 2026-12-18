@@ -656,8 +656,8 @@
       "tcpDialHelp": "How long to wait when forwarding an unmatched TCP query to the resolver the client chose",
       "ipv4Fallback": "Force IPv4 for matched domains",
       "ipv4FallbackDesc": "Removes AAAA records for matched domains, so clients connect over IPv4.",
-      "ipv4FallbackIdle": "Not used while IPv6 support is on: b4 processes IPv6 and keeps AAAA answers.",
-      "ipv4FallbackInfo": "Works while b4 processes IPv4 only: over IPv4 the set's strategies apply. Off: the AAAA records stay, and those domains go out over IPv6 unprocessed.",
+      "ipv4FallbackIdle": "Not used while IPv6 support is on: b4 processes IPv6 and keeps AAAA answers unless a set removes them.",
+      "ipv4FallbackInfo": "Works while b4 processes IPv4 only: over IPv4 the set's strategies apply. Off: the AAAA records stay unless a set removes them, and those domains go out over IPv6 unprocessed.",
       "intro": "A set with its own DNS server answers matched domains through that server."
     },
     "Devices": {
@@ -2744,8 +2744,8 @@
       "stripEchDesc": "Browsers then send an ordinary ClientHello that names the site. Devices that use their own secure DNS are not affected.",
       "ipv6Header": "IPv4 / IPv6",
       "stripAaaa": "Remove AAAA records for this set's domains",
-      "stripAaaaDesc": "Devices then reach the site over IPv4, where this set's strategies apply.",
-      "stripAaaaInfo": "b4 takes the IPv6 addresses out of the answers for names this set matches, so a device has no IPv6 address to try. It applies whatever Enable IPv6 Support does: the answers stay while the switch is off. A set limited to IPv6 by its IP Version Filter keeps them. A site with addresses only over IPv6 stops loading.",
+      "stripAaaaDesc": "Devices then reach the site over IPv4.",
+      "stripAaaaInfo": "b4 removes the IPv6 addresses from DNS answers for the names this set matches, also while Enable IPv6 Support is on. While IPv6 support is off, Force IPv4 for matched domains, on by default, removes them for every set. Pinned addresses stay, and so do addresses a device gets from its cache or its own encrypted DNS. A set limited to IPv6 by its IP Version Filter keeps them. A site with addresses only over IPv6 stops loading.",
       "enableInfo": "Some ISPs intercept DNS queries, especially to 8.8.8.8, and return fake addresses for blocked domains. With the redirect on, b4 sends the queries for this set's domains to the set's resolvers instead, and nothing has to change on the devices. Other domains keep the resolver the device uses.",
       "strictInfo": "With this off, b4 answers from the last good reply, or from the resolver the client was already using, whenever every resolver of the set is unreachable. With it on, the query returns SERVFAIL instead. On a censored connection a DoH server itself can get blocked.",
       "resolversInfo": "An IP address is asked over plain DNS, an https:// URL over DNS-over-HTTPS. b4 moves on to the next resolver after 300 ms without an answer, or at once after an error answer. The first answer without an error ends the lookup, so the most trusted resolver belongs first. Up to eight.",
