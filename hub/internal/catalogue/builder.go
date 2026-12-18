@@ -758,16 +758,22 @@ func (b *Builder) listedMirrors(ctx context.Context) ([]string, error) {
 		byURL[m.URL] = m
 	}
 	out := make([]string, 0, len(healthy))
+	passes := false
 	for _, u := range healthy {
-		if m, ok := byURL[u]; ok && u != base && !servesOutdated(m, latest) {
+		m, ok := byURL[u]
+		if !ok || u == base {
+			continue
+		}
+		passes = true
+		if !servesOutdated(m, latest) {
 			out = append(out, u)
 		}
 	}
-	if len(out) > 0 || latest == nil {
+	if passes || latest == nil {
 		return out, nil
 	}
 	for _, u := range latest.Manifest.Mirrors {
-		if m, ok := byURL[u]; ok && u != base && (!m.Healthy() || !servesOutdated(m, latest)) {
+		if _, ok := byURL[u]; ok && u != base {
 			out = append(out, u)
 		}
 	}

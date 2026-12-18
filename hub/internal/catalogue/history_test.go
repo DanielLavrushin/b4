@@ -476,6 +476,13 @@ func TestAMirrorThatServesAnOldCatalogueIsNotListed(t *testing.T) {
 	if got := listed(); got != "" {
 		t.Errorf("the fallback to the published list must not bring an outdated mirror back: %q", got)
 	}
+	failing[fresh] = true
+	clock = clock.Add(DefaultMirrorCheckInterval)
+	check()
+	if got := listed(); got != "" {
+		t.Errorf("while another mirror passes its check, an outdated mirror whose check fails is not kept: %q", got)
+	}
+	failing[fresh] = false
 	generated[frozen] = latest.Manifest.GeneratedAt
 	check()
 	if got := listed(); got != frozen {
