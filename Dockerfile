@@ -58,6 +58,7 @@ FROM alpine:3.23.3
 RUN apk add --no-cache \
     iptables \
     ip6tables \
+    iptables-legacy \
     ipset \
     nftables \
     kmod \
