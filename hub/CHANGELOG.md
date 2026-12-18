@@ -8,6 +8,16 @@ All notable changes to the b4hub community hub service are recorded in this file
 
 - Sets with the switch that removes AAAA records from DNS answers, which b4 1.95.4 can share, keep `dns.strip_aaaa` through the hub and are marked as needing b4 1.95.4. ([#805](https://github.com/DanielLavrushin/b4/pull/805), thanks [@dps123](https://github.com/dps123))
 
+### Changed
+
+- An approved mirror whose catalogue is more than two days older than the hub's leaves the list routers get with the next build, and returns once it has caught up.
+- A shared set, alone or in a group, with an invalid target is refused, and the catalogue leaves such entries out of sets already on the hub.
+
+### Security
+
+- A mirror that relayed a shared set or a group could add content its author had not signed, and the hub stored it in the **Queue** as the author's.
+- Password guesses sent to the console's API with HTTP Basic authentication were not limited. They share the sign-in form's limit of 10 attempts in 15 minutes, which counts a /24 or /48 network as one address.
+
 ## [1.12.0] - 2026-12-07
 
 ### Added

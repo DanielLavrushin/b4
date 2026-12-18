@@ -600,7 +600,7 @@
       "leaving": "leaves at the next build",
       "joining": "joins at the next build",
       "notListed": "not announced",
-      "waiting": "joins after its next passing check"
+      "waiting": "joins after a passing check with a catalogue at most two days behind"
     },
     "dropsAt": "drops out at {{when}} without a passing check",
     "firstSeen": "first seen {{when}}",
@@ -622,7 +622,7 @@
     },
     "orphans": "Announced in the published manifest but no longer known to the hub: {{list}}",
     "summary": "Manifest {{epoch}}/{{seq}} announces this hub and {{count}} mirrors.",
-    "policy": "Approved mirrors are checked every {{minutes}} min and stay announced for {{hours}} h after their last passing check."
+    "policy": "Approved mirrors are checked every {{minutes}} min and stay announced for {{hours}} h after their last passing check, while their catalogue is at most two days behind this hub's."
   },
   "feedback": {
     "votes": "Votes",

@@ -29,13 +29,14 @@ func (api *API) RegisterAIApi() {
 // @Param endpoint query string false "Override endpoint URL (used when provider matches the configured one)"
 // @Success 200 {object} map[string]interface{}
 // @Failure 400 {object} map[string]string
+// @Failure 409 {object} map[string]string "The endpoint is not the saved one and the provider has a saved key"
 // @Failure 428 {object} map[string]string "API key missing for provider"
 // @Failure 502 {object} map[string]string "Upstream provider error"
 // @Failure 503 {object} map[string]string "AI manager not initialized"
 // @Security BearerAuth
-// @Router /ai/models [get]
+// @Router /ai/models [post]
 func (api *API) handleAIModels(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
@@ -52,7 +53,7 @@ func (api *API) handleAIModels(w http.ResponseWriter, r *http.Request) {
 	}
 	endpoint := strings.TrimSpace(r.URL.Query().Get("endpoint"))
 	if endpoint == "" && provider == cfg.Provider {
-		endpoint = cfg.Endpoint
+		endpoint = strings.TrimSpace(cfg.Endpoint)
 	}
 	apiKeyRef := ""
 	if provider == cfg.Provider {
@@ -62,8 +63,11 @@ func (api *API) handleAIModels(w http.ResponseWriter, r *http.Request) {
 	p, err := mgr.ProviderFor(provider, endpoint, apiKeyRef)
 	if err != nil {
 		status := http.StatusBadRequest
-		if errors.Is(err, ai.ErrMissingAPIKey) {
+		switch {
+		case errors.Is(err, ai.ErrMissingAPIKey):
 			status = http.StatusPreconditionRequired
+		case errors.Is(err, ai.ErrUnsavedEndpoint):
+			status = http.StatusConflict
 		}
 		writeJsonError(w, status, err.Error())
 		return

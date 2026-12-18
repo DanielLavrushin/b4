@@ -722,6 +722,36 @@ func TestCollectSetMSSClamps_ExcludeSkipsMACs(t *testing.T) {
 	}
 }
 
+func TestCollectSetMSSClampsKeepsOnlyAddresses(t *testing.T) {
+	cfg := NewConfig()
+	set := NewSetConfig()
+	set.Id = "s1"
+	set.Enabled = true
+	set.MSSClamp.Enabled = true
+	set.MSSClamp.Size = 88
+	set.Targets.IpsToMatch = []string{
+		" 1.2.3.4 ", "10.0.0.0/8", "2001:db8::1",
+		"1.2.3.4 } accept; add rule inet b4 x {", "1.2.3.4\nflush ruleset", "::1 }\nflush ruleset", "example.com", "",
+	}
+	cfg.Sets = []*SetConfig{&set}
+
+	entries := cfg.CollectSetMSSClamps()
+	if len(entries) != 1 {
+		t.Fatalf("expected 1 entry, got %d", len(entries))
+	}
+	if got := strings.Join(entries[0].IPv4, ","); got != "1.2.3.4,10.0.0.0/8" {
+		t.Errorf("IPv4 = %q", got)
+	}
+	if got := strings.Join(entries[0].IPv6, ","); got != "2001:db8::1" {
+		t.Errorf("IPv6 = %q", got)
+	}
+
+	set.Targets.IpsToMatch = []string{"1.2.3.4 } accept"}
+	if entries := cfg.CollectSetMSSClamps(); len(entries) != 0 {
+		t.Errorf("a set with no valid address must not clamp every connection, got %+v", entries)
+	}
+}
+
 func TestMSSClampFingerprint(t *testing.T) {
 	t.Run("stable ordering", func(t *testing.T) {
 		cfg := NewConfig()

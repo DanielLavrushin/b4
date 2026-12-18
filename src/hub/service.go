@@ -91,6 +91,13 @@ type Service struct {
 	cancel  context.CancelFunc
 }
 
+func hubClient(mark int) *http.Client {
+	client := netprobe.HTTPClient(mark, RequestTimeout)
+	client.Transport.(*http.Transport).MaxResponseHeaderBytes = responseLimit
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return client
+}
+
 func New(getCfg func() *config.Config, opts Options) *Service {
 	s := &Service{
 		getCfg:     getCfg,
@@ -102,7 +109,7 @@ func New(getCfg func() *config.Config, opts Options) *Service {
 		now:        opts.Now,
 	}
 	if s.http == nil {
-		s.http = netprobe.HTTPClient(int(config.SelfDialMark), RequestTimeout)
+		s.http = hubClient(int(config.SelfDialMark))
 	}
 	if s.builtin == nil {
 		s.builtin = DefaultBases
@@ -345,7 +352,7 @@ func (s *Service) plainClient() *http.Client {
 		if s.plain != nil {
 			s.plain.CloseIdleConnections()
 		}
-		s.plain = netprobe.HTTPClient(int(mark), RequestTimeout)
+		s.plain = hubClient(int(mark))
 		s.plainMark = mark
 	}
 	return s.plain

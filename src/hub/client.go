@@ -231,10 +231,12 @@ func (s *Service) FetchBlob(ctx context.Context, ref hubwire.BlobRef) ([]byte, e
 			continue
 		}
 		if ref.Size > 0 && len(body) != ref.Size {
-			return nil, fmt.Errorf("payload %s is %d bytes, the catalogue says %d", hash[:12], len(body), ref.Size)
+			lastErr = fmt.Errorf("%s: payload %s is %d bytes, the catalogue says %d", base, hash[:12], len(body), ref.Size)
+			continue
 		}
 		if hubwire.BlobHash(body) != hash {
-			return nil, fmt.Errorf("payload %s does not match its sha256", hash[:12])
+			lastErr = fmt.Errorf("%s: payload %s does not match its sha256", base, hash[:12])
+			continue
 		}
 		return body, nil
 	}
@@ -270,7 +272,8 @@ func (s *Service) Send(ctx context.Context, rec *hubwire.Record) (*MessageRespon
 			lastErr = fmt.Errorf("%s: %w", base, err)
 			continue
 		}
-		if status >= http.StatusInternalServerError {
+		accepted := status == http.StatusOK || status == http.StatusAccepted
+		if status >= http.StatusInternalServerError || (status < http.StatusBadRequest && !accepted) {
 			lastErr = fmt.Errorf("%s: hub returned %d", base, status)
 			continue
 		}
@@ -282,7 +285,7 @@ func (s *Service) Send(ctx context.Context, rec *hubwire.Record) (*MessageRespon
 			}
 		}
 		resp.HTTPStatus = status
-		if status == http.StatusOK || status == http.StatusAccepted {
+		if accepted {
 			if resp.Queued {
 				log.Debugf("hub: %s record accepted by relay %s and queued for the upstream hub", rec.Kind, base)
 			}

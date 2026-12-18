@@ -1,4 +1,4 @@
-import { apiGet, apiFetch } from "./apiClient";
+import { apiGet, apiFetch, apiPost } from "./apiClient";
 
 export interface AIStatus {
   enabled: boolean;
@@ -53,6 +53,6 @@ export const aiApi = {
     if (provider) params.set("provider", provider);
     if (endpoint) params.set("endpoint", endpoint);
     const qs = params.toString();
-    return apiGet<AIModelList>(`/api/ai/models${qs ? `?${qs}` : ""}`);
+    return apiPost<AIModelList>(`/api/ai/models${qs ? `?${qs}` : ""}`);
   },
 };

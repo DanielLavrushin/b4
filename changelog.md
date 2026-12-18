@@ -12,6 +12,12 @@ All notable changes to b4 are recorded in this file.
 
 - A set exported with **Import/Export**, **Export set** or **Export group**, or saved with **Use for new sets**, lost **Remove ECH keys from DNS answers** while **Enable DNS Redirect** was off.
 
+### Security
+
+- A specially made set could change the router's firewall rules once it was imported or applied.
+- While the web interface had no login, a mirror of the community hub could change b4's settings.
+- While the web interface had no login, a mirror of the community hub or a site open in a browser on the same network could get the saved **AI Assistant** key. With a saved key, the model list of a new **Endpoint** loads only after the settings are saved.
+
 ## [1.95.3] - 2026-12-15
 
 ### Changed

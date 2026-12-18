@@ -351,6 +351,64 @@ func TestSessionLifecycle(t *testing.T) {
 	}
 }
 
+func TestBasicAuthSharesTheSignInLimit(t *testing.T) {
+	f := newFixture(t, password)
+	guess := func(pass string) int {
+		return f.request(http.MethodGet, PathAPI+"/sets", nil, func(req *http.Request) { req.SetBasicAuth("admin", pass) }).status
+	}
+	for i := 0; i < 2*loginAttempts; i++ {
+		if status := guess(password); status != http.StatusOK {
+			t.Fatalf("the right password must not spend the limit, request %d got %d", i, status)
+		}
+	}
+	for i := 0; i < loginAttempts; i++ {
+		guess("wrong")
+	}
+	if status := guess(password); status != http.StatusUnauthorized {
+		t.Fatalf("after %d wrong guesses even the right password must be refused, got %d", loginAttempts, status)
+	}
+	if resp := f.signIn(password); resp.status != http.StatusTooManyRequests {
+		t.Fatalf("the sign-in form shares the same limit, got %d", resp.status)
+	}
+	f.clock = f.clock.Add(loginWindow)
+	if status := guess(password); status != http.StatusOK {
+		t.Fatalf("the limit must end with its window, got %d", status)
+	}
+}
+
+func TestTheSignInLimitCountsANetworkAsOneAddress(t *testing.T) {
+	f := newFixture(t, password)
+	basic := func(address, pass string) int {
+		return f.request(http.MethodGet, PathAPI+"/sets", nil, func(req *http.Request) {
+			req.Header.Set("X-Forwarded-For", address)
+			req.SetBasicAuth("admin", pass)
+		}).status
+	}
+	form := func(address string) int {
+		return f.request(http.MethodPost, PathAPI+"/login", map[string]string{"password": password}, func(req *http.Request) {
+			req.Header.Set("X-Forwarded-For", address)
+			sameSite(req)
+		}).status
+	}
+	for _, network := range []struct{ guessers, neighbour, outsider string }{
+		{"203.0.113.#", "203.0.113.200", "203.0.114.1"},
+		{"2001:db8:1:#::1", "2001:db8:1:ffff::1", "2001:db8:2::1"},
+	} {
+		for i := 1; i <= loginAttempts; i++ {
+			basic(strings.Replace(network.guessers, "#", strconv.Itoa(i), 1), "wrong")
+		}
+		if status := basic(network.neighbour, password); status != http.StatusUnauthorized {
+			t.Errorf("%s: guesses from other addresses of its network must count against it, got %d", network.neighbour, status)
+		}
+		if status := form(network.neighbour); status != http.StatusTooManyRequests {
+			t.Errorf("%s: the sign-in form counts the same network, got %d", network.neighbour, status)
+		}
+		if status := basic(network.outsider, password); status != http.StatusOK {
+			t.Errorf("%s: an address of another network keeps its own limit, got %d", network.outsider, status)
+		}
+	}
+}
+
 func TestQueueAndActions(t *testing.T) {
 	f := newFixture(t, password)
 	pendingID, env := f.share("Queue <script>alert(1)</script>", authorAddress, "youtube.com")
