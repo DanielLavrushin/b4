@@ -544,6 +544,7 @@ export interface DNSConfig {
   strict: boolean;
   pins?: Record<string, string[]>;
   strip_ech?: boolean;
+  strip_aaaa?: boolean;
 }
 
 export type RoutingMode = "interface" | "proxy" | "mtproto-ws" | "block";
