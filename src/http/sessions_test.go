@@ -306,7 +306,7 @@ func TestTheOwnersSessionKeepsWorkingRightAfterLoginIsTurnedOff(t *testing.T) {
 	token := mustIssue(t, sessionCfg(), false)
 	t.Cleanup(func() { revokeToken(token) })
 
-	noteLoginDropped()
+	noteLoginChanged(true)
 	req, err := http.NewRequest(http.MethodGet, srv.URL+"/api/config", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -320,6 +320,215 @@ func TestTheOwnersSessionKeepsWorkingRightAfterLoginIsTurnedOff(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("a session issued under the login must keep working while login is being turned off, got %d", resp.StatusCode)
 	}
+}
+
+func TestASessionEndedByTurningLoginOffStaysEndedWhenTheCredentialsReturn(t *testing.T) {
+	t.Cleanup(func() { loginDroppedAt.Store(0) })
+	off := config.NewConfig()
+	for _, tc := range []struct {
+		name      string
+		restarted bool
+	}{{"live", false}, {"after a restart", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			restart, file := useSessionStore(t)
+			cfg := sessionCfg()
+			tok := mustIssue(t, cfg, true)
+
+			noteLoginChanged(true)
+			if !validateToken(&off, tok) {
+				t.Fatalf("a session must keep working while login is being turned off")
+			}
+
+			if tc.restarted {
+				restart()
+				keepSessionsOf(cfg)
+				if bytes.Contains(readFile(t, file), []byte(hashToken(tok))) {
+					t.Fatalf("a start under the returned credentials kept a session from before login was turned off in the sessions file")
+				}
+			}
+			if validateToken(cfg, tok) {
+				t.Fatalf("a session from before login was turned off came back when the same credentials returned")
+			}
+			if bytes.Contains(readFile(t, file), []byte(hashToken(tok))) {
+				t.Fatalf("a session from before login was turned off is still in the sessions file")
+			}
+		})
+	}
+}
+
+func TestAStartUnderOtherCredentialsOrWithoutLoginDropsTheStoredSessions(t *testing.T) {
+	hash, err := config.HashPassword("admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(*config.Config)
+	}{
+		{"other credentials", func(c *config.Config) { c.System.WebServer.Password = "rehashed" }},
+		{"login off", func(c *config.Config) { c.System.WebServer.Username, c.System.WebServer.Password = "", "" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.NewConfig()
+			cfg.ConfigPath = filepath.Join(t.TempDir(), "config.json")
+			cfg.System.WebServer.Username = "admin"
+			cfg.System.WebServer.Password = hash
+			file := filepath.Join(filepath.Dir(cfg.ConfigPath), sessionsFileName)
+			stop := func(srv *http.Server) {
+				t.Helper()
+				if err := srv.Shutdown(context.Background()); err != nil {
+					t.Fatal(err)
+				}
+				loadSessions("")
+			}
+
+			base, srv := startChainWith(t, cfg)
+			token := chainLogin(t, base, `{"username":"admin","password":"admin","remember":true}`)
+			stop(srv)
+
+			changed := cfg
+			tc.change(&changed)
+			_, srv = startChainWith(t, changed)
+			var stored map[string]webSession
+			if err := json.Unmarshal(readFile(t, file), &stored); err != nil || len(stored) != 0 {
+				t.Fatalf("a start with %s left %d sessions in the sessions file: %v", tc.name, len(stored), err)
+			}
+			if _, ok := storedSession(token); ok {
+				t.Fatalf("a start with %s kept a session issued under the old credentials", tc.name)
+			}
+			stop(srv)
+
+			base, _ = startChainWith(t, cfg)
+			req, err := http.NewRequest(http.MethodGet, base+"/api/auth/check", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Authorization", "Bearer "+token)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var check struct {
+				AuthRequired  bool `json:"auth_required"`
+				Authenticated bool `json:"authenticated"`
+			}
+			err = json.NewDecoder(resp.Body).Decode(&check)
+			resp.Body.Close()
+			if err != nil || !check.AuthRequired || check.Authenticated {
+				t.Fatalf("a session dropped by a start with %s came back when the old credentials returned: %+v %v", tc.name, check, err)
+			}
+		})
+	}
+}
+
+func TestASessionEndedByACredentialChangeStaysEndedWhenTheOldCredentialsReturn(t *testing.T) {
+	t.Cleanup(func() { loginDroppedAt.Store(0) })
+	changed := sessionCfg()
+	changed.System.WebServer.Password = "rehashed"
+	for _, tc := range []struct {
+		name      string
+		restarted bool
+	}{{"under the new credentials", false}, {"after a restart under the old credentials", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			restart, file := useSessionStore(t)
+			cfg := sessionCfg()
+			tok := mustIssue(t, cfg, true)
+
+			loginDroppedAt.Store(0)
+			noteLoginChanged(false)
+			if loginDroppedAt.Load() != 0 {
+				t.Fatalf("a credential change that keeps login on was taken for login turned off")
+			}
+			if !tc.restarted {
+				if validateToken(changed, tok) {
+					t.Fatalf("a session issued under the old credentials is accepted under the new ones")
+				}
+				return
+			}
+			restart()
+			keepSessionsOf(cfg)
+			if validateToken(cfg, tok) {
+				t.Fatalf("a session ended by a credential change came back after a restart under the old credentials")
+			}
+			if bytes.Contains(readFile(t, file), []byte(hashToken(tok))) {
+				t.Fatalf("a session ended by a credential change is still in the sessions file")
+			}
+		})
+	}
+}
+
+func TestALoginThatFinishesAfterASaveFollowsTheSavedLogin(t *testing.T) {
+	t.Cleanup(func() { loginDroppedAt.Store(0) })
+	const ip = "192.0.2.7"
+	failures := func() int {
+		loginAttemptsMu.Lock()
+		defer loginAttemptsMu.Unlock()
+		if a := loginAttempts[ip]; a != nil {
+			return a.fails
+		}
+		return 0
+	}
+	off := config.NewConfig()
+	other := sessionCfg()
+	other.System.WebServer.Password = "rehashed"
+	for _, tc := range []struct {
+		name     string
+		saved    *config.Config
+		loginOff bool
+		code     int
+		body     string
+	}{
+		{"login turned off", &off, true, http.StatusOK, `{"auth_required":false}`},
+		{"credentials changed", other, false, http.StatusUnauthorized, `{"error":"invalid credentials"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			useSessionStore(t)
+			t.Cleanup(func() { recordLoginSuccess(ip) })
+			checked := sessionCfg()
+			owner := mustIssue(t, checked, true)
+			recordLoginFailure(ip)
+			cfgPtr := &atomic.Pointer[config.Config]{}
+			cfgPtr.Store(tc.saved)
+			noteLoginChanged(tc.loginOff)
+
+			rec := httptest.NewRecorder()
+			finishLogin(rec, ip, checked, cfgPtr, true)
+
+			if got := strings.TrimSpace(rec.Body.String()); rec.Code != tc.code || got != tc.body {
+				t.Fatalf("a login checked against the old credentials answered %d %s, want %d %s", rec.Code, got, tc.code, tc.body)
+			}
+			if _, ok := storedSession(owner); !ok || sessionCount() != 1 {
+				t.Fatalf("the login changed the sessions: the owner's is kept %v, %d in all", ok, sessionCount())
+			}
+			if tc.loginOff && !validateToken(&off, owner) {
+				t.Fatalf("the owner's session stopped working right after login was turned off")
+			}
+			if n := failures(); n != 1 {
+				t.Fatalf("the login left %d failures on record, want the 1 from before", n)
+			}
+		})
+	}
+
+	t.Run("credentials unchanged", func(t *testing.T) {
+		useSessionStore(t)
+		checked := sessionCfg()
+		recordLoginFailure(ip)
+		cfgPtr := &atomic.Pointer[config.Config]{}
+		cfgPtr.Store(sessionCfg())
+
+		rec := httptest.NewRecorder()
+		finishLogin(rec, ip, checked, cfgPtr, false)
+
+		var resp struct {
+			Token string `json:"token"`
+		}
+		if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil || rec.Code != http.StatusOK || !validateToken(checked, resp.Token) {
+			t.Fatalf("a login under unchanged credentials answered %d without a working token: %v", rec.Code, err)
+		}
+		if n := failures(); n != 0 {
+			t.Fatalf("a successful login left %d failures on record", n)
+		}
+	})
 }
 
 func TestTheSlidingRefreshWritesAtMostOnceAnHour(t *testing.T) {
@@ -631,5 +840,105 @@ func TestALeftoverTempFileNeitherStaysNorWidensTheSessionsFile(t *testing.T) {
 	}
 	if info.Mode().Perm() != 0600 {
 		t.Fatalf("a leftover temp file left the sessions file with mode %o, want 600", info.Mode().Perm())
+	}
+}
+
+func TestTokensAreCheckedAgainstTheConfigReadUnderTheSessionLock(t *testing.T) {
+	useSessionStore(t)
+	cfg := sessionCfg()
+	locked := func() *config.Config {
+		if activeTokensMu.TryLock() {
+			activeTokensMu.Unlock()
+			t.Errorf("the configuration was read outside the session lock")
+		}
+		return cfg
+	}
+	tok, err := issueTokenUnder(locked, false)
+	if err != nil || tok == "" {
+		t.Fatalf("issue: %q, %v", tok, err)
+	}
+	if !validateTokenUnder(locked, tok) {
+		t.Fatalf("a fresh session must validate")
+	}
+}
+
+func TestALoginOvertakenByALoginOffSaveDuringThePasswordCheckIssuesNothing(t *testing.T) {
+	useSessionStore(t)
+	withA := sessionCfg()
+	cfgPtr := &atomic.Pointer[config.Config]{}
+	cfgPtr.Store(withA)
+	owner := mustIssue(t, withA, true)
+	off := config.NewConfig()
+	prev := checkPassword
+	checkPassword = func(string, string) bool {
+		cfgPtr.Store(&off)
+		noteLoginChanged(true)
+		return true
+	}
+	t.Cleanup(func() {
+		checkPassword = prev
+		loginDroppedAt.Store(0)
+	})
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"username":"admin","password":"admin","remember":true}`))
+	handleLogin(cfgPtr)(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"auth_required":false`) {
+		t.Fatalf("the login answered %d %s, want 200 with auth_required false", rec.Code, rec.Body.String())
+	}
+	if n := sessionCount(); n != 1 {
+		t.Fatalf("%d sessions after the login, want only the owner's", n)
+	}
+	if !validateToken(&off, owner) {
+		t.Fatalf("the owner's session ended inside the grace window")
+	}
+}
+
+func TestACredentialChangeSavedThroughTheRunningServerRetiresTheSessions(t *testing.T) {
+	hash, err := config.HashPassword("admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.NewConfig()
+	cfg.ConfigPath = filepath.Join(t.TempDir(), "config.json")
+	cfg.System.WebServer.Username = "admin"
+	cfg.System.WebServer.Password = hash
+	base, _ := startChainWith(t, cfg)
+	token := chainLogin(t, base, `{"username":"admin","password":"admin","remember":true}`)
+
+	send := func(method string, body io.Reader) *http.Response {
+		t.Helper()
+		req, err := http.NewRequest(method, base+"/api/config", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+	resp := send(http.MethodGet, nil)
+	var running map[string]any
+	err = json.NewDecoder(resp.Body).Decode(&running)
+	resp.Body.Close()
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("reading the config answered %d: %v", resp.StatusCode, err)
+	}
+	running["system"].(map[string]any)["web_server"].(map[string]any)["username"] = "owner"
+	raw, err := json.Marshal(running)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp = send(http.MethodPut, bytes.NewReader(raw))
+	saved, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("saving a new username answered %d: %s", resp.StatusCode, saved)
+	}
+	if s, ok := storedSession(token); ok && s.Creds != retiredCreds {
+		t.Fatalf("a username change saved through the running server left the session issued under the old login unretired")
 	}
 }

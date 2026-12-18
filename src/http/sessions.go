@@ -18,6 +18,7 @@ import (
 const (
 	sessionsFileName  = handler.WebSessionsFileName
 	sessionWriteSlack = time.Hour
+	retiredCreds      = "retired"
 )
 
 type webSession struct {
@@ -91,6 +92,21 @@ func loadSessions(configPath string) {
 	activeTokens = loaded
 	sessionsPath = path
 	activeTokensMu.Unlock()
+}
+
+func keepSessionsOf(cfg *config.Config) {
+	activeTokensMu.Lock()
+	pruned := false
+	for h, s := range activeTokens {
+		if !authEnabled(cfg) || s.Creds != credsFingerprint(cfg) {
+			delete(activeTokens, h)
+			pruned = true
+		}
+	}
+	activeTokensMu.Unlock()
+	if pruned {
+		saveSessions()
+	}
 }
 
 func readSessions(path string) map[string]*webSession {

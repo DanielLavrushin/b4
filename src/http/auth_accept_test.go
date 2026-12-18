@@ -92,7 +92,7 @@ func TestAConnectionAcceptedJustAfterLoginWasDroppedStillNeedsAToken(t *testing.
 	srv.Start()
 	t.Cleanup(srv.Close)
 
-	noteLoginDropped()
+	noteLoginChanged(true)
 	status := func() int {
 		client := &http.Client{Transport: &http.Transport{}}
 		defer client.CloseIdleConnections()

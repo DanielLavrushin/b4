@@ -26,6 +26,8 @@ const (
 	loginLockout     = 5 * time.Minute
 )
 
+var checkPassword = config.CheckPassword
+
 var (
 	activeTokens   = make(map[string]*webSession)
 	tokenSockets   = make(map[string]map[net.Conn]struct{})
@@ -33,6 +35,10 @@ var (
 )
 
 func issueToken(cfg *config.Config, remember bool) (string, error) {
+	return issueTokenUnder(func() *config.Config { return cfg }, remember)
+}
+
+func issueTokenUnder(current func() *config.Config, remember bool) (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
@@ -43,6 +49,11 @@ func issueToken(cfg *config.Config, remember bool) (string, error) {
 		ttl = rememberTokenTTL
 	}
 	activeTokensMu.Lock()
+	cfg := current()
+	if cfg == nil {
+		activeTokensMu.Unlock()
+		return "", nil
+	}
 	stale := dropStaleLocked(cfg)
 	activeTokens[hashToken(tok)] = &webSession{Expires: time.Now().Add(ttl), TTL: ttl, Creds: credsFingerprint(cfg)}
 	activeTokensMu.Unlock()
@@ -52,12 +63,17 @@ func issueToken(cfg *config.Config, remember bool) (string, error) {
 }
 
 func validateToken(cfg *config.Config, tok string) bool {
+	return validateTokenUnder(func() *config.Config { return cfg }, tok)
+}
+
+func validateTokenUnder(current func() *config.Config, tok string) bool {
 	if tok == "" {
 		return false
 	}
 	h := hashToken(tok)
 	now := time.Now()
 	activeTokensMu.Lock()
+	cfg := current()
 	s, ok := activeTokens[h]
 	if !ok {
 		activeTokensMu.Unlock()
@@ -243,21 +259,35 @@ func handleLogin(cfgPtr *atomic.Pointer[config.Config]) http.HandlerFunc {
 		expectedUser := cfg.System.WebServer.Username
 
 		userOK := subtle.ConstantTimeCompare([]byte(req.Username), []byte(expectedUser)) == 1
-		passOK := config.CheckPassword(cfg.System.WebServer.Password, req.Password)
+		passOK := checkPassword(cfg.System.WebServer.Password, req.Password)
 		if !userOK || !passOK {
 			recordLoginFailure(ip)
 			writeAuthJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
 			return
 		}
 
-		recordLoginSuccess(ip)
+		finishLogin(w, ip, cfg, cfgPtr, req.Remember)
+	}
+}
 
-		token, err := issueToken(cfg, req.Remember)
-		if err != nil {
-			writeAuthJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
-			return
+func finishLogin(w http.ResponseWriter, ip string, checked *config.Config, cfgPtr *atomic.Pointer[config.Config], remember bool) {
+	var current *config.Config
+	token, err := issueTokenUnder(func() *config.Config {
+		current = cfgPtr.Load()
+		if !authEnabled(current) || credsFingerprint(current) != credsFingerprint(checked) {
+			return nil
 		}
-
+		return current
+	}, remember)
+	switch {
+	case err != nil:
+		writeAuthJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+	case !authEnabled(current):
+		writeAuthJSON(w, http.StatusOK, map[string]interface{}{"auth_required": false})
+	case token == "":
+		writeAuthJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
+	default:
+		recordLoginSuccess(ip)
 		writeAuthJSON(w, http.StatusOK, map[string]string{"token": token})
 	}
 }
@@ -282,7 +312,7 @@ func handleAuthCheck(cfgPtr *atomic.Pointer[config.Config]) http.HandlerFunc {
 			return
 		}
 
-		valid := validateToken(cfg, token)
+		valid := validateTokenUnder(cfgPtr.Load, token)
 
 		writeAuthJSON(w, http.StatusOK, map[string]interface{}{"auth_required": true, "authenticated": valid})
 	}
@@ -314,8 +344,16 @@ var (
 	loginDroppedAt atomic.Int64
 )
 
-func noteLoginDropped() {
-	loginDroppedAt.Store(time.Now().UnixNano())
+func noteLoginChanged(loginOff bool) {
+	if loginOff {
+		loginDroppedAt.Store(time.Now().UnixNano())
+	}
+	activeTokensMu.Lock()
+	for _, s := range activeTokens {
+		s.Creds = retiredCreds
+	}
+	activeTokensMu.Unlock()
+	saveSessions()
 }
 
 func loginDroppedWithin(window time.Duration) bool {
@@ -383,7 +421,7 @@ func authMiddleware(cfgPtr *atomic.Pointer[config.Config], next http.Handler) ht
 			return
 		}
 
-		if !validateToken(cfgPtr.Load(), token) {
+		if !validateTokenUnder(cfgPtr.Load, token) {
 			writeAuthJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid token"})
 			return
 		}

@@ -120,7 +120,8 @@ func StartServer(cfgPtr *atomic.Pointer[config.Config], pool *nfq.Pool) (*stdhtt
 	}
 	webListening.Store(true)
 	loadSessions(cfg.ConfigPath)
-	handler.SetLoginDroppedFunc(noteLoginDropped)
+	keepSessionsOf(cfg)
+	handler.SetLoginChangedFunc(noteLoginChanged)
 
 	go func() {
 		var err error
