@@ -400,7 +400,18 @@ void test("the row's line follows what b4 does with the site", () => {
   assert.deepEqual(lineOf(none, { byAddress: "Cdn" }), { kind: "address", set: "Cdn" });
   assert.deepEqual(lineOf(none, { byAddress: "Cdn", engineDown: true }), { kind: "none", set: "" });
   assert.deepEqual(lineOf(none, { scoped: true }), { kind: "none", set: "" });
-  assert.deepEqual(lineOf(off, { byAddress: "Cdn" }), { kind: "disabled", set: "Old" });
+  assert.deepEqual(lineOf(off, { byAddress: "Cdn" }), { kind: "address", set: "Cdn" });
+  assert.deepEqual(lineOf({ ...off, kind: "listed" }, { byAddress: "Cdn" }), { kind: "address", set: "Cdn" });
+  assert.deepEqual(lineOf(off, { byAddress: "Cdn", engineDown: true }), { kind: "disabled", set: "Old" });
+  assert.deepEqual(lineOf(off, {}), { kind: "disabled", set: "Old" });
+});
+
+void test("a set that lists the host outranks a turned-off one when no set handles it", () => {
+  const off = match({ domain: "m.test", set_name: "Stun", enabled: false });
+  const on = match({ domain: "m.test", set_name: "Gpt", relation: "covered" });
+  assert.deepEqual(verdict("m.test", [off, on]), { kind: "listed", set: "Gpt", setId: "Gpt", addable: true });
+  assert.deepEqual(verdict("m.test", [on, off]), { kind: "listed", set: "Gpt", setId: "Gpt", addable: true });
+  assert.deepEqual(verdict("m.test", [off]), { kind: "disabled", set: "Stun", setId: "Stun", addable: true });
 });
 
 void test("a page counts as unseen until a load of it was recorded", () => {

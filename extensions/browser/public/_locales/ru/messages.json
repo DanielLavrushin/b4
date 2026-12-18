@@ -400,5 +400,26 @@
   },
   "hubOff": {
     "message": "Хаб сообщества в b4 выключен."
+  },
+  "profilesTitle": {
+    "message": "Сохранённые b4"
+  },
+  "addProfile": {
+    "message": "Добавить b4"
+  },
+  "profileName": {
+    "message": "Название"
+  },
+  "rename": {
+    "message": "Переименовать"
+  },
+  "remove": {
+    "message": "Удалить"
+  },
+  "save": {
+    "message": "Сохранить"
+  },
+  "cancel": {
+    "message": "Отмена"
   }
 }

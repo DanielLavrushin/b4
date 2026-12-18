@@ -51,6 +51,8 @@ import {
   scoped,
   setRevision,
   switchable,
+  switched,
+  switchProfile,
 } from "@/api";
 import {
   CURRENT_PRESET,
@@ -94,7 +96,7 @@ import { Header } from "@/ui/Header";
 import { LoginForm } from "@/ui/LoginForm";
 import { ResultCard } from "@/ui/ResultCard";
 import { CONTROL_HEIGHT, countPill, fieldSx, rowAction, textAction, type } from "@/ui/styles";
-import { changedSet, inScope, keptKey, returned, Undo, undoRequest, undoSets } from "@/undo";
+import { aside, changedSet, inScope, keptKey, returned, Undo, undoRequest, undoSets } from "@/undo";
 import { DiscoveryPanel } from "./DiscoveryPanel";
 import { useHubOffers } from "./hub";
 import {
@@ -149,6 +151,7 @@ interface Check {
 interface Kept {
   page: string;
   address: string;
+  profile: string;
   result: Result;
   since?: number;
 }
@@ -195,9 +198,11 @@ function IconNote({ icon: Icon, color = colors.text.secondary, text, title }: Re
   );
 }
 
-function VerdictLine({ line }: Readonly<{ line: { kind: LineKind; set: string } }>) {
+function VerdictLine({ line, quiet }: Readonly<{ line: { kind: LineKind; set: string }; quiet?: boolean }>) {
+  const text = t(`verdict_${line.kind}`, [line.set]);
+  if (quiet) return <Typography sx={{ ...type.note, overflowWrap: "anywhere" }}>{text}</Typography>;
   const { icon, color } = VERDICT_LOOK[line.kind];
-  return <IconNote icon={icon} color={color} text={t(`verdict_${line.kind}`, [line.set])} />;
+  return <IconNote icon={icon} color={color} text={text} />;
 }
 
 function brief(names: string[]): { names: string; rest: number } {
@@ -217,6 +222,7 @@ interface SiteRowProps {
   group: SiteGroup;
   v: Verdict | null;
   facts: LineFacts;
+  quiet: boolean;
   gutter: boolean;
   tickable: boolean;
   picked: boolean;
@@ -237,6 +243,7 @@ function SiteRow({
   group,
   v,
   facts,
+  quiet,
   gutter,
   tickable,
   picked,
@@ -324,7 +331,7 @@ function SiteRow({
         )}
         {v && (
           <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
-            <VerdictLine line={lineOf(v, facts)} />
+            <VerdictLine line={lineOf(v, facts)} quiet={quiet} />
             {rerun && (
               <Button
                 size="small"
@@ -514,12 +521,16 @@ export function Popup() {
   );
   const engine = engineName(data?.system);
   const failedAs = (kind: Verdict["kind"]) => (data?.sites ?? []).some((g) => verdicts.get(g.site)?.kind === kind);
-  const network = useNetwork(data?.tab, openHosts, !engine && failedAs("none"));
+  const nameless = groups.some((g) => {
+    const kind = verdicts.get(g.site)?.kind;
+    return !!kind && kind !== "handled";
+  });
+  const network = useNetwork(data?.tab, openHosts, !engine && nameless);
   const uncovered = useMemo(() => {
     if (!canWrite || !data?.matches) return [];
-    const open = groups.filter((g) => verdicts.get(g.site)?.kind === "none" && verdicts.get(g.site)?.addable);
+    const open = data.sites.filter((g) => verdicts.get(g.site)?.kind === "none" && verdicts.get(g.site)?.addable);
     return open.map((g) => probeHost(g, data.tab, data.matches));
-  }, [canWrite, data, groups, verdicts]);
+  }, [canWrite, data, verdicts]);
   const hub = useHubOffers(uncovered);
   const offers = hub.offers;
 
@@ -541,9 +552,13 @@ export function Popup() {
 
   const reload = useCallback((id: number) => update(() => loadPopup(id)), [update]);
 
-  const keep = (id: number, kept: Omit<Kept, "page" | "address"> | null) => {
+  const keep = (id: number, kept: Omit<Kept, "page" | "address" | "profile"> | null) => {
     const key = keptKey(id);
-    const scope = { page: pageOf(latest.current), address: latest.current?.address ?? "" };
+    const scope = {
+      page: pageOf(latest.current),
+      address: latest.current?.address ?? "",
+      profile: latest.current?.profile ?? "",
+    };
     if (kept) void chrome.storage.session.set({ [key]: { ...kept, ...scope } });
     else void chrome.storage.session.remove(key);
   };
@@ -558,8 +573,11 @@ export function Popup() {
       const key = keptKey(id);
       const kept = (await chrome.storage.session.get<Record<string, Kept | undefined>>(key))[key];
       if (!kept) return;
-      if (!inScope(kept, latest.current?.address ?? "", pageOf(latest.current))) void chrome.storage.session.remove(key);
-      else if (kept.since) setCheck(checkOf(kept.result, kept.since));
+      const now = latest.current;
+      const at = { page: pageOf(now), profile: now?.profile ?? "" };
+      if (!inScope(kept, now?.address ?? "", at.page, at.profile)) {
+        if (!aside(kept, at.page, at.profile)) void chrome.storage.session.remove(key);
+      } else if (kept.since) setCheck(checkOf(kept.result, kept.since));
       else setResult(kept.result);
     };
     void currentTabId().then((id) => {
@@ -581,7 +599,7 @@ export function Popup() {
     const key = tabKey(tabId);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-      if (area === "local" && "b4" in changes && changes.b4.oldValue) {
+      if (area === "local" && switched(changes)) {
         location.reload();
         return;
       }
@@ -1109,24 +1127,26 @@ export function Popup() {
 
   const row = (g: SiteGroup, failing: boolean) => {
     const v = verdicts.get(g.site) ?? null;
-    const asked = v?.kind === "none" && v.addable ? probeHost(g, data?.tab, data?.matches ?? null) : "";
+    const asked = failing && v?.kind === "none" && v.addable ? probeHost(g, data?.tab, data?.matches ?? null) : "";
     const [offer, ...rest] = openOffers(canWrite && asked ? offers[asked] : undefined, spentHub);
-    const sleeping = canWrite && v?.kind === "disabled" ? switchable(data?.off ?? [], v.setId) : undefined;
     const sets = data?.sets ?? [];
     const handler = v?.kind === "handled" ? sets.find((s) => s.id === v.setId) : undefined;
-    const rerunnable = canWrite && v?.kind === "handled" && !pending.has(g.site) && !!rerunSet(g);
+    const rerunnable = canWrite && failing && v?.kind === "handled" && !pending.has(g.site) && !!rerunSet(g);
     const facts: LineFacts = {
       engineDown: !!engine,
       scoped: !!handler && scoped(handler),
       routed: routedBy(g),
-      byAddress: failing ? g.hosts.map((h) => network.bySet.get(h) ?? "").find((name) => openSetNamed(sets, name)) : undefined,
+      byAddress: g.hosts.map((h) => network.bySet.get(h) ?? "").find((name) => openSetNamed(sets, name)),
     };
+    const off = v && failing && lineOf(v, facts).kind === "disabled";
+    const sleeping = canWrite && off ? switchable(data?.off ?? [], v.setId) : undefined;
     return (
       <SiteRow
         key={g.site}
         group={g}
         v={v}
         facts={facts}
+        quiet={!failing}
         gutter={pickBar}
         tickable={canWrite && !!v?.addable}
         picked={picked.has(g.site)}
@@ -1478,6 +1498,9 @@ export function Popup() {
       <Header
         access={data?.access}
         address={data?.address}
+        profile={data?.profile}
+        profiles={data?.profiles}
+        onSwitch={(id) => void switchProfile(id)}
         waiting={connecting || retrying}
         onSettings={openSettings}
         onOpen={inWindow ? () => openB4("") : undefined}

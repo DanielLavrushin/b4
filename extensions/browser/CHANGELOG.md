@@ -4,6 +4,19 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 
 ## [Unreleased]
 
+### Added
+
+- The settings page keeps several b4 addresses under **Saved b4**, each with its own name and login. With more than one saved, the b4 chip in the popup's header opens a menu to switch between them.
+
+### Changed
+
+- A login stays valid for 30 days without use and across restarts of b4, on a b4 version that keeps sessions.
+- The **This site** row of a site that loads names only the set that covers it, if any, without a community set offer or **Turn on**.
+
+### Fixed
+
+- A site that a set took by its address read as listed in another set, one turned off, with **Turn on** for that set.
+
 ## [1.3.1] - 2026-12-14
 
 ### Added

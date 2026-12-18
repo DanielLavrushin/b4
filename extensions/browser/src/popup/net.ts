@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { address, call } from "@/api";
+import { call, current } from "@/api";
 import { TabState } from "@/hosts";
 import { describeError } from "@/i18n";
 import { AsnLookup, hostsToAsk, IpInfo, mergeAddresses, remember, rememberSet } from "@/net";
@@ -17,9 +17,8 @@ export interface NetLookup {
 }
 
 async function feedUrl(): Promise<string> {
-  const b4 = await address();
+  const { b4, token } = await current();
   if (!b4) return "";
-  const { token = "" } = await chrome.storage.local.get<{ token?: string }>("token");
   const query = token ? `?token=${encodeURIComponent(token)}` : "";
   return `${b4.replace(/^http/, "ws")}/api/ws/connections${query}`;
 }

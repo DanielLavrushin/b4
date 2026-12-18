@@ -325,7 +325,8 @@ export function verdict(host: string, matches: SetDomainMatch[]): Verdict {
   const addable = !isIP(host);
   const handler = mine.find((m) => m.handles);
   if (handler) return { kind: "handled", set: handler.set_name, setId: handler.set_id, addable };
-  const listed = mine.find((m) => !isCatchAll(m.entry));
+  const named = mine.filter((m) => !isCatchAll(m.entry));
+  const listed = named.find((m) => m.enabled) ?? named[0];
   if (!listed) return { kind: "none", set: "", addable };
   return { kind: listed.enabled ? "listed" : "disabled", set: listed.set_name, setId: listed.set_id, addable };
 }
@@ -336,7 +337,7 @@ export function lineOf(v: Verdict, facts: LineFacts): { kind: LineKind; set: str
     if (facts.scoped) return { kind: "scoped", set: v.set };
     return facts.routed ? { kind: "routed", set: facts.routed } : { kind: "handled", set: v.set };
   }
-  if (v.kind === "none" && facts.byAddress && !facts.engineDown) return { kind: "address", set: facts.byAddress };
+  if (facts.byAddress && !facts.engineDown) return { kind: "address", set: facts.byAddress };
   return { kind: v.kind, set: v.set };
 }
 

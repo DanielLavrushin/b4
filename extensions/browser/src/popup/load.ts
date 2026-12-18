@@ -1,4 +1,4 @@
-import { access, Access, address, B4Set, blocks, call, findB4, SystemInfo } from "@/api";
+import { access, Access, B4Set, blocks, call, derive, findB4, Profile, PROFILE_KEYS, Stored, SystemInfo } from "@/api";
 import {
   blockedBy,
   chunks,
@@ -15,6 +15,8 @@ import { describeError } from "@/i18n";
 
 export interface PopupData {
   address: string;
+  profile: string;
+  profiles: Profile[];
   found: string;
   url: string;
   limited: boolean;
@@ -98,19 +100,26 @@ function learn(data: PopupData): PopupData {
 }
 
 async function local(tabId: number): Promise<[PopupData, string]> {
-  const [tab, b4, kept, shown, granted] = await Promise.all([
+  const [tab, kept, shown, granted] = await Promise.all([
     readTab(tabId),
-    address(),
-    chrome.storage.local.get<Pick<Partial<PopupData>, "hidden" | "blocked" | "lastSet">>(["hidden", "blocked", "lastSet"]),
+    chrome.storage.local.get<Stored & Pick<Partial<PopupData>, "hidden" | "blocked" | "lastSet">>([
+      ...PROFILE_KEYS,
+      "hidden",
+      "blocked",
+      "lastSet",
+    ]),
     chrome.tabs.get(tabId).then(
       (t) => ({ url: t.url ?? "", title: t.title ?? "" }),
       () => ({ url: "", title: "" }),
     ),
     chrome.permissions.contains({ origins: ["<all_urls>"] }),
   ]);
+  const { b4, profile, profiles } = derive(kept);
   const data = arrange(
     {
       address: b4,
+      profile,
+      profiles,
       found: "",
       url: shown.url,
       limited: !granted,
