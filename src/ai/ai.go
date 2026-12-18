@@ -137,14 +137,15 @@ func (m *Manager) Provider() (Provider, error) {
 	if cfg.Model == "" {
 		return nil, ErrNoModel
 	}
-	return m.buildProvider(cfg.Provider, cfg.Endpoint, cfg.APIKeyRef, cfg.Model)
+	return m.buildProvider(cfg.Provider, cfg.Endpoint, m.secrets.Get(keyRefFor(cfg.Provider, cfg.APIKeyRef)), cfg.Model)
 }
 
 func (m *Manager) ProviderFor(provider, endpoint, apiKeyRef string) (Provider, error) {
-	if m.secrets.Has(keyRefFor(provider, apiKeyRef)) && !m.keyMayReach(provider, endpoint) {
+	apiKey := m.secrets.Get(keyRefFor(provider, apiKeyRef))
+	if apiKey != "" && !m.keyMayReach(provider, endpoint) {
 		return nil, ErrUnsavedEndpoint
 	}
-	return m.buildProvider(provider, endpoint, apiKeyRef, "")
+	return m.buildProvider(provider, endpoint, apiKey, "")
 }
 
 func keyRefFor(provider, apiKeyRef string) string {
@@ -163,7 +164,7 @@ func (m *Manager) keyMayReach(provider, endpoint string) bool {
 	return provider == cfg.Provider && endpoint == strings.TrimSpace(cfg.Endpoint)
 }
 
-func (m *Manager) buildProvider(provider, endpoint, apiKeyRef, model string) (Provider, error) {
+func (m *Manager) buildProvider(provider, endpoint, apiKey, model string) (Provider, error) {
 	m.mu.RLock()
 	httpc := m.httpc
 	cfg := m.cfg
@@ -172,8 +173,6 @@ func (m *Manager) buildProvider(provider, endpoint, apiKeyRef, model string) (Pr
 	if provider == "" {
 		return nil, ErrNoProvider
 	}
-
-	apiKey := m.secrets.Get(keyRefFor(provider, apiKeyRef))
 
 	switch strings.ToLower(provider) {
 	case ProviderOpenAI:

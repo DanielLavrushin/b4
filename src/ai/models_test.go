@@ -177,6 +177,32 @@ func TestProviderForSendsTheSavedKeyOnlyToTheSavedEndpoint(t *testing.T) {
 	}
 }
 
+func TestProviderForChecksTheKeyItSends(t *testing.T) {
+	m := NewManager(config.AIConfig{
+		Enabled: true, Provider: ProviderOpenAICompatible, Model: "m", Endpoint: "https://saved.example/v1",
+	}, filepath.Join(t.TempDir(), "config.json"))
+	saved := make(chan struct{})
+	go func() {
+		defer close(saved)
+		for i := 0; i < 300; i++ {
+			_ = m.Secrets().Set(ProviderOpenAICompatible, "sk-late")
+			_ = m.Secrets().Delete(ProviderOpenAICompatible)
+		}
+	}()
+	for {
+		select {
+		case <-saved:
+			return
+		default:
+		}
+		p, err := m.ProviderFor(ProviderOpenAICompatible, "https://other.example/v1", "")
+		if err == nil && p.(*openAIProvider).apiKey != "" {
+			<-saved
+			t.Fatal("a key saved while the request was being built reached an unsaved endpoint")
+		}
+	}
+}
+
 func TestIsOpenAIChatModel(t *testing.T) {
 	yes := []string{"gpt-4o", "gpt-4o-mini", "gpt-3.5-turbo", "chatgpt-4o-latest", "o1-preview", "o3-mini", "o4-mini"}
 	no := []string{"", "text-embedding-3-large", "whisper-1", "dall-e-3", "tts-1", "babbage-002"}
