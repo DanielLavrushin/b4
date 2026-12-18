@@ -736,7 +736,7 @@ func servesOutdated(m store.Mirror, latest *Result) bool {
 		return false
 	}
 	served, err := time.Parse(time.RFC3339, m.ServedGeneratedAt)
-	return err == nil && ours.Sub(served) > 2*DefaultMaxAge && m.LastCheck.Sub(ours) > DefaultMirrorCheckInterval
+	return err == nil && ours.Sub(served) > MirrorMaxLag
 }
 
 func (b *Builder) listedMirrors(ctx context.Context) ([]string, error) {

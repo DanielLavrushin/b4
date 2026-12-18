@@ -448,17 +448,20 @@ func TestAMirrorThatServesAnOldCatalogueIsNotListed(t *testing.T) {
 		t.Fatalf("both serve the current catalogue: %q", got)
 	}
 
-	clock = clock.Add(2*DefaultMaxAge + time.Hour)
+	clock = clock.Add(MirrorMaxLag + time.Hour)
 	latest := build()
-	check()
-	if got := listed(); got != fresh+" "+frozen {
-		t.Errorf("mirrors get a check interval to fetch a new build: %q", got)
-	}
-	clock = clock.Add(DefaultMirrorCheckInterval + time.Minute)
 	generated[fresh] = latest.Manifest.GeneratedAt
-	check()
-	if got := listed(); got != fresh {
-		t.Errorf("a mirror more than two days behind must leave the list: %q", got)
+	for round := 1; round <= 4; round++ {
+		clock = clock.Add(DefaultMirrorCheckInterval)
+		check()
+		if got := listed(); got != fresh {
+			t.Fatalf("check round %d: a mirror more than two days behind must stay off the list: %q", round, got)
+		}
+		if drift, err := b.MirrorsDrift(ctx); err != nil {
+			t.Fatal(err)
+		} else if drift {
+			build()
+		}
 	}
 	generated[fresh] = first.Manifest.GeneratedAt
 	check()
