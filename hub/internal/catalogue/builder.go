@@ -728,7 +728,7 @@ func (b *Builder) ListedMirrors(ctx context.Context) ([]string, error) {
 }
 
 func servesOutdated(m store.Mirror, latest *Result) bool {
-	if latest == nil || !m.Healthy() {
+	if latest == nil {
 		return false
 	}
 	ours, err := time.Parse(time.RFC3339, latest.Manifest.GeneratedAt)
@@ -753,13 +753,13 @@ func (b *Builder) listedMirrors(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	latest := b.Latest()
-	current := make(map[string]bool, len(approved))
+	byURL := make(map[string]store.Mirror, len(approved))
 	for _, m := range approved {
-		current[m.URL] = !servesOutdated(m, latest)
+		byURL[m.URL] = m
 	}
 	out := make([]string, 0, len(healthy))
 	for _, u := range healthy {
-		if u != base && current[u] {
+		if m, ok := byURL[u]; ok && u != base && !servesOutdated(m, latest) {
 			out = append(out, u)
 		}
 	}
@@ -767,7 +767,7 @@ func (b *Builder) listedMirrors(ctx context.Context) ([]string, error) {
 		return out, nil
 	}
 	for _, u := range latest.Manifest.Mirrors {
-		if u != base && current[u] {
+		if m, ok := byURL[u]; ok && u != base && (!m.Healthy() || !servesOutdated(m, latest)) {
 			out = append(out, u)
 		}
 	}

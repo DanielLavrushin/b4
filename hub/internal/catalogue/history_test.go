@@ -402,6 +402,7 @@ func TestAMirrorThatServesAnOldCatalogueIsNotListed(t *testing.T) {
 	b.Now = func() time.Time { return clock }
 	b.Mirrors = &MirrorHealth{Store: st, Now: b.Now}
 	generated := map[string]string{}
+	failing := map[string]bool{}
 	check := func() {
 		t.Helper()
 		mirrors, err := st.MirrorsByStatus(ctx, store.MirrorApproved)
@@ -409,7 +410,7 @@ func TestAMirrorThatServesAnOldCatalogueIsNotListed(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, m := range mirrors {
-			if err := st.RecordMirrorCheck(ctx, m.ID, store.MirrorCheck{At: clock, OK: true, Epoch: 1, Seq: 1, GeneratedAt: generated[m.URL]}); err != nil {
+			if err := st.RecordMirrorCheck(ctx, m.ID, store.MirrorCheck{At: clock, OK: !failing[m.URL], Epoch: 1, Seq: 1, GeneratedAt: generated[m.URL]}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -463,6 +464,13 @@ func TestAMirrorThatServesAnOldCatalogueIsNotListed(t *testing.T) {
 			build()
 		}
 	}
+	failing[frozen] = true
+	clock = clock.Add(DefaultMirrorCheckInterval)
+	check()
+	if got := listed(); got != fresh {
+		t.Errorf("a failed check must not bring an outdated mirror back while another mirror passes: %q", got)
+	}
+	failing[frozen] = false
 	generated[fresh] = first.Manifest.GeneratedAt
 	check()
 	if got := listed(); got != "" {
@@ -472,6 +480,15 @@ func TestAMirrorThatServesAnOldCatalogueIsNotListed(t *testing.T) {
 	check()
 	if got := listed(); got != frozen {
 		t.Errorf("a mirror that caught up is listed again: %q", got)
+	}
+
+	build()
+	failing[frozen], failing[fresh] = true, true
+	clock = clock.Add(DefaultMirrorWindow + MirrorMaxLag)
+	check()
+	build()
+	if got := listed(); got != frozen {
+		t.Errorf("while no check reaches a mirror, the published list is kept whatever its age: %q", got)
 	}
 }
 
