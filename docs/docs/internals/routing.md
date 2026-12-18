@@ -220,9 +220,23 @@ b4 retries after 10, 20, 40, 80, 160 and 320 seconds, then every 10 minutes. The
 | `Routing: the routing sync keeps failing; b4 retries it every 10m0s ...` | WARN | The sixth retry fails, 10 minutes 30 seconds after the first failure |
 | `Routing: the routing sync that failed has been retried successfully` | INFO | A retry succeeds |
 
-A save or a restart starts the cycle over. While a retry after a failure at the base is pending, the firewall monitor leaves the routing rules alone. A kernel without what the backend needs, such as nftables without the `inet` family or iptables without the `ip_set` module, fails every retry until the kernel or the backend changes.
+A save or a restart starts the cycle over. While a retry after a failure at the base is pending, the firewall monitor leaves the routing rules alone. A kernel without what the backend needs, such as nftables without the `inet` family, fails every retry until the kernel or the backend changes. A kernel without ipset under iptables takes another path, described [below](#no-ipset).
 
 The **Routing Sets** row under **Firewall** in [System Info](../settings/system.md#system-info) shows how many routing sets are installed, and the backend. While installing fails, the rows below give the error of the base or of each set, when the failure began and the next attempt, and the missing tool, usually `ipset`, when its absence makes routing use nftables.
+
+### A kernel without ipset {#no-ipset}
+
+The iptables backend keeps each set's addresses in an ipset, so it needs the `ip_set` and `xt_set` kernel modules. RouterOS on 32-bit ARM routers has neither, and no nftables either.
+
+When a set fails to install with iptables, b4 loads `xt_set` and tests the kernel: it creates an ipset and adds an iptables rule that matches it. When either step fails, b4 stops installing the sets with routing on and logs one warning:
+
+```text
+[WARN] Routing: no set with routing turned on can install, because ipset does not work on this kernel (...), and routing through iptables needs ipsets. b4 checks again after a settings change or a restart; System Info shows it under Firewall
+```
+
+There is no retry cycle. Later attempts log at the trace level, and a DNS answer for a set's domain does not start an install. b4 tests again after a save and after a restart; a sync more than 10 minutes after the last test runs it again too. Once ipset works, an INFO line says `Routing: ipsets work in this kernel now, so the sets with routing turned on install again`. A busy firewall or a failed memory allocation during the test gives no verdict, and the failed set then goes through the retry cycle above.
+
+While ipset is missing, **System Info** shows **No ipset in the kernel** with the error in place of **Next Attempt**, and **Kernel Capabilities** lists **Address sets for routing (ipset)** as unavailable. What the set editor shows is in [On a kernel without ipset](../sets/routing.md#no-ipset).
 
 ## Cleanup {#cleanup}
 

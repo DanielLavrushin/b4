@@ -11,6 +11,8 @@ On MikroTik RouterOS 7, b4 runs as a container. RouterOS sends the traffic of ch
 - RouterOS 7.21.1 or newer, on ARM64 or AMD64.
 - External storage (flash, SSD or HDD) formatted as Ext4. The router's internal memory is not enough for containers.
 
+The requirements leave out 32-bit ARM routers, where b4's sets cannot route traffic: see [Routing sets route nothing](../troubleshooting/platforms.md#mikrotik-no-ipset).
+
 ## Community image
 
 Besides the official `lavrushin/b4` image, the community image [wiktorbgu/b4-mikrotik](https://hub.docker.com/r/wiktorbgu/b4-mikrotik) is built for RouterOS and follows b4 releases with the same version tags. Compared with the official image:

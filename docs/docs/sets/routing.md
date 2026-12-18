@@ -43,6 +43,17 @@ The sub-tab sends the set's traffic through a network interface or a SOCKS5 prox
 
 Routing matches destination addresses: the set's IP, CIDR, GeoIP and ASN targets, the [collected IPs](./targets.md#collected-ips) while **Use collected IPs** is on, and the addresses b4 learns for its domains unless **Domain-only matching** is on. The match happens on the first packet of a connection, before the domain is known, so the set routes the connections to these addresses even when a set without routing has the domain, higher in the list or not. A set higher in the list with [IP priority](./targets.md#ip-addresses) on can keep its addresses out of what this set learns. A set with no domain, IP, GeoIP or ASN target and with **Use collected IPs** off routes nothing, and the tab warns about it. Block routing on a set that [handles only calls](./udp.md#protocol-selection) is an exception: it blocks the calls the set takes. A set in **Upstream SOCKS5 proxy** mode is another: it can route [UDP by port](#udp-by-port). A third is a set in **Network interface** or **Upstream SOCKS5 proxy** mode that is another set's [escalation](./escalation.md) backup: it routes the sites escalated to it, unless it has a port filter or **Domain-only matching** on. [Source Devices](./targets.md#source-devices) only limit whose traffic the set takes: routing everything a device sends also needs **Match any IP address** under **Targets > Bypass IPs**.
 
+### On a kernel without ipset {#no-ipset}
+
+With iptables, routing needs ipset support in the kernel, in every mode. Routing through nftables does not use ipset. On a kernel without it, such as RouterOS on 32-bit ARM routers, no set with routing on installs its rules. b4 finds this out when such a set first fails to install. While a set with routing on stays turned on:
+
+- the tab shows **Firewall rules not installed: this kernel has no ipset support.** under **Enable Routing**;
+- **Routing mode** marks **Network interface** and **Telegram over WebSocket (built-in)** with **Needs ipset support in the kernel**. Of the two, only the set's current mode can be selected;
+- **Enable per-set DSCP** in the [DSCP](#dscp) block cannot be turned on;
+- **System Info** shows **No ipset in the kernel** under **Firewall**. See [A kernel without ipset](../internals/routing.md#no-ipset).
+
+On RouterOS, [Routing sets route nothing](../troubleshooting/platforms.md#mikrotik-no-ipset) describes what still works and how to route sites there.
+
 ### Network interface {#output-interface}
 
 The set's traffic leaves through the selected interface, such as a WireGuard or OpenVPN tunnel or a second uplink.
@@ -173,6 +184,8 @@ The block names the reason, and the switch cannot be turned on while it holds. N
 - for any set while [Device Filtering](../settings/core.md#device-filtering) is on with a device selected;
 - for a set with no IP, GeoIP or ASN target and **Use collected IPs** off, when it also has no domain or has **Domain-only matching** on;
 - while **Skip IPTables/NFTables Setup** is on.
+
+With iptables on a kernel without [ipset support](#no-ipset), no value is written either. The block names this reason only while a set with routing on is turned on.
 
 Through a tunnel such as WireGuard, the router in front of b4 sees only the tunnel's packets, which usually do not carry the value.
 
