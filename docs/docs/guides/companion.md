@@ -8,7 +8,7 @@ b4 Companion is a browser extension for b4. It lists the sites whose requests fa
 ## Requirements
 
 - A device on the network b4 serves, where b4's web interface opens.
-- A b4 version later than 1.94.1. Version 1.94.1 and earlier accept changes from the extension only while the [web login](../settings/security.md#authentication) is on.
+- A b4 version later than 1.94.1.
 - One of these browsers:
   - Google Chrome or another Chromium-based browser, with the extension from the [Chrome Web Store](https://chromewebstore.google.com/detail/kjbongobknnnepbmahpllnaikijlmplb);
   - Firefox, with the extension from [addons.mozilla.org](https://addons.mozilla.org/firefox/addon/b4companion/).
@@ -108,7 +108,7 @@ The extension's window closes on a click outside it. **Keep open**, the button n
 | --- | --- |
 | **b4 does not answer at this address.** | The address is wrong, or the device is outside the network b4 serves. The address is the one b4's web interface opens at. **Retry** asks b4 again. With several saved b4s, another one can be picked in the [menu of saved b4s](#several-b4s) at the top. |
 | **This b4 version does not accept changes from the extension. Update b4.** | b4 1.94.1 or earlier with the web login off. Updating b4, or [setting a login](../settings/security.md#authentication), fixes it. |
-| **Log in to b4 in the settings.** | The web login was turned on, its username or password changed, or the login was not used for 30 days. With b4 1.95.3 and earlier, a day without use or a restart also ends it. **Log in** on the settings page connects again. When another saved b4 at the same address is active, picking the right one in the [menu of saved b4s](#several-b4s) connects without a login. |
+| **Log in to b4 in the settings.** | The web login was turned on, or the login was not used for 30 days. With a b4 version later than 1.95.3, a change of the username or password also ends the login. With b4 1.95.3 and earlier, a day without use or a restart ends it. An extension window opened afterwards shows its login form instead of this message. **Log in** there or on the settings page connects again. When another saved b4 at the same address is active, picking the right one in the [menu of saved b4s](#several-b4s) connects without a login. |
 | **The extension did not see this page load.** | The page was open before the extension was installed, updated or turned on, or the site showed a copy it keeps in the browser. **Reload** on that line loads the page from the network. |
 | **The extension's access to sites is limited.** | The browser's settings for the extension limit it to chosen sites or to a click on its icon. It sees a page's requests only with access to all sites. |
 | **The NFQUEUE engine did not start.** or **The TUN engine did not start.** | b4's packet engine is not running, and no set is applied, see [When the engine does not start](../settings/core.md#when-the-engine-does-not-start). |
