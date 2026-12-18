@@ -296,7 +296,7 @@ The rules were tested on RouterOS 7.25.1, for IPv4.
 
 ## Routing a set's traffic by its DSCP value {#routing-by-dscp}
 
-Everything b4 sends back to RouterOS leaves through the main route, whatever its set. A set's own [DSCP value](../sets/routing.md#dscp) marks its packets, and by it RouterOS sends that set's traffic through another route, such as a VPN. Routing into the container, above, needs nothing of the kind.
+Everything b4 sends back to RouterOS leaves through the main route, whatever its set. A set's own [DSCP value](../sets/routing.md#dscp) marks its packets, and by it RouterOS sends that set's traffic through another route, such as a VPN. Routing into the container, above, needs nothing of the kind. On 32-bit ARM, b4 does not write a set's own value, see [Routing sets route nothing](../troubleshooting/platforms.md#mikrotik-no-ipset).
 
 The value is turned on with **Enable per-set DSCP** on the set's **DNS & Routing** tab, here `31`. `wg-vpn` stands for the VPN interface and `via_vpn` for its routing table:
 
