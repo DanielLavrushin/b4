@@ -363,6 +363,7 @@ The AI API key is not part of this file. b4 keeps it in `ai_secrets.json`. The s
 | DNS & Routing | **Resolvers** | `dns.doh_url` or `dns.target_dns` for the first resolver and `dns.upstreams` for the others, see [A set's resolvers](#set-dns-resolvers) |
 | DNS & Routing | **Fragment DNS Queries** | `dns.fragment_query` |
 | DNS & Routing | **Fail closed when no resolver is reachable** | `dns.strict` |
+| DNS & Routing | **Remove AAAA records for this set's domains** | `dns.strip_aaaa` |
 | DNS & Routing | **Remove ECH keys from DNS answers** | `dns.strip_ech` |
 | DNS & Routing | **Pinned addresses** | `dns.pins`, each name mapped to its addresses |
 | DNS & Routing | **Enable per-set DSCP** | `dscp.enabled` |

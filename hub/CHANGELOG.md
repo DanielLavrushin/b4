@@ -4,6 +4,10 @@ All notable changes to the b4hub community hub service are recorded in this file
 
 ## [Unreleased]
 
+### Added
+
+- Sets with the switch that removes AAAA records from DNS answers, which b4 1.95.4 can share, keep `dns.strip_aaaa` through the hub and are marked as needing b4 1.95.4. ([#805](https://github.com/DanielLavrushin/b4/pull/805), thanks [@dps123](https://github.com/dps123))
+
 ### Changed
 
 - An approved mirror whose catalogue is more than two days older than the hub's leaves the list routers get with the next build, and returns once it has caught up.

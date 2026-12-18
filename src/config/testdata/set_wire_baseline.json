@@ -8,6 +8,7 @@
     "dns.fragment_query",
     "dns.pins",
     "dns.strict",
+    "dns.strip_aaaa",
     "dns.strip_ech",
     "dns.target_dns",
     "dns.upstreams",
@@ -183,6 +184,7 @@
       "enabled": false,
       "fragment_query": false,
       "strict": false,
+      "strip_aaaa": false,
       "strip_ech": false,
       "target_dns": ""
     },
