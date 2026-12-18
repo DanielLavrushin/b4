@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4hub/internal/asn"
+	"github.com/daniellavrushin/b4hub/internal/ratelimit"
 )
 
 const (
@@ -92,10 +93,19 @@ func (s *Server) authenticated(r *http.Request) bool {
 	if c, err := r.Cookie(sessionCookie); err == nil && s.validToken(c.Value) {
 		return true
 	}
-	if user, pass, ok := r.BasicAuth(); ok {
-		return subtle.ConstantTimeCompare([]byte(user), []byte(adminUser)) == 1 && s.passwordMatches(pass)
+	user, pass, ok := r.BasicAuth()
+	if !ok {
+		return false
 	}
-	return false
+	client := ratelimit.Prefix(asn.ClientIP(r))
+	if allowed, _ := s.logins.Allow(loginScope, client, loginAttempts, loginWindow); !allowed {
+		return false
+	}
+	if subtle.ConstantTimeCompare([]byte(user), []byte(adminUser)) != 1 || !s.passwordMatches(pass) {
+		return false
+	}
+	s.logins.Refund(loginScope, client, loginWindow)
+	return true
 }
 
 func secureRequest(r *http.Request) bool {
@@ -158,12 +168,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, codeForbidden, "sign-in is accepted only from the console itself")
 		return
 	}
-	ip := asn.ClientIP(r)
-	client := ""
-	if ip != nil {
-		client = ip.String()
-	}
-	if ok, retry := s.logins.Allow(loginScope, client, loginAttempts, loginWindow); !ok {
+	if ok, retry := s.logins.Allow(loginScope, ratelimit.Prefix(asn.ClientIP(r)), loginAttempts, loginWindow); !ok {
 		w.Header().Set("Retry-After", retryAfter(retry))
 		writeError(w, http.StatusTooManyRequests, codeTooMany, "too many sign-in attempts, try again later")
 		return

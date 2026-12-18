@@ -9,6 +9,12 @@ All notable changes to b4 are recorded in this file.
 - On a kernel without ipset support, such as RouterOS on ARM32 routers, nothing said that sets cannot route traffic there: each set failed with its own error and retries, and the set editor offered routing modes that could not work.
 - **System Info** showed errors in a dark red that was hard to read, and marked NFQUEUE in TUN mode and a missing firewall tool as failures even though b4 did not need them.
 
+### Security
+
+- A specially made set could change the router's firewall rules once it was imported or applied.
+- While the web interface had no login, a mirror of the community hub could change b4's settings.
+- While the web interface had no login, a mirror of the community hub or a site open in a browser on the same network could get the saved **AI Assistant** key. With a saved key, the model list of a new **Endpoint** loads only after the settings are saved.
+
 ## [1.95.3] - 2026-12-15
 
 ### Changed
