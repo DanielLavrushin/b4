@@ -22,6 +22,7 @@ import {
   NO_ANSWER_MS,
   pageSite,
   pageStatus,
+  readsFeed,
   record,
   settle,
   since,
@@ -398,6 +399,13 @@ void test("the row's line follows what b4 does with the site", () => {
   assert.deepEqual(lineOf(none, { routed: "Vpn" }), { kind: "none", set: "" });
   assert.deepEqual(lineOf(handled, { scoped: true, engineDown: true }), { kind: "listed", set: "Home" });
   assert.deepEqual(lineOf(handled, { byAddress: "Cdn" }), { kind: "handled", set: "Home" });
+  assert.deepEqual(lineOf(handled, { byAddress: "Cdn", routed: "Vpn" }), { kind: "routed", set: "Vpn" });
+  assert.deepEqual(lineOf(handled, { byAddress: "Cdn", ipFirst: true }), { kind: "address", set: "Cdn" });
+  assert.deepEqual(lineOf(handled, { byAddress: "Cdn", ipFirst: true, routed: "Vpn" }), { kind: "address", set: "Cdn" });
+  assert.deepEqual(lineOf(handled, { byAddress: "Home", ipFirst: true }), { kind: "handled", set: "Home" });
+  assert.deepEqual(lineOf(handled, { byAddress: "Cdn", ipFirst: true, scoped: true }), { kind: "scoped", set: "Home" });
+  assert.deepEqual(lineOf(handled, { byAddress: "Cdn", ipFirst: true, engineDown: true }), { kind: "listed", set: "Home" });
+  assert.deepEqual(lineOf(handled, { ipFirst: true }), { kind: "handled", set: "Home" });
   assert.deepEqual(lineOf(none, { byAddress: "Cdn" }), { kind: "address", set: "Cdn" });
   assert.deepEqual(lineOf(none, { byAddress: "Cdn", engineDown: true }), { kind: "none", set: "" });
   assert.deepEqual(lineOf(none, { scoped: true }), { kind: "none", set: "" });
@@ -428,6 +436,24 @@ void test("the address set of a row comes from the hosts whose own verdict is th
   const two = [home("a.y.test", "Home"), home("b.y.test", "Other")];
   assert.equal(addressSet(handled, two, new Map([["b.y.test", "Cdn"]]), sets), undefined);
   assert.equal(addressSet(handled, two, new Map([["a.y.test", "Cdn"]]), sets), sets[0]);
+});
+
+void test("the connection log is read for a row no set handles by name, or a handled row while a set puts addresses first", () => {
+  const handled = { kind: "handled" as const, set: "Home", setId: "1", addable: true };
+  const none = { kind: "none" as const, set: "", addable: true };
+  const off = { kind: "disabled" as const, set: "Old", setId: "2", addable: true };
+  const plain = { id: "cdn", name: "Cdn", enabled: true, targets: { ip_priority: false } };
+  const first = { id: "tor", name: "Tor", enabled: true, targets: { ip_priority: true } };
+  const tls = { id: "t13", name: "T13", enabled: true, targets: { ip_priority: true, tls: "1.3" } };
+  assert.equal(readsFeed([handled], [plain], false), false);
+  assert.equal(readsFeed([handled], [plain, first], false), true);
+  assert.equal(readsFeed([handled], [tls], false), false);
+  assert.equal(readsFeed([handled], [first], true), false);
+  assert.equal(readsFeed([handled, none], [plain], false), true);
+  assert.equal(readsFeed([off], [], false), true);
+  assert.equal(readsFeed([off], [], true), false);
+  assert.equal(readsFeed([null, undefined], [first], false), false);
+  assert.equal(readsFeed([], [first], false), false);
 });
 
 void test("a set that lists the host outranks a turned-off one when no set handles it", () => {

@@ -27,9 +27,17 @@ export interface B4Set {
   enabled: boolean;
   routing?: { enabled?: boolean; mode?: string };
   discovery?: { urls?: string[] };
-  targets?: { source_ips?: string[]; source_devices?: string[]; source_devices_exclude?: boolean };
+  targets?: {
+    source_ips?: string[];
+    source_devices?: string[];
+    source_devices_exclude?: boolean;
+    ip_priority?: boolean;
+    tls?: string;
+  };
   revision?: string;
 }
+
+export const ipPriority = (set: B4Set): boolean => !!set.targets?.ip_priority && !set.targets.tls;
 
 export const blocks = (set: B4Set): boolean => !!set.routing?.enabled && set.routing.mode === "block";
 

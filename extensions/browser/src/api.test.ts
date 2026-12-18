@@ -23,6 +23,7 @@ import {
   hubSearch,
   openOffers,
   HubSet,
+  ipPriority,
   isB4,
   labelTaken,
   openSetNamed,
@@ -47,6 +48,15 @@ void test("blocks is true only for a set whose routing is on in block mode", () 
   assert.equal(blocks({ ...set, routing: { enabled: false, mode: "block" } }), false);
   assert.equal(blocks({ ...set, routing: { enabled: true, mode: "route" } }), false);
   assert.equal(blocks(set), false);
+});
+
+void test("ipPriority holds for a set that puts its addresses first and filters no TLS version, as b4 applies it", () => {
+  const set = { id: "1", name: "s", enabled: true };
+  assert.equal(ipPriority({ ...set, targets: { ip_priority: true } }), true);
+  assert.equal(ipPriority({ ...set, targets: { ip_priority: true, tls: "" } }), true);
+  assert.equal(ipPriority({ ...set, targets: { ip_priority: true, tls: "1.3" } }), false);
+  assert.equal(ipPriority({ ...set, targets: { ip_priority: false } }), false);
+  assert.equal(ipPriority(set), false);
 });
 
 void test("routes is true for a set whose routing is on in any mode but block", () => {

@@ -43,6 +43,7 @@ import {
   HubApplied,
   HubGroupApplied,
   HubOffer,
+  ipPriority,
   Moved,
   openOffers,
   routes,
@@ -74,13 +75,13 @@ import {
   handlerOf,
   hostOf,
   keptBy,
-  LineFacts,
   LineKind,
   lineOf,
   moves,
   nextDeadline,
   pageStatus,
   Quiet,
+  readsFeed,
   since,
   SiteGroup,
   siteOf,
@@ -220,8 +221,7 @@ function briefText(list: string[]): string {
 
 interface SiteRowProps {
   group: SiteGroup;
-  v: Verdict | null;
-  facts: LineFacts;
+  line: { kind: LineKind; set: string } | null;
   quiet: boolean;
   gutter: boolean;
   tickable: boolean;
@@ -241,8 +241,7 @@ interface SiteRowProps {
 
 function SiteRow({
   group,
-  v,
-  facts,
+  line,
   quiet,
   gutter,
   tickable,
@@ -329,9 +328,9 @@ function SiteRow({
             )}
           </Stack>
         )}
-        {v && (
+        {line && (
           <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
-            <VerdictLine line={lineOf(v, facts)} quiet={quiet} />
+            <VerdictLine line={line} quiet={quiet} />
             {rerun && (
               <Button
                 size="small"
@@ -521,11 +520,8 @@ export function Popup() {
   );
   const engine = engineName(data?.system);
   const failedAs = (kind: Verdict["kind"]) => (data?.sites ?? []).some((g) => verdicts.get(g.site)?.kind === kind);
-  const nameless = groups.some((g) => {
-    const kind = verdicts.get(g.site)?.kind;
-    return !!kind && kind !== "handled";
-  });
-  const network = useNetwork(data?.tab, openHosts, !engine && nameless);
+  const watch = readsFeed([...verdicts.values()], data?.sets ?? [], !!engine);
+  const network = useNetwork(data?.tab, openHosts, watch);
   const uncovered = useMemo(() => {
     if (!canWrite || !data?.matches) return [];
     const open = data.sites.filter((g) => verdicts.get(g.site)?.kind === "none" && verdicts.get(g.site)?.addable);
@@ -1131,21 +1127,25 @@ export function Popup() {
     const [offer, ...rest] = openOffers(canWrite && asked ? offers[asked] : undefined, spentHub);
     const sets = data?.sets ?? [];
     const handler = v?.kind === "handled" ? sets.find((s) => s.id === v.setId) : undefined;
-    const rerunnable = canWrite && failing && v?.kind === "handled" && !pending.has(g.site) && !!rerunSet(g);
-    const facts: LineFacts = {
-      engineDown: !!engine,
-      scoped: !!handler && scoped(handler),
-      routed: routedBy(g),
-      byAddress: addressSet(g, data?.matches ?? [], network.bySet, sets)?.name,
-    };
-    const off = v && failing && lineOf(v, facts).kind === "disabled";
+    const byAddress = addressSet(g, data?.matches ?? [], network.bySet, sets);
+    const line = v
+      ? lineOf(v, {
+          engineDown: !!engine,
+          scoped: !!handler && scoped(handler),
+          routed: routedBy(g),
+          byAddress: byAddress?.name,
+          ipFirst: !!byAddress && ipPriority(byAddress),
+        })
+      : null;
+    const rerunnable =
+      canWrite && failing && v?.kind === "handled" && line?.kind !== "address" && !pending.has(g.site) && !!rerunSet(g);
+    const off = v && failing && line?.kind === "disabled";
     const sleeping = canWrite && off ? switchable(data?.off ?? [], v.setId) : undefined;
     return (
       <SiteRow
         key={g.site}
         group={g}
-        v={v}
-        facts={facts}
+        line={line}
         quiet={!failing}
         gutter={pickBar}
         tickable={canWrite && !!v?.addable}
