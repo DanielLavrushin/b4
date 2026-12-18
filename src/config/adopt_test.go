@@ -321,3 +321,21 @@ func TestAdoptStrategyTakesTheECHSwitchWithoutDroppingIt(t *testing.T) {
 		t.Fatalf("adopting a redirect turned the set's ECH switch off: %+v", target.DNS)
 	}
 }
+
+func TestAdoptStrategyKeepsTheSetsOwnAAAASwitch(t *testing.T) {
+	target := NewSetConfig()
+	target.DNS.StripAAA = true
+	strategy := NewSetConfig()
+
+	target.AdoptStrategy(&strategy)
+	if !target.DNS.StripAAA {
+		t.Error("a strategy Discovery built carries no AAAA switch of its own, so the set's must survive")
+	}
+
+	redirect := NewSetConfig()
+	redirect.DNS = DNSConfig{Enabled: true, TargetDNS: "9.9.9.9"}
+	target.AdoptStrategy(&redirect)
+	if !target.DNS.StripAAA || target.DNS.TargetDNS != "9.9.9.9" {
+		t.Fatalf("adopting a redirect turned the set's AAAA switch off: %+v", target.DNS)
+	}
+}

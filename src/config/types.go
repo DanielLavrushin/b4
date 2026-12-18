@@ -928,6 +928,7 @@ type DNSConfig struct {
 	Strict        bool                `json:"strict"`
 	Pins          map[string][]string `json:"pins,omitempty"`
 	StripECH      bool                `json:"strip_ech"`
+	StripAAA      bool                `json:"strip_aaaa"`
 }
 
 type DNSSystemConfig struct {

@@ -4,6 +4,10 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Remove AAAA records for this set's domains** under **DNS Redirect** on the set's **DNS & Routing** tab sends its domains over IPv4, where the set's strategies apply, whatever **Enable IPv6 Support** does.
+
 ## [1.95.3] - 2026-12-15
 
 ### Changed
