@@ -63,12 +63,33 @@ func stubIPSetGapState(t *testing.T) {
 	})
 }
 
+func TestFamilyResetGlobalsStartsWithoutAnIPSetVerdict(t *testing.T) {
+	stubIPSetGapState(t)
+	routeIPSetGap = routeIPSetVerdict{detail: kernelWithoutIPSet, at: time.Now()}
+	routeIPSetWorks, routeIPSetWarned = backendIPTablesLegacy, backendIPTablesLegacy+"|"+kernelWithoutIPSet
+	routeIPSetBlocked.Store(true)
+	t.Run("reset", func(t *testing.T) {
+		familyResetGlobals(t)
+		if routeIPSetWorks != "" {
+			t.Errorf("an earlier test's verdict that ipsets work in %s survived the reset, so a later test skips the kernel probe", routeIPSetWorks)
+		}
+		if routeIPSetGap.detail != "" || routeIPSetWarned != "" {
+			t.Error("an earlier test's missing-ipset verdict or warning memo survived the reset")
+		}
+		if routeIPSetBlocked.Load() {
+			t.Error("the DNS path stayed blocked by an earlier test's missing-ipset verdict")
+		}
+	})
+	if routeIPSetWorks != backendIPTablesLegacy || !routeIPSetBlocked.Load() {
+		t.Error("the reset did not restore the ipset verdict it found")
+	}
+}
+
 func ipsetGapSetup(t *testing.T, kernelErr error) (*ipsetGapFirewall, *config.Config, *int) {
 	t.Helper()
 	familyResetGlobals(t)
 	stubRetryState(t)
 	forgetInstallFailures(t)
-	stubIPSetGapState(t)
 	stubBinaries(t, "ip", "ipset", "nft", backendIPTablesLegacy, backendIP6TablesLegacy)
 	fw := &ipsetGapFirewall{refuse: true}
 	prevRun := run
