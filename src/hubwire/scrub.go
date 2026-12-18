@@ -62,7 +62,7 @@ var disabledBlockRules = []blockRule{
 	{path: "tcp.wssize", toggle: "enabled", off: false},
 	{path: "tcp.incoming", toggle: "mode", off: "off"},
 	{path: "fragmentation", toggle: "strategy", off: "none"},
-	{path: "dns", toggle: "enabled", off: false, keep: []string{"pins"}},
+	{path: "dns", toggle: "enabled", off: false, keep: []string{"pins", "strip_aaaa"}},
 	{path: "routing", toggle: "enabled", off: false},
 	{path: "dscp", toggle: "enabled", off: false},
 }

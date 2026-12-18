@@ -665,9 +665,11 @@ func replaceStrategy(dst, strategy *config.SetConfig) {
 	dst.UDP = udp
 
 	pins, strict, stripECH := dst.DNS.Pins, dst.DNS.Strict, dst.DNS.StripECH || strategy.DNS.StripECH
+	stripAAAA := dst.DNS.StripAAAA
 	upstreams := dst.DNS.Upstreams
 	dst.DNS = strategy.DNS
 	dst.DNS.Pins, dst.DNS.Strict, dst.DNS.StripECH = pins, strict, stripECH
+	dst.DNS.StripAAAA = stripAAAA
 	dst.DNS.Upstreams = upstreams
 
 	if !dst.ReusesWSSize() && !dst.ReusesOwnCollected() {

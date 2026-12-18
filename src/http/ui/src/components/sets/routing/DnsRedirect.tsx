@@ -520,6 +520,21 @@ export const DnsRedirect = ({ config, ipv6, onChange }: DnsRedirectProps) => {
         </>
       )}
 
+      <B4FormHeader label={t("sets.dns.ipv6Header")} />
+
+      <Grid size={{ xs: 12 }}>
+        <B4Switch
+          label={t("sets.dns.stripAaaa")}
+          checked={dnsConfig.strip_aaaa || false}
+          path="dns.strip_aaaa"
+          onChange={(checked: boolean) => onChange("dns.strip_aaaa", checked)}
+          description={t("sets.dns.stripAaaaDesc")}
+          info={t("sets.dns.stripAaaaInfo")}
+          learnMore="dns#the-ipv4-fallback"
+          aiTopic="dns.strip_aaaa"
+        />
+      </Grid>
+
       <B4FormHeader label={t("sets.dns.stripEchHeader")} />
 
       <Grid size={{ xs: 12 }}>
