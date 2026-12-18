@@ -11,14 +11,13 @@ description: Запуск b4 в контейнере на MikroTik RouterOS 7.
 - RouterOS 7.21.1 или новее, на ARM64, AMD64 или 32-битном ARM.
 - Внешний накопитель (флешка, SSD или HDD), отформатированный в Ext4. Внутренней памяти роутера для контейнеров недостаточно.
 
-На 32-битном ARM в ядре RouterOS нет ни NFQUEUE, ни ipset, ни nftables. b4 работает там с движком TUN, см. [Дашборд сообщает, что движок NFQUEUE не запустился](../troubleshooting/platforms.md#mikrotik-nfqueue). Сеты b4 там не маршрутизируют трафик, см. [Сеты маршрутизации ничего не маршрутизируют](../troubleshooting/platforms.md#mikrotik-no-ipset). b4 работает там только в [образе от сообщества](#образ-от-сообщества): iptables официального образа требует nftables в ядре.
+На 32-битном ARM в ядре RouterOS нет ни NFQUEUE, ни ipset, ни nftables. b4 работает там с движком TUN, см. [Дашборд сообщает, что движок NFQUEUE не запустился](../troubleshooting/platforms.md#mikrotik-nfqueue). Сеты b4 там не маршрутизируют трафик, см. [Сеты маршрутизации ничего не маршрутизируют](../troubleshooting/platforms.md#mikrotik-no-ipset).
 
 ## Образ от сообщества
 
 Кроме официального образа `lavrushin/b4` есть образ от сообщества [wiktorbgu/b4-mikrotik](https://hub.docker.com/r/wiktorbgu/b4-mikrotik), собранный под RouterOS. Он выходит следом за релизами b4 с теми же номерами версий. В отличие от официального образа:
 
 - b4 работает как сервис OpenRC, поэтому перезапускается без остановки контейнера;
-- бэкенд файрвола выбирается по модулям ядра, которые RouterOS отдаёт контейнеру: nftables, если он есть в ядре, иначе iptables-legacy;
 - исправлены приоритеты правил маршрутизации `main` и `default`, которые RouterOS 7.22 передаёт в контейнер в виде, ломающем policy routing;
 - парный контейнер [wiktorbgu/dnsproxy-mikrotik](https://hub.docker.com/r/wiktorbgu/dnsproxy-mikrotik) пересылает DNS через DoH.
 

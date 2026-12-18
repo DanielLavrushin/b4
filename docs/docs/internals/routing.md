@@ -198,7 +198,7 @@ Two Docker configurations rely on bridge netfilter: a network created with `icc=
 | **nftables** | `nft` | The `b4_route` table with `prerouting`, `output` and `postrouting` chains, and address sets with `interval` and `timeout`; a set with **Use collected IPs** also gets plain guard sets for its collected addresses |
 | **iptables + ipset** | `iptables`, `ipset` | Rules in the `mangle` and `nat` tables and an ipset of type `hash:net` per set, and guard ipsets of the same type for a set with **Use collected IPs**; `iptables-legacy` is checked too |
 
-Routing uses the backend of [Firewall Engine](../settings/core.md#firewall-rules), on **Auto-detect** the one b4 found for its other rules. Without `ipset` or `iptables`, routing falls back to nftables whenever `nft` is present. With neither backend, or without the `ip` command, b4 logs a warning at each start and save and installs nothing. b4 looks these commands up once per run, so a tool installed later takes effect after a restart. The b4 Docker image carries `nft`, `iptables` and `ipset`.
+Routing uses the backend of [Firewall Engine](../settings/core.md#firewall-rules), on **Auto-detect** the one b4 found for its other rules. Without `ipset` or `iptables`, routing falls back to nftables whenever `nft` is present. With neither backend, or without the `ip` command, b4 logs a warning at each start and save and installs nothing. b4 looks these commands up once per run, so a tool installed later takes effect after a restart. The b4 Docker image carries `nft`, `iptables`, `iptables-legacy` and `ipset`.
 
 Nothing is created for routing, not even the `b4_route` table, while no enabled set has routing on or **Reuse WSSIZE connection** in effect and the Telegram over WebSocket switch is off.
 
