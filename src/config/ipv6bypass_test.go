@@ -174,7 +174,7 @@ func TestKeepIPv6AnswersOmittedFromSparseConfig(t *testing.T) {
 
 func TestStripAAAADefaultsOffAndSurvivesWhenOn(t *testing.T) {
 	set := NewSetConfig()
-	if set.DNS.StripAAA {
+	if set.DNS.StripAAAA {
 		t.Error("dns.strip_aaaa must default to false so a set leaves its answers alone until asked")
 	}
 	cfg := NewConfig()
@@ -187,7 +187,7 @@ func TestStripAAAADefaultsOffAndSurvivesWhenOn(t *testing.T) {
 		t.Errorf("the default value must not be written to the config file: %s", out)
 	}
 
-	set.DNS.StripAAA = true
+	set.DNS.StripAAAA = true
 	out, err = MarshalSparse(&cfg)
 	if err != nil {
 		t.Fatalf("MarshalSparse: %v", err)

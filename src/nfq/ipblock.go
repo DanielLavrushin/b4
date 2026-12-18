@@ -344,7 +344,7 @@ func ipv6AnswersKept(cfg *config.Config, set *config.SetConfig) bool {
 	if cfg.Queue.IsDiscovery {
 		return true
 	}
-	if set.DNS.StripAAA && set.Targets.IPVersion != "6" {
+	if set.DNS.StripAAAA && set.Targets.IPVersion != "6" {
 		return false
 	}
 	if cfg.Queue.IPv6Enabled || cfg.System.DNS.KeepIPv6Answers {
@@ -369,7 +369,7 @@ func (w *Worker) stripIPv6Addresses(cfg *config.Config, set *config.SetConfig, d
 
 	switch verdict {
 	case dns.FilterRewritten:
-		log.Tracef("DNS IPv4 fallback: dropped the IPv6 addresses from the answer for %s, b4 only routes the IPv4 ones (set: %s)", domain, set.Name)
+		log.Tracef("DNS IPv4 fallback: dropped the IPv6 addresses from the answer for %s, so the client connects over IPv4 (set: %s)", domain, set.Name)
 		return out
 	case dns.FilterAllDropped:
 		empty := dns.BuildEmptyAnswer(resp)

@@ -222,7 +222,7 @@ func TestStripAAAAStripsWithIPv6Supported(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Queue.IPv6Enabled = true
 	set := fallbackSet()
-	set.DNS.StripAAA = true
+	set.DNS.StripAAAA = true
 	resp := buildTestMixedResponse("youtube.com", dnsTypeA, "142.250.74.14", "2a00:1450:4010:c0d::5d")
 
 	out, action, _ := w.filterDNSAnswer(cfg, set, "youtube.com", "", resp, false)
@@ -253,7 +253,7 @@ func TestStripAAAADoesNotStripForAnIPv6OnlySet(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Queue.IPv6Enabled = true
 	set := fallbackSet()
-	set.DNS.StripAAA = true
+	set.DNS.StripAAAA = true
 	set.Targets.IPVersion = "6"
 	resp := buildTestMixedResponse("youtube.com", dnsTypeAAAA, "2a00:1450:4010:c0d::5d")
 
@@ -268,7 +268,7 @@ func TestStripAAAASkippedInDiscovery(t *testing.T) {
 	cfg.Queue.IPv6Enabled = true
 	cfg.Queue.IsDiscovery = true
 	set := fallbackSet()
-	set.DNS.StripAAA = true
+	set.DNS.StripAAAA = true
 	resp := buildTestMixedResponse("youtube.com", dnsTypeAAAA, "2a00:1450:4010:c0d::5d")
 
 	if out, _, _ := w.filterDNSAnswer(cfg, set, "youtube.com", "", resp, false); out != nil {
@@ -281,7 +281,7 @@ func TestStripAAAAStripsOverDNSTCP(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Queue.IPv6Enabled = true
 	set := fallbackSet()
-	set.DNS.StripAAA = true
+	set.DNS.StripAAAA = true
 	resp := buildTestMixedResponse("youtube.com", dnsTypeAAAA, "2a00:1450:4010:c0d::5d")
 
 	out, action, _ := w.filterDNSAnswer(cfg, set, "youtube.com", "", resp, true)

@@ -33,7 +33,7 @@ func (s *SetConfig) AdoptStrategy(from *SetConfig) {
 	s.Faking = faking
 
 	stripECH := s.DNS.StripECH || from.DNS.StripECH
-	stripAAA := s.DNS.StripAAA
+	stripAAAA := s.DNS.StripAAAA
 	if from.DNS.Enabled {
 		pins, strict, upstreams := s.DNS.Pins, s.DNS.Strict, s.DNS.Upstreams
 		if !s.DNS.Enabled {
@@ -43,5 +43,5 @@ func (s *SetConfig) AdoptStrategy(from *SetConfig) {
 		s.DNS.Pins, s.DNS.Strict, s.DNS.Upstreams = pins, strict, upstreams
 	}
 	s.DNS.StripECH = stripECH
-	s.DNS.StripAAA = stripAAA
+	s.DNS.StripAAAA = stripAAAA
 }
