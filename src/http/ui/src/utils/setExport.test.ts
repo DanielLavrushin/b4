@@ -17,3 +17,7 @@ const exportedDns = (patch: Record<string, unknown>) => {
 void test("an export keeps the AAAA switch of a set whose DNS redirect is off", () => {
   assert.equal(exportedDns({ strip_aaaa: true }).strip_aaaa, true);
 });
+
+void test("an export keeps the ECH switch of a set whose DNS redirect is off", () => {
+  assert.equal(exportedDns({ strip_ech: true }).strip_ech, true);
+});

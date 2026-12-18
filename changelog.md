@@ -8,6 +8,10 @@ All notable changes to b4 are recorded in this file.
 
 - **Remove AAAA records for this set's domains** under a set's **DNS Redirect** keeps IPv6 addresses out of DNS answers for the set's domains, so devices reach them over IPv4, also while **Enable IPv6 Support** is on. ([#805](https://github.com/DanielLavrushin/b4/pull/805), thanks [@dps123](https://github.com/dps123))
 
+### Fixed
+
+- A set exported with **Import/Export**, **Export set** or **Export group**, or saved with **Use for new sets**, lost **Remove ECH keys from DNS answers** while **Enable DNS Redirect** was off.
+
 ## [1.95.3] - 2026-12-15
 
 ### Changed

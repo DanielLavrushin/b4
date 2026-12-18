@@ -49,7 +49,7 @@ const FEATURE_OFF_RULES: Array<{
   { path: ["tcp", "wssize"], toggle: "enabled", offValue: false },
   { path: ["tcp", "incoming"], toggle: "mode", offValue: "off" },
   { path: ["fragmentation"], toggle: "strategy", offValue: "none" },
-  { path: ["dns"], toggle: "enabled", offValue: false, keep: ["pins", "strip_aaaa"] },
+  { path: ["dns"], toggle: "enabled", offValue: false, keep: ["pins", "strip_aaaa", "strip_ech"] },
   { path: ["routing"], toggle: "enabled", offValue: false },
   { path: ["dscp"], toggle: "enabled", offValue: false },
 ];
