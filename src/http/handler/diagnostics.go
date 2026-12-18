@@ -444,6 +444,7 @@ var (
 	routingTProxyFamilies = tables.RoutingTProxyFamilies
 	routingStatus         = tables.RoutingStatus
 	dscpStatus            = tables.DSCPStatus
+	dscpValuesUnwritable  = tables.DSCPSetValuesUnwritable
 )
 
 func collectDSCPRuleGroup(cfg *config.Config) []DiagRuleGroup {

@@ -79,6 +79,7 @@ export interface SystemInfo {
   engine_failure?: EngineFailure;
   companion_seen?: boolean;
   ipset_unusable?: boolean;
+  dscp_ipset_unusable?: boolean;
 }
 
 export type AddressScope = "public" | "private" | "cgnat" | "ula" | "other";

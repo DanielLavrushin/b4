@@ -3,6 +3,7 @@ package tables
 import (
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/daniellavrushin/b4/config"
 )
@@ -71,6 +72,13 @@ func DSCPStatus(cfg *config.Config) DSCPState {
 		status.Sets = append(status.Sets, row)
 	}
 	return status
+}
+
+func DSCPSetValuesUnwritable(wait time.Duration) bool {
+	for until := time.Now().Add(wait); dscpSyncQueued() && time.Now().Before(until); {
+		time.Sleep(20 * time.Millisecond)
+	}
+	return dscpIptUnwritable.Load()
 }
 
 func dscpStaticCount(set *config.SetConfig) int {

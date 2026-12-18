@@ -162,6 +162,7 @@ type SystemInfoResponse struct {
 	EngineFailure     *metrics.EngineFailure `json:"engine_failure,omitempty"`
 	CompanionSeen     bool                   `json:"companion_seen,omitempty"`
 	IPSetUnusable     bool                   `json:"ipset_unusable,omitempty"`
+	DSCPIPSetUnusable bool                   `json:"dscp_ipset_unusable,omitempty"`
 }
 
 // @Summary Get system information
@@ -196,6 +197,7 @@ func (api *API) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
 		EngineFailure:     GetMetricsCollector().GetEngineFailure(),
 		CompanionSeen:     CompanionSeen.Load(),
 		IPSetUnusable:     routingStatus().IPSetUnusable != "",
+		DSCPIPSetUnusable: dscpValuesUnwritable(3 * time.Second),
 	}
 
 	setJsonHeader(w)

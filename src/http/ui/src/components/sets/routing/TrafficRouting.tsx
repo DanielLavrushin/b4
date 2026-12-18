@@ -845,7 +845,7 @@ export const TrafficRouting = ({
         availableIfaces={availableIfaces}
         ifaceDetails={ifaceDetails}
         encapsulatedIfaces={encapsulatedIfaces}
-        noIPSet={noIPSet}
+        noIPSet={noIPSet || systemInfo?.dscp_ipset_unusable === true}
         onChange={onChange}
       />
     </Grid>

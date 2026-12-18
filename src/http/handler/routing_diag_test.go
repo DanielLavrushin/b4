@@ -160,3 +160,34 @@ func TestSystemInfoNamesAKernelWithoutIPSet(t *testing.T) {
 		t.Fatalf("a kernel whose ipsets were never found missing is reported without them")
 	}
 }
+
+func TestSystemInfoSaysSetDSCPValuesAreNotWritten(t *testing.T) {
+	prev := dscpValuesUnwritable
+	t.Cleanup(func() { dscpValuesUnwritable = prev })
+	unwritable, waited := true, time.Duration(0)
+	dscpValuesUnwritable = func(wait time.Duration) bool {
+		waited = wait
+		return unwritable
+	}
+	cfg := config.NewConfig()
+	api := &API{cfgPtr: testCfgPtr(&cfg), overrideServiceManager: func() string { return "standalone" }}
+	info := func() SystemInfoResponse {
+		rec := httptest.NewRecorder()
+		api.handleSystemInfo(rec, httptest.NewRequest(http.MethodGet, "/api/system/info", nil))
+		var resp SystemInfoResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("system info: %v", err)
+		}
+		return resp
+	}
+	if !info().DSCPIPSetUnusable {
+		t.Fatal("the set editor is not told that the firewall cannot write a set's own DSCP value")
+	}
+	if waited <= 0 {
+		t.Error("System Info does not wait for the DSCP pass a save started, so the editor's refetch after a save reads the old answer")
+	}
+	unwritable = false
+	if info().DSCPIPSetUnusable {
+		t.Error("the set editor is told set values are not written on a firewall that writes them")
+	}
+}

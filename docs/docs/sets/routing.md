@@ -186,7 +186,7 @@ The block names the reason, and the switch cannot be turned on while it holds. N
 - for a set with no IP, GeoIP or ASN target and **Use collected IPs** off, when it also has no domain or has **Domain-only matching** on;
 - while **Skip IPTables/NFTables Setup** is on.
 
-With iptables on a kernel without [ipset support](#no-ipset), no value is written either. The block names this reason only while a set with routing on is turned on.
+With iptables, no value is written either where ipsets do not work, such as on a kernel without [ipset support](#no-ipset). The block names this reason after a set with a value is saved.
 
 Through a tunnel such as WireGuard, the router in front of b4 sees only the tunnel's packets, which usually do not carry the value.
 

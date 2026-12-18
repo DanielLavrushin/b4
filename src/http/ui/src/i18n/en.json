@@ -2864,7 +2864,7 @@
       "modeBlockNote": "The traffic never leaves the router",
       "modeNeedsIpset": "Needs ipset support in the kernel",
       "noIpset": "Firewall rules not installed: this kernel has no ipset support.",
-      "dscpOffIpset": "This kernel has no ipset support, so the firewall cannot pick out the set's packets to write the value into.",
+      "dscpOffIpset": "The firewall cannot use ipsets on this router, so it cannot pick out the set's packets to write the value into.",
       "modeInterfaceHelper": "The set's traffic leaves through the output interface, such as a VPN tunnel or a second uplink.",
       "modeProxyHelper": "b4 opens the set's TCP connections again through the proxy. The set's bypass strategy does not apply.",
       "modeMTProtoWSHelper": "b4 relays the set's Telegram traffic over Telegram's WebSocket edge. Pair it with the 'telegram' GeoIP target.",

@@ -79,6 +79,7 @@ var (
 	dscpLast          atomic.Pointer[config.Config]
 	dscpWarned        sync.Map
 	dscpKeepOnRefresh bool
+	dscpIptUnwritable atomic.Bool
 )
 
 func dscpScopeLabel(ifaces []string) string {
@@ -153,6 +154,7 @@ func applyDSCPLogged(cfg *config.Config, backend string) {
 
 func applyDSCPFor(cfg *config.Config, backend string) error {
 	rebuilt := false
+	dscpIptUnwritable.Store(false)
 	discoveryDSCPRewritten(cfg)
 	defer func() { dscpLearnAdopt(dscpApplied.Load(), rebuilt) }()
 	value, ifaces, on := cfg.DSCPStamp()
@@ -210,6 +212,7 @@ func applyDSCPIptPlan(cfg *config.Config, backend string, plan *dscpPlan, prev *
 		installed = prev.ipt
 	}
 	ipt, err := dscpIptApplyPlan(cfg, backend, plan, installed)
+	dscpIptUnwritable.Store(ipt != installed && len(ipt.incapable) > 0 && len(ipt.sets) == 0)
 	switch {
 	case ipt == installed:
 		return err
