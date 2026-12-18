@@ -159,7 +159,7 @@ var Fields = map[string]Field{
 	"dns.strict":         {Class: Crosses},
 	"dns.pins":           {Class: Crosses},
 	"dns.strip_ech":      {Class: Crosses, Since: "1.87.0"},
-	"dns.strip_aaaa":     {Class: Crosses, Since: "1.96.0"},
+	"dns.strip_aaaa":     {Class: Crosses, Since: "1.95.4"},
 
 	"routing.enabled":           {Class: Crosses},
 	"routing.mode":              {Class: Crosses},
