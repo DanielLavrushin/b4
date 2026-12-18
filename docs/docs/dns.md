@@ -83,7 +83,7 @@ A pin answers a name with fixed addresses, with no hosts file to edit on every d
 While **Enable IPv6 Support** is off, b4 processes IPv4 only, and a site with IPv6 addresses would be reached over IPv6, past every set. b4 therefore removes the IPv6 addresses (AAAA records) from the answers for names a set matches, and the device connects over IPv4. Other names keep their full answers.
 
 - The switch is **Force IPv4 for matched domains** on the **IPv4 / IPv6** card under [Settings > Core > Packet Engine](settings/core.md#protocols). It is on by default and unused while **Enable IPv6 Support** is on.
-- Each set has **Remove AAAA records for this set's domains** under **DNS Redirect** on its [DNS & Routing](sets/routing.md#dns-redirect) tab. The switch removes the IPv6 addresses for the set's domains also while **Enable IPv6 Support** is on or **Force IPv4 for matched domains** is off. Pinned addresses stay. A name that answers only over IPv6 stops loading.
+- Each set has **Remove AAAA records for this set's domains** under **DNS Redirect** on its [DNS & Routing](sets/routing.md#dns-redirect) tab. The switch removes the IPv6 addresses for the set's domains also while **Enable IPv6 Support** is on or **Force IPv4 for matched domains** is off. Pinned addresses stay. A site with addresses only over IPv6 stops loading.
 - A set limited to **IPv6** by its **IP Version Filter** keeps its IPv6 answers.
 - An address the device already has from its cache, a hosts file or its own encrypted DNS still leads over IPv6. **Enable IPv6 Support** closes that path.
 
