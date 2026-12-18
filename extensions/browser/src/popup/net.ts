@@ -66,13 +66,23 @@ function useFeed(active: boolean) {
   }, []);
 
   useEffect(() => {
-    if (!active) return undefined;
+    if (!active) {
+      setSettled(false);
+      return undefined;
+    }
     open.current = true;
     let ws: WebSocket | undefined;
     let closed = false;
     let quiet: ReturnType<typeof setTimeout> | undefined;
     let flush: ReturnType<typeof setTimeout> | undefined;
+    const apply = () => {
+      clearTimeout(flush);
+      flush = undefined;
+      setSnapshot(new Map(known.current));
+      setBySet(new Map(sets.current));
+    };
     const settle = () => {
+      if (flush) apply();
       clearTimeout(quiet);
       quiet = undefined;
       clearTimeout(cap);
@@ -99,12 +109,7 @@ function useFeed(active: boolean) {
         }
         const line = String(e.data);
         const address = remember(known.current, line);
-        if (rememberSet(sets.current, line) || address)
-          flush ??= setTimeout(() => {
-            flush = undefined;
-            setSnapshot(new Map(known.current));
-            setBySet(new Map(sets.current));
-          }, FLUSH_MS);
+        if (rememberSet(sets.current, line) || address) flush ??= setTimeout(apply, FLUSH_MS);
       };
       ws.onerror = ws.onclose = lost;
     });
@@ -113,10 +118,9 @@ function useFeed(active: boolean) {
       open.current = false;
       clearTimeout(quiet);
       clearTimeout(cap);
-      clearTimeout(flush);
+      if (flush) apply();
       if (ws) ws.onmessage = ws.onerror = ws.onclose = null;
       ws?.close();
-      setSettled(false);
     };
   }, [active, again]);
 

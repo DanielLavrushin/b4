@@ -99,7 +99,6 @@ function ProfileRow({ p, active, profiles }: Readonly<{ p: Profile; active: bool
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && setName(null)}
-            error={!!taken}
             helperText={taken && t("labelTaken", [taken])}
             slotProps={{ inputLabel: { shrink: true } }}
             sx={fieldSx}
@@ -179,7 +178,6 @@ function AddProfile({ onClose, profiles }: Readonly<{ onClose: () => void; profi
           label={t("profileName")}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          error={!!taken}
           helperText={taken && t("labelTaken", [taken])}
           slotProps={{ inputLabel: { shrink: true } }}
           sx={fieldSx}
@@ -291,7 +289,6 @@ export function Options() {
                   placeholder={t("addressPlaceholder")}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  error={!!clash}
                   helperText={clash && t("labelTaken", [clash])}
                   slotProps={{ inputLabel: { shrink: true } }}
                   sx={fieldSx}

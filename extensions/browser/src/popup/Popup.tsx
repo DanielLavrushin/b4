@@ -69,6 +69,7 @@ import {
   StrategyGroup,
 } from "@/discovery";
 import {
+  addressFirst,
   addressSet,
   checkStatus,
   claimFor,
@@ -79,6 +80,7 @@ import {
   lineOf,
   moves,
   nextDeadline,
+  offersRerun,
   offersTurnOn,
   pageStatus,
   Quiet,
@@ -522,6 +524,7 @@ export function Popup() {
   const engine = engineName(data?.system);
   const failedAs = (kind: Verdict["kind"]) => (data?.sites ?? []).some((g) => verdicts.get(g.site)?.kind === kind);
   const watch = readsFeed([...verdicts.values()], data?.sets ?? [], !!engine);
+  const lineMoves = addressFirst(data?.sets ?? [], !!engine);
   const network = useNetwork(data?.tab, openHosts, watch);
   const uncovered = useMemo(() => {
     if (!canWrite || !data?.matches) return [];
@@ -1139,7 +1142,7 @@ export function Popup() {
         })
       : null;
     const rerunnable =
-      canWrite && failing && v?.kind === "handled" && line?.kind !== "address" && !pending.has(g.site) && !!rerunSet(g);
+      canWrite && offersRerun(v, line?.kind, failing, lineMoves, network.settled) && !pending.has(g.site) && !!rerunSet(g);
     const off = v && offersTurnOn(line?.kind, failing, watch, network.settled);
     const sleeping = canWrite && off ? switchable(data?.off ?? [], v.setId) : undefined;
     return (

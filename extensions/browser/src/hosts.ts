@@ -1,5 +1,5 @@
 import { getDomain } from "tldts";
-import { B4Set, ipPriority, openSetNamed } from "./api";
+import { B4Set, ipPriority, openSetNamed, scoped } from "./api";
 
 export type ErrorClass = "dns" | "reset" | "timeout" | "refused" | "protocol" | "tls" | "cert" | "page";
 
@@ -364,17 +364,30 @@ export function addressSet(
   return group.hosts
     .filter(same)
     .map((host) => openSetNamed(sets, bySet.get(host) ?? ""))
-    .find((set) => set);
+    .find((set) => set && (row.kind !== "handled" || (set.name !== row.set && ipPriority(set))));
 }
+
+export const addressFirst = (sets: B4Set[], engineDown: boolean): boolean =>
+  !engineDown && sets.some((s) => ipPriority(s) && !scoped(s));
 
 export function readsFeed(verdicts: readonly (Verdict | null | undefined)[], sets: B4Set[], engineDown: boolean): boolean {
   if (engineDown) return false;
   const kinds = verdicts.map((v) => v?.kind);
-  return kinds.some((kind) => !!kind && kind !== "handled") || (kinds.includes("handled") && sets.some(ipPriority));
+  return kinds.some((kind) => !!kind && kind !== "handled") || (kinds.includes("handled") && addressFirst(sets, engineDown));
 }
 
+const lineFinal = (watch: boolean, settled: boolean): boolean => !watch || settled;
+
 export const offersTurnOn = (line: LineKind | undefined, failing: boolean, watch: boolean, settled: boolean): boolean =>
-  failing && line === "disabled" && (!watch || settled);
+  failing && line === "disabled" && lineFinal(watch, settled);
+
+export const offersRerun = (
+  v: Verdict | null,
+  line: LineKind | undefined,
+  failing: boolean,
+  watch: boolean,
+  settled: boolean,
+): boolean => failing && v?.kind === "handled" && line !== "address" && lineFinal(watch, settled);
 
 export function claimFor(group: SiteGroup, matches: SetDomainMatch[], setId: string): string[] {
   const deeper = group.hosts.flatMap((host) => {
