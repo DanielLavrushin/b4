@@ -6,7 +6,7 @@ All notable changes to b4 are recorded in this file.
 
 ### Changed
 
-- A login to the web interface survives a restart or an update of b4: sessions are kept in `web_sessions.json` next to the configuration file.
+- A login to the web interface survives a restart or an update of b4.
 
 ### Security
 

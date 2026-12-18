@@ -34,7 +34,7 @@ The extension can keep several b4s. The top of the settings page, from **b4 addr
 1. Once a b4 is connected, click **Add b4** on the settings page.
 2. Enter a **Name**, which is optional, and the **b4 address**, then click **Add**. The new b4 becomes the active one, and the top of the page asks for its login when its web login is on.
 
-With two or more saved, the settings page lists them under **Saved b4**, with **Rename** and **Remove**. A click on a row makes that b4 active. A b4 without a name is labelled by its host and port, such as `192.168.1.1:7000`. **Add**, **Save** and **Connect** stay disabled while a label would repeat another saved b4's.
+With two or more saved, the settings page lists them under **Saved b4**, with **Rename** and **Remove**. A click on a row makes that b4 active. A b4 without a name is labelled by its host and port, such as `192.168.1.1:7000`. **Add**, **Save** and **Connect** stay disabled while a label would repeat another saved b4's, and the line under the field names that label.
 
 In the extension's window, with two or more saved, the active b4's label at the top opens a menu with the saved b4s and **Open in b4**. Picking another b4 loads the window from that one.
 
@@ -53,11 +53,11 @@ The extension follows the requests of every tab. The number on its icon counts t
 - **1 of 3 requests failed** appears when part of the requests to the site loaded. The count covers the requests to every host of the site, while the hosts listed under the site are only those that failed or have no answer yet.
 - The line under the site names the set that covers it, or reads **No set covers it**.
 - **Set "Video" handles it for selected devices only** marks a set limited to [some devices](./devices.md#applying-one-set-to-some-devices) or [source addresses](../sets/targets.md#source-ips). The device with the browser may not be among them.
-- **Set "Video" handles it by address** appears when no set handles the site by name. It names the set that handled the site's latest connection through its [IP addresses](../sets/targets.md#ip-addresses). It shows even when a turned-off set lists the site, in place of **Listed in set "News", which is turned off**. The line may be missing until the site's next connection, such as a reload of the page.
+- **Set "Video" handles it by address** names the set that handled the site's latest connection through its [IP addresses](../sets/targets.md#ip-addresses). It appears when no set handles the site by name, and for a site another set lists when the set with the address has [IP priority](../internals/matching.md#ip-priority) on. The line may be missing until the site's next connection, such as a reload of the page.
 - **Set "VPN" routes it** marks a site whose set sends its traffic through [an interface or a proxy](../sets/routing.md#traffic-routing).
 - **IP and AS** lists the addresses b4 saw for the site's hosts, with their network (AS) and address range. The city and country appear when b4 has an [IPinfo token](../settings/integrations.md#ipinfo).
 
-**This site** lists the site of the open page when none of its requests failed. Its line offers no community set, **Turn on** or **Discovery**. Ticked, the site can be added to a set or sent to Discovery with the buttons at the bottom, like any other site.
+**This site** lists the site of the open page when none of its requests failed. Its line names the set that covers the site, if any, as plain text. Ticked, the site can be added to a set or sent to Discovery with the buttons at the bottom, like any other site.
 
 Only the sites the page needs are worth ticking. A failed ad or statistics host does not stop a page from loading. **Hide** takes such a site off the list and off the number on the icon, on every page, and **Hidden sites** on the settings page brings it back.
 
