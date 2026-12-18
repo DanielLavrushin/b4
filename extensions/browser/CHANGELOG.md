@@ -4,6 +4,8 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-19
+
 ### Added
 
 - The settings page keeps several b4 addresses under **Saved b4**, each with its own name and login, and the b4 chip in the popup's header switches between them.
