@@ -142,7 +142,7 @@ func (m *Manager) Provider() (Provider, error) {
 
 func (m *Manager) ProviderFor(provider, endpoint, apiKeyRef string) (Provider, error) {
 	apiKey := m.secrets.Get(keyRefFor(provider, apiKeyRef))
-	if apiKey != "" && !m.keyMayReach(provider, endpoint) {
+	if apiKey != "" && !m.keyMayReach(provider, endpoint, apiKeyRef) {
 		return nil, ErrUnsavedEndpoint
 	}
 	return m.buildProvider(provider, endpoint, apiKey, "")
@@ -155,13 +155,18 @@ func keyRefFor(provider, apiKeyRef string) string {
 	return apiKeyRef
 }
 
-func (m *Manager) keyMayReach(provider, endpoint string) bool {
+func (m *Manager) keyMayReach(provider, endpoint, apiKeyRef string) bool {
 	name := strings.ToLower(provider)
-	if name == ProviderOllama || endpoint == "" || endpoint == defaultEndpoints[name] {
+	if name == ProviderOllama {
 		return true
 	}
+	target := defaultIfEmpty(endpoint, defaultEndpoints[name])
 	cfg := m.Config()
-	return provider == cfg.Provider && endpoint == strings.TrimSpace(cfg.Endpoint)
+	if keyRefFor(provider, apiKeyRef) != keyRefFor(cfg.Provider, cfg.APIKeyRef) {
+		return target == defaultEndpoints[name]
+	}
+	saved := defaultIfEmpty(strings.TrimSpace(cfg.Endpoint), defaultEndpoints[strings.ToLower(cfg.Provider)])
+	return provider == cfg.Provider && target == saved
 }
 
 func (m *Manager) buildProvider(provider, endpoint, apiKey, model string) (Provider, error) {

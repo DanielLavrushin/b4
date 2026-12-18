@@ -177,6 +177,37 @@ func TestProviderForSendsTheSavedKeyOnlyToTheSavedEndpoint(t *testing.T) {
 	}
 }
 
+func TestProviderForKeepsAGatewayKeyFromTheOfficialEndpoint(t *testing.T) {
+	const gateway = "https://gateway.example/v1"
+	other := map[string]string{ProviderOpenAI: ProviderAnthropic, ProviderAnthropic: ProviderOpenAI}
+	for _, provider := range []string{ProviderOpenAI, ProviderAnthropic} {
+		for _, ref := range []string{"", "work"} {
+			m := NewManager(config.AIConfig{
+				Enabled: true, Provider: provider, Model: "m", Endpoint: gateway, APIKeyRef: ref,
+			}, filepath.Join(t.TempDir(), "config.json"))
+			for _, key := range []string{keyRefFor(provider, ref), other[provider]} {
+				if err := m.Secrets().Set(key, "sk-"+key); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, tc := range []struct {
+				provider, endpoint, ref string
+				want                    error
+			}{
+				{provider, gateway, ref, nil},
+				{provider, defaultEndpoints[provider], ref, ErrUnsavedEndpoint},
+				{provider, "", ref, ErrUnsavedEndpoint},
+				{other[provider], "", "", nil},
+				{other[provider], gateway, "", ErrUnsavedEndpoint},
+			} {
+				if _, err := m.ProviderFor(tc.provider, tc.endpoint, tc.ref); !errors.Is(err, tc.want) {
+					t.Errorf("saved %s behind a gateway with key %q, %s at %q: got %v, want %v", provider, ref, tc.provider, tc.endpoint, err, tc.want)
+				}
+			}
+		}
+	}
+}
+
 func TestProviderForChecksTheKeyItSends(t *testing.T) {
 	m := NewManager(config.AIConfig{
 		Enabled: true, Provider: ProviderOpenAICompatible, Model: "m", Endpoint: "https://saved.example/v1",
