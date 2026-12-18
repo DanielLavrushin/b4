@@ -197,7 +197,7 @@ func (api *API) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
 		EngineFailure:     GetMetricsCollector().GetEngineFailure(),
 		CompanionSeen:     CompanionSeen.Load(),
 		IPSetUnusable:     routingStatus().IPSetUnusable != "",
-		DSCPIPSetUnusable: dscpValuesUnwritable(3 * time.Second),
+		DSCPIPSetUnusable: dscpValuesUnwritable(cfg, 3*time.Second),
 	}
 
 	setJsonHeader(w)

@@ -74,11 +74,11 @@ func DSCPStatus(cfg *config.Config) DSCPState {
 	return status
 }
 
-func DSCPSetValuesUnwritable(wait time.Duration) bool {
+func DSCPSetValuesUnwritable(cfg *config.Config, wait time.Duration) bool {
 	for until := time.Now().Add(wait); dscpSyncQueued() && time.Now().Before(until); {
 		time.Sleep(20 * time.Millisecond)
 	}
-	return dscpIptUnwritable.Load()
+	return cfg != nil && dscpIptUnwritable.Load() && !dscpPlanFor(cfg).empty()
 }
 
 func dscpStaticCount(set *config.SetConfig) int {

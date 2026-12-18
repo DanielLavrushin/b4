@@ -165,7 +165,7 @@ func TestSystemInfoSaysSetDSCPValuesAreNotWritten(t *testing.T) {
 	prev := dscpValuesUnwritable
 	t.Cleanup(func() { dscpValuesUnwritable = prev })
 	unwritable, waited := true, time.Duration(0)
-	dscpValuesUnwritable = func(wait time.Duration) bool {
+	dscpValuesUnwritable = func(_ *config.Config, wait time.Duration) bool {
 		waited = wait
 		return unwritable
 	}

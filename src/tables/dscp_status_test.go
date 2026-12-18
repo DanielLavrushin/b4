@@ -186,13 +186,19 @@ func TestDSCPSetValuesUnwritableOnlyWhenNoFamilyTakesThem(t *testing.T) {
 			for _, bin := range tc.refuse {
 				h.probeErr[bin] = refused
 			}
-			dscpLearnApply(t, dscpIptTestConfig(0, false, nil, dscpPlanTestSet("a", 31, "10.0.0.0/8", "fd00::/16")), backendIPTables)
-			if got := DSCPSetValuesUnwritable(0); got != tc.blocked {
+			settled := dscpSyncSettled.Load()
+			t.Cleanup(func() { dscpSyncSettled.Store(settled) })
+			valued := dscpIptTestConfig(0, false, nil, dscpPlanTestSet("a", 31, "10.0.0.0/8", "fd00::/16"))
+			valued.System.Tables.Engine = backendIPTables
+			dscpSyncPass(valued, false, make(chan struct{}))
+			if got := DSCPSetValuesUnwritable(valued, 0); got != tc.blocked {
 				t.Errorf("unwritable = %v, want %v: the set editor must say a set's value is not written only when no address family can write it", got, tc.blocked)
 			}
-			dscpLearnApply(t, dscpIptTestConfig(0, false, nil), backendIPTables)
-			if DSCPSetValuesUnwritable(0) {
-				t.Error("with no set value left to write, the set editor still says values are not written")
+			plain := dscpIptTestConfig(0, false, nil)
+			plain.System.Tables.Engine = backendIPTables
+			dscpSyncPass(plain, false, make(chan struct{}))
+			if DSCPSetValuesUnwritable(plain, 0) {
+				t.Error("after the last set value was turned off and saved, the set editor still says values are not written, so no set can turn its value on again")
 			}
 		})
 	}
@@ -206,22 +212,22 @@ func TestDSCPSetValuesUnwritableWaitsForTheSavedChange(t *testing.T) {
 		dscpSyncWanted.Store(nil)
 		dscpSyncSettled.Store(nil)
 	})
-	saved, before := config.NewConfig(), config.NewConfig()
+	saved, before := dscpIptTestConfig(0, false, nil, dscpPlanTestSet("a", 31, "10.0.0.0/8")), config.NewConfig()
 	dscpSyncRunning.Store(true)
 	dscpSyncSettled.Store(&before)
-	dscpSyncWanted.Store(&saved)
+	dscpSyncWanted.Store(saved)
 	go func() {
 		time.Sleep(60 * time.Millisecond)
 		dscpIptUnwritable.Store(true)
-		dscpSyncSettled.Store(&saved)
+		dscpSyncSettled.Store(saved)
 	}()
-	if !DSCPSetValuesUnwritable(5 * time.Second) {
+	if !DSCPSetValuesUnwritable(saved, 5*time.Second) {
 		t.Error("System Info answered before the DSCP pass of a save finished, so the set editor misses that the value is not written")
 	}
 
 	dscpSyncWanted.Store(&before)
 	start := time.Now()
-	DSCPSetValuesUnwritable(100 * time.Millisecond)
+	DSCPSetValuesUnwritable(saved, 100*time.Millisecond)
 	if waited := time.Since(start); waited > 2*time.Second {
 		t.Errorf("a DSCP pass that never settles held System Info for %v", waited)
 	}
