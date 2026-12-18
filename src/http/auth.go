@@ -344,10 +344,16 @@ var (
 	loginDroppedAt atomic.Int64
 )
 
-func noteLoginChanged(loginOff bool) {
-	if loginOff {
-		loginDroppedAt.Store(time.Now().UnixNano())
+func noteLoginChanged(saved *config.Config) {
+	if authEnabled(saved) {
+		activeTokensMu.Lock()
+		stale := dropStaleLocked(saved)
+		activeTokensMu.Unlock()
+		go closeSockets(stale...)
+		saveSessions()
+		return
 	}
+	loginDroppedAt.Store(time.Now().UnixNano())
 	activeTokensMu.Lock()
 	for _, s := range activeTokens {
 		s.Creds = retiredCreds

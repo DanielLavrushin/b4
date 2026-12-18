@@ -753,7 +753,7 @@ func TestADroppedLoginIsGuardedBeforeTheChangeIsTold(t *testing.T) {
 		loginChangedFunc, routingSyncFunc = prevChanged, prevSync
 		recordedConfig.Store(nil)
 	})
-	loginChangedFunc = func(bool) { order = append(order, "login") }
+	loginChangedFunc = func(*config.Config) { order = append(order, "login") }
 	routingSyncFunc = func(*config.Config) { order = append(order, "routing") }
 	recordedConfig.Store(&traceConfigLog{load: func() *config.Config {
 		order = append(order, "note")

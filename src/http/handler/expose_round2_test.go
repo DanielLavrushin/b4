@@ -71,7 +71,7 @@ func TestSaveSignalsWhenLoginIsDropped(t *testing.T) {
 	})
 	var calls []bool
 	prev := loginChangedFunc
-	loginChangedFunc = func(loginOff bool) { calls = append(calls, loginOff) }
+	loginChangedFunc = func(saved *config.Config) { calls = append(calls, !mcpAuthConfigured(saved)) }
 	t.Cleanup(func() { loginChangedFunc = prev })
 
 	next := api.getCfg().Clone()
@@ -110,9 +110,9 @@ func TestASettingsSaveSignalsALoginChangeOnlyWhenTheCredentialsChange(t *testing
 			var calls []bool
 			var seen []config.WebServerConfig
 			prev := loginChangedFunc
-			loginChangedFunc = func(loginOff bool) {
-				calls = append(calls, loginOff)
-				seen = append(seen, api.getCfg().System.WebServer)
+			loginChangedFunc = func(saved *config.Config) {
+				calls = append(calls, !mcpAuthConfigured(saved))
+				seen = append(seen, api.getCfg().System.WebServer, saved.System.WebServer)
 			}
 			t.Cleanup(func() { loginChangedFunc = prev })
 

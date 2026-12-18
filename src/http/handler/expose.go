@@ -8,10 +8,10 @@ import (
 
 var (
 	runningWebListener atomic.Pointer[config.WebListener]
-	loginChangedFunc   func(loginOff bool)
+	loginChangedFunc   func(saved *config.Config)
 )
 
-func SetLoginChangedFunc(fn func(loginOff bool)) {
+func SetLoginChangedFunc(fn func(saved *config.Config)) {
 	loginChangedFunc = fn
 }
 

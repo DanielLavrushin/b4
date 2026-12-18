@@ -714,7 +714,7 @@ func (a *API) pushConfigLocked(newCfg *config.Config) error {
 	loginChanged := mcpAuthConfigured(a.getCfg()) && (oldWS.Username != newWS.Username || oldWS.Password != newWS.Password)
 	a.cfgPtr.Store(newCfg)
 	if loginChanged && loginChangedFunc != nil {
-		loginChangedFunc(!mcpAuthConfigured(newCfg))
+		loginChangedFunc(newCfg)
 	}
 	NoteTraceConfig()
 	if setsChanged && configHasUnresolvedASNs(newCfg) {

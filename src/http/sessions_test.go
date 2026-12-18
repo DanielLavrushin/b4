@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -306,7 +307,7 @@ func TestTheOwnersSessionKeepsWorkingRightAfterLoginIsTurnedOff(t *testing.T) {
 	token := mustIssue(t, sessionCfg(), false)
 	t.Cleanup(func() { revokeToken(token) })
 
-	noteLoginChanged(true)
+	noteLoginChanged(&withoutAuth)
 	req, err := http.NewRequest(http.MethodGet, srv.URL+"/api/config", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -334,7 +335,7 @@ func TestASessionEndedByTurningLoginOffStaysEndedWhenTheCredentialsReturn(t *tes
 			cfg := sessionCfg()
 			tok := mustIssue(t, cfg, true)
 
-			noteLoginChanged(true)
+			noteLoginChanged(&off)
 			if !validateToken(&off, tok) {
 				t.Fatalf("a session must keep working while login is being turned off")
 			}
@@ -435,7 +436,7 @@ func TestASessionEndedByACredentialChangeStaysEndedWhenTheOldCredentialsReturn(t
 			tok := mustIssue(t, cfg, true)
 
 			loginDroppedAt.Store(0)
-			noteLoginChanged(false)
+			noteLoginChanged(changed)
 			if loginDroppedAt.Load() != 0 {
 				t.Fatalf("a credential change that keeps login on was taken for login turned off")
 			}
@@ -489,7 +490,8 @@ func TestALoginThatFinishesAfterASaveFollowsTheSavedLogin(t *testing.T) {
 			recordLoginFailure(ip)
 			cfgPtr := &atomic.Pointer[config.Config]{}
 			cfgPtr.Store(tc.saved)
-			noteLoginChanged(tc.loginOff)
+			noteLoginChanged(tc.saved)
+			before := sessionCount()
 
 			rec := httptest.NewRecorder()
 			finishLogin(rec, ip, checked, cfgPtr, true)
@@ -497,8 +499,8 @@ func TestALoginThatFinishesAfterASaveFollowsTheSavedLogin(t *testing.T) {
 			if got := strings.TrimSpace(rec.Body.String()); rec.Code != tc.code || got != tc.body {
 				t.Fatalf("a login checked against the old credentials answered %d %s, want %d %s", rec.Code, got, tc.code, tc.body)
 			}
-			if _, ok := storedSession(owner); !ok || sessionCount() != 1 {
-				t.Fatalf("the login changed the sessions: the owner's is kept %v, %d in all", ok, sessionCount())
+			if _, ok := storedSession(owner); ok != tc.loginOff || sessionCount() != before {
+				t.Fatalf("the login changed the sessions: the owner's is kept %v, %d in all, %d before the login", ok, sessionCount(), before)
 			}
 			if tc.loginOff && !validateToken(&off, owner) {
 				t.Fatalf("the owner's session stopped working right after login was turned off")
@@ -760,6 +762,81 @@ func TestACredentialChangeClosesTheStreamsOfEveryOldSession(t *testing.T) {
 	}
 }
 
+func TestACredentialChangeEndsTheOldSessionsAndClosesTheirStreamsAtOnce(t *testing.T) {
+	_, file := useSessionStore(t)
+	rig := newSocketRig(t, false)
+	old := mustIssue(t, sessionCfg(), true)
+	conn := rig.open(t, old)
+
+	changed := sessionCfg()
+	changed.System.WebServer.Password = "rehashed"
+	rig.cfg.Store(changed)
+	fresh := "issued-under-the-new-login"
+	activeTokensMu.Lock()
+	activeTokens[hashToken(fresh)] = &webSession{Expires: time.Now().Add(tokenTTL), TTL: tokenTTL, Creds: credsFingerprint(changed)}
+	activeTokensMu.Unlock()
+	noteLoginChanged(changed)
+
+	expectClosed(t, conn)
+	if _, ok := storedSession(old); ok {
+		t.Fatalf("a session issued under the old password is still live after the change")
+	}
+	if bytes.Contains(readFile(t, file), []byte(hashToken(old))) {
+		t.Fatalf("a session issued under the old password is still in the sessions file after the change")
+	}
+	if s, ok := storedSession(fresh); !ok || s.Creds != credsFingerprint(changed) {
+		t.Fatalf("a session issued under the new password ended with the old ones")
+	}
+}
+
+type stalledConn struct {
+	net.Conn
+	release, closed chan struct{}
+}
+
+func (c *stalledConn) Close() error {
+	<-c.release
+	close(c.closed)
+	return nil
+}
+
+func TestAStreamSlowToCloseDoesNotHoldUpTheSaveThatChangedTheLogin(t *testing.T) {
+	useSessionStore(t)
+	old := mustIssue(t, sessionCfg(), true)
+	conn := &stalledConn{release: make(chan struct{}), closed: make(chan struct{})}
+	activeTokensMu.Lock()
+	tokenSockets[hashToken(old)] = map[net.Conn]struct{}{conn: {}}
+	activeTokensMu.Unlock()
+	t.Cleanup(func() {
+		activeTokensMu.Lock()
+		delete(tokenSockets, hashToken(old))
+		activeTokensMu.Unlock()
+	})
+
+	changed := sessionCfg()
+	changed.System.WebServer.Password = "rehashed"
+	done := make(chan struct{})
+	go func() {
+		noteLoginChanged(changed)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		close(conn.release)
+		t.Fatalf("the login change waited for an old stream to finish closing")
+	}
+	if _, ok := storedSession(old); ok {
+		t.Fatalf("a session issued under the old password is still live while its stream closes")
+	}
+	close(conn.release)
+	select {
+	case <-conn.closed:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("the stream of a session issued under the old password was never closed")
+	}
+}
+
 func TestALogoutWhoseWriteFailsDoesNotComeBackAfterARestart(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes into a read-only directory")
@@ -872,7 +949,7 @@ func TestALoginOvertakenByALoginOffSaveDuringThePasswordCheckIssuesNothing(t *te
 	prev := checkPassword
 	checkPassword = func(string, string) bool {
 		cfgPtr.Store(&off)
-		noteLoginChanged(true)
+		noteLoginChanged(&off)
 		return true
 	}
 	t.Cleanup(func() {
@@ -894,7 +971,7 @@ func TestALoginOvertakenByALoginOffSaveDuringThePasswordCheckIssuesNothing(t *te
 	}
 }
 
-func TestACredentialChangeSavedThroughTheRunningServerRetiresTheSessions(t *testing.T) {
+func TestACredentialChangeSavedThroughTheRunningServerEndsTheSessions(t *testing.T) {
 	hash, err := config.HashPassword("admin")
 	if err != nil {
 		t.Fatal(err)
@@ -938,7 +1015,7 @@ func TestACredentialChangeSavedThroughTheRunningServerRetiresTheSessions(t *test
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("saving a new username answered %d: %s", resp.StatusCode, saved)
 	}
-	if s, ok := storedSession(token); ok && s.Creds != retiredCreds {
-		t.Fatalf("a username change saved through the running server left the session issued under the old login unretired")
+	if _, ok := storedSession(token); ok {
+		t.Fatalf("a username change saved through the running server left the session issued under the old login in place")
 	}
 }
