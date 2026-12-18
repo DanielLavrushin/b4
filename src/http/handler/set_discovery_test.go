@@ -136,6 +136,24 @@ func TestReplaceStrategyKeepsTheSetsResolverList(t *testing.T) {
 	}
 }
 
+func TestReplaceStrategyKeepsTheSetsOwnAAAASwitch(t *testing.T) {
+	dst := config.NewSetConfig()
+	dst.DNS.StripAAAA = true
+	strategy := config.NewSetConfig()
+	strategy.DNS = config.DNSConfig{Enabled: true, DoHURL: "https://dns.google/dns-query"}
+
+	replaceStrategy(&dst, &strategy)
+	if !dst.DNS.StripAAAA || dst.DNS.DoHURL != "https://dns.google/dns-query" {
+		t.Fatalf("after a replace with a DNS fix: %+v, want the new resolver and the set's AAAA switch kept", dst.DNS)
+	}
+
+	plain := config.NewSetConfig()
+	replaceStrategy(&dst, &plain)
+	if !dst.DNS.StripAAAA {
+		t.Fatalf("after a replace without DNS: %+v, want the set's AAAA switch kept", dst.DNS)
+	}
+}
+
 func replaceWith(t *testing.T, mux *http.ServeMux, req DiscoveryReplaceRequest) *httptest.ResponseRecorder {
 	t.Helper()
 	body, err := json.Marshal(req)

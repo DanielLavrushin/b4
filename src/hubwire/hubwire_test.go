@@ -163,6 +163,35 @@ func TestScrubResetsDisabledBlocks(t *testing.T) {
 	}
 }
 
+func TestScrubKeepsTheAAAASwitchWithoutARedirect(t *testing.T) {
+	set := config.NewSetConfig()
+	set.Name = "x"
+	set.Targets.SNIDomains = []string{"example.com"}
+	set.DNS.StripAAAA = true
+	projection, _, err := Scrub(&set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := lookupPath(projection, "dns.strip_aaaa"); v != true {
+		t.Errorf("dns.strip_aaaa acts without a DNS redirect, so a share must carry it: %v", projection["dns"])
+	}
+	if got := MinVersion(projection); got != Fields["dns.strip_aaaa"].Since {
+		t.Errorf("a set that strips AAAA needs %s, got %s", Fields["dns.strip_aaaa"].Since, got)
+	}
+
+	env, _, err := Build(&set, BuildOptions{B4Version: "1.95.4", Engine: "nfqueue"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	imp, err := Open(env, OpenOptions{B4Version: "1.95.4"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !imp.Set.DNS.StripAAAA || imp.Set.DNS.Enabled {
+		t.Errorf("the imported set must keep the AAAA switch with the redirect off: %+v", imp.Set.DNS)
+	}
+}
+
 func TestScrubResetsAnOffDSCP(t *testing.T) {
 	set := config.NewSetConfig()
 	set.Name = "x"
