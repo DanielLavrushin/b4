@@ -167,7 +167,7 @@ export const RestartDialog = ({ open, onClose }: RestartDialogProps) => {
               sx={{
                 p: 2,
                 borderRadius: 3,
-                bgcolor: `${colors.state.success}22`,
+                bgcolor: colors.accent.secondary,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -196,7 +196,7 @@ export const RestartDialog = ({ open, onClose }: RestartDialogProps) => {
               sx={{
                 p: 2,
                 borderRadius: 3,
-                bgcolor: `${colors.state.error}22`,
+                bgcolor: `${colors.quaternary}22`,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
