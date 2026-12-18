@@ -9,17 +9,13 @@ import {
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import i18n from "@/i18n";
-import {
-  InfoIcon,
-  CheckIcon,
-  ErrorIcon,
-  WarningIcon,
-  CopyIcon,
-} from "@b4.icons";
+import { InfoIcon, WarningIcon, CopyIcon } from "@b4.icons";
 import { colors, spacing } from "@design";
+import { B4Alert } from "@common/B4Alert";
+import { B4StatusBadge } from "@common/B4StatusBadge";
 import { B4Dialog } from "@common/B4Dialog";
 import { useSnackbar } from "@context/SnackbarProvider";
-import { capabilityHints, copyText } from "@utils";
+import { capabilityHints, copyText, firewallToolStatus } from "@utils";
 import { formatByteSize, formatInteger } from "@common/charts";
 import {
   Diagnostics,
@@ -30,7 +26,11 @@ import {
 const known = (value: number | undefined): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
-export const SystemInfoDialog = ({ open, onClose }: SystemInfoDialogProps) => {
+export const SystemInfoDialog = ({
+  open,
+  onClose,
+  engine,
+}: SystemInfoDialogProps) => {
   const { t } = useTranslation();
   const { showSuccess } = useSnackbar();
   const [data, setData] = useState<Diagnostics | null>(null);
@@ -69,16 +69,10 @@ export const SystemInfoDialog = ({ open, onClose }: SystemInfoDialogProps) => {
   const statusChip = (status: string) => {
     const isOk = status === "loaded" || status === "built-in";
     return (
-      <Chip
-        size="small"
+      <B4StatusBadge
+        status={isOk ? "ok" : "error"}
         label={moduleStatusLabels[status] ?? status}
-        icon={isOk ? <CheckIcon /> : <WarningIcon />}
-        sx={{
-          bgcolor: isOk ? `${colors.secondary}22` : `${colors.quaternary}22`,
-          color: isOk ? colors.secondary : colors.quaternary,
-          fontSize: "0.7rem",
-          height: 22,
-        }}
+        icon={isOk ? undefined : <WarningIcon />}
       />
     );
   };
@@ -131,16 +125,9 @@ export const SystemInfoDialog = ({ open, onClose }: SystemInfoDialogProps) => {
     iso ? new Date(iso).toLocaleString(i18n.language) : "";
 
   const boolChip = (ok: boolean, yesLabel: string, noLabel: string) => (
-    <Chip
-      size="small"
+    <B4StatusBadge
+      status={ok ? "ok" : "error"}
       label={ok ? yesLabel : noLabel}
-      icon={ok ? <CheckIcon /> : <ErrorIcon />}
-      sx={{
-        bgcolor: ok ? `${colors.secondary}22` : `${colors.quaternary}22`,
-        color: ok ? colors.secondary : colors.quaternary,
-        fontSize: "0.7rem",
-        height: 22,
-      }}
     />
   );
 
@@ -270,14 +257,9 @@ export const SystemInfoDialog = ({ open, onClose }: SystemInfoDialogProps) => {
     </Stack>
   );
 
-  const errorText = (text: string) => (
-    <Box component="span" sx={{ color: colors.quaternary }}>
-      {text}
-    </Box>
-  );
-
   const routingRows = (r: DiagRouting) => {
-    const failing = !!r.error || (r.set_errors?.length ?? 0) > 0;
+    const failing =
+      !!r.error || !!r.ipset_unusable || (r.set_errors?.length ?? 0) > 0;
     const counts = r.backend
       ? t("settings.SystemInfo.routingInstalledVia", {
           installed: r.installed,
@@ -307,13 +289,14 @@ export const SystemInfoDialog = ({ open, onClose }: SystemInfoDialogProps) => {
           t("settings.SystemInfo.routing"),
           boolChip(!failing && r.installed >= r.sets, counts, counts),
         )}
-        {r.error &&
-          row(t("settings.SystemInfo.routingError"), errorText(r.error))}
+        {r.error && row(t("settings.SystemInfo.routingError"), r.error)}
+        {r.ipset_unusable &&
+          row(t("settings.SystemInfo.routingNoIpset"), r.ipset_unusable)}
         {r.set_errors?.map((e) => (
           <Fragment key={e.id}>
             {row(
               t("settings.SystemInfo.routingSetError", { set: e.set }),
-              errorText(e.error),
+              e.error,
             )}
           </Fragment>
         ))}
@@ -324,6 +307,7 @@ export const SystemInfoDialog = ({ open, onClose }: SystemInfoDialogProps) => {
             formatRestoreTime(r.failing_since),
           )}
         {failing &&
+          !r.ipset_unusable &&
           row(
             t("settings.SystemInfo.routingNextRetry"),
             r.next_retry
@@ -380,11 +364,7 @@ export const SystemInfoDialog = ({ open, onClose }: SystemInfoDialogProps) => {
         </Stack>
       )}
 
-      {error && (
-        <Typography sx={{ color: colors.quaternary, py: 2 }}>
-          {error}
-        </Typography>
-      )}
+      {error && <B4Alert severity="error">{error}</B4Alert>}
 
       {data && !loading && (
         <Box sx={{ mt: 1 }}>
@@ -500,9 +480,7 @@ export const SystemInfoDialog = ({ open, onClose }: SystemInfoDialogProps) => {
           {data.engine.start_error &&
             row(
               t("settings.SystemInfo.engineStartError"),
-              <Box component="span" sx={{ color: colors.quaternary }}>
-                {data.engine.start_error}
-              </Box>,
+              data.engine.start_error,
             )}
 
           {data.engine.mode === "tun" && data.engine.tun && (
@@ -747,17 +725,11 @@ export const SystemInfoDialog = ({ open, onClose }: SystemInfoDialogProps) => {
                   >
                     {iface.name}
                   </Typography>
-                  <Chip
-                    size="small"
+                  <B4StatusBadge
+                    status={iface.up ? "ok" : "error"}
                     label={iface.up ? "UP" : "DOWN"}
-                    sx={{
-                      bgcolor: iface.up
-                        ? `${colors.secondary}22`
-                        : `${colors.quaternary}22`,
-                      color: iface.up ? colors.secondary : colors.quaternary,
-                      fontSize: "0.65rem",
-                      height: 18,
-                    }}
+                    icon={false}
+                    dense
                   />
                 </Stack>
                 <Typography
@@ -805,7 +777,9 @@ export const SystemInfoDialog = ({ open, onClose }: SystemInfoDialogProps) => {
                             ? t("settings.SystemInfo.capDnsQueryCopy")
                             : cap.name === "quic_drop_persistence"
                               ? t("settings.SystemInfo.capQuicDropPersistence")
-                              : cap.name;
+                              : cap.name === "ipset"
+                                ? t("settings.SystemInfo.capIpset")
+                                : cap.name;
                 const hints = capabilityHints(cap, data.engine.mode);
                 return (
                   <Stack key={cap.name} spacing={0.3} sx={{ py: 0.3, px: 1 }}>
@@ -823,10 +797,17 @@ export const SystemInfoDialog = ({ open, onClose }: SystemInfoDialogProps) => {
                       >
                         {label}
                       </Typography>
-                      {boolChip(
-                        cap.available,
-                        t("settings.SystemInfo.capAvailable"),
-                        t("settings.SystemInfo.capUnavailable"),
+                      {hints.notNeeded ? (
+                        <B4StatusBadge
+                          status="neutral"
+                          label={t("settings.SystemInfo.capNotUsed")}
+                        />
+                      ) : (
+                        boolChip(
+                          cap.available,
+                          t("settings.SystemInfo.capAvailable"),
+                          t("settings.SystemInfo.capUnavailable"),
+                        )
                       )}
                     </Stack>
                     {hints.notNeeded && (
@@ -899,7 +880,14 @@ export const SystemInfoDialog = ({ open, onClose }: SystemInfoDialogProps) => {
                     {tool.detail}
                   </Typography>
                 )}
-                {boolChip(tool.found, "found", "-")}
+                <B4StatusBadge
+                  status={firewallToolStatus(tool, data.tools.firewall, engine)}
+                  label={
+                    tool.found
+                      ? t("settings.SystemInfo.toolFound")
+                      : t("settings.SystemInfo.toolMissing")
+                  }
+                />
               </Stack>,
               tool.version,
             ),
@@ -918,7 +906,11 @@ export const SystemInfoDialog = ({ open, onClose }: SystemInfoDialogProps) => {
                     {tool.detail}
                   </Typography>
                 )}
-                {boolChip(tool.found, "found", "missing")}
+                {boolChip(
+                  tool.found,
+                  t("settings.SystemInfo.toolFound"),
+                  t("settings.SystemInfo.toolMissing"),
+                )}
               </Stack>,
               tool.version,
             ),
@@ -937,7 +929,11 @@ export const SystemInfoDialog = ({ open, onClose }: SystemInfoDialogProps) => {
                     {tool.detail}
                   </Typography>
                 )}
-                {boolChip(tool.found, "found", "missing")}
+                {boolChip(
+                  tool.found,
+                  t("settings.SystemInfo.toolFound"),
+                  t("settings.SystemInfo.toolMissing"),
+                )}
               </Stack>,
               tool.version,
             ),
@@ -960,19 +956,10 @@ export const SystemInfoDialog = ({ open, onClose }: SystemInfoDialogProps) => {
                     >
                       {m.available}
                     </Typography>
-                    <Chip
-                      size="small"
+                    <B4StatusBadge
+                      status={m.writable ? "ok" : "error"}
                       label={m.writable ? "rw" : "ro"}
-                      sx={{
-                        bgcolor: m.writable
-                          ? `${colors.secondary}22`
-                          : `${colors.quaternary}22`,
-                        color: m.writable
-                          ? colors.secondary
-                          : colors.quaternary,
-                        fontSize: "0.7rem",
-                        height: 22,
-                      }}
+                      icon={false}
                     />
                   </Stack>,
                 ),

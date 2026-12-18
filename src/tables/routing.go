@@ -246,7 +246,7 @@ func RoutingHandleDNS(cfg *config.Config, set *config.SetConfig, ips []net.IP) {
 }
 
 func routeHandleDNS(cfg *config.Config, set *config.SetConfig, ips []net.IP, stale func() bool) {
-	if cfg == nil || set == nil || !set.Routing.Enabled || len(ips) == 0 {
+	if cfg == nil || set == nil || !set.Routing.Enabled || len(ips) == 0 || routeIPSetBlocked.Load() {
 		return
 	}
 	if set.Targets.DomainOnly {
@@ -1372,10 +1372,11 @@ func routeClearSyncRetry() {
 }
 
 type routeSyncReport struct {
-	err     string
-	setErrs map[string]RoutingSetError
-	since   time.Time
-	attempt time.Time
+	err      string
+	ipsetGap string
+	setErrs  map[string]RoutingSetError
+	since    time.Time
+	attempt  time.Time
 }
 
 func routeNoteSyncFailed(attempt time.Time, err string, setErrs map[string]RoutingSetError) {
@@ -1424,25 +1425,27 @@ type RoutingSetError struct {
 }
 
 type RoutingState struct {
-	Backend      string
-	MissingTool  string
-	Installed    int
-	Error        string
-	SetErrors    []RoutingSetError
-	FailingSince time.Time
-	LastAttempt  time.Time
-	NextRetry    time.Time
+	Backend       string
+	MissingTool   string
+	Installed     int
+	Error         string
+	IPSetUnusable string
+	SetErrors     []RoutingSetError
+	FailingSince  time.Time
+	LastAttempt   time.Time
+	NextRetry     time.Time
 }
 
 func RoutingStatus() RoutingState {
 	routeMu.Lock()
 	defer routeMu.Unlock()
 	st := RoutingState{
-		Installed:    len(routeRuleCache),
-		Error:        routeSyncOutcome.err,
-		FailingSince: routeSyncOutcome.since,
-		LastAttempt:  routeSyncOutcome.attempt,
-		NextRetry:    routeSyncRetryAt,
+		Installed:     len(routeRuleCache),
+		Error:         routeSyncOutcome.err,
+		IPSetUnusable: routeSyncOutcome.ipsetGap,
+		FailingSince:  routeSyncOutcome.since,
+		LastAttempt:   routeSyncOutcome.attempt,
+		NextRetry:     routeSyncRetryAt,
 	}
 	if routeEngine != nil {
 		st.Backend = routeEngine.name()
@@ -1473,7 +1476,7 @@ func routeRetrySync(cfg *config.Config) {
 	}
 	log.Tracef("Routing: retrying the routing sync that failed")
 	routingSyncConfig(cfg)
-	if routingSyncRetryConfig() == nil {
+	if routingSyncRetryConfig() == nil && !routeIPSetBlocked.Load() {
 		log.Infof("Routing: the routing sync that failed has been retried successfully")
 	}
 }
@@ -1505,6 +1508,7 @@ func routingSyncConfigLocked(cfg *config.Config) {
 		routeSyncedCfg = cfg
 		routeClearSyncRetry()
 		routeSyncOutcome = routeSyncReport{}
+		routeIPSetBlocked.Store(false)
 		return
 	}
 	attempt := time.Now()
@@ -1595,6 +1599,8 @@ func routingSyncConfigLocked(cfg *config.Config) {
 	}
 	routeProbeCollectedConnmark(be, desired)
 	reuseDiverts := routeProbeWSReuseDiversion(be, desired)
+	ipsetGap := routeIPSetGapKnown(be, cfg)
+	ipsetChecked := ipsetGap != ""
 
 	var newRoutingSets []*config.SetConfig
 	var retargetedSets []*config.SetConfig
@@ -1646,6 +1652,13 @@ func routingSyncConfigLocked(cfg *config.Config) {
 		}
 
 		if _, ok := routeRuleCache[set.Id]; !ok {
+			if ipsetGap != "" {
+				if hadPrevious {
+					routeRuleCache[set.Id] = previous
+				}
+				routeNoteInstallFailed(set.Id)
+				continue
+			}
 			sourcesBefore := routeSourceIPSnapshot(set.Id)
 			err := routePrepareCollected(be, cfg, set, cur)
 			if err == nil {
@@ -1665,9 +1678,16 @@ func routingSyncConfigLocked(cfg *config.Config) {
 					}
 					routeRuleCache[set.Id] = previous
 				}
+				routeNoteInstallFailed(set.Id)
+				if !ipsetChecked {
+					ipsetChecked = true
+					ipsetGap = routeIPSetGapAfterFailure(be, cfg)
+				}
+				if ipsetGap != "" {
+					continue
+				}
 				failed = true
 				setErrs[set.Id] = RoutingSetError{ID: set.Id, Set: set.Name, Error: err.Error()}
-				routeNoteInstallFailed(set.Id)
 				if retrying {
 					log.Tracef("Routing: set '%s' still cannot be installed during the retried sync: %v", set.Name, err)
 				} else {
@@ -1707,10 +1727,15 @@ func routingSyncConfigLocked(cfg *config.Config) {
 	}
 
 	routeSyncedCfg = cfg
-	if failed {
+	switch {
+	case ipsetGap != "":
+		routeNoteIPSetGap(be, attempt, ipsetGap)
+	case failed:
+		routeForgetIPSetGap()
 		routeNoteSyncFailed(attempt, "", setErrs)
 		routeQueueSyncRetry(cfg)
-	} else {
+	default:
+		routeForgetIPSetGap()
 		routeNoteSyncDone(attempt)
 		routeClearSyncRetry()
 	}

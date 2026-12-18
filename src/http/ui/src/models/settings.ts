@@ -78,6 +78,7 @@ export interface SystemInfo {
   ipv6_bypasses_sets?: boolean;
   engine_failure?: EngineFailure;
   companion_seen?: boolean;
+  ipset_unusable?: boolean;
 }
 
 export type AddressScope = "public" | "private" | "cgnat" | "ula" | "other";

@@ -138,8 +138,9 @@ const GeoFileCard = ({
               icon={<SuccessIcon />}
               label={t("settings.Geo.active")}
               sx={{
-                bgcolor: colors.accent.secondary,
-                color: colors.secondary,
+                bgcolor: `${colors.state.success}22`,
+                color: colors.state.success,
+                "& .MuiChip-icon": { color: colors.state.success },
               }}
             />
           ) : (

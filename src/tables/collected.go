@@ -354,6 +354,9 @@ func CollectedTargetsReady(cfg *config.Config) error {
 		if !set.Enabled || !set.Routing.Enabled || !set.Targets.UseCollectedIPs || len(set.Targets.CollectedIPs) == 0 {
 			continue
 		}
+		if routeSyncOutcome.ipsetGap != "" {
+			return fmt.Errorf("consumer %q: %s", set.Name, routeSyncOutcome.ipsetGap)
+		}
 		st, ok := routeRuleCache[set.Id]
 		if !ok || routeEngine == nil {
 			return fmt.Errorf("consumer %q not installed", set.Name)

@@ -11,6 +11,7 @@ export * from "@common/B4SecretField";
 export * from "@common/B4ConnectDetails";
 export * from "@common/B4TooltipButton";
 export * from "@common/B4Badge";
+export * from "@common/B4StatusBadge";
 export * from "@common/IfaceBadge";
 export { B4ResultCard, type B4ResultStatus } from "@design";
 export * from "@components/common/B4Alert";

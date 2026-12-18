@@ -303,7 +303,7 @@ func RoutingHandleDNSAsync(cfg *config.Config, set *config.SetConfig, ips []net.
 }
 
 func RoutingHandleDNSAwait(cfg *config.Config, set *config.SetConfig, ips []net.IP) []<-chan struct{} {
-	if cfg == nil || set == nil || !set.Routing.Enabled || len(ips) == 0 || set.Targets.DomainOnly || routeLacksEgress(set) {
+	if cfg == nil || set == nil || !set.Routing.Enabled || len(ips) == 0 || set.Targets.DomainOnly || routeLacksEgress(set) || routeIPSetBlocked.Load() {
 		return nil
 	}
 	usable := keepLearnedIPs(cfg, set, routeAsyncUsable(cfg, ips))

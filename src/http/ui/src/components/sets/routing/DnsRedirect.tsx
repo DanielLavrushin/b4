@@ -261,7 +261,7 @@ export const DnsRedirect = ({ config, ipv6, onChange }: DnsRedirectProps) => {
       return <CheckIcon sx={{ color: colors.secondary, fontSize: 20 }} />;
     }
     if (server.warn) {
-      return <BlockIcon sx={{ color: colors.secondary, fontSize: 20 }} />;
+      return <BlockIcon sx={{ color: colors.state.warning, fontSize: 20 }} />;
     }
     const Icon = server.kind === "doh" ? LockIcon : DnsIcon;
     return <Icon sx={{ color: colors.text.secondary, fontSize: 20 }} />;
@@ -440,7 +440,7 @@ export const DnsRedirect = ({ config, ipv6, onChange }: DnsRedirectProps) => {
                       onClick={() => toggleServer(server.value)}
                       sx={{
                         borderLeft: server.warn
-                          ? `3px solid ${colors.quaternary}`
+                          ? `3px solid ${colors.state.warning}`
                           : "3px solid transparent",
                         "&.Mui-selected": {
                           bgcolor: `${colors.secondary}22`,
@@ -460,14 +460,7 @@ export const DnsRedirect = ({ config, ipv6, onChange }: DnsRedirectProps) => {
                             flexWrap="wrap"
                             columnGap={1}
                           >
-                            <Typography
-                              variant="body2"
-                              sx={{
-                                color: server.warn
-                                  ? colors.secondary
-                                  : "inherit",
-                              }}
-                            >
+                            <Typography variant="body2">
                               {server.name}
                             </Typography>
                             <Typography
@@ -483,14 +476,7 @@ export const DnsRedirect = ({ config, ipv6, onChange }: DnsRedirectProps) => {
                           </Stack>
                         }
                         secondary={server.desc}
-                        slotProps={{
-                          secondary: {
-                            variant: "caption",
-                            sx: {
-                              color: server.warn ? colors.secondary : undefined,
-                            },
-                          },
-                        }}
+                        slotProps={{ secondary: { variant: "caption" } }}
                       />
                     </ListItemButton>
                   );

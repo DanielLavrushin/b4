@@ -18,9 +18,14 @@ import { colors } from "@design";
 import {
   DscpEnvironment,
   declaresIpTargets,
+  routingModeDisabled,
+  routingModeOf,
   targetlessBackupRoutes,
 } from "@utils";
 import { Trans, useTranslation } from "react-i18next";
+import { useQuery } from "@tanstack/react-query";
+import { systemApi } from "@api/settings";
+import { useChangedFields } from "@context/ChangedFieldsContext";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import * as ipaddr from "ipaddr.js";
 import { hasTargets } from "../facets";
@@ -88,14 +93,9 @@ export const TrafficRouting = ({
   const { t } = useTranslation();
   const ifaceLabel = useIfaceLabel(ifaceDetails);
   const routing = config.routing;
-  const mode: RoutingMode =
-    routing.mode === "proxy"
-      ? "proxy"
-      : routing.mode === "mtproto-ws"
-        ? "mtproto-ws"
-        : routing.mode === "block"
-          ? "block"
-          : "interface";
+  const mode = routingModeOf(routing.mode);
+  const modeLeaf = useChangedFields().changedValues.get("routing.mode");
+  const savedMode = modeLeaf ? routingModeOf(modeLeaf.before) : mode;
   const isProxy = mode === "proxy";
   const isMTProtoWS = mode === "mtproto-ws";
   const isBlock = mode === "block";
@@ -210,8 +210,24 @@ export const TrafficRouting = ({
   }
 
   const noInterfaces = isInterface && availableIfaces.length === 0;
+  const { data: systemInfo } = useQuery({
+    queryKey: ["system", "info"],
+    queryFn: () => systemApi.info(),
+    staleTime: 0,
+    retry: false,
+  });
+  const noIPSet = systemInfo?.ipset_unusable === true;
+  const ipsetNote = (value: RoutingMode, note: string) => ({
+    note: noIPSet ? t("sets.routing.modeNeedsIpset") : note,
+    disabled: routingModeDisabled(value, noIPSet, mode, savedMode),
+  });
 
   const enableMessages = [
+    routing.enabled && noIPSet && (
+      <B4FieldMessage key="no-ipset">
+        {t("sets.routing.noIpset")}
+      </B4FieldMessage>
+    ),
     noInterfaces && !routing.enabled && (
       <B4FieldMessage key="no-interfaces">
         {t("sets.routing.noInterfaces")}
@@ -355,7 +371,10 @@ export const TrafficRouting = ({
                 {
                   value: "interface",
                   label: t("sets.routing.modeInterface"),
-                  note: t("sets.routing.modeInterfaceNote"),
+                  ...ipsetNote(
+                    "interface",
+                    t("sets.routing.modeInterfaceNote"),
+                  ),
                 },
                 {
                   value: "proxy",
@@ -365,7 +384,10 @@ export const TrafficRouting = ({
                 {
                   value: "mtproto-ws",
                   label: t("sets.routing.modeMTProtoWS"),
-                  note: t("sets.routing.modeMTProtoWSNote"),
+                  ...ipsetNote(
+                    "mtproto-ws",
+                    t("sets.routing.modeMTProtoWSNote"),
+                  ),
                 },
                 {
                   value: "block",
@@ -823,6 +845,7 @@ export const TrafficRouting = ({
         availableIfaces={availableIfaces}
         ifaceDetails={ifaceDetails}
         encapsulatedIfaces={encapsulatedIfaces}
+        noIPSet={noIPSet}
         onChange={onChange}
       />
     </Grid>

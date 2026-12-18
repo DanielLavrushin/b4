@@ -1,6 +1,10 @@
 package handler
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -106,5 +110,42 @@ func TestRoutingDiagnostics(t *testing.T) {
 	got = collectRoutingInfo(routed(false))
 	if got == nil || len(got.SetErrors) != 1 || got.SetErrors[0].ID != "s1" || got.SetErrors[0].Set != "Video" || got.NextRetry != "" {
 		t.Fatalf("a set that failed to install is not named in System Info: %+v", got)
+	}
+}
+
+func TestSystemInfoNamesAKernelWithoutIPSet(t *testing.T) {
+	prev := routingStatus
+	t.Cleanup(func() { routingStatus = prev })
+	const kernelErr = "ipset v7.24: Kernel error received: Invalid argument"
+	status := tables.RoutingState{Backend: "iptables-legacy", IPSetUnusable: kernelErr}
+	routingStatus = func() tables.RoutingState { return status }
+
+	cfg := config.NewConfig()
+	got := collectRoutingInfo(&cfg)
+	if got == nil || got.IPSetUnusable != kernelErr || len(got.SetErrors) != 0 || got.NextRetry != "" {
+		t.Fatalf("System Info does not say that the kernel refuses ipsets: %+v", got)
+	}
+	rows := ipsetCapabilityRows(status)
+	if len(rows) != 1 || rows[0].Name != "ipset" || rows[0].Available || len(rows[0].Reasons) != 1 || rows[0].Reasons[0] != kernelErr || !strings.Contains(rows[0].Detail, "iptables-legacy") {
+		t.Fatalf("Kernel Capabilities has no ipset row naming the kernel's answer: %+v", rows)
+	}
+
+	api := &API{cfgPtr: testCfgPtr(&cfg), overrideServiceManager: func() string { return "standalone" }}
+	info := func() SystemInfoResponse {
+		rec := httptest.NewRecorder()
+		api.handleSystemInfo(rec, httptest.NewRequest(http.MethodGet, "/api/system/info", nil))
+		var resp SystemInfoResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("system info: %v", err)
+		}
+		return resp
+	}
+	if !info().IPSetUnusable {
+		t.Fatalf("the set editor is not told that routing cannot install on this kernel")
+	}
+
+	status = tables.RoutingState{Backend: "iptables-legacy"}
+	if len(ipsetCapabilityRows(status)) != 0 || info().IPSetUnusable {
+		t.Fatalf("a kernel whose ipsets were never found missing is reported without them")
 	}
 }

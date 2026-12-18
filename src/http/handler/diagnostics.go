@@ -401,18 +401,19 @@ func collectRoutingInfo(cfg *config.Config) *DiagRouting {
 		}
 	}
 	st := routingStatus()
-	if sets == 0 && st.Installed == 0 && st.Error == "" && len(st.SetErrors) == 0 {
+	if sets == 0 && st.Installed == 0 && st.Error == "" && len(st.SetErrors) == 0 && st.IPSetUnusable == "" {
 		return nil
 	}
 	info := &DiagRouting{
-		Sets:         sets,
-		Installed:    st.Installed,
-		Backend:      st.Backend,
-		MissingTool:  st.MissingTool,
-		Error:        st.Error,
-		FailingSince: diagTimestamp(st.FailingSince),
-		LastAttempt:  diagTimestamp(st.LastAttempt),
-		NextRetry:    diagTimestamp(st.NextRetry),
+		Sets:          sets,
+		Installed:     st.Installed,
+		Backend:       st.Backend,
+		MissingTool:   st.MissingTool,
+		IPSetUnusable: st.IPSetUnusable,
+		Error:         st.Error,
+		FailingSince:  diagTimestamp(st.FailingSince),
+		LastAttempt:   diagTimestamp(st.LastAttempt),
+		NextRetry:     diagTimestamp(st.NextRetry),
 	}
 	for _, e := range st.SetErrors {
 		info.SetErrors = append(info.SetErrors, DiagRoutingError{ID: e.ID, Set: e.Set, Error: e.Error})
@@ -1129,6 +1130,7 @@ func collectKernelModules(cfg *config.Config, tun bool, tunRules diagTUNRules) D
 		tproxyCap.Detail = "TPROXY/socket match unavailable - transparent redirect (proxy and mtproto-ws routing, e.g. Telegram bridge) will not work"
 	}
 	result.Capabilities = append(result.Capabilities, tproxyCap)
+	result.Capabilities = append(result.Capabilities, ipsetCapabilityRows(routingStatus())...)
 
 	connmarkOK, connmarkMissing, connmarkPkgs := tables.ProbeConnmarkCapability(cfg)
 	connmarkCap := DiagCapability{
@@ -1157,6 +1159,17 @@ func collectKernelModules(cfg *config.Config, tun bool, tunRules diagTUNRules) D
 	}
 
 	return result
+}
+
+func ipsetCapabilityRows(st tables.RoutingState) []DiagCapability {
+	if st.IPSetUnusable == "" {
+		return nil
+	}
+	return []DiagCapability{{
+		Name:    "ipset",
+		Reasons: []string{st.IPSetUnusable},
+		Detail:  fmt.Sprintf("ipset unavailable in this kernel - routing sets cannot install through %s", st.Backend),
+	}}
 }
 
 func packetQueueCapabilityRow(ok bool, missing, pkgs, reasons []string, tun bool) DiagCapability {
