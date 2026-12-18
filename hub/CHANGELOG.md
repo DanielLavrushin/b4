@@ -7,7 +7,7 @@ All notable changes to the b4hub community hub service are recorded in this file
 ### Changed
 
 - An approved mirror whose catalogue is more than two days older than the hub's leaves the list routers get with the next build, and returns once it has caught up.
-- A shared set, alone or in a group, with a target address that is neither an IP address nor a CIDR range is refused, and the catalogue leaves such entries out of sets already on the hub.
+- A shared set, alone or in a group, with an invalid target is refused, and the catalogue leaves such entries out of sets already on the hub.
 
 ### Security
 
