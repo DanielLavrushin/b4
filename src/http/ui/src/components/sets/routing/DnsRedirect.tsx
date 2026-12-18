@@ -540,6 +540,7 @@ export const DnsRedirect = ({ config, ipv6, onChange }: DnsRedirectProps) => {
         <B4Switch
           label={t("sets.dns.stripAaaa")}
           checked={dnsConfig.strip_aaaa || false}
+          path="dns.strip_aaaa"
           onChange={(checked: boolean) => onChange("dns.strip_aaaa", checked)}
           description={t("sets.dns.stripAaaaDesc")}
           info={t("sets.dns.stripAaaaInfo")}
