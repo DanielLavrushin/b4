@@ -410,6 +410,9 @@
   "profileName": {
     "message": "Название"
   },
+  "labelTaken": {
+    "message": "Другой сохранённый b4 уже показан как «$1»."
+  },
   "rename": {
     "message": "Переименовать"
   },

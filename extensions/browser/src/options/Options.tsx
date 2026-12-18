@@ -33,7 +33,7 @@ import {
   address,
   call,
   derive,
-  labelTaken,
+  labelClash,
   logout,
   normalizeAddress,
   Profile,
@@ -77,7 +77,7 @@ const WRAP = { sx: { overflowWrap: "anywhere" } } as const;
 
 function ProfileRow({ p, active, profiles }: Readonly<{ p: Profile; active: boolean; profiles: Profile[] }>) {
   const [name, setName] = useState<string | null>(null);
-  const taken = name !== null && labelTaken(profiles, p.id, name.trim(), p.b4);
+  const taken = name === null ? "" : labelClash(profiles, p.id, name.trim(), p.b4);
 
   const rename = (e: FormEvent) => {
     e.preventDefault();
@@ -89,7 +89,7 @@ function ProfileRow({ p, active, profiles }: Readonly<{ p: Profile; active: bool
   if (name !== null) {
     return (
       <ListItem disableGutters>
-        <Stack component="form" direction="row" spacing={1} alignItems="center" onSubmit={rename} sx={{ width: "100%" }}>
+        <Stack component="form" direction="row" spacing={1} alignItems="flex-start" onSubmit={rename} sx={{ width: "100%" }}>
           <TextField
             size="small"
             fullWidth
@@ -99,15 +99,19 @@ function ProfileRow({ p, active, profiles }: Readonly<{ p: Profile; active: bool
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && setName(null)}
+            error={!!taken}
+            helperText={taken && t("labelTaken", [taken])}
             slotProps={{ inputLabel: { shrink: true } }}
             sx={fieldSx}
           />
-          <IconButton type="submit" size="small" disabled={taken} aria-label={t("save")} title={t("save")}>
-            <CheckIcon fontSize="small" />
-          </IconButton>
-          <IconButton size="small" onClick={() => setName(null)} aria-label={t("cancel")} title={t("cancel")}>
-            <CloseIcon fontSize="small" />
-          </IconButton>
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ height: CONTROL_HEIGHT }}>
+            <IconButton type="submit" size="small" disabled={!!taken} aria-label={t("save")} title={t("save")}>
+              <CheckIcon fontSize="small" />
+            </IconButton>
+            <IconButton size="small" onClick={() => setName(null)} aria-label={t("cancel")} title={t("cancel")}>
+              <CloseIcon fontSize="small" />
+            </IconButton>
+          </Stack>
         </Stack>
       </ListItem>
     );
@@ -149,7 +153,7 @@ function AddProfile({ onClose, profiles }: Readonly<{ onClose: () => void; profi
   const [name, setName] = useState("");
   const [b4, setB4] = useState("");
   const [error, setError] = useState(false);
-  const taken = labelTaken(profiles, "", name.trim(), b4);
+  const taken = labelClash(profiles, "", name.trim(), b4);
 
   const add = async (e: FormEvent) => {
     e.preventDefault();
@@ -175,6 +179,8 @@ function AddProfile({ onClose, profiles }: Readonly<{ onClose: () => void; profi
           label={t("profileName")}
           value={name}
           onChange={(e) => setName(e.target.value)}
+          error={!!taken}
+          helperText={taken && t("labelTaken", [taken])}
           slotProps={{ inputLabel: { shrink: true } }}
           sx={fieldSx}
         />
@@ -193,7 +199,7 @@ function AddProfile({ onClose, profiles }: Readonly<{ onClose: () => void; profi
             type="submit"
             variant="contained"
             startIcon={<AddIcon />}
-            disabled={!b4.trim() || taken}
+            disabled={!b4.trim() || !!taken}
             sx={{ height: CONTROL_HEIGHT, flexShrink: 0 }}
           >
             {t("add")}
@@ -245,7 +251,7 @@ export function Options() {
 
   const profiles = saved?.profiles ?? [];
   const activeName = profiles.find((p) => p.id === saved?.profile)?.name ?? "";
-  const clash = labelTaken(profiles, saved?.profile ?? "", activeName, draft);
+  const clash = labelClash(profiles, saved?.profile ?? "", activeName, draft);
 
   const connect = async (e: FormEvent) => {
     e.preventDefault();
@@ -285,6 +291,8 @@ export function Options() {
                   placeholder={t("addressPlaceholder")}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
+                  error={!!clash}
+                  helperText={clash && t("labelTaken", [clash])}
                   slotProps={{ inputLabel: { shrink: true } }}
                   sx={fieldSx}
                 />
@@ -292,7 +300,7 @@ export function Options() {
                   type="submit"
                   variant="contained"
                   startIcon={<ConnectIcon />}
-                  disabled={!draft.trim() || clash}
+                  disabled={!draft.trim() || !!clash}
                   sx={{ height: CONTROL_HEIGHT, flexShrink: 0 }}
                 >
                   {t("connect")}

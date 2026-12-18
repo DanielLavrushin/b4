@@ -25,7 +25,7 @@ import {
   HubSet,
   ipPriority,
   isB4,
-  labelTaken,
+  labelClash,
   openSetNamed,
   routes,
   scoped,
@@ -546,20 +546,31 @@ void test("a rename or a removal whose write lands after a switch leaves the swi
   assert.equal(v.profiles.find((p) => p.id === "home")?.b4, HOME);
 });
 
-void test("labelTaken refuses a name or an unnamed address that would read the same as another saved b4", () => {
+void test("labelClash names the label a name or an unnamed address would share with another saved b4", () => {
   const saved: Profile[] = [
     { id: "first", name: "", b4: HOME },
     { id: "office", name: "Office", b4: HOME },
   ];
-  assert.equal(labelTaken(saved, "", "", "192.168.1.1:7000"), true);
-  assert.equal(labelTaken(saved, "", "", HOME), true);
-  assert.equal(labelTaken(saved, "", "Office", OFFICE), true);
-  assert.equal(labelTaken(saved, "", "192.168.1.1:7000", OFFICE), true);
-  assert.equal(labelTaken(saved, "", "Lab", HOME), false);
-  assert.equal(labelTaken(saved, "", "", OFFICE), false);
-  assert.equal(labelTaken(saved, "office", "", HOME), true);
-  assert.equal(labelTaken(saved, "office", "Office", HOME), false);
-  assert.equal(labelTaken(saved, "first", "", HOME), false);
-  assert.equal(labelTaken(saved, "first", "", "http://["), false);
-  assert.equal(labelTaken([], "", "", HOME), false);
+  assert.equal(labelClash(saved, "", "", "192.168.1.1:7000"), "192.168.1.1:7000");
+  assert.equal(labelClash(saved, "", "", HOME), "192.168.1.1:7000");
+  assert.equal(labelClash(saved, "", "Office", OFFICE), "Office");
+  assert.equal(labelClash(saved, "", "192.168.1.1:7000", OFFICE), "192.168.1.1:7000");
+  assert.equal(labelClash(saved, "", "Lab", HOME), "");
+  assert.equal(labelClash(saved, "", "", OFFICE), "");
+  assert.equal(labelClash(saved, "office", "", HOME), "192.168.1.1:7000");
+  assert.equal(labelClash(saved, "office", "Office", HOME), "");
+  assert.equal(labelClash(saved, "first", "", HOME), "");
+  assert.equal(labelClash(saved, "first", "", "http://["), "");
+  assert.equal(labelClash([], "", "", HOME), "");
+});
+
+void test("labelClash names the address two unnamed saved b4s at one address would share", () => {
+  const saved: Profile[] = [
+    { id: "home", name: "", b4: HOME },
+    { id: "lab", name: "", b4: OFFICE },
+  ];
+  assert.equal(labelClash(saved, "lab", "", HOME), "192.168.1.1:7000");
+  assert.equal(labelClash(saved, "lab", "", "192.168.1.1:7000/"), "192.168.1.1:7000");
+  assert.equal(labelClash(saved, "lab", "", OFFICE), "");
+  assert.equal(labelClash(saved, "lab", "Lab", HOME), "");
 });

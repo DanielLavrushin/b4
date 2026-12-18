@@ -410,6 +410,9 @@
   "profileName": {
     "message": "Name"
   },
+  "labelTaken": {
+    "message": "Another saved b4 is listed as \"$1\"."
+  },
   "rename": {
     "message": "Rename"
   },

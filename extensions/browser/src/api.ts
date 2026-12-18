@@ -191,12 +191,12 @@ const stored = (): Promise<Stored> => chrome.storage.local.get<Stored>(PROFILE_K
 
 export const profileLabel = (p: Profile): string => p.name || new URL(p.b4).host;
 
-export function labelTaken(profiles: readonly Profile[], id: string, name: string, b4: string): boolean {
+export function labelClash(profiles: readonly Profile[], id: string, name: string, b4: string): string {
   try {
     const label = profileLabel({ id, name, b4: normalizeAddress(b4) });
-    return profiles.some((p) => p.id !== id && profileLabel(p) === label);
+    return profiles.some((p) => p.id !== id && profileLabel(p) === label) ? label : "";
   } catch {
-    return false;
+    return "";
   }
 }
 
