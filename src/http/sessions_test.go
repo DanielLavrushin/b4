@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
+	"github.com/gorilla/websocket"
 )
 
 func useSessionStore(t *testing.T) (restart func(), file string) {
@@ -1017,5 +1018,75 @@ func TestACredentialChangeSavedThroughTheRunningServerEndsTheSessions(t *testing
 	}
 	if _, ok := storedSession(token); ok {
 		t.Fatalf("a username change saved through the running server left the session issued under the old login in place")
+	}
+}
+
+func TestTurningLoginBackOnThroughTheRunningServerClosesTheStreamsFromBefore(t *testing.T) {
+	t.Cleanup(func() { loginDroppedAt.Store(0) })
+	hash, err := config.HashPassword("admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.NewConfig()
+	cfg.ConfigPath = filepath.Join(t.TempDir(), "config.json")
+	cfg.System.WebServer.Username = "admin"
+	cfg.System.WebServer.Password = hash
+	base, _ := startChainWith(t, cfg)
+	token := chainLogin(t, base, `{"username":"admin","password":"admin","remember":true}`)
+	stream, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(base, "http")+"/api/ws/logs?token="+token, nil)
+	if err != nil {
+		t.Fatalf("a stream with a live token must open: %v", err)
+	}
+	t.Cleanup(func() { stream.Close() })
+
+	send := func(method string, body io.Reader) *http.Response {
+		t.Helper()
+		req, err := http.NewRequest(method, base+"/api/config", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+	save := func(what, username, password string) {
+		t.Helper()
+		resp := send(http.MethodGet, nil)
+		var running map[string]any
+		err := json.NewDecoder(resp.Body).Decode(&running)
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("reading the config before %s answered %d: %v", what, resp.StatusCode, err)
+		}
+		ws := running["system"].(map[string]any)["web_server"].(map[string]any)
+		ws["username"], ws["password"] = username, password
+		raw, err := json.Marshal(running)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp = send(http.MethodPut, bytes.NewReader(raw))
+		saved, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s answered %d: %s", what, resp.StatusCode, saved)
+		}
+	}
+
+	save("turning login off", "", "")
+	activeTokensMu.Lock()
+	tracked := len(tokenSockets[hashToken(token)])
+	activeTokensMu.Unlock()
+	if tracked != 1 {
+		t.Fatalf("turning login off left %d tracked streams of the owner's session, want 1", tracked)
+	}
+
+	save("turning login back on", "admin", "admin")
+	expectClosed(t, stream)
+	if _, ok := storedSession(token); ok {
+		t.Fatalf("a session from before login was turned off is still live after it was turned back on")
 	}
 }

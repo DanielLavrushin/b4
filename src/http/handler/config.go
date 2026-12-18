@@ -711,7 +711,7 @@ func (a *API) pushConfigLocked(newCfg *config.Config) error {
 	}
 
 	oldWS, newWS := a.getCfg().System.WebServer, newCfg.System.WebServer
-	loginChanged := mcpAuthConfigured(a.getCfg()) && (oldWS.Username != newWS.Username || oldWS.Password != newWS.Password)
+	loginChanged := (mcpAuthConfigured(a.getCfg()) || mcpAuthConfigured(newCfg)) && (oldWS.Username != newWS.Username || oldWS.Password != newWS.Password)
 	a.cfgPtr.Store(newCfg)
 	if loginChanged && loginChangedFunc != nil {
 		loginChangedFunc(newCfg)

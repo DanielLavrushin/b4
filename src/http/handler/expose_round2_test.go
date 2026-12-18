@@ -90,6 +90,25 @@ func TestSaveSignalsWhenLoginIsDropped(t *testing.T) {
 	}
 }
 
+func TestASaveThatTurnsLoginOnSignalsTheChange(t *testing.T) {
+	api := exposeTestAPI(t, func(c *config.Config) {
+		c.System.WebServer.Username, c.System.WebServer.Password = "", ""
+	})
+	var calls []config.WebServerConfig
+	prev := loginChangedFunc
+	loginChangedFunc = func(saved *config.Config) { calls = append(calls, saved.System.WebServer) }
+	t.Cleanup(func() { loginChangedFunc = prev })
+
+	next := api.getCfg().Clone()
+	next.System.WebServer.Username, next.System.WebServer.Password = "admin", "$2a$12$hash"
+	if err := api.saveAndPushConfig(next); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if len(calls) != 1 || calls[0].Username != "admin" || calls[0].Password != "$2a$12$hash" {
+		t.Fatalf("a save that turns login on must be signalled once with the new login, got %+v", calls)
+	}
+}
+
 func TestASettingsSaveSignalsALoginChangeOnlyWhenTheCredentialsChange(t *testing.T) {
 	const hash = "$2a$12$hash"
 	for _, tc := range []struct {
