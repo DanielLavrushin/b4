@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  addressSet,
   blockedBy,
   BLOCKED_LIMIT,
   checkStatus,
@@ -404,6 +405,29 @@ void test("the row's line follows what b4 does with the site", () => {
   assert.deepEqual(lineOf({ ...off, kind: "listed" }, { byAddress: "Cdn" }), { kind: "address", set: "Cdn" });
   assert.deepEqual(lineOf(off, { byAddress: "Cdn", engineDown: true }), { kind: "disabled", set: "Old" });
   assert.deepEqual(lineOf(off, {}), { kind: "disabled", set: "Old" });
+});
+
+void test("the address set of a row comes from the hosts whose own verdict is the row's", () => {
+  const site = (name: string, hosts: string[]) => ({ site: name, hosts, fail: 1, ok: 0, waiting: false, errors: [] });
+  const sets = [
+    { id: "cdn", name: "Cdn", enabled: true },
+    { id: "tor", name: "Tor", enabled: true },
+    { id: "kids", name: "Kids", enabled: true, targets: { source_devices: ["aa:bb:cc:dd:ee:ff"] } },
+  ];
+  const off = (domain: string) => match({ domain, set_name: "Stun", relation: "covered", enabled: false });
+  const sibling = site("x.test", ["a.x.test", "b.x.test"]);
+  assert.equal(addressSet(sibling, [off("a.x.test")], new Map([["b.x.test", "Cdn"]]), sets), undefined);
+  assert.equal(addressSet(sibling, [off("a.x.test")], new Map([["a.x.test", "Cdn"]]), sets), sets[0]);
+  const meduza = site("medu.test", ["cdn.medu.test", "medu.test"]);
+  const listed = [off("cdn.medu.test"), off("medu.test")];
+  assert.equal(addressSet(meduza, listed, new Map([["medu.test", "Tor"]]), sets), sets[1]);
+  assert.equal(addressSet(meduza, listed, new Map([["medu.test", "Kids"]]), sets), undefined);
+  assert.equal(addressSet(meduza, listed, new Map(), sets), undefined);
+  const home = (domain: string, set: string) => match({ domain, set_name: set, relation: "covered", handles: true });
+  const handled = site("y.test", ["a.y.test", "b.y.test"]);
+  const two = [home("a.y.test", "Home"), home("b.y.test", "Other")];
+  assert.equal(addressSet(handled, two, new Map([["b.y.test", "Cdn"]]), sets), undefined);
+  assert.equal(addressSet(handled, two, new Map([["a.y.test", "Cdn"]]), sets), sets[0]);
 });
 
 void test("a set that lists the host outranks a turned-off one when no set handles it", () => {

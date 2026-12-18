@@ -1,4 +1,5 @@
 import { getDomain } from "tldts";
+import { B4Set, openSetNamed } from "./api";
 
 export type ErrorClass = "dns" | "reset" | "timeout" | "refused" | "protocol" | "tls" | "cert" | "page";
 
@@ -345,6 +346,23 @@ export function siteVerdict(group: SiteGroup, matches: SetDomainMatch[]): Verdic
   const verdicts = group.hosts.map((h) => verdict(h, matches));
   const open = verdicts.find((v) => v.kind !== "handled");
   return { ...(open ?? verdicts[0]), addable: !isIP(group.site) };
+}
+
+export function addressSet(
+  group: SiteGroup,
+  matches: SetDomainMatch[],
+  bySet: ReadonlyMap<string, string>,
+  sets: B4Set[],
+): B4Set | undefined {
+  const row = siteVerdict(group, matches);
+  const same = (host: string) => {
+    const v = verdict(host, matches);
+    return v.kind === row.kind && v.setId === row.setId;
+  };
+  return group.hosts
+    .filter(same)
+    .map((host) => openSetNamed(sets, bySet.get(host) ?? ""))
+    .find((set) => set);
 }
 
 export function claimFor(group: SiteGroup, matches: SetDomainMatch[], setId: string): string[] {

@@ -45,7 +45,6 @@ import {
   HubOffer,
   Moved,
   openOffers,
-  openSetNamed,
   routes,
   saveAddress,
   scoped,
@@ -69,6 +68,7 @@ import {
   StrategyGroup,
 } from "@/discovery";
 import {
+  addressSet,
   checkStatus,
   claimFor,
   handlerOf,
@@ -1136,7 +1136,7 @@ export function Popup() {
       engineDown: !!engine,
       scoped: !!handler && scoped(handler),
       routed: routedBy(g),
-      byAddress: g.hosts.map((h) => network.bySet.get(h) ?? "").find((name) => openSetNamed(sets, name)),
+      byAddress: addressSet(g, data?.matches ?? [], network.bySet, sets)?.name,
     };
     const off = v && failing && lineOf(v, facts).kind === "disabled";
     const sleeping = canWrite && off ? switchable(data?.off ?? [], v.setId) : undefined;
