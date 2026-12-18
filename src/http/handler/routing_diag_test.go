@@ -129,6 +129,17 @@ func TestSystemInfoNamesAKernelWithoutIPSet(t *testing.T) {
 	if len(rows) != 1 || rows[0].Name != "ipset" || rows[0].Available || len(rows[0].Reasons) != 1 || rows[0].Reasons[0] != kernelErr || !strings.Contains(rows[0].Detail, "iptables-legacy") {
 		t.Fatalf("Kernel Capabilities has no ipset row naming the kernel's answer: %+v", rows)
 	}
+	listed := func() bool {
+		for _, row := range collectKernelModules(&cfg, true, diagTUNRules{}).Capabilities {
+			if row.Name == "ipset" {
+				return true
+			}
+		}
+		return false
+	}
+	if !listed() {
+		t.Fatal("Kernel Capabilities in System Info does not list the ipset row")
+	}
 
 	api := &API{cfgPtr: testCfgPtr(&cfg), overrideServiceManager: func() string { return "standalone" }}
 	info := func() SystemInfoResponse {
@@ -145,7 +156,7 @@ func TestSystemInfoNamesAKernelWithoutIPSet(t *testing.T) {
 	}
 
 	status = tables.RoutingState{Backend: "iptables-legacy"}
-	if len(ipsetCapabilityRows(status)) != 0 || info().IPSetUnusable {
+	if len(ipsetCapabilityRows(status)) != 0 || listed() || info().IPSetUnusable {
 		t.Fatalf("a kernel whose ipsets were never found missing is reported without them")
 	}
 }
