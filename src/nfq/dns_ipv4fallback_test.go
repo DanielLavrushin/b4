@@ -216,3 +216,76 @@ func TestIPv6AnswersKept(t *testing.T) {
 		t.Errorf("a nil set must not trigger stripping")
 	}
 }
+
+func TestStripAAAAStripsWithIPv6Supported(t *testing.T) {
+	w := fallbackWorker(t)
+	cfg := &config.Config{}
+	cfg.Queue.IPv6Enabled = true
+	set := fallbackSet()
+	set.DNS.StripAAA = true
+	resp := buildTestMixedResponse("youtube.com", dnsTypeA, "142.250.74.14", "2a00:1450:4010:c0d::5d")
+
+	out, action, _ := w.filterDNSAnswer(cfg, set, "youtube.com", "", resp, false)
+	if out == nil {
+		t.Fatal("dns.strip_aaaa must strip AAAA even while b4 processes IPv6")
+	}
+	if action != dnsActionIPv6Stripped {
+		t.Errorf("action = %q, want %q", action, dnsActionIPv6Stripped)
+	}
+	if ips := dns.ParseResponseIPs(out); len(ips) != 1 || ips[0].String() != "142.250.74.14" {
+		t.Errorf("addresses = %v, want [142.250.74.14]", ips)
+	}
+}
+
+func TestStripAAAALeavesAnswersAloneWhenOff(t *testing.T) {
+	w := fallbackWorker(t)
+	cfg := &config.Config{}
+	cfg.Queue.IPv6Enabled = true
+	resp := buildTestMixedResponse("youtube.com", dnsTypeA, "142.250.74.14", "2a00:1450:4010:c0d::5d")
+
+	if out, action, _ := w.filterDNSAnswer(cfg, fallbackSet(), "youtube.com", "", resp, false); out != nil {
+		t.Errorf("a set without dns.strip_aaaa must keep its AAAA answers, got action %q", action)
+	}
+}
+
+func TestStripAAAADoesNotStripForAnIPv6OnlySet(t *testing.T) {
+	w := fallbackWorker(t)
+	cfg := &config.Config{}
+	cfg.Queue.IPv6Enabled = true
+	set := fallbackSet()
+	set.DNS.StripAAA = true
+	set.Targets.IPVersion = "6"
+	resp := buildTestMixedResponse("youtube.com", dnsTypeAAAA, "2a00:1450:4010:c0d::5d")
+
+	if out, _, _ := w.filterDNSAnswer(cfg, set, "youtube.com", "", resp, false); out != nil {
+		t.Errorf("a set limited to IPv6 must keep its AAAA answers even with dns.strip_aaaa on")
+	}
+}
+
+func TestStripAAAASkippedInDiscovery(t *testing.T) {
+	w := fallbackWorker(t)
+	cfg := &config.Config{}
+	cfg.Queue.IPv6Enabled = true
+	cfg.Queue.IsDiscovery = true
+	set := fallbackSet()
+	set.DNS.StripAAA = true
+	resp := buildTestMixedResponse("youtube.com", dnsTypeAAAA, "2a00:1450:4010:c0d::5d")
+
+	if out, _, _ := w.filterDNSAnswer(cfg, set, "youtube.com", "", resp, false); out != nil {
+		t.Errorf("a discovery run must not rewrite DNS answers, whatever dns.strip_aaaa says")
+	}
+}
+
+func TestStripAAAAStripsOverDNSTCP(t *testing.T) {
+	w := fallbackWorker(t)
+	cfg := &config.Config{}
+	cfg.Queue.IPv6Enabled = true
+	set := fallbackSet()
+	set.DNS.StripAAA = true
+	resp := buildTestMixedResponse("youtube.com", dnsTypeAAAA, "2a00:1450:4010:c0d::5d")
+
+	out, action, _ := w.filterDNSAnswer(cfg, set, "youtube.com", "", resp, true)
+	if out == nil || action != dnsActionIPv6Stripped {
+		t.Errorf("out = %v, action = %q: DNS over TCP must honour dns.strip_aaaa too", out, action)
+	}
+}
