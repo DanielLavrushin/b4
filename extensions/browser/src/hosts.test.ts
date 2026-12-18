@@ -20,6 +20,7 @@ import {
   newTab,
   nextDeadline,
   NO_ANSWER_MS,
+  offersTurnOn,
   pageSite,
   pageStatus,
   readsFeed,
@@ -454,6 +455,16 @@ void test("the connection log is read for a row no set handles by name, or a han
   assert.equal(readsFeed([off], [], true), false);
   assert.equal(readsFeed([null, undefined], [first], false), false);
   assert.equal(readsFeed([], [first], false), false);
+});
+
+void test("Turn on waits for the connection log replay while the popup reads it", () => {
+  assert.equal(offersTurnOn("disabled", true, true, false), false);
+  assert.equal(offersTurnOn("disabled", true, true, true), true);
+  assert.equal(offersTurnOn("disabled", true, false, false), true);
+  assert.equal(offersTurnOn("disabled", false, false, true), false);
+  assert.equal(offersTurnOn("address", true, true, true), false);
+  assert.equal(offersTurnOn("listed", true, false, true), false);
+  assert.equal(offersTurnOn(undefined, true, false, true), false);
 });
 
 void test("a set that lists the host outranks a turned-off one when no set handles it", () => {

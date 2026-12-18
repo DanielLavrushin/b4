@@ -167,5 +167,5 @@ export function useNetwork(tab: TabState | undefined, hosts: readonly string[], 
     }
   }, [hosts, addresses]);
 
-  return { addresses, lookups, bySet: feed.bySet };
+  return { addresses, lookups, bySet: feed.bySet, settled };
 }

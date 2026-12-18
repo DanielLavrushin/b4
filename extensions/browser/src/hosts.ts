@@ -373,6 +373,9 @@ export function readsFeed(verdicts: readonly (Verdict | null | undefined)[], set
   return kinds.some((kind) => !!kind && kind !== "handled") || (kinds.includes("handled") && sets.some(ipPriority));
 }
 
+export const offersTurnOn = (line: LineKind | undefined, failing: boolean, watch: boolean, settled: boolean): boolean =>
+  failing && line === "disabled" && (!watch || settled);
+
 export function claimFor(group: SiteGroup, matches: SetDomainMatch[], setId: string): string[] {
   const deeper = group.hosts.flatMap((host) => {
     const m = handlerOf(host, matches);

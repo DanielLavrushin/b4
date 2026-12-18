@@ -79,6 +79,7 @@ import {
   lineOf,
   moves,
   nextDeadline,
+  offersTurnOn,
   pageStatus,
   Quiet,
   readsFeed,
@@ -1139,7 +1140,7 @@ export function Popup() {
       : null;
     const rerunnable =
       canWrite && failing && v?.kind === "handled" && line?.kind !== "address" && !pending.has(g.site) && !!rerunSet(g);
-    const off = v && failing && line?.kind === "disabled";
+    const off = v && offersTurnOn(line?.kind, failing, watch, network.settled);
     const sleeping = canWrite && off ? switchable(data?.off ?? [], v.setId) : undefined;
     return (
       <SiteRow
