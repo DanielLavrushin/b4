@@ -19,16 +19,8 @@ import (
 
 func startChain(t *testing.T, username string) (string, *stdhttp.Server) {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := ln.Addr().(*net.TCPAddr).Port
-	ln.Close()
 	cfg := config.NewConfig()
 	cfg.ConfigPath = filepath.Join(t.TempDir(), "config.json")
-	cfg.System.WebServer.BindAddress = "127.0.0.1"
-	cfg.System.WebServer.Port = port
 	cfg.System.WebServer.Username = username
 	if username != "" {
 		hash, err := config.HashPassword(username)
@@ -37,12 +29,26 @@ func startChain(t *testing.T, username string) (string, *stdhttp.Server) {
 		}
 		cfg.System.WebServer.Password = hash
 	}
+	return startChainWith(t, cfg)
+}
+
+func startChainWith(t *testing.T, cfg config.Config) (string, *stdhttp.Server) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+	cfg.System.WebServer.BindAddress = "127.0.0.1"
+	cfg.System.WebServer.Port = port
 	ptr := &atomic.Pointer[config.Config]{}
 	ptr.Store(&cfg)
 	srv, _, err := StartServer(ptr, nil)
 	if err != nil || srv == nil {
 		t.Fatalf("StartServer: %v", err)
 	}
+	t.Cleanup(func() { loadSessions("") })
 	t.Cleanup(func() { _ = srv.Shutdown(context.Background()) })
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	deadline := time.Now().Add(3 * time.Second)
@@ -230,12 +236,25 @@ func TestServerChainOpensLiveStreamsBehindAProxyThatDropsThePort(t *testing.T) {
 	}
 }
 
-func TestServerChainLiveStreamsWithCredentialsNeedTheToken(t *testing.T) {
-	base, _ := startChain(t, "admin")
-	token, err := issueToken()
+func chainLogin(t *testing.T, base, body string) string {
+	t.Helper()
+	resp, err := stdhttp.Post(base+"/api/auth/login", "application/json", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
+	var login struct {
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&login); err != nil || login.Token == "" {
+		t.Fatalf("login answered %d: %v", resp.StatusCode, err)
+	}
+	return login.Token
+}
+
+func TestServerChainLiveStreamsWithCredentialsNeedTheToken(t *testing.T) {
+	base, _ := startChain(t, "admin")
+	token := chainLogin(t, base, `{"username":"admin","password":"admin"}`)
 
 	for _, path := range liveStreams {
 		if _, err := openStream(t, base, path, "http://tool.example", token); err != nil {

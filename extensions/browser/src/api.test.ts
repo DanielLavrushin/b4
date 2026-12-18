@@ -1,16 +1,31 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  access,
+  addProfile,
   blocks,
+  call,
+  derive,
   engineName,
   findB4,
+  FIRST,
+  login,
+  logout,
+  Profile,
+  removeProfile,
+  renameProfile,
+  saveAddress,
+  switched,
+  switchProfile,
   HubGroup,
   hubGroupOffers,
   hubOffers,
   hubSearch,
   openOffers,
   HubSet,
+  ipPriority,
   isB4,
+  labelClash,
   openSetNamed,
   routes,
   scoped,
@@ -33,6 +48,15 @@ void test("blocks is true only for a set whose routing is on in block mode", () 
   assert.equal(blocks({ ...set, routing: { enabled: false, mode: "block" } }), false);
   assert.equal(blocks({ ...set, routing: { enabled: true, mode: "route" } }), false);
   assert.equal(blocks(set), false);
+});
+
+void test("ipPriority holds for a set that puts its addresses first and filters no TLS version, as b4 applies it", () => {
+  const set = { id: "1", name: "s", enabled: true };
+  assert.equal(ipPriority({ ...set, targets: { ip_priority: true } }), true);
+  assert.equal(ipPriority({ ...set, targets: { ip_priority: true, tls: "" } }), true);
+  assert.equal(ipPriority({ ...set, targets: { ip_priority: true, tls: "1.3" } }), false);
+  assert.equal(ipPriority({ ...set, targets: { ip_priority: false } }), false);
+  assert.equal(ipPriority(set), false);
 });
 
 void test("routes is true for a set whose routing is on in any mode but block", () => {
@@ -222,4 +246,331 @@ void test("engineName names the engine that did not start, and nothing while it 
   assert.equal(engineName({ engine_failure: { mode: "tun" } }), "TUN");
   assert.equal(engineName({ engine_failure: { mode: "nfqueue" } }), "NFQUEUE");
   assert.equal(engineName({ engine_failure: {} }), "NFQUEUE");
+});
+
+const HOME = "http://192.168.1.1:7000";
+const OFFICE = "http://10.0.0.1:7000";
+
+function storage(initial: Record<string, unknown>) {
+  const stored: Record<string, unknown> = structuredClone(initial);
+  const writes: Record<string, unknown>[] = [];
+  const removes: unknown[] = [];
+  let next: (() => void) | undefined;
+  const local = {
+    get: (keys: string | string[]) => {
+      const out = Object.fromEntries(
+        [keys]
+          .flat()
+          .filter((k) => k in stored)
+          .map((k) => [k, structuredClone(stored[k])]),
+      );
+      const hook = next;
+      next = undefined;
+      hook?.();
+      return Promise.resolve(out);
+    },
+    set: (items: Record<string, unknown>) => {
+      writes.push(structuredClone(items));
+      Object.assign(stored, structuredClone(items));
+      return Promise.resolve();
+    },
+    remove: (keys: string | string[]) => {
+      removes.push(keys);
+      for (const k of [keys].flat()) delete stored[k];
+      return Promise.resolve();
+    },
+  };
+  Object.assign(globalThis, { chrome: { storage: { local } } });
+  return {
+    stored,
+    writes,
+    removes,
+    afterNextGet: (fn: () => void) => (next = fn),
+    profiles: () => stored.profiles as Profile[],
+    tokenOf: (id: string) => (stored.profiles as Profile[]).find((p) => p.id === id)?.token ?? "",
+  };
+}
+
+interface Sent {
+  url: string;
+  auth?: string;
+  body?: Record<string, unknown>;
+}
+
+function server(answer: (url: string) => { status: number; body: unknown }, during?: () => void): Sent[] {
+  const sent: Sent[] = [];
+  const fetch = (url: string, init?: { headers?: Record<string, string>; body?: string }) => {
+    sent.push({ url, auth: init?.headers?.Authorization, body: init?.body ? JSON.parse(init.body) : undefined });
+    during?.();
+    const { status, body } = answer(url);
+    return Promise.resolve(new Response(JSON.stringify(body), { status }));
+  };
+  Object.assign(globalThis, { fetch });
+  return sent;
+}
+
+const two = (activeToken = "a1", office = HOME) => ({
+  b4: HOME,
+  token: activeToken,
+  profile: "home",
+  profiles: [
+    { id: "home", name: "Home", b4: HOME, token: activeToken },
+    { id: "office", name: "Office", b4: office, token: "c1" },
+  ],
+  blocked: { "x.example": "block" },
+  lastSet: "set-1",
+  hidden: ["kept.example"],
+});
+
+void test("call reads the address and the token together, so a switch in between cannot mix two profiles", async () => {
+  const st = storage({ ...two(), profiles: [two().profiles[0], { id: "work", name: "", b4: OFFICE, token: "w1" }] });
+  st.afterNextGet(() => Object.assign(st.stored, { b4: OFFICE, token: "w1", profile: "work" }));
+  const sent = server(() => ({ status: 200, body: {} }));
+  await call("/api/version");
+  assert.deepEqual(sent, [{ url: `${HOME}/api/version`, auth: "Bearer a1", body: undefined }]);
+});
+
+void test("a 401 drops the token from the active pair and from its profile in one write", async () => {
+  const st = storage(two("a1", OFFICE));
+  server(() => ({ status: 401, body: { error: "unauthorized" } }));
+  await assert.rejects(call("/api/sets"));
+  assert.equal(st.stored.token, "");
+  assert.equal(st.tokenOf("home"), "");
+  assert.equal(st.tokenOf("office"), "c1");
+  assert.equal(st.writes.length, 1);
+  assert.equal(st.removes.length, 0);
+});
+
+void test("a 401 never drops the token of a profile that became active meanwhile", async () => {
+  const st = storage(two("a1", OFFICE));
+  const sent = server(
+    () => ({ status: 401, body: {} }),
+    () => Object.assign(st.stored, { b4: OFFICE, profile: "office", token: "c1" }),
+  );
+  await assert.rejects(call("/api/sets"));
+  assert.equal(sent[0].auth, "Bearer a1");
+  assert.equal(st.stored.token, "c1");
+  assert.equal(st.tokenOf("office"), "c1");
+  assert.equal(st.tokenOf("home"), "");
+});
+
+void test("access drops only the token b4 no longer accepts, even after a switch to another profile", async () => {
+  const st = storage(two("a1", OFFICE));
+  server(
+    () => ({ status: 200, body: { auth_required: true, authenticated: false } }),
+    () => Object.assign(st.stored, { b4: OFFICE, profile: "office", token: "c1" }),
+  );
+  assert.equal(await access(), "login");
+  assert.equal(st.stored.token, "c1");
+  assert.equal(st.tokenOf("office"), "c1");
+  assert.equal(st.tokenOf("home"), "");
+});
+
+void test("a b4 that refuses the token keeps it while another saved b4 has the same address", async () => {
+  const st = storage(two());
+  server((url) =>
+    url.endsWith("/api/auth/check")
+      ? { status: 200, body: { auth_required: true, authenticated: false } }
+      : { status: 401, body: {} },
+  );
+  assert.equal(await access(), "login");
+  await assert.rejects(call("/api/sets"));
+  assert.equal(st.stored.token, "a1");
+  assert.equal(st.tokenOf("home"), "a1");
+  assert.equal(st.tokenOf("office"), "c1");
+  assert.equal(st.writes.length, 0);
+});
+
+void test("login asks for a long session and stores the token in the active pair and its profile in one write", async () => {
+  const st = storage(two(""));
+  const sent = server(() => ({ status: 200, body: { token: "a2" } }));
+  await login("admin", "secret");
+  assert.deepEqual(sent[0].body, { username: "admin", password: "secret", remember: true });
+  assert.equal(st.stored.token, "a2");
+  assert.equal(st.tokenOf("home"), "a2");
+  assert.equal(st.tokenOf("office"), "c1");
+  assert.equal(st.writes.length, 1);
+});
+
+void test("a login answered after a switch to a profile at the same address keeps the token with the profile it was made for", async () => {
+  const st = storage(two(""));
+  server(
+    () => ({ status: 200, body: { token: "a2" } }),
+    () => Object.assign(st.stored, { profile: "office", token: "c1" }),
+  );
+  await login("admin", "secret");
+  assert.equal(st.stored.token, "c1");
+  assert.equal(st.tokenOf("office"), "c1");
+  assert.equal(st.tokenOf("home"), "a2");
+});
+
+void test("logout ends the session it read and removes that token from the active pair and from its profile", async () => {
+  const st = storage(two());
+  st.afterNextGet(() => Object.assign(st.stored, { profile: "office", token: "c1" }));
+  const sent = server(() => ({ status: 200, body: {} }));
+  await logout();
+  assert.deepEqual(sent.map((s) => s.auth), ["Bearer a1"]);
+  assert.equal(st.tokenOf("home"), "");
+  assert.equal(st.tokenOf("office"), "c1");
+  assert.equal(st.stored.token, "c1");
+});
+
+void test("saveAddress changes the address, drops the token and resets the per-b4 caches in one write", async () => {
+  const st = storage({ b4: HOME, token: "a1", blocked: { "x.example": "block" }, lastSet: "set-1", hidden: ["kept.example"] });
+  await saveAddress(OFFICE);
+  assert.equal(st.writes.length, 1);
+  assert.equal(st.removes.length, 0);
+  assert.equal(st.stored.b4, OFFICE);
+  assert.equal(st.stored.token || "", "");
+  assert.deepEqual(st.stored.blocked ?? {}, {});
+  assert.equal(st.stored.lastSet || "", "");
+  assert.deepEqual(st.stored.hidden, ["kept.example"]);
+  assert.equal(st.stored.profiles, undefined);
+  await saveAddress(OFFICE);
+  assert.equal(st.writes.length, 1);
+});
+
+void test("saveAddress on a saved list changes only the active profile and drops only its token", async () => {
+  const st = storage(two());
+  await saveAddress(OFFICE);
+  assert.deepEqual(st.profiles(), [
+    { id: "home", name: "Home", b4: OFFICE, token: "" },
+    { id: "office", name: "Office", b4: HOME, token: "c1" },
+  ]);
+  assert.equal(st.writes.length, 1);
+});
+
+void test("an install from before profiles reads as one unnamed profile and keeps its token", async () => {
+  assert.deepEqual(derive({ b4: HOME, token: "a1" }), {
+    b4: HOME,
+    token: "a1",
+    profile: FIRST,
+    profiles: [{ id: FIRST, name: "", b4: HOME, token: "a1" }],
+  });
+  assert.deepEqual(derive({}).profiles, []);
+  const st = storage({ b4: HOME, token: "a1", blocked: { "x.example": "block" }, lastSet: "set-1" });
+  await addProfile("Office", OFFICE);
+  assert.equal(st.writes.length, 1);
+  const added = st.profiles()[1];
+  assert.deepEqual(st.profiles(), [
+    { id: FIRST, name: "", b4: HOME, token: "a1" },
+    { id: added.id, name: "Office", b4: OFFICE },
+  ]);
+  assert.deepEqual(
+    { b4: st.stored.b4, token: st.stored.token, profile: st.stored.profile },
+    { b4: OFFICE, token: "", profile: added.id },
+  );
+  assert.deepEqual([st.stored.blocked, st.stored.lastSet], [{}, ""]);
+  await switchProfile(FIRST);
+  assert.deepEqual([st.stored.b4, st.stored.token, st.stored.profile], [HOME, "a1", FIRST]);
+});
+
+void test("a switch writes the active pair, the profile id and the per-b4 resets in one write and keeps the token it leaves", async () => {
+  const st = storage({ ...two(), token: "a2" });
+  await switchProfile("office");
+  assert.equal(st.writes.length, 1);
+  assert.deepEqual(Object.keys(st.writes[0]).sort(), ["b4", "blocked", "lastSet", "profile", "profiles", "token"]);
+  assert.deepEqual([st.stored.b4, st.stored.token, st.stored.profile], [HOME, "c1", "office"]);
+  assert.deepEqual([st.stored.blocked, st.stored.lastSet], [{}, ""]);
+  assert.deepEqual(st.stored.hidden, ["kept.example"]);
+  assert.equal(st.tokenOf("home"), "a2");
+  await switchProfile("office");
+  await switchProfile("gone");
+  assert.equal(st.writes.length, 1);
+});
+
+void test("profiles at one address keep their own tokens across switches", async () => {
+  const st = storage(two());
+  const sent = server(() => ({ status: 200, body: {} }));
+  await switchProfile("office");
+  await call("/api/sets");
+  await switchProfile("home");
+  await call("/api/sets");
+  assert.deepEqual(
+    sent.map((s) => [s.url, s.auth]),
+    [
+      [`${HOME}/api/sets`, "Bearer c1"],
+      [`${HOME}/api/sets`, "Bearer a1"],
+    ],
+  );
+  assert.deepEqual([st.tokenOf("home"), st.tokenOf("office")], ["a1", "c1"]);
+});
+
+void test("switched sees a change of the active profile even when the address stays the same", () => {
+  const change = (oldValue?: unknown, newValue?: unknown) => ({ oldValue, newValue });
+  assert.equal(switched({ profile: change("home", "office") }), true);
+  assert.equal(switched({ profile: change(undefined, "office") }), true);
+  assert.equal(switched({ b4: change(HOME, OFFICE) }), true);
+  assert.equal(switched({ b4: change(undefined, HOME) }), false);
+  assert.equal(switched({ profile: change(undefined, FIRST) }), false);
+  assert.equal(switched({ token: change("a1", "a2"), profiles: change([], []) }), false);
+  assert.equal(switched({ b4: change(HOME, HOME), profile: change("home", "home") }), false);
+});
+
+void test("removing the active profile makes the next one active in the same write; the last one stays", async () => {
+  const st = storage(two());
+  await renameProfile("office", "Work");
+  assert.deepEqual(st.profiles()[1], { id: "office", name: "Work", b4: HOME, token: "c1" });
+  assert.equal(st.tokenOf("home"), "a1");
+  const before = st.writes.length;
+  await removeProfile("home");
+  assert.equal(st.writes.length, before + 1);
+  assert.deepEqual([st.stored.b4, st.stored.token, st.stored.profile], [HOME, "c1", "office"]);
+  assert.deepEqual(st.profiles().map((p) => p.id), ["office"]);
+  await removeProfile("office");
+  assert.deepEqual(st.profiles().map((p) => p.id), ["office"]);
+});
+
+void test("a rename or a removal whose write lands after a switch leaves the switch and every address as they are", async () => {
+  const work = { id: "work", name: "Work", b4: OFFICE, token: "w1" };
+  const lab = { id: "lab", name: "Lab", b4: OFFICE, token: "l1" };
+  const st = storage({ ...two(), profiles: [two().profiles[0], work, lab] });
+  const toWork = () => Object.assign(st.stored, { b4: OFFICE, token: "w1", profile: "work" });
+  st.afterNextGet(toWork);
+  await renameProfile("work", "Office");
+  let v = derive(st.stored);
+  assert.deepEqual([v.profile, v.b4, v.token], ["work", OFFICE, "w1"]);
+  assert.deepEqual(
+    v.profiles.map((p) => [p.id, p.name, p.b4, p.token]),
+    [
+      ["home", "Home", HOME, "a1"],
+      ["work", "Office", OFFICE, "w1"],
+      ["lab", "Lab", OFFICE, "l1"],
+    ],
+  );
+  Object.assign(st.stored, { b4: HOME, token: "a1", profile: "home" });
+  st.afterNextGet(toWork);
+  await removeProfile("lab");
+  v = derive(st.stored);
+  assert.deepEqual([v.profile, v.b4, v.token], ["work", OFFICE, "w1"]);
+  assert.equal(v.profiles.find((p) => p.id === "home")?.b4, HOME);
+});
+
+void test("labelClash names the label a name or an unnamed address would share with another saved b4", () => {
+  const saved: Profile[] = [
+    { id: "first", name: "", b4: HOME },
+    { id: "office", name: "Office", b4: HOME },
+  ];
+  assert.equal(labelClash(saved, "", "", "192.168.1.1:7000"), "192.168.1.1:7000");
+  assert.equal(labelClash(saved, "", "", HOME), "192.168.1.1:7000");
+  assert.equal(labelClash(saved, "", "Office", OFFICE), "Office");
+  assert.equal(labelClash(saved, "", "192.168.1.1:7000", OFFICE), "192.168.1.1:7000");
+  assert.equal(labelClash(saved, "", "Lab", HOME), "");
+  assert.equal(labelClash(saved, "", "", OFFICE), "");
+  assert.equal(labelClash(saved, "office", "", HOME), "192.168.1.1:7000");
+  assert.equal(labelClash(saved, "office", "Office", HOME), "");
+  assert.equal(labelClash(saved, "first", "", HOME), "");
+  assert.equal(labelClash(saved, "first", "", "http://["), "");
+  assert.equal(labelClash([], "", "", HOME), "");
+});
+
+void test("labelClash names the address two unnamed saved b4s at one address would share", () => {
+  const saved: Profile[] = [
+    { id: "home", name: "", b4: HOME },
+    { id: "lab", name: "", b4: OFFICE },
+  ];
+  assert.equal(labelClash(saved, "lab", "", HOME), "192.168.1.1:7000");
+  assert.equal(labelClash(saved, "lab", "", "192.168.1.1:7000/"), "192.168.1.1:7000");
+  assert.equal(labelClash(saved, "lab", "", OFFICE), "");
+  assert.equal(labelClash(saved, "lab", "Lab", HOME), "");
 });

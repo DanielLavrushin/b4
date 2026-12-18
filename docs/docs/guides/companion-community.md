@@ -12,7 +12,7 @@ The [b4 Companion](./companion.md) browser extension looks up the sites that fai
 
 ## Applying a set
 
-When no set covers a site, the extension looks for it in b4's copy of the community catalogue. A match adds a line under the site, such as **Community set "Example CDN" covers it**.
+When no set covers a site with failed requests, the extension looks for it in b4's copy of the community catalogue. A match adds a line under the site, such as **Community set "Example CDN" covers it**.
 
 **Apply** on that line creates the set in b4, see [What applying does](../community/applying.md#what-applying-does). The result names the new set, the domains moved out of other sets and the [other sets affected](../community/applying.md#other-sets-affected). Those sets stay as they are, and disabling one of them is done in b4.
 

@@ -41,7 +41,7 @@ The MCP server lets an AI application, such as Claude Desktop, Cursor or LM Stud
 | Field | What it does | Default |
 | --- | --- | --- |
 | **Enable MCP server** | The switch in the card header. The server uses the port of the web interface. | Off |
-| **Access token** | The token the AI application presents. **Generate** creates one, **Regenerate** replaces it. Without a token, the application needs a [web login](./security.md#authentication) while one is set, and that login ends when b4 restarts. Without either, anyone who reaches the port can use the server, including changes and probes when they are allowed. | Empty |
+| **Access token** | The token the AI application presents. **Generate** creates one, **Regenerate** replaces it. Without a token, the application needs a [web login](./security.md#authentication) while one is set, and that login ends after a day without use or when the username or password changes. Without either, anyone who reaches the port can use the server, including changes and probes when they are allowed. | Empty |
 | **Allow configuration changes** | Lets the AI change the sets and the MTProto, SOCKS5 and logging settings. Credentials and all other settings stay read-only. | Off |
 | **Allow active probes** | Lets the AI make b4 fetch a domain and run Discovery, which sends real traffic from the router. | Off |
 | **Client configuration** | The entry to paste into the AI application, with the address and the token. | - |

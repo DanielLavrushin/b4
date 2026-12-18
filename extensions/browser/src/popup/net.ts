@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { address, call } from "@/api";
+import { call, current } from "@/api";
 import { TabState } from "@/hosts";
 import { describeError } from "@/i18n";
 import { AsnLookup, hostsToAsk, IpInfo, mergeAddresses, remember, rememberSet } from "@/net";
@@ -17,9 +17,8 @@ export interface NetLookup {
 }
 
 async function feedUrl(): Promise<string> {
-  const b4 = await address();
+  const { b4, token } = await current();
   if (!b4) return "";
-  const { token = "" } = await chrome.storage.local.get<{ token?: string }>("token");
   const query = token ? `?token=${encodeURIComponent(token)}` : "";
   return `${b4.replace(/^http/, "ws")}/api/ws/connections${query}`;
 }
@@ -67,13 +66,23 @@ function useFeed(active: boolean) {
   }, []);
 
   useEffect(() => {
-    if (!active) return undefined;
+    if (!active) {
+      setSettled(false);
+      return undefined;
+    }
     open.current = true;
     let ws: WebSocket | undefined;
     let closed = false;
     let quiet: ReturnType<typeof setTimeout> | undefined;
     let flush: ReturnType<typeof setTimeout> | undefined;
+    const apply = () => {
+      clearTimeout(flush);
+      flush = undefined;
+      setSnapshot(new Map(known.current));
+      setBySet(new Map(sets.current));
+    };
     const settle = () => {
+      if (flush) apply();
       clearTimeout(quiet);
       quiet = undefined;
       clearTimeout(cap);
@@ -100,12 +109,7 @@ function useFeed(active: boolean) {
         }
         const line = String(e.data);
         const address = remember(known.current, line);
-        if (rememberSet(sets.current, line) || address)
-          flush ??= setTimeout(() => {
-            flush = undefined;
-            setSnapshot(new Map(known.current));
-            setBySet(new Map(sets.current));
-          }, FLUSH_MS);
+        if (rememberSet(sets.current, line) || address) flush ??= setTimeout(apply, FLUSH_MS);
       };
       ws.onerror = ws.onclose = lost;
     });
@@ -114,10 +118,9 @@ function useFeed(active: boolean) {
       open.current = false;
       clearTimeout(quiet);
       clearTimeout(cap);
-      clearTimeout(flush);
+      if (flush) apply();
       if (ws) ws.onmessage = ws.onerror = ws.onclose = null;
       ws?.close();
-      setSettled(false);
     };
   }, [active, again]);
 
@@ -168,5 +171,5 @@ export function useNetwork(tab: TabState | undefined, hosts: readonly string[], 
     }
   }, [hosts, addresses]);
 
-  return { addresses, lookups, bySet: feed.bySet };
+  return { addresses, lookups, bySet: feed.bySet, settled };
 }

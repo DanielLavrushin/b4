@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changedSet, inScope, keptKey, returned, Undo, undoRequest } from "./undo.ts";
+import { aside, changedSet, inScope, keptKey, returned, Undo, undoRequest } from "./undo.ts";
 
 void test("returned keeps only the names whose set is still in b4", () => {
   const moved = [
@@ -50,10 +50,25 @@ void test("undoRequest turns a set off again whatever its revision", () => {
   assert.equal(keptKey(7), "kept:7");
 });
 
-void test("a kept card belongs to the b4 address and the page it was made on", () => {
-  const kept = { page: "example.org", address: "http://192.168.1.1:7000" };
-  assert.equal(inScope(kept, "http://192.168.1.1:7000", "example.org"), true);
-  assert.equal(inScope(kept, "http://192.168.2.1:7000", "example.org"), false);
-  assert.equal(inScope(kept, "http://192.168.1.1:7000", "example.com"), false);
-  assert.equal(inScope({ page: "example.org" }, "http://192.168.1.1:7000", "example.org"), false);
+void test("a kept card belongs to the b4 profile, its address and the page it was made on", () => {
+  const kept = { page: "example.org", address: "http://192.168.1.1:7000", profile: "home" };
+  assert.equal(inScope(kept, "http://192.168.1.1:7000", "example.org", "home"), true);
+  assert.equal(inScope(kept, "http://192.168.2.1:7000", "example.org", "home"), false);
+  assert.equal(inScope(kept, "http://192.168.1.1:7000", "example.com", "home"), false);
+  assert.equal(inScope({ page: "example.org" }, "http://192.168.1.1:7000", "example.org", "home"), false);
+});
+
+void test("a kept card does not cross to another profile at the same address", () => {
+  const kept = { page: "example.org", address: "http://192.168.1.1:7000", profile: "home" };
+  assert.equal(inScope(kept, "http://192.168.1.1:7000", "example.org", "office"), false);
+  assert.equal(inScope({ ...kept, profile: undefined }, "http://192.168.1.1:7000", "example.org", "office"), false);
+});
+
+void test("a kept card made under another profile on the same page is set aside, not dropped", () => {
+  const kept = { page: "example.org", address: "http://192.168.1.1:7000", profile: "second" };
+  assert.equal(aside(kept, "example.org", "first"), true);
+  const elsewhere = { ...kept, address: "http://10.0.0.1:7000" };
+  assert.equal(aside(elsewhere, "example.org", "first"), true);
+  assert.equal(aside(kept, "example.com", "first"), false);
+  assert.equal(aside(kept, "example.org", "second"), false);
 });
