@@ -165,6 +165,7 @@ func LogWriter() io.Writer {
 }
 
 func Shutdown() {
+	checkpointSessions()
 	// Shutdown the log hub
 	ws.Shutdown()
 }

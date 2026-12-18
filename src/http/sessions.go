@@ -109,6 +109,22 @@ func keepSessionsOf(cfg *config.Config) {
 	}
 }
 
+func checkpointSessions() {
+	now := time.Now()
+	held := false
+	activeTokensMu.Lock()
+	for h, s := range activeTokens {
+		if len(tokenSockets[h]) > 0 {
+			refreshSessionLocked(s, now)
+			held = true
+		}
+	}
+	activeTokensMu.Unlock()
+	if held {
+		saveSessions()
+	}
+}
+
 func readSessions(path string) map[string]*webSession {
 	sessions := make(map[string]*webSession)
 	if path == "" {

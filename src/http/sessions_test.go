@@ -838,6 +838,32 @@ func TestAStreamSlowToCloseDoesNotHoldUpTheSaveThatChangedTheLogin(t *testing.T)
 	}
 }
 
+func TestAStopKeepsASessionThatOnlyAnOpenStreamKeptAlive(t *testing.T) {
+	restart, _ := useSessionStore(t)
+	tok := mustIssue(t, sessionCfg(), false)
+	h := hashToken(tok)
+	stream, peer := net.Pipe()
+	t.Cleanup(func() {
+		stream.Close()
+		peer.Close()
+		activeTokensMu.Lock()
+		delete(tokenSockets, h)
+		activeTokensMu.Unlock()
+	})
+	activeTokensMu.Lock()
+	activeTokens[h].Expires = time.Now().Add(-time.Minute)
+	tokenSockets[h] = map[net.Conn]struct{}{stream: {}}
+	activeTokensMu.Unlock()
+	saveSessions()
+
+	checkpointSessions()
+	restart()
+	s, ok := storedSession(tok)
+	if !ok || !s.Expires.After(time.Now()) {
+		t.Fatalf("a session in use by an open stream was not kept across the stop: kept %v, expires %v", ok, s.Expires)
+	}
+}
+
 func TestALogoutWhoseWriteFailsDoesNotComeBackAfterARestart(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes into a read-only directory")
