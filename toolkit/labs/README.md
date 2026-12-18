@@ -16,7 +16,7 @@ Where each kind of test belongs:
 ## Requirements
 
 `qemu-system-x86`, `qemu-utils`, `xorriso`, `openssh-client`, `curl`, `flock` (util-linux), for
-the `routeros` guest also `unzip`, for the arm64 guests (`be7000`) also `qemu-system-arm` and
+the `routeros` guest also `unzip`, for the arm64 guests (`be7000`, `routeros-arm32`) also `qemu-system-arm` and
 `qemu-efi-aarch64`, and for `lab test` and `lab ab` also `go` and `git`. With access to `/dev/kvm` a guest of the host's own architecture runs at close to native speed;
 without it, and always for an arm64 guest on an x86 host, QEMU emulates the CPU and is much slower.
 `LAB_KVM` names another path to check in place of `/dev/kvm`; a path that does not exist forces
@@ -51,6 +51,8 @@ memory in MB and its CPU count for one `lab up`.
 | `routeros` | 5.6.3 (RouterOS 7.25.1) | The MikroTik community b4 container: Alpine, OpenRC, iptables 1.8.13 legacy and iproute2 | b4 as MikroTik users run it, in a container on RouterOS: the TUN engine, the `local` rule at 200, a kernel without `dummy` links. See [The RouterOS guest](#the-routeros-guest) |
 | `be7000` | 5.4 (arm64) | The stock root filesystem of the Xiaomi BE7000 (RC06) firmware 1.1.16 as a chroot: iptables 1.6.2 legacy, BusyBox 1.25.1, iproute2 5.11, ipset 6.38, musl | b4 as it runs on that router, where NFQUEUE is missing and only the TUN engine works. See [The BE7000 guest](#the-be7000-guest) |
 | `be7000-noconnbytes` | 5.4 (arm64) | As `be7000`, without `xt_connbytes` | The TUN engine on the whole default route, which it falls back to without `xt_connbytes` |
+| `routeros-arm32` | 5.4 (arm64) | The MikroTik community b4 container for `linux/arm/v7` as a chroot: Alpine, iptables 1.8.13 legacy, ipset 7.24, iproute2, 32-bit ARM programs | b4 as it runs in a container on a 32-bit ARM MikroTik, with only the netfilter modules RouterOS ships there: no `ip_set`, `xt_set`, `TPROXY`, `socket`, `nf_tables`, NFQUEUE or NFLOG. See [The RouterOS ARM32 guest](#the-routeros-arm32-guest) |
+| `routeros-arm32-full` | 5.4 (arm64) | As `routeros-arm32` | The control for a result on `routeros-arm32`: the same userland with every netfilter module of the kernel |
 
 `nft` is not installed in either Debian guest, their versions being too old for b4's nftables
 backend, so tests of that backend skip or fail there. Both Debian guests have `iptables-legacy` and
@@ -351,6 +353,66 @@ What it cannot show: Qualcomm's other kernel patches and the NSS/ECM offload, Xi
 services and their firewall reloads (none run in the chroot), Wi-Fi, and the speed of the
 real CPU.
 
+## The RouterOS ARM32 guest
+
+`lab up routeros-arm32` builds a stand-in for b4 in the community container
+(`wiktorbgu/b4-mikrotik`) on a 32-bit ARM MikroTik. MikroTik publishes no CHR image for 32-bit
+ARM, and its ARM kernels are built for its own boards, so QEMU cannot boot RouterOS there.
+The guest pairs the arm64 kernel of the `be7000` guest, which runs 32-bit ARM programs, with
+the container image's `linux/arm/v7` root filesystem at `/mikrotik`:
+
+1. boots Ubuntu 20.04 for arm64 (kernel 5.4.0-216) under UEFI and holds the kernel packages;
+2. fetches the image by its manifest digest, pinned in `guests/routeros-arm32.provision.sh`,
+   with `guests/routeros-arm32-image.py`, which checks every layer against its digest and
+   applies the layers' whiteouts;
+3. hides every netfilter module of the guest's kernel that RouterOS 7.25.3 for ARM does not
+   ship, and checks that `ip_set`, `xt_set`, `xt_TPROXY`, `xt_socket`, `nf_tables`,
+   `nfnetlink_queue`, `xt_NFQUEUE`, `xt_NFLOG`, `xt_comment` and the others in
+   `ROUTEROS_ABSENT` no longer load.
+
+The module list comes from MikroTik's own packages: the `routeros` and `container` packages
+for ARM hold squashfs images with every kernel module, and RouterOS builds `x_tables` and
+`nfnetlink` as modules, so no match, target, `ip_set` or `nf_tables` can be built into its
+kernel. The ARM `container` package adds no netfilter module (7.20.8, 7.24.8, 7.25.3,
+7.26rc2), while the arm64 and x86 ones add `ip_set`, `xt_set`, `nf_tables`, NFQUEUE and NFLOG
+from 7.21 on. No RouterOS package for any architecture has `xt_TPROXY` or `xt_socket`.
+
+`routeros-arm32-full` is the same guest with every module kept (`keep-all`): run a scenario on
+both, or a result on the stand-in proves nothing. `GUEST_TEST_GOARCH=arm` makes `lab test`
+and `lab ab` build 32-bit ARM test binaries, which run inside `/mikrotik`. To run b4 there:
+
+```sh
+GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go -C src build -ldflags '-s -w' -o ../out/b4.arm .
+toolkit/labs/lab push routeros-arm32 out/b4.arm b4.json /mikrotik/root/lab
+toolkit/labs/lab run routeros-arm32 toolkit/labs/scripts/b4-netns.sh --root /mikrotik --uplink /root/lab/b4.arm /root/lab/b4.json
+```
+
+with `"queue": {"mode": "tun"}` in `b4.json`. The image's own build is `/bin/b4`.
+
+Measured on the guest, 2026-12-18, with the image's b4 1.95.3:
+
+- `ipset create <name> hash:net family inet timeout 3600 -exist` fails with
+  `ipset v7.24: Kernel error received: Invalid argument`, the text a user reported from a
+  32-bit ARM MikroTik. The image's iptables refuses `-m set`, `-j TPROXY`, `-m socket`,
+  `-j NFQUEUE`, `-j NFLOG` and `-m comment`, and accepts `-j DSCP`, `MARK`, `CONNMARK`,
+  `connbytes`, `hashlimit`, `multiport`, `TCPMSS`, nat `REDIRECT` and raw `CT --notrack`.
+- Under the TUN engine every routing set (interface by address or by domain, block, proxy,
+  mtproto-ws) fails at its `ipset create`: one ERROR per set at the first sync, then a TRACE
+  line per set on every retry. System Info's routing row shows 0 of the sets installed with
+  each set's ipset error; its kernel rows show NFQUEUE and TPROXY with socket as unavailable.
+  The global DSCP rule installs and its counter rises under a ping; per-set DSCP values are
+  not written, with a WARN that names the failed ipset probe. The TUN capture chain installs
+  in full, and the MTProto proxy listens and accepts a connection. On `routeros-arm32-full`
+  every routing set and per-set DSCP value installs.
+- The TUN netns tests of `./tun/`, built for 32-bit ARM, pass inside the chroot; the
+  nftables variant and a test that needs ipset skip.
+- A first `lab up` took about three minutes with the Ubuntu image in the cache.
+
+What it cannot show: MikroTik's own kernel patches (the RouterOS guest shows the ones on x86,
+such as `local` at 200 in every namespace and a `-j DSCP` that ends the mangle walk), the
+container's veth to a RouterOS bridge, RouterOS's firewall, and the speed of the real CPU.
+`uname -m` in the chroot reads `aarch64`, where the router reads `armv7l`.
+
 ## Adding a guest
 
 Add `guests/<name>.env`:
@@ -388,6 +450,8 @@ GUEST_PROVISION=<name>.provision.sh
   Cortex-A72, or under KVM on an arm64 host the host's own CPU, the model KVM needs.
 - `GUEST_CHROOT` is a root filesystem inside the guest that `lab test` and `lab ab` run the
   tests in.
+- `GUEST_TEST_GOARCH` builds the test binaries for another architecture than the guest's own,
+  such as `arm` for a 32-bit root filesystem in `GUEST_CHROOT` on an arm64 guest.
 - A guest file may source another and change a few values, as `be7000-noconnbytes.env` does.
 - `GUEST_KIND=routeros` makes a RouterOS guest instead: `IMAGE_URL` is a CHR `.img.zip`, with
   `PACKAGES_URL` and `PACKAGES_SHA256` for the matching `all_packages-x86` bundle and
