@@ -197,9 +197,38 @@ func containsFatalQueueModule(missing []string) bool {
 
 const arkModule = "ark"
 
+var nfqueueTakenFiles = []string{"/var/run/b4.nfqueue-taken", "/run/b4.nfqueue-taken"}
+
 func NFQueueTakenBy() string {
 	if kmodListedInProcModules(arkModule) {
+		rememberNFQueueTaken(arkModule)
 		return arkModule
+	}
+	return rememberedNFQueueTaken()
+}
+
+func ForgetNFQueueTaken() {
+	for _, path := range nfqueueTakenFiles {
+		_ = os.Remove(path)
+	}
+}
+
+func rememberNFQueueTaken(name string) {
+	if rememberedNFQueueTaken() == name {
+		return
+	}
+	for _, path := range nfqueueTakenFiles {
+		if os.WriteFile(path, []byte(name), 0o644) == nil {
+			return
+		}
+	}
+}
+
+func rememberedNFQueueTaken() string {
+	for _, path := range nfqueueTakenFiles {
+		if data, err := os.ReadFile(path); err == nil {
+			return strings.TrimSpace(string(data))
+		}
 	}
 	return ""
 }

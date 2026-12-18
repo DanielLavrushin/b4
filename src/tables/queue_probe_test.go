@@ -1,6 +1,8 @@
 package tables
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -108,6 +110,25 @@ func TestNFQueueTakenByNamesTheArkModuleOnly(t *testing.T) {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestNFQueueTakenByOutlivesTheModuleUntilForgotten(t *testing.T) {
+	fx := newKmodFixture(t)
+	fx.proc("modules", "ark 593920 3 xni,xpi, Live 0x0 (PO)\n")
+	if got := NFQueueTakenBy(); got != "ark" {
+		t.Fatalf("ark loaded got %q", got)
+	}
+	if err := os.Remove(filepath.Join(fx.procRoot, "modules")); err != nil {
+		t.Fatal(err)
+	}
+	fx.proc("modules", "nf_conntrack 98304 4 - Live 0x0\n")
+	if got := NFQueueTakenBy(); got != "ark" {
+		t.Fatalf("after ark unloaded the queue stays taken until a reboot, got %q", got)
+	}
+	ForgetNFQueueTaken()
+	if got := NFQueueTakenBy(); got != "" {
+		t.Fatalf("after a packet reached b4 got %q", got)
 	}
 }
 

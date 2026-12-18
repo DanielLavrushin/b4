@@ -25,6 +25,7 @@ type dashboardSources struct {
 	overload     func() (uint64, uint64, uint64)
 	mac          func(ip string) string
 	queueTakenBy func() string
+	forgetQueue  func()
 }
 
 func wireDashboard(mc *metrics.MetricsCollector, src dashboardSources) {
@@ -46,27 +47,34 @@ func wireDashboard(mc *metrics.MetricsCollector, src dashboardSources) {
 	metrics.SetPacketCounterProvider(src.packets)
 	metrics.SetProxyOpenProvider(src.open)
 	metrics.SetBinaryReplacedProvider(src.replaced)
-	metrics.SetNFQueueTakenByProvider(nfqueueTakenBy(mc, src.queueTakenBy))
+	metrics.SetNFQueueTakenByProvider(nfqueueTakenBy(mc, src))
 	metrics.SetOverloadProvider(src.overload)
 	metrics.SetMACProvider(src.mac)
 }
 
-func nfqueueTakenBy(mc *metrics.MetricsCollector, module func() string) func() string {
-	if module == nil {
+func nfqueueTakenBy(mc *metrics.MetricsCollector, src dashboardSources) func() string {
+	if src.queueTakenBy == nil {
 		return nil
 	}
 	var warned atomic.Bool
+	var delivered uint64
 	return func() string {
 		if mc.Engine().Mode != metrics.EngineModeNFQueue {
 			return ""
 		}
-		name := module()
+		if src.packets != nil && src.forgetQueue != nil {
+			if n := src.packets(); n > delivered {
+				delivered = n
+				src.forgetQueue()
+			}
+		}
+		name := src.queueTakenBy()
 		if name == "" {
 			warned.Store(false)
 			return ""
 		}
 		if warned.CompareAndSwap(false, true) {
-			log.Warnf("The %s kernel module (ASUS AiProtection, QoS or Parental Controls) is loaded and has taken over the kernel's packet queue: NFQUEUE delivers no packets to b4 until AiProtection, QoS, Web & Apps Filters and Web History are turned off and the router is rebooted", name)
+			log.Warnf("The %s kernel module (ASUS AiProtection, QoS or Parental Controls) has taken over the kernel's packet queue: NFQUEUE delivers no packets to b4 until AiProtection, QoS, Web & Apps Filters and Web History are turned off and the router is rebooted", name)
 		}
 		return name
 	}

@@ -342,11 +342,11 @@ func TestNFQueueTakenByOnlyUnderTheNFQueueEngine(t *testing.T) {
 	saved := mc.Engine()
 	t.Cleanup(func() { mc.SetEngine(saved) })
 
-	if nfqueueTakenBy(mc, nil) != nil {
+	if nfqueueTakenBy(mc, dashboardSources{}) != nil {
 		t.Fatal("no module source must leave the provider unset")
 	}
 	module := "ark"
-	taken := nfqueueTakenBy(mc, func() string { return module })
+	taken := nfqueueTakenBy(mc, dashboardSources{queueTakenBy: func() string { return module }})
 
 	mc.SetEngine(metrics.EngineInfo{State: metrics.EngineRunning, Mode: metrics.EngineModeTUN})
 	if got := taken(); got != "" {
@@ -362,6 +362,37 @@ func TestNFQueueTakenByOnlyUnderTheNFQueueEngine(t *testing.T) {
 	}
 }
 
+func TestNFQueueTakenByForgetsTheTakeoverOnceAPacketArrives(t *testing.T) {
+	mc := metrics.GetMetricsCollector()
+	saved := mc.Engine()
+	t.Cleanup(func() { mc.SetEngine(saved) })
+	mc.SetEngine(metrics.EngineInfo{State: metrics.EngineRunning, Mode: metrics.EngineModeNFQueue})
+
+	var packets uint64
+	forgotten := 0
+	taken := nfqueueTakenBy(mc, dashboardSources{
+		packets: func() uint64 { return packets },
+		queueTakenBy: func() string {
+			if forgotten > 0 {
+				return ""
+			}
+			return "ark"
+		},
+		forgetQueue: func() { forgotten++ },
+	})
+	if got := taken(); got != "ark" || forgotten != 0 {
+		t.Fatalf("without a packet got %q, forgotten %d times", got, forgotten)
+	}
+	packets = 1
+	if got := taken(); got != "" || forgotten != 1 {
+		t.Fatalf("after a packet got %q, forgotten %d times", got, forgotten)
+	}
+	taken()
+	if forgotten != 1 {
+		t.Fatalf("forgotten %d times without a new packet", forgotten)
+	}
+}
+
 func TestNFQueueTakenByWarnsOncePerAppearance(t *testing.T) {
 	mc := metrics.GetMetricsCollector()
 	saved := mc.Engine()
@@ -373,7 +404,7 @@ func TestNFQueueTakenByWarnsOncePerAppearance(t *testing.T) {
 	t.Cleanup(func() { log.StopCapture(&buf) })
 
 	module := "ark"
-	taken := nfqueueTakenBy(mc, func() string { return module })
+	taken := nfqueueTakenBy(mc, dashboardSources{queueTakenBy: func() string { return module }})
 	for range 3 {
 		taken()
 	}

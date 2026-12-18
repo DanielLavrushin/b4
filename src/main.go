@@ -375,6 +375,7 @@ func runB4(cmd *cobra.Command, args []string) error {
 		overload:     engineOverload,
 		mac:          pool.Dhcp.GetMACForIP,
 		queueTakenBy: tables.NFQueueTakenBy,
+		forgetQueue:  tables.ForgetNFQueueTaken,
 	})
 
 	var tunEngine *b4tun.Engine
