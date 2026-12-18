@@ -11,7 +11,7 @@ On MikroTik RouterOS 7, b4 runs as a container. RouterOS sends the traffic of ch
 - RouterOS 7.21.1 or newer, on ARM64, AMD64 or 32-bit ARM.
 - External storage (flash, SSD or HDD) formatted as Ext4. The router's internal memory is not enough for containers.
 
-On 32-bit ARM, the RouterOS kernel has no NFQUEUE, ipset or nftables. b4 runs there with the TUN engine, see [The dashboard reports that the NFQUEUE engine did not start](../troubleshooting/platforms.md#mikrotik-nfqueue). Its sets cannot route traffic, see [Routing sets route nothing](../troubleshooting/platforms.md#mikrotik-no-ipset).
+On 32-bit ARM, the RouterOS kernel has no NFQUEUE, ipset or nftables. b4 runs there with the TUN engine, see [The dashboard reports that the NFQUEUE engine did not start](../troubleshooting/platforms.md#mikrotik-nfqueue). Its sets cannot route traffic, see [Routing sets route nothing](../troubleshooting/platforms.md#mikrotik-no-ipset). There, b4 runs only in the [community image](#community-image), because the official image's iptables needs nftables in the kernel.
 
 ## Community image
 
