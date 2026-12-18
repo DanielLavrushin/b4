@@ -237,6 +237,23 @@ func TestStripAAAAStripsWithIPv6Supported(t *testing.T) {
 	}
 }
 
+func TestStripAAAAStripsWithIPv6AnswersKept(t *testing.T) {
+	w := fallbackWorker(t)
+	cfg := &config.Config{}
+	cfg.System.DNS.KeepIPv6Answers = true
+	set := fallbackSet()
+	set.DNS.StripAAAA = true
+	resp := buildTestMixedResponse("youtube.com", dnsTypeA, "142.250.74.14", "2a00:1450:4010:c0d::5d")
+
+	out, action, _ := w.filterDNSAnswer(cfg, set, "youtube.com", "", resp, false)
+	if out == nil || action != dnsActionIPv6Stripped {
+		t.Fatalf("out = %v, action = %q: dns.strip_aaaa must strip AAAA while Force IPv4 is off", out, action)
+	}
+	if ips := dns.ParseResponseIPs(out); len(ips) != 1 || ips[0].String() != "142.250.74.14" {
+		t.Errorf("addresses = %v, want [142.250.74.14]", ips)
+	}
+}
+
 func TestStripAAAALeavesAnswersAloneWhenOff(t *testing.T) {
 	w := fallbackWorker(t)
 	cfg := &config.Config{}
