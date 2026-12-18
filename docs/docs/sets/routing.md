@@ -16,7 +16,7 @@ The **DNS & Routing** tab of the set editor decides which resolver answers the s
 
 The sub-tab sends the DNS queries for the set's domains to the set's own resolvers. Other domains keep the resolver the device uses.
 
-![The DNS Redirect sub-tab with two DoH resolvers and one plain DNS resolver](/img/dns/20261112225840.png)
+![The DNS Redirect sub-tab with two DoH resolvers and one plain DNS resolver](/img/dns/20261218151430.png)
 
 | Field | What it does | Default |
 | --- | --- | --- |
