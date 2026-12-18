@@ -326,8 +326,9 @@ func collectNetworkInterfaces(cfg *config.Config) DiagNetwork {
 
 func collectFirewallInfo(cfg *config.Config, tun bool, tunRules diagTUNRules, queueWorks bool) DiagFirewall {
 	info := DiagFirewall{Backend: detectFirewallBackend(), NFQueueWorks: queueWorks}
-	iptablesGroups := collectIptablesRuleGroups(info.Backend, tunRules.device)
-	info.Backend = tunFirewallBackend(info.Backend, tun, tunRules, iptablesGroups)
+	tunIPTables := b4tun.IPTablesBinary()
+	iptablesGroups := collectIptablesRuleGroups(tunDumpBackend(info.Backend, tun, tunIPTables), tunRules.device)
+	info.Backend = tunFirewallBackend(info.Backend, tunIPTables, tun, tunRules, iptablesGroups)
 
 	info.RuleGroups = append(info.RuleGroups, collectNftRuleGroups()...)
 	info.RuleGroups = append(info.RuleGroups, iptablesGroups...)
@@ -577,13 +578,20 @@ func (r diagTUNRules) owns(l string) bool {
 	return !r.skipSetup && (ruleOnDevice(l, r.device) || tunNotrackRule(l))
 }
 
-func tunFirewallBackend(backend string, tun bool, rules diagTUNRules, iptablesGroups []DiagRuleGroup) string {
+func tunDumpBackend(backend string, tun bool, tunIPTables string) string {
+	if tun && backend == "none" {
+		return tunIPTables
+	}
+	return backend
+}
+
+func tunFirewallBackend(backend, tunIPTables string, tun bool, rules diagTUNRules, iptablesGroups []DiagRuleGroup) string {
 	if !tun || backend != "none" {
 		return backend
 	}
 	for _, g := range iptablesGroups {
 		if slices.ContainsFunc(g.Rules, rules.owns) {
-			return "iptables"
+			return tunIPTables
 		}
 	}
 	return backend
