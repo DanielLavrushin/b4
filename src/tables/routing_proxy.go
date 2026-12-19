@@ -178,7 +178,7 @@ func connmarkMissingIpt(legacy bool) (missing []string, probed bool) {
 	}()
 
 	inconclusive := func(out string, err error) bool {
-		if dscpTransient(out, err) {
+		if dscpIptBusy(out, err) {
 			return true
 		}
 		_, gone := run(ipt, "-w", "-t", "mangle", "-S", probeChain)

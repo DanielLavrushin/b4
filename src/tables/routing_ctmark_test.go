@@ -109,6 +109,12 @@ func TestTheFallbackIsEmittedWhereIptablesCannotHoldTheConnectionMark(t *testing
 			}
 			return "", nil
 		}, 0, "a busy firewall says nothing about the kernel, and the verdict is kept for the life of the process"},
+		{"out of memory", func(args []string) (string, error) {
+			if connmarkRule(args) {
+				return "iptables: Memory allocation problem.", errors.New("exit status 1")
+			}
+			return "", nil
+		}, 0, "a moment of low memory says nothing about the kernel, and the verdict is kept for the life of the process"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			routeForgetCollectedConnmark()
@@ -171,6 +177,44 @@ func TestASetWaitsForAConclusiveConnmarkProbeBeforeItInstalls(t *testing.T) {
 	if got := countLinesWith(fw.chainRules(be, st.chainPre, true), "--ctdir ORIGINAL -j MARK"); got == 0 {
 		t.Fatalf("the retry installed the set without the per-packet mark on a firewall that refused the connmark match:\n%s",
 			strings.Join(fw.chainRules(be, st.chainPre, true), "\n"))
+	}
+}
+
+func TestAConnmarkProbeThatRanOutOfMemoryIsAskedAgainOnceMemoryIsBack(t *testing.T) {
+	familyResetGlobals(t)
+	gwIsolate(t)
+	routeForgetCTMarkVerdict()
+	t.Cleanup(routeForgetCTMarkVerdict)
+	fw := stubRevertFirewall(t)
+	stubBinaries(t, "ip", backendIPTables, backendIP6Tables, "ipset")
+	cfg := familyTestConfig(true, false)
+	set := gwTestSet("probe", "lo", "")
+	cfg.Sets = []*config.SetConfig{set}
+	st := gwResolvedState(cfg, set)
+	be := &routeIptBackend{}
+
+	short := true
+	modelled := run
+	run = func(args ...string) (string, error) {
+		if short && slices.Contains(args, "B4_CONNMARK_PROBE") && (slices.Contains(args, "connmark") || slices.Contains(args, "CONNMARK")) {
+			return "iptables: Memory allocation problem.", errors.New("exit status 1")
+		}
+		return modelled(args...)
+	}
+
+	if err := routeEnsureRule(be, cfg, set, st, nil); err == nil {
+		t.Fatal("the set installed on a connmark probe that ran out of memory, which answers nothing about the kernel")
+	}
+	short = false
+	if err := routeEnsureRule(be, cfg, set, st, nil); err != nil {
+		t.Fatalf("the retry once memory was back failed: %v", err)
+	}
+	if got := countLinesWith(fw.chainRules(be, st.chainPre, true), "--ctdir ORIGINAL -j MARK"); got != 0 {
+		t.Fatalf("a moment of low memory left the per-packet fallback on a firewall that holds the connection mark:\n%s",
+			strings.Join(fw.chainRules(be, st.chainPre, true), "\n"))
+	}
+	if !routeCollectedConnmarkUsable(be.legacy) {
+		t.Fatal("a moment of low memory left the collected-IP guards off for the life of the process")
 	}
 }
 
