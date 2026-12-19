@@ -55,7 +55,7 @@ func routeIPSetKernelProbe(cfg *config.Config, be *routeIptBackend) (detail stri
 
 func ipsetProbeTransient(err error) bool {
 	msg := strings.ToLower(err.Error())
-	return dscpIptProbeBusy(err) || strings.Contains(msg, "cannot allocate memory") || strings.Contains(msg, "memory allocation problem")
+	return dscpIptProbeBusy(err) || strings.Contains(msg, "cannot allocate memory") || strings.Contains(msg, "memory allocation problem") || strings.Contains(msg, "maximal number of sets reached")
 }
 
 func routeIPSetGapKnown(be routeBackend, cfg *config.Config) string {

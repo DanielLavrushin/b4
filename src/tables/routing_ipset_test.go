@@ -274,6 +274,32 @@ func TestAProbeChainAnotherProgramKeepsRemovingIsNotTakenForAKernelWithoutIPSet(
 	}
 }
 
+func TestAFullIPSetTableIsNotTakenForAKernelWithoutIPSet(t *testing.T) {
+	const full = "ipset v7.19: Kernel error received: maximal number of sets reached, cannot create more."
+	realProbe := ipsetMatchProbe
+	fw, cfg, _ := ipsetGapSetup(t, nil)
+	ipsetMatchProbe = realProbe
+	firewall := refuseDeletes(fw.run)
+	run = func(args ...string) (string, error) {
+		if len(args) >= 2 && args[0] == "ipset" && args[1] == "create" {
+			return full, errors.New("command [" + strings.Join(args, " ") + "] failed: exit status 1 (" + full + ")")
+		}
+		return firewall(args...)
+	}
+	RoutingSyncConfig(cfg)
+
+	st := RoutingStatus()
+	if st.IPSetUnusable != "" {
+		t.Fatalf("a kernel that had run out of sets was reported as a kernel without ipsets: %+v", st)
+	}
+	if len(st.SetErrors) == 0 || routingSyncRetryConfig() == nil {
+		t.Fatalf("a full set table cancelled the retry that installs the sets once a set is freed: %+v", st)
+	}
+	if routeIPSetBlocked.Load() {
+		t.Fatal("a full set table stopped DNS answers from reaching the routing sets already installed")
+	}
+}
+
 func TestAKernelThatTakesIPSetsIsProbedOnlyOnce(t *testing.T) {
 	_, cfg, probes := ipsetGapSetup(t, nil)
 	RoutingSyncConfig(cfg)
