@@ -161,14 +161,14 @@ The error on the dashboard card names the cause. `Extension NFQUEUE revision 0 n
 
 ### The dashboard reports that AiProtection, QoS or Parental Controls took over the packet queue {#asus-packet-queue}
 
-On some ASUS routers, AiProtection, QoS and parts of Parental Controls run on the firmware's `ark` kernel module. The RT-BE92U with Asuswrt-Merlin 3006.102.10 is one of them. While `ark` is loaded, it takes over the kernel's packet queue, and NFQUEUE passes no packets to b4. Traffic goes through the router without the sets' strategies.
+On some ASUS routers, AiProtection, QoS and parts of Parental Controls run on the firmware's `ark` kernel module. The RT-BE92U with Asuswrt-Merlin 3006.102.10 is one of them. Once `ark` loads, it takes over the kernel's packet queue, and NFQUEUE passes no packets to b4. Traffic goes through the router without the sets' strategies.
 
 The signs:
 
 - After two minutes without packets, **Needs attention** on the dashboard shows **ASUS AiProtection, QoS or Parental Controls has taken over the packet queue; no packets reach b4**.
 - The **NFQUEUE** row under **Firewall** in [System Info](../settings/system.md#system-info) reads **Taken over by ark**.
 
-The firmware loads `ark` while any of these switches is on:
+The firmware loads `ark` when any of these switches is on:
 
 | Page | Switch |
 | --- | --- |

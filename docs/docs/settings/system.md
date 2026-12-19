@@ -36,7 +36,7 @@ b4 restarts through its service manager, such as systemd or an init script, when
 | **Firewall Tools (at least one needed)**, **Required Tools**, **Optional Tools** | Which commands b4 found, with their versions |
 | **Storage** | Free space and read-write state of the usual mount points |
 
-When the **NFQUEUE** row under **Firewall** reads **Taken over by ark**, the `ark` module of the ASUS firmware has taken over the kernel's packet queue and no packet reaches b4. AiProtection, QoS and Parental Controls load it. Their switches are listed under [Router platforms](../troubleshooting/platforms.md#asus-packet-queue).
+When the **NFQUEUE** row under **Firewall** reads **Taken over by ark**, the `ark` module of the ASUS firmware has taken over the kernel's packet queue and no packet reaches b4. The switches that load it are listed under [Router platforms](../troubleshooting/platforms.md#asus-packet-queue).
 
 When **Flow Offloading** shows that offloading bypasses b4, the router moves connections to a fast path before b4 has seen the packets it needs, and b4 does not see that traffic.
 
