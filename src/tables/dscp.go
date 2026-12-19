@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -155,6 +156,7 @@ func applyDSCPLogged(cfg *config.Config, backend string) {
 func applyDSCPFor(cfg *config.Config, backend string) error {
 	rebuilt := false
 	dscpIptUnwritable.Store(false)
+	dscpIptNoteRefused(nil)
 	discoveryDSCPRewritten(cfg)
 	defer func() { dscpLearnAdopt(dscpApplied.Load(), rebuilt) }()
 	value, ifaces, on := cfg.DSCPStamp()
@@ -213,6 +215,9 @@ func applyDSCPIptPlan(cfg *config.Config, backend string, plan *dscpPlan, prev *
 	}
 	ipt, err := dscpIptApplyPlan(cfg, backend, plan, installed)
 	dscpIptUnwritable.Store(ipt != installed && len(ipt.incapable) > 0 && len(ipt.sets) == 0)
+	if ipt != installed {
+		dscpIptNoteRefused(slices.Concat(slices.Sorted(maps.Keys(ipt.incapable)), ipt.struck))
+	}
 	switch {
 	case ipt == installed:
 		return err
@@ -349,7 +354,7 @@ func (im *IPTablesManager) applyDSCPChain(bin string, specs [][]string) (bool, e
 			if out, err := run(bin, "-w", "-t", "mangle", "-N", dscpChainName); err != nil {
 				present, _ := iptChainPresence(bin, "mangle", dscpChainName)
 				exists := present || strings.Contains(iptErrText(out, err), "already exists")
-				permanent := !dscpTransient(out, err) && !exists
+				permanent := !dscpIptBusy(out, err) && !exists
 				return permanent, fmt.Errorf("could not create the mangle chain %s: %s", dscpChainName, iptErrText(out, err))
 			}
 		} else if out, err := run(bin, "-w", "-t", "mangle", "-F", dscpChainName); err != nil {
@@ -360,7 +365,7 @@ func (im *IPTablesManager) applyDSCPChain(bin string, specs [][]string) (bool, e
 			if err == nil {
 				continue
 			}
-			if present, known := iptChainPresence(bin, "mangle", dscpChainName); dscpTransient(out, err) || !known || !present {
+			if present, known := iptChainPresence(bin, "mangle", dscpChainName); dscpIptBusy(out, err) || !known || !present {
 				return false, fmt.Errorf("the mangle table was busy or changed while b4 was filling %s: %s", dscpChainName, iptErrText(out, err))
 			}
 			if iptSpecTarget(spec) == "DSCP" {

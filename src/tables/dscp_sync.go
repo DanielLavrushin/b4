@@ -115,7 +115,8 @@ func dscpSyncLocked(cfg *config.Config, periodic bool, stop <-chan struct{}) *ds
 		return nil
 	}
 	IPTablesLockBudgetReset()
-	if planned && !periodic && (applied == nil || applied.pending || !applied.plan.equal(plan)) {
+	changed := !periodic && (applied == nil || applied.pending || !applied.plan.equal(plan))
+	if planned && (changed || periodic && discoveryRun.Load() == nil && (applied != nil && applied.pending || dscpIptRecheck(cfg))) {
 		if !plan.empty() {
 			loadKernelModules()
 		}

@@ -22,6 +22,7 @@ const (
 	dscpIptMaxElem      = 262144
 	dscpIptLearnTimeout = 3600
 	dscpIptReprobe      = 10 * time.Minute
+	dscpIptBackoffSteps = 6
 	dscpIptBatch        = 10000
 	dscpIptSingleStreak = 16
 )
@@ -32,6 +33,7 @@ type dscpIptState struct {
 	sets      []string
 	pending   []string
 	incapable map[string]string
+	struck    []string
 	retry     bool
 }
 
@@ -50,8 +52,13 @@ type dscpIptShape struct {
 }
 
 type dscpIptProbe struct {
-	err error
-	at  time.Time
+	err     error
+	at      time.Time
+	strikes int
+}
+
+func (p dscpIptProbe) wait() time.Duration {
+	return dscpIptReprobe << min(max(p.strikes-1, 0), dscpIptBackoffSteps)
 }
 
 type dscpIptSetRuleError struct {
@@ -67,6 +74,7 @@ var (
 	dscpIptNow          = time.Now
 	dscpIptProbeMu      sync.Mutex
 	dscpIptProbes       = map[string]dscpIptProbe{}
+	dscpIptRefused      []string
 	dscpIptStampRefused = map[string]bool{}
 	dscpIptRecordMu     sync.Mutex
 	dscpIptRecord       = map[string]map[string]bool{}
@@ -307,7 +315,8 @@ func dscpIptCapability(im *IPTablesManager, bin string) error {
 	}
 	dscpIptProbeMu.Lock()
 	defer dscpIptProbeMu.Unlock()
-	if p, ok := dscpIptProbes[bin]; ok && (p.err == nil || dscpIptNow().Sub(p.at) < dscpIptReprobe) {
+	p, ok := dscpIptProbes[bin]
+	if ok && (p.err == nil || dscpIptNow().Sub(p.at) < dscpIptReprobe) {
 		return p.err
 	}
 	loadKernelModuleList("xt_set")
@@ -315,21 +324,59 @@ func dscpIptCapability(im *IPTablesManager, bin string) error {
 	if err != nil && dscpIptProbeBusy(err) {
 		return err
 	}
-	dscpIptProbes[bin] = dscpIptProbe{err: err, at: dscpIptNow()}
+	dscpIptProbes[bin] = dscpIptProbe{err: err, at: dscpIptNow(), strikes: p.strikes}
 	return err
 }
 
 func dscpIptProbeBusy(err error) bool {
 	msg := strings.ToLower(err.Error())
 	return isXtablesLockBusy(msg, err) || strings.Contains(msg, context.DeadlineExceeded.Error()) || ipsetTableFull(msg) ||
-		dscpOutOfMemory(msg) || strings.Contains(msg, "memory allocation problem") || errors.Is(err, errProbeChainGone)
+		dscpOutOfMemory(msg) || errors.Is(err, errProbeChainGone)
+}
+
+func dscpIptNoteRefused(bins []string) {
+	dscpIptProbeMu.Lock()
+	dscpIptRefused = bins
+	dscpIptProbeMu.Unlock()
+}
+
+func dscpIptRecheck(cfg *config.Config) bool {
+	dscpIptProbeMu.Lock()
+	var due []string
+	for _, bin := range dscpIptRefused {
+		if p, ok := dscpIptProbes[bin]; ok && (p.err == nil && p.strikes == 0 || dscpIptNow().Sub(p.at) >= p.wait()) {
+			due = append(due, bin)
+		}
+	}
+	dscpIptProbeMu.Unlock()
+	works := false
+	for _, bin := range due {
+		legacy := bin == backendIPTablesLegacy || bin == backendIP6TablesLegacy
+		if dscpIptCapability(NewIPTablesManager(cfg, legacy), bin) == nil {
+			works = true
+		}
+	}
+	return works
 }
 
 func dscpIptRefuse(bin string, err error) string {
-	dscpIptProbeMu.Lock()
-	dscpIptProbes[bin] = dscpIptProbe{err: err, at: dscpIptNow()}
-	dscpIptProbeMu.Unlock()
+	dscpIptStrike(bin, err)
 	return dscpIptWarnIncapable(bin, err)
+}
+
+func dscpIptStrike(bin string, err error) {
+	dscpIptProbeMu.Lock()
+	dscpIptProbes[bin] = dscpIptProbe{err: err, at: dscpIptNow(), strikes: dscpIptProbes[bin].strikes + 1}
+	dscpIptProbeMu.Unlock()
+}
+
+func dscpIptForgive(bin string) {
+	dscpIptProbeMu.Lock()
+	if p, ok := dscpIptProbes[bin]; ok {
+		p.strikes = 0
+		dscpIptProbes[bin] = p
+	}
+	dscpIptProbeMu.Unlock()
 }
 
 func dscpIptWarnIncapable(bin string, err error) string {
@@ -343,7 +390,21 @@ func dscpIptBusy(out string, err error) bool {
 }
 
 func dscpOutOfMemory(text string) bool {
-	return strings.Contains(text, "cannot allocate memory") || strings.Contains(text, "out of memory")
+	return strings.Contains(text, "cannot allocate memory") || strings.Contains(text, "out of memory") || strings.Contains(text, "memory allocation problem") || strings.Contains(text, "errno=12.")
+}
+
+func dscpIptSetGone(spec []string, text string) bool {
+	for i, arg := range spec[:max(len(spec)-1, 0)] {
+		if arg == "--match-set" && strings.Contains(text, "Set "+spec[i+1]+" doesn't exist") {
+			return true
+		}
+	}
+	return false
+}
+
+func dscpIptTargetRejected(bin, text string) error {
+	kmodNoteRejected("xt_DSCP", bin, text)
+	return fmt.Errorf("the DSCP target was rejected (%s). %s", text, kmodHintAfterRejection([]string{"xt_DSCP"}))
 }
 
 func dscpIptEnsure(w dscpIptWant) (bool, error) {
@@ -521,17 +582,17 @@ func dscpIptPut(bin string, at int, spec []string) (bool, error) {
 	if err == nil {
 		return false, nil
 	}
-	if present, known := iptChainPresence(bin, "mangle", dscpChainName); dscpTransient(out, err) || !known || !present {
-		return false, fmt.Errorf("the mangle table was busy or changed while b4 was filling %s: %s", dscpChainName, iptErrText(out, err))
+	text := iptErrText(out, err)
+	if present, known := iptChainPresence(bin, "mangle", dscpChainName); dscpIptBusy(out, err) || dscpIptSetGone(spec, text) || !known || !present {
+		return false, fmt.Errorf("the mangle table was busy or changed while b4 was filling %s: %s", dscpChainName, text)
 	}
 	if dscpIptMatchesSet(spec) {
-		return true, &dscpIptSetRuleError{spec: spec, text: iptErrText(out, err)}
+		return true, &dscpIptSetRuleError{spec: spec, text: text}
 	}
 	if iptSpecTarget(spec) == "DSCP" {
-		kmodNoteRejected("xt_DSCP", bin, out)
-		return true, fmt.Errorf("the DSCP target was rejected (%s). %s", iptErrText(out, err), kmodHintAfterRejection([]string{"xt_DSCP"}))
+		return true, dscpIptTargetRejected(bin, text)
 	}
-	return true, fmt.Errorf("'%s' was rejected: %s", strings.Join(spec, " "), iptErrText(out, err))
+	return true, fmt.Errorf("'%s' was rejected: %s", strings.Join(spec, " "), text)
 }
 
 func dscpIptDeleteAt(bin string, n int) error {
@@ -569,7 +630,7 @@ func dscpIptRefill(bin string, specs [][]string, flush bool) (bool, error) {
 	} else if out, err := run(bin, "-w", "-t", "mangle", "-N", dscpChainName); err != nil {
 		present, _ := iptChainPresence(bin, "mangle", dscpChainName)
 		exists := present || strings.Contains(iptErrText(out, err), "already exists")
-		permanent := !dscpTransient(out, err) && !exists
+		permanent := !dscpIptBusy(out, err) && !exists
 		return permanent, fmt.Errorf("could not create the mangle chain %s: %s", dscpChainName, iptErrText(out, err))
 	}
 	for _, spec := range specs {
@@ -669,7 +730,11 @@ func (st *dscpIptState) install(im *IPTablesManager, bin string, plan *dscpPlan,
 	}
 	permanent, err := im.dscpIptApplyChain(bin, installed, specs)
 	var refused *dscpIptSetRuleError
-	if errors.As(err, &refused) {
+	if errors.As(err, &refused) && !plan.globalOn && iptSpecTarget(refused.spec) == "DSCP" {
+		dscpIptStrike(bin, nil)
+		st.struck = append(st.struck, bin)
+		permanent, err = true, dscpIptTargetRejected(bin, refused.text)
+	} else if errors.As(err, &refused) {
 		st.incapable[bin] = dscpIptRefuse(bin, refused)
 		specs = dscpIptRender(plan, v6, false)
 		if !dscpIptStamps(specs) {
@@ -682,6 +747,9 @@ func (st *dscpIptState) install(im *IPTablesManager, bin string, plan *dscpPlan,
 	switch {
 	case err == nil:
 		dscpIptNoteStamp(bin, false)
+		if perSet {
+			dscpIptForgive(bin)
+		}
 		st.chains[bin] = specs
 		st.bins = append(st.bins, bin)
 		return perSet, nil
