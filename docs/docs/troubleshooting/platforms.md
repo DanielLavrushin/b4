@@ -165,7 +165,7 @@ On some ASUS routers, AiProtection, QoS and parts of Parental Controls run on th
 
 The signs:
 
-- After two minutes without packets, **Needs attention** on the dashboard shows **ASUS AiProtection, QoS or Parental Controls has taken over the packet queue; no packets reach b4**.
+- After two minutes without packets, **Needs attention** on the dashboard shows **ASUS AiProtection, QoS or Parental Controls have taken over the packet queue; no packets reach b4**.
 - The **NFQUEUE** row under **Firewall** in [System Info](../settings/system.md#system-info) reads **Taken over by ark**.
 
 The firmware loads `ark` when any of these switches is on:
