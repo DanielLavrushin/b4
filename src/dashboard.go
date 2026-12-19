@@ -16,16 +16,16 @@ import (
 )
 
 type dashboardSources struct {
-	config       func() *config.Config
-	packets      func() uint64
-	upstreams    func() []tproxy.UpstreamHealth
-	open         func() map[string]int64
-	rules        func() tables.RulesStatus
-	replaced     func() bool
-	overload     func() (uint64, uint64, uint64)
-	mac          func(ip string) string
-	queueTakenBy func() string
-	forgetQueue  func()
+	config           func() *config.Config
+	packets          func() uint64
+	upstreams        func() []tproxy.UpstreamHealth
+	open             func() map[string]int64
+	rules            func() tables.RulesStatus
+	replaced         func() bool
+	overload         func() (uint64, uint64, uint64)
+	mac              func(ip string) string
+	queueTakenBy     func() string
+	forgetQueueTaken func()
 }
 
 func wireDashboard(mc *metrics.MetricsCollector, src dashboardSources) {
@@ -57,15 +57,15 @@ func nfqueueTakenBy(mc *metrics.MetricsCollector, src dashboardSources) func() s
 		return nil
 	}
 	var warned atomic.Bool
-	var delivered uint64
+	var lastPackets uint64
 	return func() string {
 		if mc.Engine().Mode != metrics.EngineModeNFQueue {
 			return ""
 		}
-		if src.packets != nil && src.forgetQueue != nil {
-			if n := src.packets(); n > delivered {
-				delivered = n
-				src.forgetQueue()
+		if src.packets != nil && src.forgetQueueTaken != nil {
+			if n := src.packets(); n > lastPackets {
+				lastPackets = n
+				src.forgetQueueTaken()
 			}
 		}
 		name := src.queueTakenBy()

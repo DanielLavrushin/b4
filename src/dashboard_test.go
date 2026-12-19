@@ -378,7 +378,7 @@ func TestNFQueueTakenByForgetsTheTakeoverOnceAPacketArrives(t *testing.T) {
 			}
 			return "ark"
 		},
-		forgetQueue: func() { forgotten++ },
+		forgetQueueTaken: func() { forgotten++ },
 	})
 	if got := taken(); got != "ark" || forgotten != 0 {
 		t.Fatalf("without a packet got %q, forgotten %d times", got, forgotten)
