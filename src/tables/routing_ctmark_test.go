@@ -1,9 +1,11 @@
 package tables
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,6 +69,61 @@ func TestTheFallbackIsOnlyEmittedWhenTheMarkIsNotHeld(t *testing.T) {
 	routeAddMarkFallbackRules(be, "b4r_test_pre", false, "b4r_test_v4", 0x5179, []string{"br0", "br1"})
 	if got := len(be.chainOps["b4r_test_pre"]); got != 2 {
 		t.Fatalf("want one fallback per source interface, got %d in %v", got, be.chainOps["b4r_test_pre"])
+	}
+}
+
+func TestTheFallbackIsEmittedWhereIptablesCannotHoldTheConnectionMark(t *testing.T) {
+	familyResetGlobals(t)
+	routeForgetCTMarkVerdict()
+	t.Cleanup(routeForgetCTMarkVerdict)
+	stubBinaries(t, backendIPTables, backendIPTablesLegacy)
+	origRun := run
+	t.Cleanup(func() { run = origRun })
+
+	connmarkRule := func(args []string) bool {
+		return slices.Contains(args, "connmark") || slices.Contains(args, "CONNMARK")
+	}
+	for _, c := range []struct {
+		name   string
+		answer func(args []string) (string, error)
+		want   int
+		why    string
+	}{
+		{"connmark refused", func(args []string) (string, error) {
+			if connmarkRule(args) {
+				return "iptables v1.8.11 (legacy): Couldn't load match `connmark':No such file or directory", errors.New("exit status 2")
+			}
+			return "", nil
+		}, 1, "without the connmark match the CONNMARK save and restore never install, so the verdict that the connection keeps its mark is never checked and only the first packet of each connection is routed"},
+		{"connmark works", func(args []string) (string, error) { return "", nil }, 0,
+			"a router that keeps the connection mark carries the routing decision on the connection"},
+		{"probe chain removed by another program", func(args []string) (string, error) {
+			if connmarkRule(args) || slices.Contains(args, "-S") {
+				return "iptables: No chain/target/match by that name.", errors.New("exit status 1")
+			}
+			return "", nil
+		}, 0, "a probe chain another program removed says nothing about the kernel, and the verdict is kept for the life of the process"},
+		{"xtables lock held", func(args []string) (string, error) {
+			if connmarkRule(args) {
+				return "Another app is currently holding the xtables lock. Stopped waiting after 5s.", errors.New("exit status 4")
+			}
+			return "", nil
+		}, 0, "a busy firewall says nothing about the kernel, and the verdict is kept for the life of the process"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			routeForgetCollectedConnmark()
+			run = refuseDeletes(func(args ...string) (string, error) { return c.answer(args) })
+			cmds := stickyIptRules(t, func(be *routeIptBackend) {
+				be.legacy = true
+				routeAddMarkFallbackRules(be, "b4r_test_pre", false, "b4r_test_v4", 0x5179, nil)
+			})
+			if got := countLinesWith(cmds, "--ctdir ORIGINAL -j MARK"); got != c.want {
+				t.Fatalf("got %d fallback rules, want %d: %s:\n%s", got, c.want, c.why, strings.Join(cmds, "\n"))
+			}
+			if !routeCTMarkIsHeld() {
+				t.Fatal("the fallback must not flip the stored verdict, which the monitor compares on every tick")
+			}
+		})
 	}
 }
 

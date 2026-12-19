@@ -2021,8 +2021,13 @@ func routeForgetEgressLoopWarning(setID string) {
 	routeTunnelPortWarned.Delete(setID)
 }
 
+func routeConnmarkMissingOn(be routeBackend) bool {
+	ipt, ok := be.(*routeIptBackend)
+	return ok && len(routeCollectedConnmarkMissing(ipt.legacy)) > 0
+}
+
 func routeAddMarkFallbackRules(be routeBackend, chain string, v6 bool, setName string, mark uint32, sources []string) {
-	if routeCTMarkIsHeld() {
+	if routeCTMarkIsHeld() && !routeConnmarkMissingOn(be) {
 		return
 	}
 	if len(sources) == 0 {

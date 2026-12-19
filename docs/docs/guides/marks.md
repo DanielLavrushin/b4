@@ -391,6 +391,10 @@ start on either backend until the file is deleted, the set marks every packet to
 destinations that travels in the direction of its connection's first packet and has no bit
 under `0x27fff`, not only the first.
 
+On iptables without the connmark match or the `CONNMARK` target, the restore rule does not
+install, and the set marks every such packet from the start; b4 does not write
+`.conntrack-mark`.
+
 While a set uses an output interface whose effective `rp_filter` is `1`, b4 writes `2` to
 `net.ipv4.conf.<interface>.rp_filter`, and writes the old value back when the last set on
 that interface goes.
