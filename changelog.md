@@ -12,6 +12,7 @@ All notable changes to b4 are recorded in this file.
 
 - A set exported with **Import/Export**, **Export set** or **Export group**, or saved with **Use for new sets**, lost **Remove ECH keys from DNS answers** while **Enable DNS Redirect** was off.
 - On a kernel without ipset, such as RouterOS on 32-bit ARM, each routing set failed with its own error and retried, and the set editor offered routing modes and DSCP values that could not work.
+- On a router whose kernel has no connmark module, a set routed through an interface sent only the first packet of each connection that way, and every packet after it by the ordinary uplink.
 - On 32-bit ARM MikroTik routers, b4 in the official container image processed no traffic in the **TUN interface** ingestion mode, although the engine showed as running. The fix comes with the new image: an update from the web interface does not include it.
 - **System Info** showed errors in a dark red that was hard to read, and marked NFQUEUE in TUN mode and a missing firewall tool as failures even though b4 did not need them.
 
