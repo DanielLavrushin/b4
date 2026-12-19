@@ -91,6 +91,8 @@ export interface DiagRouting {
 interface DiagFirewall {
   backend: string;
   nfqueue_works: boolean;
+  nfqueue_taken_by?: string;
+  nfqueue_instances?: string[];
   flow_offload: string;
   flow_offload_guard?: number;
   flow_offload_safe: boolean;

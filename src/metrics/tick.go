@@ -23,6 +23,7 @@ type liveValues struct {
 	binaryReplaced bool
 	conntrack      Conntrack
 	conntrackOK    bool
+	nfqueueTakenBy string
 }
 
 type liveState struct {
@@ -143,11 +144,13 @@ func (m *MetricsCollector) tick() {
 	slow := !ts.slowDone || mono-ts.lastSlow >= slowEveryNs
 	var ct Conntrack
 	var ctOK, replaced bool
+	var takenBy string
 	if slow {
 		ts.slowDone = true
 		ts.lastSlow = mono
 		ct, ctOK = m.sampler.conntrack()
 		replaced = loadBinaryReplaced()
+		takenBy = loadNFQueueTakenBy()
 		m.dev.resolve()
 	}
 
@@ -159,11 +162,15 @@ func (m *MetricsCollector) tick() {
 	if newPackets {
 		v.lastPacket = mono
 		v.hasPacket = true
+		v.nfqueueTakenBy = ""
 	}
 	if slow {
 		v.conntrack = ct
 		v.conntrackOK = ctOK
 		v.binaryReplaced = replaced
+		if takenBy != "" {
+			v.nfqueueTakenBy = takenBy
+		}
 	}
 	m.st.mu.Unlock()
 

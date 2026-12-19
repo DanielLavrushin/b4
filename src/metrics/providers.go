@@ -6,6 +6,7 @@ var (
 	packetCounterProvider  atomic.Pointer[func() uint64]
 	upstreamProvider       atomic.Pointer[func() []UpstreamAttention]
 	binaryReplacedProvider atomic.Pointer[func() bool]
+	nfqueueTakenByProvider atomic.Pointer[func() string]
 	rulesProvider          atomic.Pointer[func() RulesInfo]
 	proxyOpenProvider      atomic.Pointer[func() map[string]int64]
 	setsProvider           atomic.Pointer[func() ([]SetMeta, int)]
@@ -35,6 +36,14 @@ func SetBinaryReplacedProvider(fn func() bool) {
 		return
 	}
 	binaryReplacedProvider.Store(&fn)
+}
+
+func SetNFQueueTakenByProvider(fn func() string) {
+	if fn == nil {
+		nfqueueTakenByProvider.Store(nil)
+		return
+	}
+	nfqueueTakenByProvider.Store(&fn)
 }
 
 func SetRulesProvider(fn func() RulesInfo) {
@@ -96,6 +105,13 @@ func loadBinaryReplaced() bool {
 		return (*fn)()
 	}
 	return false
+}
+
+func loadNFQueueTakenBy() string {
+	if fn := nfqueueTakenByProvider.Load(); fn != nil {
+		return (*fn)()
+	}
+	return ""
 }
 
 func loadRules() RulesInfo {

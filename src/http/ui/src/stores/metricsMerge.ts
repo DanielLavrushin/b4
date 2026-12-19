@@ -270,6 +270,8 @@ function attention(v: unknown): Attention {
     },
   };
   if (isObj(o.conntrack)) out.conntrack = { count: num(o.conntrack.count), max: num(o.conntrack.max) };
+  const takenBy = str(o.nfqueue_taken_by);
+  if (takenBy) out.nfqueue_taken_by = takenBy;
   return out;
 }
 

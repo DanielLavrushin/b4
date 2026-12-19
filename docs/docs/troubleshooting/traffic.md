@@ -31,6 +31,7 @@ Once the cause is fixed, **Restart b4** on the card starts the engine. On MikroT
 | **Skip IPTables/NFTables Setup** is on, and the **Firewall** cell on the dashboard reads **Set up externally**. In NFQUEUE mode b4 then installs no capture rules. | The rules are added by hand, or the switch is turned off under [Settings > Core > Firewall](../settings/core.md#firewall-rules). |
 | The router's firmware removed b4's rules, and **Firewall Monitor Interval (seconds)** is `0`. In NFQUEUE mode b4 then does not put them back. | A non-zero interval, `10` by default. b4 restores missing rules at every check. |
 | On MikroTik, RouterOS does not send the traffic to the container. | [Traffic does not go through the container](./platforms.md#mikrotik-traffic-not-redirected) lists the checks. |
+| On an ASUS router, AiProtection, QoS or Parental Controls took over the packet queue. | [The dashboard reports that AiProtection, QoS or Parental Controls took over the packet queue](./platforms.md#asus-packet-queue) lists the switches to turn off before a reboot. |
 
 ## The Traffic page shows nothing, or only the router {#traffic-page-empty}
 

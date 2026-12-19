@@ -1,7 +1,7 @@
 ---
 sidebar_position: 50
 title: Router platforms
-description: Problems specific to OpenWrt, Keenetic and MikroTik, listed by what shows up.
+description: Problems specific to OpenWrt, Keenetic, MikroTik and ASUS Merlin, listed by what shows up.
 ---
 
 Problems that belong to one router platform, by the symptom. The installation itself is described on the [platform pages](../install/index.md).
@@ -156,3 +156,29 @@ In the layout of [Keeping the clients' addresses](../install/mikrotik.md#without
 ### The dashboard reports that the NFQUEUE engine did not start {#mikrotik-nfqueue}
 
 The error on the dashboard card names the cause. `Extension NFQUEUE revision 0 not supported, missing kernel module?` means that the kernel RouterOS runs the container on has no NFQUEUE support. **Switch to TUN** on the same card selects the TUN engine, which needs no queue modules, and restarts b4. See [Packet engine](../settings/core.md#packet-engine). Discovery and the watchdog work under TUN with the limits in [Under the TUN engine](../discovery.md#tun).
+
+## ASUS Merlin {#asus-merlin}
+
+### The dashboard reports that AiProtection, QoS or Parental Controls took over the packet queue {#asus-packet-queue}
+
+On some ASUS routers, AiProtection, QoS and parts of Parental Controls run on the firmware's `ark` kernel module. The RT-BE92U with Asuswrt-Merlin 3006.102.10 is one of them. Once `ark` loads, it takes over the kernel's packet queue, and NFQUEUE passes no packets to b4. Traffic goes through the router without the sets' strategies.
+
+The signs:
+
+- After two minutes without packets, **Needs attention** on the dashboard shows **ASUS AiProtection, QoS or Parental Controls have taken over the packet queue; no packets reach b4**.
+- The **NFQUEUE** row under **Firewall** in [System Info](../settings/system.md#system-info) reads **Taken over by ark**.
+
+The firmware loads `ark` when any of these switches is on:
+
+| Page | Switch |
+| --- | --- |
+| **AiProtection** | **Malicious Sites and Infected Device Blocking**, **Two-Way IPS**, **Advertisement Blocking**, **Tracker Blocking** |
+| **QoS** | QoS of the **Adaptive QoE** type, **Bandwidth Limiter** |
+| **Parental Controls** | **Web & Apps Filters**, **Web History** |
+
+To give the packet queue back to b4:
+
+1. Turn off every switch from the table in the router's web interface.
+2. Reboot the router.
+
+After the reboot, the **Activity** chart on the dashboard shows connections again.

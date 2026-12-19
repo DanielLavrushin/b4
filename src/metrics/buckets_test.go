@@ -281,6 +281,36 @@ func TestLastPacketAtTracksTheCounter(t *testing.T) {
 	}
 }
 
+func TestNFQueueTakenByStaysUntilAPacketArrives(t *testing.T) {
+	module := "ark"
+	var packets uint64
+	SetNFQueueTakenByProvider(func() string { return module })
+	SetPacketCounterProvider(func() uint64 { return packets })
+	t.Cleanup(func() {
+		SetNFQueueTakenByProvider(nil)
+		SetPacketCounterProvider(nil)
+	})
+	r := newRig(t, time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC), 0)
+
+	if got := r.m.Hello().Attention.NFQueueTakenBy; got != "" {
+		t.Fatalf("nfqueue_taken_by before the first read %q", got)
+	}
+	r.step(time.Second)
+	if got := r.m.Hello().Attention.NFQueueTakenBy; got != "ark" {
+		t.Fatalf("nfqueue_taken_by after the first tick %q", got)
+	}
+	module = ""
+	r.step(10 * time.Second)
+	if got := r.m.Hello().Attention.NFQueueTakenBy; got != "ark" {
+		t.Fatalf("an unloaded module leaves no queue handler until a reboot, so nfqueue_taken_by must stay, got %q", got)
+	}
+	packets = 1
+	r.step(time.Second)
+	if got := r.m.Hello().Attention.NFQueueTakenBy; got != "" {
+		t.Fatalf("nfqueue_taken_by must clear once a packet reaches b4, got %q", got)
+	}
+}
+
 func TestConntrackAndBinaryEveryTenSeconds(t *testing.T) {
 	replaced := false
 	SetBinaryReplacedProvider(func() bool { return replaced })
