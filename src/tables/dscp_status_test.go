@@ -186,8 +186,12 @@ func TestDSCPSetValuesUnwritableOnlyWhenNoFamilyTakesThem(t *testing.T) {
 			for _, bin := range tc.refuse {
 				h.probeErr[bin] = refused
 			}
-			settled := dscpSyncSettled.Load()
-			t.Cleanup(func() { dscpSyncSettled.Store(settled) })
+			settled, closed := dscpSyncSettled.Load(), dscpSyncClosed.Load()
+			dscpSyncClosed.Store(false)
+			t.Cleanup(func() {
+				dscpSyncSettled.Store(settled)
+				dscpSyncClosed.Store(closed)
+			})
 			valued := dscpIptTestConfig(0, false, nil, dscpPlanTestSet("a", 31, "10.0.0.0/8", "fd00::/16"))
 			valued.System.Tables.Engine = backendIPTables
 			dscpSyncPass(valued, false, make(chan struct{}))
