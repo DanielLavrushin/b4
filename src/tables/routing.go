@@ -1890,6 +1890,9 @@ func routeEnsureRule(be routeBackend, cfg *config.Config, set *config.SetConfig,
 	if err := be.ensureChain(st.chainSNAT, false); err != nil {
 		return err
 	}
+	if _, known := routeMarkFallbackWanted(be); !known {
+		return fmt.Errorf("the firewall did not answer whether it has the connmark match and the CONNMARK target, which decide whether every packet of a connection needs the set's mark")
+	}
 
 	superseded := []routeChainSnapshot{
 		be.snapshotChainRules(st.chainPre, true),
@@ -2021,13 +2024,20 @@ func routeForgetEgressLoopWarning(setID string) {
 	routeTunnelPortWarned.Delete(setID)
 }
 
-func routeConnmarkMissingOn(be routeBackend) bool {
+func routeMarkFallbackWanted(be routeBackend) (want, known bool) {
+	if !routeCTMarkIsHeld() {
+		return true, true
+	}
 	ipt, ok := be.(*routeIptBackend)
-	return ok && len(routeCollectedConnmarkMissing(ipt.legacy)) > 0
+	if !ok {
+		return false, true
+	}
+	missing, probed := routeCollectedConnmarkMissing(ipt.legacy)
+	return len(missing) > 0, probed
 }
 
 func routeAddMarkFallbackRules(be routeBackend, chain string, v6 bool, setName string, mark uint32, sources []string) {
-	if routeCTMarkIsHeld() && !routeConnmarkMissingOn(be) {
+	if want, _ := routeMarkFallbackWanted(be); !want {
 		return
 	}
 	if len(sources) == 0 {

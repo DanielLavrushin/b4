@@ -127,6 +127,53 @@ func TestTheFallbackIsEmittedWhereIptablesCannotHoldTheConnectionMark(t *testing
 	}
 }
 
+func TestASetWaitsForAConclusiveConnmarkProbeBeforeItInstalls(t *testing.T) {
+	familyResetGlobals(t)
+	gwIsolate(t)
+	routeForgetCTMarkVerdict()
+	t.Cleanup(routeForgetCTMarkVerdict)
+	fw := stubRevertFirewall(t)
+	stubBinaries(t, "ip", backendIPTables, backendIP6Tables, "ipset")
+	cfg := familyTestConfig(true, false)
+	set := gwTestSet("probe", "lo", "")
+	cfg.Sets = []*config.SetConfig{set}
+	st := gwResolvedState(cfg, set)
+	be := &routeIptBackend{}
+
+	busy := true
+	modelled := run
+	run = func(args ...string) (string, error) {
+		if slices.Contains(args, "B4_CONNMARK_PROBE") && (slices.Contains(args, "connmark") || slices.Contains(args, "CONNMARK")) {
+			if busy {
+				return "Another app is currently holding the xtables lock. Stopped waiting after 5s.", errors.New("exit status 4")
+			}
+			return "iptables v1.8.11 (legacy): Couldn't load match `connmark':No such file or directory", errors.New("exit status 2")
+		}
+		return modelled(args...)
+	}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		if err := routeEnsureRule(be, cfg, set, st, nil); err == nil {
+			t.Fatalf("attempt %d: the set installed while the firewall had not answered whether it holds the connection mark; "+
+				"nothing rebuilds an installed set when the probe later answers, so on a kernel without connmark it would route only the first packet of each connection", attempt)
+		}
+		for i, rules := range fw.setChains(be, st) {
+			if len(rules) != 0 {
+				t.Fatalf("attempt %d left %d rules in chain %d of a set that waits for the probe:\n%s", attempt, len(rules), i, strings.Join(rules, "\n"))
+			}
+		}
+	}
+
+	busy = false
+	if err := routeEnsureRule(be, cfg, set, st, nil); err != nil {
+		t.Fatalf("the retry after the firewall answered failed: %v", err)
+	}
+	if got := countLinesWith(fw.chainRules(be, st.chainPre, true), "--ctdir ORIGINAL -j MARK"); got == 0 {
+		t.Fatalf("the retry installed the set without the per-packet mark on a firewall that refused the connmark match:\n%s",
+			strings.Join(fw.chainRules(be, st.chainPre, true), "\n"))
+	}
+}
+
 func TestTheFallbackNeverOverwritesAMarkAlreadySet(t *testing.T) {
 	cmds := stickyIptRules(t, func(be *routeIptBackend) {
 		be.addMarkFallbackRule("b4r_test_pre", false, "b4r_test_v4", 0x5179, "br0")
