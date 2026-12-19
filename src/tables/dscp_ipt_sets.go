@@ -55,10 +55,19 @@ type dscpIptProbe struct {
 	err     error
 	at      time.Time
 	strikes int
+	struck  time.Time
 }
 
 func (p dscpIptProbe) wait() time.Duration {
 	return dscpIptReprobe << min(max(p.strikes-1, 0), dscpIptBackoffSteps)
+}
+
+func (p dscpIptProbe) held() bool {
+	return p.strikes > 0 && !dscpIptAged(p.struck, p.wait())
+}
+
+func dscpIptAged(since time.Time, wait time.Duration) bool {
+	return dscpIptNow().Sub(since) >= wait-dscpSyncTick/2
 }
 
 type dscpIptSetRuleError struct {
@@ -316,7 +325,7 @@ func dscpIptCapability(im *IPTablesManager, bin string) error {
 	dscpIptProbeMu.Lock()
 	defer dscpIptProbeMu.Unlock()
 	p, ok := dscpIptProbes[bin]
-	if ok && (p.err == nil || dscpIptNow().Sub(p.at) < dscpIptReprobe) {
+	if ok && (p.err == nil || !dscpIptAged(p.at, dscpIptReprobe)) {
 		return p.err
 	}
 	loadKernelModuleList("xt_set")
@@ -324,7 +333,8 @@ func dscpIptCapability(im *IPTablesManager, bin string) error {
 	if err != nil && dscpIptProbeBusy(err) {
 		return err
 	}
-	dscpIptProbes[bin] = dscpIptProbe{err: err, at: dscpIptNow(), strikes: p.strikes}
+	p.err, p.at = err, dscpIptNow()
+	dscpIptProbes[bin] = p
 	return err
 }
 
@@ -343,13 +353,18 @@ func dscpIptNoteRefused(bins []string) {
 func dscpIptRecheck(cfg *config.Config) bool {
 	dscpIptProbeMu.Lock()
 	var due []string
+	works := false
 	for _, bin := range dscpIptRefused {
-		if p, ok := dscpIptProbes[bin]; ok && (p.err == nil && p.strikes == 0 || dscpIptNow().Sub(p.at) >= p.wait()) {
+		p, ok := dscpIptProbes[bin]
+		switch {
+		case !ok || p.held():
+		case p.strikes > 0 || p.err == nil:
+			works = true
+		case dscpIptAged(p.at, dscpIptReprobe):
 			due = append(due, bin)
 		}
 	}
 	dscpIptProbeMu.Unlock()
-	works := false
 	for _, bin := range due {
 		legacy := bin == backendIPTablesLegacy || bin == backendIP6TablesLegacy
 		if dscpIptCapability(NewIPTablesManager(cfg, legacy), bin) == nil {
@@ -366,8 +381,21 @@ func dscpIptRefuse(bin string, err error) string {
 
 func dscpIptStrike(bin string, err error) {
 	dscpIptProbeMu.Lock()
-	dscpIptProbes[bin] = dscpIptProbe{err: err, at: dscpIptNow(), strikes: dscpIptProbes[bin].strikes + 1}
+	p := dscpIptProbes[bin]
+	if dscpIptAged(p.struck, 2*p.wait()) {
+		p.strikes = 0
+	}
+	now := dscpIptNow()
+	p.err, p.at, p.strikes, p.struck = err, now, p.strikes+1, now
+	dscpIptProbes[bin] = p
 	dscpIptProbeMu.Unlock()
+}
+
+func dscpIptHeld(bin string) (bool, error) {
+	dscpIptProbeMu.Lock()
+	defer dscpIptProbeMu.Unlock()
+	p := dscpIptProbes[bin]
+	return p.held(), p.err
 }
 
 func dscpIptForgive(bin string) {
@@ -684,6 +712,14 @@ func (st *dscpIptState) prepare(im *IPTablesManager, bin string, wants []dscpIpt
 	if len(wants) == 0 {
 		return false, nil
 	}
+	if held, err := dscpIptHeld(bin); held {
+		if err != nil {
+			st.incapable[bin] = dscpIptWarnIncapable(bin, err)
+		} else {
+			st.struck = append(st.struck, bin)
+		}
+		return false, nil
+	}
 	if err := dscpIptCapability(im, bin); err != nil {
 		if dscpIptProbeBusy(err) {
 			st.retry = true
@@ -733,7 +769,10 @@ func (st *dscpIptState) install(im *IPTablesManager, bin string, plan *dscpPlan,
 	if errors.As(err, &refused) && !plan.globalOn && iptSpecTarget(refused.spec) == "DSCP" {
 		dscpIptStrike(bin, nil)
 		st.struck = append(st.struck, bin)
-		permanent, err = true, dscpIptTargetRejected(bin, refused.text)
+		permanent = true
+		if !strings.Contains(refused.text, "ipset") {
+			err = dscpIptTargetRejected(bin, refused.text)
+		}
 	} else if errors.As(err, &refused) {
 		st.incapable[bin] = dscpIptRefuse(bin, refused)
 		specs = dscpIptRender(plan, v6, false)

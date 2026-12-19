@@ -1297,21 +1297,46 @@ func dscpIptSetRuleIn(h *dscpLearnIpt) bool {
 	})
 }
 
+func dscpIptRefuseStamps(t *testing.T) {
+	t.Helper()
+	dscpIptInject(t, func(args []string) string {
+		if dscpIptIsSetStamp(args) {
+			return "iptables v1.8.7 (legacy): Problem when communicating with ipset, errno=22."
+		}
+		return ""
+	})
+}
+
 func TestARuleRefusalTheProbeCannotSeeIsRetriedLessAndLessOften(t *testing.T) {
-	for _, globalOn := range []bool{true, false} {
-		t.Run(fmt.Sprintf("global %v", globalOn), func(t *testing.T) {
+	cases := []struct {
+		name     string
+		globalOn bool
+		stamps   bool
+	}{{"global on", true, false}, {"global off", false, false}, {"global off, set stamps only", false, true}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
 			h, _ := dscpLearnIptSetup(t, backendIPTables)
 			dscpSyncReopen(t)
 			start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-			now := start
-			dscpIptNow = func() time.Time { return now }
-			h.refuseSets[backendIPTables] = true
-			cfg := dscpIptTestConfig(7, globalOn, nil, dscpPlanTestSet("a", 31, "10.0.0.0/8"))
+			tick, calls := start, 0
+			dscpIptNow = func() time.Time {
+				calls++
+				return tick.Add(time.Duration(calls) * 100 * time.Millisecond)
+			}
+			if c.stamps {
+				dscpIptRefuseStamps(t)
+			} else {
+				h.refuseSets[backendIPTables] = true
+			}
+			cfg := dscpIptTestConfig(7, c.globalOn, nil, dscpPlanTestSet("a", 31, "10.0.0.0/8"))
 			cfg.System.Tables.Engine = backendIPTables
 			dscpSyncPass(cfg, false, make(chan struct{}))
+			if p := dscpIptProbes[backendIPTables]; c.stamps && (p.err != nil || p.strikes != 1) {
+				t.Fatalf("setup: a refused set stamp with the global value off must be struck without an error: record %+v", p)
+			}
 			var retried []int
-			for m := 5; m <= 24*60; m += 5 {
-				now = start.Add(time.Duration(m) * time.Minute)
+			for m := 5; m <= 36*60; m += 5 {
+				tick, calls = start.Add(time.Duration(m)*time.Minute), 0
 				before := len(h.events)
 				dscpSyncPass(cfg, true, make(chan struct{}))
 				if slices.ContainsFunc(h.events[before:], func(ev string) bool {
@@ -1320,16 +1345,117 @@ func TestARuleRefusalTheProbeCannotSeeIsRetriedLessAndLessOften(t *testing.T) {
 					retried = append(retried, m)
 				}
 			}
-			if want := []int{10, 30, 70, 150, 310, 630, 1270}; !slices.Equal(retried, want) {
+			if want := []int{10, 30, 70, 150, 310, 630, 1270, 1910}; !slices.Equal(retried, want) {
 				t.Errorf("a set rule refused after a passing probe was applied again at minutes %v, want %v", retried, want)
 			}
 		})
 	}
 }
 
+func TestEventsDuringTheBackoffNeitherRetryNorAddStrikes(t *testing.T) {
+	for _, globalOn := range []bool{true, false} {
+		t.Run(fmt.Sprintf("global %v", globalOn), func(t *testing.T) {
+			h, _ := dscpLearnIptSetup(t, backendIPTables)
+			dscpSyncReopen(t)
+			start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			now := start
+			dscpIptNow = func() time.Time { return now }
+			dscpIptRefuseStamps(t)
+			cfg := dscpIptTestConfig(7, globalOn, nil, dscpPlanTestSet("a", 31, "10.0.0.0/8"))
+			cfg.System.Tables.Engine = backendIPTables
+			dscpSyncPass(cfg, false, make(chan struct{}))
+			for m := 5; m <= 10; m += 5 {
+				now = start.Add(time.Duration(m) * time.Minute)
+				dscpSyncPass(cfg, true, make(chan struct{}))
+			}
+			if p := dscpIptProbes[backendIPTables]; p.strikes != 2 {
+				t.Fatalf("setup: the periodic retry at ten minutes must strike a second time: record %+v", p)
+			}
+			before := len(h.events)
+			for m := 12; m <= 26; m += 2 {
+				now = start.Add(time.Duration(m) * time.Minute)
+				dscpSyncPass(cfg, false, make(chan struct{}))
+				_ = applyDSCPFor(cfg, backendIPTables)
+				ensureDSCPLocked(cfg, false)
+			}
+			for _, ev := range h.events[before:] {
+				if strings.Contains(ev, "ipset create b4d_") {
+					t.Fatalf("an event inside the backoff tried the set rule again: %s", ev)
+				}
+			}
+			if p := dscpIptProbes[backendIPTables]; p.strikes != 2 {
+				t.Errorf("events inside the backoff added strikes: record %+v", p)
+			}
+			if got := DSCPSetValuesUnwritable(cfg, 0); got != globalOn {
+				t.Errorf("inside the backoff the set values were reported as unwritable %v, want %v: with the global value on the refusal is reported as missing ipset, with it off it is not", got, globalOn)
+			}
+		})
+	}
+}
+
+func TestStrikesFromALongPastRefusalDoNotDelayANewOne(t *testing.T) {
+	h, _ := dscpLearnIptSetup(t, backendIPTables)
+	dscpSyncReopen(t)
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := start
+	dscpIptNow = func() time.Time { return now }
+	h.refuseSets[backendIPTables] = true
+	cfg := dscpIptTestConfig(7, true, nil, dscpPlanTestSet("a", 31, "10.0.0.0/8"))
+	cfg.System.Tables.Engine = backendIPTables
+	dscpSyncPass(cfg, false, make(chan struct{}))
+	for m := 5; m <= 160; m += 5 {
+		now = start.Add(time.Duration(m) * time.Minute)
+		dscpSyncPass(cfg, true, make(chan struct{}))
+	}
+	if p := dscpIptProbes[backendIPTables]; p.strikes != 5 {
+		t.Fatalf("setup: two and a half hours of refusals must strike five times: record %+v", p)
+	}
+	h.refuseSets[backendIPTables] = false
+	plain := dscpIptTestConfig(7, true, nil)
+	plain.System.Tables.Engine = backendIPTables
+	now = start.Add(165 * time.Minute)
+	dscpSyncPass(plain, false, make(chan struct{}))
+	week := start.Add(7 * 24 * time.Hour)
+	now = week
+	dscpIptRefuseOnce(t, dscpIptIsSetStamp, "iptables v1.8.7 (legacy): Problem when communicating with ipset, errno=22.")
+	dscpSyncPass(cfg, false, make(chan struct{}))
+	if dscpIptSetRuleIn(h) {
+		t.Fatal("setup: the injected refusal must keep the set rule out")
+	}
+	for m := 5; m <= 10; m += 5 {
+		now = week.Add(time.Duration(m) * time.Minute)
+		dscpSyncPass(cfg, true, make(chan struct{}))
+	}
+	if !dscpIptSetRuleIn(h) {
+		t.Errorf("a refusal a week after the last one waited out the old backoff: record %+v", dscpIptProbes[backendIPTables])
+	}
+}
+
+func TestAPendingGlobalOnlyDSCPStateIsRetriedWithoutTheMonitor(t *testing.T) {
+	kmodResetForTest()
+	t.Cleanup(kmodResetForTest)
+	h, _ := dscpLearnIptSetup(t, backendIPTables)
+	dscpSyncReopen(t)
+	dscpIptRefuseOnce(t, func(args []string) bool {
+		return dscpIptIsPut(args, "-A") && slices.Contains(args, "DSCP")
+	}, "iptables: Memory allocation problem.")
+	cfg := dscpIptTestConfig(7, true, nil)
+	cfg.System.Tables.Engine = backendIPTables
+	_ = applyDSCPFor(cfg, backendIPTables)
+	if st := dscpApplied.Load(); st == nil || !st.pending {
+		t.Fatal("setup: the out-of-memory refusal must leave the global DSCP state pending")
+	}
+	dscpSyncPass(cfg, true, make(chan struct{}))
+	if st := dscpApplied.Load(); st == nil || st.pending || !slices.Contains(h.chain(backendIPTables), "-j DSCP --set-dscp 0x07") {
+		t.Errorf("the periodic DSCP pass left a pending global-only state alone: chain %q", h.chain(backendIPTables))
+	}
+}
+
 func TestAOneOffSetRuleRefusalIsHealedByThePeriodicPass(t *testing.T) {
 	for _, globalOn := range []bool{true, false} {
 		t.Run(fmt.Sprintf("global %v", globalOn), func(t *testing.T) {
+			kmodResetForTest()
+			t.Cleanup(kmodResetForTest)
 			h, _ := dscpLearnIptSetup(t, backendIPTables)
 			dscpSyncReopen(t)
 			start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -1341,6 +1467,9 @@ func TestAOneOffSetRuleRefusalIsHealedByThePeriodicPass(t *testing.T) {
 			dscpSyncPass(cfg, false, make(chan struct{}))
 			if dscpIptSetRuleIn(h) {
 				t.Fatal("setup: the injected refusal must keep the set rule out")
+			}
+			if kmodRejected["xt_DSCP"] != "" {
+				t.Errorf("an ipset error on a set rule was blamed on the DSCP target: %q", kmodRejected["xt_DSCP"])
 			}
 			now = start.Add(5 * time.Minute)
 			dscpSyncPass(cfg, true, make(chan struct{}))
