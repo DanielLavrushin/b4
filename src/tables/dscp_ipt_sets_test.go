@@ -1732,3 +1732,58 @@ func TestADSCPRefusalListDoesNotOutliveABackendSwitch(t *testing.T) {
 		t.Errorf("an iptables refusal outlived the switch to nftables: %d more iptables probes, %d more nftables loads", h.probes[backendIPTables]-probes, loads-base)
 	}
 }
+
+func TestASystemInfoReadDuringARebuildKeepsAnUnchangedRefusal(t *testing.T) {
+	refused := errors.New("rejected the set match, which needs the xt_set kernel module and the iptables set extension (exit status 2)")
+	for _, tc := range []struct {
+		name     string
+		globalOn bool
+		ruleOnly bool
+	}{
+		{"set match refused, global value off", false, false},
+		{"set match refused, global value on", true, false},
+		{"set rule refused, global value on", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, _ := dscpLearnIptSetup(t, backendIPTables, backendIP6Tables)
+			dscpSyncReopen(t)
+			start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			now := start
+			dscpIptNow = func() time.Time { return now }
+			if tc.ruleOnly {
+				dscpIptRefuseStamps(t)
+			} else {
+				h.probeErr[backendIPTables] = refused
+				h.probeErr[backendIP6Tables] = refused
+			}
+			cfg := dscpIptTestConfig(7, tc.globalOn, nil, dscpPlanTestSet("a", 31, "10.0.0.0/8", "fd00::/16"))
+			cfg.System.Tables.Engine = backendIPTables
+			dscpSyncPass(cfg, false, make(chan struct{}))
+			if !DSCPSetValuesUnwritable(cfg, 0) {
+				t.Fatal("setup: no family can write the set's value, so System Info must say so")
+			}
+			var reads []bool
+			inner := run
+			run = func(args ...string) (string, error) {
+				if slices.Contains(args, dscpChainName) {
+					reads = append(reads, DSCPSetValuesUnwritable(cfg, 0))
+				}
+				return inner(args...)
+			}
+			t.Cleanup(func() { run = inner })
+			now = start.Add(3 * time.Minute)
+			applyDSCPLogged(cfg, backendIPTables)
+			now = start.Add(10 * time.Minute)
+			dscpSyncPass(cfg, true, make(chan struct{}))
+			if len(reads) == 0 {
+				t.Fatal("setup: neither the rebuild nor the periodic pass touched the DSCP chain")
+			}
+			if slices.Contains(reads, false) {
+				t.Errorf("System Info said the set's value is written while b4 rebuilt its DSCP rules and the refusal had not changed (reads %v), so the set editor offered a value this router cannot write", reads)
+			}
+			if !DSCPSetValuesUnwritable(cfg, 0) {
+				t.Error("after the rebuild the unchanged refusal was no longer reported")
+			}
+		})
+	}
+}

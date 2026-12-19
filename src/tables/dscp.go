@@ -155,12 +155,14 @@ func applyDSCPLogged(cfg *config.Config, backend string) {
 
 func applyDSCPFor(cfg *config.Config, backend string) error {
 	rebuilt := false
-	dscpIptUnwritable.Store(false)
 	dscpIptNoteRefused(nil)
 	discoveryDSCPRewritten(cfg)
 	defer func() { dscpLearnAdopt(dscpApplied.Load(), rebuilt) }()
 	value, ifaces, on := cfg.DSCPStamp()
 	plan := dscpPlanFor(cfg)
+	if backend == backendNFTables || plan.empty() {
+		dscpIptUnwritable.Store(false)
+	}
 	if !on && plan.empty() {
 		if dscpApplied.Load() != nil {
 			clearDSCPFor(cfg, backend)
