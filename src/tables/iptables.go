@@ -279,7 +279,7 @@ func (im *IPTablesManager) probeOnce(ipt, table, tmpChain string, testSpec []str
 		if dscpTransient(xout, xerr) {
 			return false, fmt.Errorf("could not clear probe chain %s: %w", tmpChain, xerr)
 		}
-		return false, fmt.Errorf("%w %s: %w", errNoProbeChain, tmpChain, err)
+		return im.existsChain(ipt, table, tmpChain), fmt.Errorf("%w %s: %w", errNoProbeChain, tmpChain, err)
 	}
 	defer func() {
 		_, _ = run(ipt, "-w", "-t", table, "-F", tmpChain)

@@ -1180,6 +1180,77 @@ func TestASetAnotherProgramDestroysIsRecreatedNotTakenForAKernelWithoutIPSet(t *
 	}
 }
 
+func dscpIptRecreateProbeChain(t *testing.T, times int) {
+	t.Helper()
+	prevSleep := probeSleep
+	probeSleep = func(time.Duration) {}
+	base, done := run, 0
+	run = func(args ...string) (string, error) {
+		if done < times && len(args) >= 6 && args[4] == "-N" && args[5] == "B4_MODULE_TEST" {
+			done++
+			_, _ = base(args...)
+		}
+		return base(args...)
+	}
+	t.Cleanup(func() { run, probeSleep = base, prevSleep })
+}
+
+func TestAProbeChainAnotherProgramRecreatedIsNotTakenForAKernelWithoutIPSet(t *testing.T) {
+	realProbe := ipsetMatchProbe
+	dscpIptNewHost(t, backendIPTables)
+	ipsetMatchProbe = realProbe
+	cfg := dscpIptTestConfig(7, true, nil, dscpPlanTestSet("a", 31, "10.0.0.0/8"))
+	dscpIptRecreateProbeChain(t, 1)
+	if err := dscpIptCapability(NewIPTablesManager(cfg, false), backendIPTables); err != nil {
+		t.Fatalf("a probe chain another program created again between its removal and its creation was taken for a kernel without ipset: %v", err)
+	}
+	if p := dscpIptProbes[backendIPTables]; p.err != nil {
+		t.Errorf("the recreated probe chain was recorded as a refusal of the set match: %v", p.err)
+	}
+}
+
+func TestAProbeChainRecreatedOnEveryAttemptIsRetriedNotCached(t *testing.T) {
+	realProbe := ipsetMatchProbe
+	dscpIptNewHost(t, backendIPTables)
+	ipsetMatchProbe = realProbe
+	cfg := dscpIptTestConfig(7, true, nil, dscpPlanTestSet("a", 31, "10.0.0.0/8"))
+	dscpIptRecreateProbeChain(t, probeAttempts)
+	st, err := dscpIptApplyPlan(cfg, backendIPTables, dscpPlanFor(cfg), nil)
+	if err == nil || !st.retry || len(st.incapable) != 0 || dscpIptProbes[backendIPTables].err != nil {
+		t.Fatalf("a probe chain recreated on every attempt was taken for a kernel without ipset: err %v, retry %v, incapable %v, record %v", err, st.retry, st.incapable, dscpIptProbes[backendIPTables].err)
+	}
+	st = dscpIptApply(t, cfg, st)
+	if !dscpIptShapeOf(st.chains[backendIPTables]).guard || st.retry {
+		t.Errorf("the next apply must probe again and install the per-set rules: chain %q, retry %v", dscpIptJoined(st.chains[backendIPTables]), st.retry)
+	}
+}
+
+func TestAMissingIPv6MangleTableLeavesTheDSCPStateSettled(t *testing.T) {
+	resetDSCPState(t)
+	realProbe := ipsetMatchProbe
+	h := dscpIptNewHost(t, backendIPTables, backendIP6Tables)
+	ipsetMatchProbe = realProbe
+	dscpIptInject(t, func(args []string) string {
+		if len(args) > 3 && args[0] == backendIP6Tables && slices.Contains(args, "mangle") {
+			return "ip6tables v1.8.7 (legacy): can't initialize ip6tables table `mangle': Table does not exist (do you need to insmod?)"
+		}
+		return ""
+	})
+	cfg := dscpIptTestConfig(7, true, nil, dscpPlanTestSet("a", 31, "10.0.0.0/8", "fd00::/16"))
+	for pass := 1; pass <= 2; pass++ {
+		_ = applyDSCPFor(cfg, backendIPTables)
+		if st := dscpApplied.Load(); st == nil || st.pending {
+			t.Fatalf("pass %d: a kernel without an IPv6 mangle table left the DSCP state pending, which keeps Discovery from starting: %+v", pass, st)
+		}
+		if err := discoveryCheckDSCP(nil); err != nil {
+			t.Fatalf("pass %d: a kernel without an IPv6 mangle table kept Discovery from starting: %v", pass, err)
+		}
+	}
+	if !slices.ContainsFunc(h.chain(backendIPTables), func(r string) bool { return strings.Contains(r, "--match-set") }) {
+		t.Errorf("the IPv4 per-set rules must install next to a kernel without an IPv6 mangle table: %q", h.chain(backendIPTables))
+	}
+}
+
 func TestADSCPRuleThatRanOutOfMemoryIsRetried(t *testing.T) {
 	kmodResetForTest()
 	t.Cleanup(kmodResetForTest)
