@@ -64,7 +64,8 @@ so re-read new strings in both locales before calling them done.
   "most ISPs".
 - Russian without the copula and the noun of purpose: «"{{value}}" не IP-адрес», not
   «"{{value}}" не является IP-адресом»; «нажмите <strong>Сохранить</strong>, чтобы применить»,
-  not «для применения».
+  not «для применения». No «называет» for the English "names": «в предупреждении указан
+  сет», not «предупреждение называет сет» (`docs/STYLE.md`, "In Russian").
 - Impersonal, like the docs: no "you", "your" or "we", no «вы», «ваш» or advice in the second
   person. The thing a string is about is the router, the set, the request: "the router's
   country", «из страны роутера». A button label or a step to take stays an imperative, as a

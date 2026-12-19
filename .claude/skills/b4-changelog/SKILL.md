@@ -278,7 +278,8 @@ Follow the project's fixed choices: a routing set is "сет"; Discovery the fea
 "Дискавери", while the act of searching stays "поиск"; payloads, strategy family names and
 technical terms stay in English (TLS, SNI, DPI, QUIC, ASN, MTProto, MSS, SOCKS5, NFQUEUE).
 The short-sentence rule holds in Russian too: no chains of «который», «где», «при этом» or
-stacked participle phrases. UI names are bold, as in English, with the label exactly as
+stacked participle phrases, and no «называет» for the English "names": «в логе указан сет»,
+not «лог называет сет». UI names are bold, as in English, with the label exactly as
 `src/http/ui/src/i18n/ru.json` has it and no «» quotes around it: **Обнаружение блокировки
 по IP**, **Ручные IP обхода**, **Дискавери**.
 

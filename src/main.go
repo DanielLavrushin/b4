@@ -366,14 +366,16 @@ func runB4(cmd *cobra.Command, args []string) error {
 	tables.LearnedAddressKeepFunc = learnedAddressKeeper(pool)
 	nfq.UDPDropFlushFunc = tables.FlushUDPDropSets
 	wireDashboard(mc, dashboardSources{
-		config:    cfgPtr.Load,
-		packets:   pool.PacketsProcessed,
-		upstreams: tproxyMgr.UpstreamHealth,
-		open:      tproxyMgr.OpenConnections,
-		rules:     tables.RulesMonitorStatus,
-		replaced:  handler.BinaryReplaced,
-		overload:  engineOverload,
-		mac:       pool.Dhcp.GetMACForIP,
+		config:           cfgPtr.Load,
+		packets:          pool.PacketsProcessed,
+		upstreams:        tproxyMgr.UpstreamHealth,
+		open:             tproxyMgr.OpenConnections,
+		rules:            tables.RulesMonitorStatus,
+		replaced:         handler.BinaryReplaced,
+		overload:         engineOverload,
+		mac:              pool.Dhcp.GetMACForIP,
+		queueTakenBy:     tables.NFQueueTakenBy,
+		forgetQueueTaken: tables.ForgetNFQueueTaken,
 	})
 
 	var tunEngine *b4tun.Engine

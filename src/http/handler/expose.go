@@ -8,11 +8,11 @@ import (
 
 var (
 	runningWebListener atomic.Pointer[config.WebListener]
-	loginDroppedFunc   func()
+	loginChangedFunc   func(saved *config.Config)
 )
 
-func SetLoginDroppedFunc(fn func()) {
-	loginDroppedFunc = fn
+func SetLoginChangedFunc(fn func(saved *config.Config)) {
+	loginChangedFunc = fn
 }
 
 func SetRunningWebListener(web config.WebListener) {

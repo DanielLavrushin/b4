@@ -36,6 +36,8 @@ b4 restarts through its service manager, such as systemd or an init script, when
 | **Firewall Tools (at least one needed)**, **Required Tools**, **Optional Tools** | Which commands b4 found, with their versions |
 | **Storage** | Free space and read-write state of the usual mount points |
 
+When the **NFQUEUE** row under **Firewall** reads **Taken over by ark**, the `ark` module of the ASUS firmware has taken over the kernel's packet queue and no packet reaches b4. The switches that load it are listed under [Router platforms](../troubleshooting/platforms.md#asus-packet-queue).
+
 When **Flow Offloading** shows that offloading bypasses b4, the router moves connections to a fast path before b4 has seen the packets it needs, and b4 does not see that traffic.
 
 **Copy JSON** copies the whole report, for a [bug report](https://github.com/DanielLavrushin/b4/issues) for example. It is not masked: it holds the host name, the addresses and MAC addresses of the interfaces, the firewall rules and the proxy address of each proxy set. [What can be private](../troubleshooting/reporting.md#what-can-be-private) lists what each part of a bug report holds.
@@ -95,7 +97,7 @@ The sub-tab saves, restores and resets the configuration.
 
 ### Download Backup {#download-backup}
 
-**Download Backup** saves a `.tar.gz` archive of the configuration directory. Besides the configuration, it holds the history of [Discovery](../discovery.md#history) and of the [DPI Detector](../detector.md#history), the [payloads](./payloads.md) and the [banned addresses](../sets/tcp/general.md#banned-addresses). The GeoSite and GeoIP databases, the vendor list of device filtering and the Community Hub author key stay out. The author key moves to another router with its recovery code, see [Integrations](./integrations.md#community-hub).
+**Download Backup** saves a `.tar.gz` archive of the configuration directory. Besides the configuration, it holds the history of [Discovery](../discovery.md#history) and of the [DPI Detector](../detector.md#history), the [payloads](./payloads.md) and the [banned addresses](../sets/tcp/general.md#banned-addresses). The GeoSite and GeoIP databases, the vendor list of device filtering, the saved sessions of the web interface and the Community Hub author key stay out. The author key moves to another router with its recovery code, see [Integrations](./integrations.md#community-hub).
 
 :::warning The archive holds secrets
 The archive holds the configuration as it is, with the password hash, the tokens and the secrets, and the stored AI API keys. The [safe copy](#safe-copy) is the file for sharing.

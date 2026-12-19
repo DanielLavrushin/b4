@@ -1,6 +1,8 @@
 package tables
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -88,5 +90,57 @@ func TestContainsFatalQueueModule(t *testing.T) {
 	}
 	if !containsFatalQueueModule([]string{"xt_NFQUEUE"}) {
 		t.Error("missing xt_NFQUEUE should be fatal")
+	}
+}
+
+func TestNFQueueTakenByNamesTheArkModuleOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name, modules, want string
+	}{
+		{"no proc file", "", ""},
+		{"ark only as a user of another module", "kmod_logger 16384 1 ark, Live 0x0\nnf_conntrack 98304 4 - Live 0x0\n", ""},
+		{"ark loaded", "kmod_logger 16384 1 ark, Live 0x0\nark 593920 3 xni,xpi,kmod_logger, Live 0x0 (PO)\n", "ark"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newKmodFixture(t)
+			if tc.modules != "" {
+				fx.proc("modules", tc.modules)
+			}
+			if got := NFQueueTakenBy(); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestNFQueueTakenByOutlivesTheModuleUntilForgotten(t *testing.T) {
+	fx := newKmodFixture(t)
+	fx.proc("modules", "ark 593920 3 xni,xpi, Live 0x0 (PO)\n")
+	if got := NFQueueTakenBy(); got != "ark" {
+		t.Fatalf("ark loaded got %q", got)
+	}
+	if err := os.Remove(filepath.Join(fx.procRoot, "modules")); err != nil {
+		t.Fatal(err)
+	}
+	fx.proc("modules", "nf_conntrack 98304 4 - Live 0x0\n")
+	if got := NFQueueTakenBy(); got != "ark" {
+		t.Fatalf("after ark unloaded the queue stays taken until a reboot, got %q", got)
+	}
+	ForgetNFQueueTaken()
+	if got := NFQueueTakenBy(); got != "" {
+		t.Fatalf("after a packet reached b4 got %q", got)
+	}
+}
+
+func TestNFQueueInstancesKeepEveryBoundQueue(t *testing.T) {
+	fx := newKmodFixture(t)
+	if rows := NFQueueInstances(); rows != nil {
+		t.Fatalf("without the proc file got %q", rows)
+	}
+	fx.proc("net/netfilter/nfnetlink_queue", "  537  21543     0 2 65531     0     0        0  1\n  538  21544     3 2 65531     1     0     4821  1\n\n")
+	rows := NFQueueInstances()
+	want := []string{"537 21543 0 2 65531 0 0 0 1", "538 21544 3 2 65531 1 0 4821 1"}
+	if len(rows) != len(want) || rows[0] != want[0] || rows[1] != want[1] {
+		t.Fatalf("rows %q, want %q", rows, want)
 	}
 }

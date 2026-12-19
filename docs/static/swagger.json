@@ -576,7 +576,7 @@
                 "summary": "Login with credentials",
                 "parameters": [
                     {
-                        "description": "Login credentials (username, password)",
+                        "description": "Login credentials (username, password) and an optional remember flag (bool) that keeps the session for 30 days instead of 24 hours",
                         "name": "body",
                         "in": "body",
                         "required": true,

@@ -119,7 +119,9 @@ func StartServer(cfgPtr *atomic.Pointer[config.Config], pool *nfq.Pool) (*stdhtt
 		return srv, api, nil
 	}
 	webListening.Store(true)
-	handler.SetLoginDroppedFunc(noteLoginDropped)
+	loadSessions(cfg.ConfigPath)
+	keepSessionsOf(cfg)
+	handler.SetLoginChangedFunc(noteLoginChanged)
 
 	go func() {
 		var err error
@@ -163,6 +165,7 @@ func LogWriter() io.Writer {
 }
 
 func Shutdown() {
+	checkpointSessions()
 	// Shutdown the log hub
 	ws.Shutdown()
 }

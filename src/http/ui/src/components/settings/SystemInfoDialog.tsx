@@ -618,7 +618,18 @@ export const SystemInfoDialog = ({
           {sectionTitle(t("settings.SystemInfo.firewall"))}
           {row(t("settings.SystemInfo.fwBackend"), data.firewall.backend)}
           {data.engine.mode !== "tun" &&
-            row("NFQUEUE", boolChip(data.firewall.nfqueue_works, "OK", "FAIL"))}
+            row(
+              "NFQUEUE",
+              data.firewall.nfqueue_taken_by
+                ? boolChip(
+                    false,
+                    "",
+                    t("settings.SystemInfo.nfqueueTakenBy", {
+                      module: data.firewall.nfqueue_taken_by,
+                    }),
+                  )
+                : boolChip(data.firewall.nfqueue_works, "OK", "FAIL"),
+            )}
           {data.firewall.routing && routingRows(data.firewall.routing)}
           {row(
             t("settings.SystemInfo.flowOffload"),

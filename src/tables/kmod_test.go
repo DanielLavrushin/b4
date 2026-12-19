@@ -34,7 +34,8 @@ func newKmodFixture(t *testing.T) *kmodFixture {
 		t.Fatal(err)
 	}
 
-	origSys, origProc, origLib, origRel, origRun, origDeps, origNow := kmodSysRoot, kmodProcRoot, kmodLibRoot, kmodRelease, run, kmodDependsOf, kmodNow
+	origSys, origProc, origLib, origRel, origRun, origDeps, origNow, origTaken := kmodSysRoot, kmodProcRoot, kmodLibRoot, kmodRelease, run, kmodDependsOf, kmodNow, nfqueueTakenFiles
+	nfqueueTakenFiles = []string{filepath.Join(root, "b4.nfqueue-taken")}
 	kmodSysRoot = fx.sysRoot
 	kmodProcRoot = fx.procRoot
 	kmodLibRoot = lib
@@ -44,7 +45,7 @@ func newKmodFixture(t *testing.T) *kmodFixture {
 	kmodResetForTest()
 	stubDNSKernel(t, unaffectedDNSKernel)
 	t.Cleanup(func() {
-		kmodSysRoot, kmodProcRoot, kmodLibRoot, kmodRelease, run, kmodDependsOf, kmodNow = origSys, origProc, origLib, origRel, origRun, origDeps, origNow
+		kmodSysRoot, kmodProcRoot, kmodLibRoot, kmodRelease, run, kmodDependsOf, kmodNow, nfqueueTakenFiles = origSys, origProc, origLib, origRel, origRun, origDeps, origNow, origTaken
 		kmodResetForTest()
 	})
 	return fx

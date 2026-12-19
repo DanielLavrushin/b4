@@ -1,4 +1,5 @@
 import { getDomain } from "tldts";
+import { B4Set, ipPriority, openSetNamed, scoped } from "./api";
 
 export type ErrorClass = "dns" | "reset" | "timeout" | "refused" | "protocol" | "tls" | "cert" | "page";
 
@@ -54,6 +55,7 @@ export interface LineFacts {
   engineDown?: boolean;
   scoped?: boolean;
   byAddress?: string;
+  ipFirst?: boolean;
   routed?: string;
 }
 
@@ -325,7 +327,8 @@ export function verdict(host: string, matches: SetDomainMatch[]): Verdict {
   const addable = !isIP(host);
   const handler = mine.find((m) => m.handles);
   if (handler) return { kind: "handled", set: handler.set_name, setId: handler.set_id, addable };
-  const listed = mine.find((m) => !isCatchAll(m.entry));
+  const named = mine.filter((m) => !isCatchAll(m.entry));
+  const listed = named.find((m) => m.enabled) ?? named[0];
   if (!listed) return { kind: "none", set: "", addable };
   return { kind: listed.enabled ? "listed" : "disabled", set: listed.set_name, setId: listed.set_id, addable };
 }
@@ -334,9 +337,10 @@ export function lineOf(v: Verdict, facts: LineFacts): { kind: LineKind; set: str
   if (v.kind === "handled") {
     if (facts.engineDown) return { kind: "listed", set: v.set };
     if (facts.scoped) return { kind: "scoped", set: v.set };
+    if (facts.byAddress && facts.ipFirst && facts.byAddress !== v.set) return { kind: "address", set: facts.byAddress };
     return facts.routed ? { kind: "routed", set: facts.routed } : { kind: "handled", set: v.set };
   }
-  if (v.kind === "none" && facts.byAddress && !facts.engineDown) return { kind: "address", set: facts.byAddress };
+  if (facts.byAddress && !facts.engineDown) return { kind: "address", set: facts.byAddress };
   return { kind: v.kind, set: v.set };
 }
 
@@ -345,6 +349,45 @@ export function siteVerdict(group: SiteGroup, matches: SetDomainMatch[]): Verdic
   const open = verdicts.find((v) => v.kind !== "handled");
   return { ...(open ?? verdicts[0]), addable: !isIP(group.site) };
 }
+
+export function addressSet(
+  group: SiteGroup,
+  matches: SetDomainMatch[],
+  bySet: ReadonlyMap<string, string>,
+  sets: B4Set[],
+): B4Set | undefined {
+  const row = siteVerdict(group, matches);
+  const same = (host: string) => {
+    const v = verdict(host, matches);
+    return v.kind === row.kind && v.setId === row.setId;
+  };
+  return group.hosts
+    .filter(same)
+    .map((host) => openSetNamed(sets, bySet.get(host) ?? ""))
+    .find((set) => set && (row.kind !== "handled" || (set.name !== row.set && ipPriority(set))));
+}
+
+export const addressFirst = (sets: B4Set[], engineDown: boolean): boolean =>
+  !engineDown && sets.some((s) => ipPriority(s) && !scoped(s));
+
+export function readsFeed(verdicts: readonly (Verdict | null | undefined)[], sets: B4Set[], engineDown: boolean): boolean {
+  if (engineDown) return false;
+  const kinds = verdicts.map((v) => v?.kind);
+  return kinds.some((kind) => !!kind && kind !== "handled") || (kinds.includes("handled") && addressFirst(sets, engineDown));
+}
+
+const lineFinal = (watch: boolean, settled: boolean): boolean => !watch || settled;
+
+export const offersTurnOn = (line: LineKind | undefined, failing: boolean, watch: boolean, settled: boolean): boolean =>
+  failing && line === "disabled" && lineFinal(watch, settled);
+
+export const offersRerun = (
+  v: Verdict | null,
+  line: LineKind | undefined,
+  failing: boolean,
+  watch: boolean,
+  settled: boolean,
+): boolean => failing && v?.kind === "handled" && line !== "address" && lineFinal(watch, settled);
 
 export function claimFor(group: SiteGroup, matches: SetDomainMatch[], setId: string): string[] {
   const deeper = group.hosts.flatMap((host) => {

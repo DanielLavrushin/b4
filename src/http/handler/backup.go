@@ -17,6 +17,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const WebSessionsFileName = "web_sessions.json"
+
 func (api *API) RegisterBackupApi() {
 	api.mux.HandleFunc("/api/backup", api.handleBackup)
 	api.mux.HandleFunc("/api/backup/restore", api.handleRestore)
@@ -254,7 +256,7 @@ func (api *API) handleRestore(w http.ResponseWriter, r *http.Request) {
 		}
 
 		parts, ok := restoreEntryParts(header.Name)
-		if !ok {
+		if !ok || (len(parts) == 1 && parts[0] == WebSessionsFileName) {
 			if header.Typeflag == tar.TypeReg {
 				io.Copy(io.Discard, tr)
 			}
@@ -379,7 +381,7 @@ func shouldExcludeFromBackup(info os.FileInfo) bool {
 		return true
 	}
 
-	if name == "oui.txt" {
+	if name == "oui.txt" || name == WebSessionsFileName {
 		return true
 	}
 

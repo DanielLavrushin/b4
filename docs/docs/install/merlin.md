@@ -9,6 +9,8 @@ description: Installing b4 on an ASUS router with Asuswrt-Merlin.
 - An ASUS router with Asuswrt-Merlin firmware.
 - Entware on a USB drive.
 
+On some models, such as the RT-BE92U with firmware 3006.102.10, AiProtection, QoS and parts of Parental Controls keep packets from reaching b4. The switches are listed under [Router platforms](../troubleshooting/platforms.md#asus-packet-queue).
+
 ## Install Entware
 
 1. Attach a USB drive to the router.

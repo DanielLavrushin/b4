@@ -11,7 +11,7 @@ description: Where each problem is solved, and the checks for a site that does n
 | **No packets reached b4 in the last N min**, or the **Traffic** page shows nothing while devices are in use | [b4 does not see traffic](./traffic.md) |
 | Another message under **Needs attention** on the dashboard | [Needs attention](../dashboard.md#needs-attention) |
 | Telegram does not connect, or media do not load | [Telegram problems](../telegram/troubleshooting.md) |
-| The service or its container does not start, or a problem specific to OpenWrt, Keenetic or MikroTik | [Router platforms](./platforms.md) |
+| The service or its container does not start, or a problem specific to OpenWrt, Keenetic, MikroTik or ASUS Merlin | [Router platforms](./platforms.md) |
 | None of the above, or b4 itself seems at fault | [Reporting a problem](./reporting.md) |
 
 ## A site does not open {#a-site-does-not-open}

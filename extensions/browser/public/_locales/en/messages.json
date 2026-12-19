@@ -400,5 +400,29 @@
   },
   "hubOff": {
     "message": "The Community Hub is off in b4."
+  },
+  "profilesTitle": {
+    "message": "Saved b4"
+  },
+  "addProfile": {
+    "message": "Add b4"
+  },
+  "profileName": {
+    "message": "Name"
+  },
+  "labelTaken": {
+    "message": "Another saved b4 is listed as \"$1\"."
+  },
+  "rename": {
+    "message": "Rename"
+  },
+  "remove": {
+    "message": "Remove"
+  },
+  "save": {
+    "message": "Save"
+  },
+  "cancel": {
+    "message": "Cancel"
   }
 }

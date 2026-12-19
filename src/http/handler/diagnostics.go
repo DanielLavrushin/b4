@@ -325,7 +325,12 @@ func collectNetworkInterfaces(cfg *config.Config) DiagNetwork {
 }
 
 func collectFirewallInfo(cfg *config.Config, tun bool, tunRules diagTUNRules, queueWorks bool) DiagFirewall {
-	info := DiagFirewall{Backend: detectFirewallBackend(), NFQueueWorks: queueWorks}
+	info := DiagFirewall{
+		Backend:          detectFirewallBackend(),
+		NFQueueWorks:     queueWorks,
+		NFQueueTakenBy:   tables.NFQueueTakenBy(),
+		NFQueueInstances: tables.NFQueueInstances(),
+	}
 	tunIPTables := b4tun.IPTablesBinary()
 	iptablesGroups := collectIptablesRuleGroups(tunDumpBackend(info.Backend, tun, tunIPTables), tunRules.device)
 	info.Backend = tunFirewallBackend(info.Backend, tunIPTables, tun, tunRules, iptablesGroups)
