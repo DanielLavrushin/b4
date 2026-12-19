@@ -9,7 +9,7 @@ description: Трафик выбранных сайтов идёт через VP
 ## Требования {#requirements}
 
 - Поднятый интерфейс на роутере: VPN-клиент, настроенный вне b4, например WireGuard или OpenVPN, или второй аплинк.
-- Команда `ip` и backend файрвола: nftables или iptables с командой `ipset`.
+- Команда `ip` и backend файрвола: nftables или iptables с командой `ipset` и [поддержкой ipset в ядре](../sets/routing.md#no-ipset).
 - Сет с доменами сайтов или с их IP-адресами, диапазонами CIDR, категориями GeoIP или ASN. См. [Добавление сайтов в сет](./add-sites.md).
 
 ## Настройка {#setup}

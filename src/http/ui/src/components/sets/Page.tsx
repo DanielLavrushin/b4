@@ -15,6 +15,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import i18n from "@/i18n";
@@ -48,6 +49,7 @@ function SetEditorRoute({
   const navigate = useNavigate();
   const { showSuccess, showError, showSnackbar } = useSnackbar();
   const { createSet, updateSet, loading: saving } = useSets();
+  const queryClient = useQueryClient();
   const allowNavigationRef = useRef(false);
   const isNew = id === "new";
   const setsData = config.sets || [];
@@ -112,6 +114,7 @@ function SetEditorRoute({
       showSuccess(isNew ? t("sets.setCreated") : t("sets.setUpdated"));
       if (!isNew && result.data) onSaved(result.data);
       onRefresh();
+      void queryClient.invalidateQueries({ queryKey: ["system", "info"] });
       if (isNew && result.data) {
         allowNavigationRef.current = true;
         await navigate(`/sets/${result.data.id}`, { replace: true });

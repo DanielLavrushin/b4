@@ -81,6 +81,7 @@ export interface DiagRouting {
   installed: number;
   backend?: string;
   missing_tool?: string;
+  ipset_unusable?: string;
   error?: string;
   set_errors?: DiagRoutingError[];
   failing_since?: string;
@@ -176,6 +177,7 @@ interface DiagPaths {
 export interface SystemInfoDialogProps {
   open: boolean;
   onClose: () => void;
+  engine?: string;
 }
 
 export interface Diagnostics {

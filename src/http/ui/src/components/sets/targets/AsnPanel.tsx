@@ -540,6 +540,12 @@ const AsnRow = ({
         ? view?.v6_count
         : undefined;
   const accent = unresolved ? colors.state.warning : colors.border.default;
+  const stripe =
+    state === "resolved"
+      ? colors.state.success
+      : unresolved
+        ? colors.state.warning
+        : colors.secondary;
   const otherSets = (view?.used_by ?? []).filter((name) => name !== setName);
   const showFiltered =
     state === "resolved" &&
@@ -553,7 +559,7 @@ const AsnRow = ({
         p: 1.5,
         bgcolor: colors.background.paper,
         border: `1px solid ${accent}`,
-        borderLeft: `3px solid ${unresolved ? colors.state.warning : colors.secondary}`,
+        borderLeft: `3px solid ${stripe}`,
         borderRadius: radius.sm,
       }}
     >

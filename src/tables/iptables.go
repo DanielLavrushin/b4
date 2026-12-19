@@ -195,7 +195,17 @@ func warnOwnReplySocketMissing(label, what string, err error, hint string) {
 
 const ipsetProbeSet = "b4_ipset_probe"
 
+var ipsetProbeMu sync.Mutex
+
+var errNoProbeChain = errors.New("could not create probe chain")
+
+var errProbeChainGone = errors.New("another program kept rewriting the table of the probe chain")
+
+var probeChainMu sync.Mutex
+
 var ipsetMatchProbe = func(im *IPTablesManager, ipt string) error {
+	ipsetProbeMu.Lock()
+	defer ipsetProbeMu.Unlock()
 	family, set := "inet", ipsetProbeSet
 	if strings.HasPrefix(ipt, "ip6") {
 		family, set = "inet6", ipsetProbeSet+"6"
@@ -206,7 +216,7 @@ var ipsetMatchProbe = func(im *IPTablesManager, ipt string) error {
 	}
 	defer func() { _, _ = run("ipset", "destroy", set) }()
 	if ok, err := im.probeModuleInTempChain(ipt, "mangle", []string{"-m", "set", "--match-set", set, "dst", "-j", "RETURN"}); !ok {
-		return fmt.Errorf("%s rejected the set match, which needs the xt_set kernel module and the iptables set extension (%v)", ipt, err)
+		return fmt.Errorf("%s rejected the set match, which needs the xt_set kernel module and the iptables set extension (%w)", ipt, err)
 	}
 	return nil
 }
@@ -241,9 +251,11 @@ var probeSleep = time.Sleep
 
 func (im *IPTablesManager) probeModuleInTempChain(ipt, table string, testSpec []string) (bool, error) {
 	const tmpChain = "B4_MODULE_TEST"
+	probeChainMu.Lock()
+	defer probeChainMu.Unlock()
 	var err error
+	var chainGone bool
 	for attempt := 1; attempt <= probeAttempts; attempt++ {
-		var chainGone bool
 		chainGone, err = im.probeOnce(ipt, table, tmpChain, testSpec)
 		if err == nil {
 			return true, nil
@@ -253,6 +265,9 @@ func (im *IPTablesManager) probeModuleInTempChain(ipt, table string, testSpec []
 		}
 		log.Debugf("IPTABLES[%s]: another program rewrote the %s table while b4 was probing it (attempt %d of %d), retrying", ipt, table, attempt, probeAttempts)
 		probeSleep(probeRetryDelay)
+	}
+	if chainGone {
+		return false, fmt.Errorf("%w: %w", errProbeChainGone, err)
 	}
 	return false, err
 }
@@ -264,7 +279,7 @@ func (im *IPTablesManager) probeOnce(ipt, table, tmpChain string, testSpec []str
 		if dscpTransient(xout, xerr) {
 			return false, fmt.Errorf("could not clear probe chain %s: %w", tmpChain, xerr)
 		}
-		return false, fmt.Errorf("could not create probe chain %s: %w", tmpChain, err)
+		return false, fmt.Errorf("%w %s: %w", errNoProbeChain, tmpChain, err)
 	}
 	defer func() {
 		_, _ = run(ipt, "-w", "-t", table, "-F", tmpChain)

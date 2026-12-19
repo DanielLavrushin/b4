@@ -177,13 +177,26 @@ func connmarkMissingIpt(legacy bool) (missing []string, probed bool) {
 		_, _ = run(ipt, "-w", "-t", "mangle", "-X", probeChain)
 	}()
 
+	inconclusive := func(out string, err error) bool {
+		if dscpTransient(out, err) {
+			return true
+		}
+		_, gone := run(ipt, "-w", "-t", "mangle", "-S", probeChain)
+		return gone != nil
+	}
 	if out, err := run(ipt, "-w", "-t", "mangle", "-A", probeChain,
 		"-m", "connmark", "--mark", "0x8000/0x8000", "-j", "RETURN"); err != nil {
+		if inconclusive(out, err) {
+			return nil, false
+		}
 		missing = append(missing, "xt_connmark")
 		kmodNoteRejected("xt_connmark", ipt, out)
 	}
 	if out, err := run(ipt, "-w", "-t", "mangle", "-A", probeChain,
 		"-j", "CONNMARK", "--save-mark", "--nfmask", "0x8000", "--ctmask", "0x8000"); err != nil {
+		if inconclusive(out, err) {
+			return nil, false
+		}
 		missing = append(missing, "xt_CONNMARK")
 		kmodNoteRejected("xt_CONNMARK", ipt, out)
 	}

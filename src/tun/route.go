@@ -985,16 +985,42 @@ func extractGateway(routeLine string) string {
 
 var run = runExec
 
-func runExec(args ...string) (string, error) {
-	if len(args) > 0 && (args[0] == "iptables" || args[0] == "ip6tables") {
-		if w := tables.WaitArgs(args[0]); len(w) > 0 {
-			newArgs := make([]string, 0, len(args)+len(w))
-			newArgs = append(newArgs, args[0])
-			newArgs = append(newArgs, w...)
-			newArgs = append(newArgs, args[1:]...)
-			args = newArgs
-		}
+var iptablesChoice sync.Map
+
+var iptablesReachable = func(bin string) bool {
+	return exec.Command(bin, append(tables.WaitArgs(bin), "-t", "mangle", "-n", "-L", "OUTPUT")...).Run() == nil
+}
+
+func iptablesBinary(bin string) string {
+	if v, ok := iptablesChoice.Load(bin); ok {
+		return v.(string)
 	}
+	chosen := bin
+	if legacy := bin + "-legacy"; !iptablesReachable(bin) && iptablesReachable(legacy) {
+		log.Infof("TUN: %s cannot reach this kernel's firewall, using %s", bin, legacy)
+		chosen = legacy
+	}
+	v, _ := iptablesChoice.LoadOrStore(bin, chosen)
+	return v.(string)
+}
+
+func IPTablesBinary() string {
+	if v, ok := iptablesChoice.Load("iptables"); ok {
+		return v.(string)
+	}
+	return "iptables"
+}
+
+func iptablesArgv(args []string) []string {
+	if len(args) == 0 || (args[0] != "iptables" && args[0] != "ip6tables") {
+		return args
+	}
+	bin := iptablesBinary(args[0])
+	return append(append([]string{bin}, tables.WaitArgs(bin)...), args[1:]...)
+}
+
+func runExec(args ...string) (string, error) {
+	args = iptablesArgv(args)
 	cmd := exec.Command(args[0], args[1:]...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

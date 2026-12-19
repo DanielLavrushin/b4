@@ -93,6 +93,7 @@ load_guest() {
 	GUEST_FILE_SHA256=""
 	GUEST_PUSH=""
 	GUEST_CHROOT=""
+	GUEST_TEST_GOARCH=""
 	GUEST_KIND=cloud
 	PACKAGES_URL=""
 	PACKAGES_SHA256=""
@@ -688,10 +689,10 @@ test_guest() {
 
 test_build() {
 	if [ -n "${2:-}" ]; then
-		GOOS=linux GOARCH="$GUEST_GOARCH" CGO_ENABLED=0 go -C "$LAB_REPO/src" test -c -ldflags='-s -w' \
+		GOOS=linux GOARCH="${GUEST_TEST_GOARCH:-$GUEST_GOARCH}" CGO_ENABLED=0 go -C "$LAB_REPO/src" test -c -ldflags='-s -w' \
 			-overlay "$2" -o "$1" "${LAB_PKG:-./tables/}"
 	else
-		GOOS=linux GOARCH="$GUEST_GOARCH" CGO_ENABLED=0 go -C "$LAB_REPO/src" test -c -ldflags='-s -w' \
+		GOOS=linux GOARCH="${GUEST_TEST_GOARCH:-$GUEST_GOARCH}" CGO_ENABLED=0 go -C "$LAB_REPO/src" test -c -ldflags='-s -w' \
 			-o "$1" "${LAB_PKG:-./tables/}"
 	fi
 }

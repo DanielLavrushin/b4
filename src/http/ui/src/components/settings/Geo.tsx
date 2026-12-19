@@ -24,6 +24,7 @@ import {
   B4FormGroup,
   B4FieldMessage,
   B4Section,
+  B4StatusBadge,
   B4Switch,
   B4TextField,
 } from "@b4.elements";
@@ -133,14 +134,10 @@ const GeoFileCard = ({
             {title}
           </Typography>
           {fileInfo.exists ? (
-            <Chip
-              size="small"
+            <B4StatusBadge
+              status="ok"
               icon={<SuccessIcon />}
               label={t("settings.Geo.active")}
-              sx={{
-                bgcolor: colors.accent.secondary,
-                color: colors.secondary,
-              }}
             />
           ) : (
             <Chip

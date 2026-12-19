@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DiagCapability } from "../models/sysinfo";
-import { capabilityHints } from "./capabilities";
+import { capabilityHints, firewallToolStatus } from "./capabilities";
 
 const queue: DiagCapability = {
   name: "packet_queue",
@@ -51,4 +51,40 @@ void test("no packages means no install line", () => {
     capabilityHints({ ...queue, packages: [] }, "nfqueue").install,
     false,
   );
+});
+
+void test("a firewall tool that is found is ok", () => {
+  const tools = [
+    { name: "iptables", found: true },
+    { name: "nft", found: false },
+  ];
+  assert.equal(firewallToolStatus(tools[0], tools), "ok");
+});
+
+void test("a missing firewall tool is neutral while another one is found", () => {
+  const tools = [
+    { name: "iptables", found: true },
+    { name: "iptables-legacy", found: false },
+    { name: "nft", found: false },
+  ];
+  assert.equal(firewallToolStatus(tools[2], tools), "neutral");
+});
+
+void test("a missing firewall tool is an error when none is found", () => {
+  const tools = [
+    { name: "iptables", found: false },
+    { name: "iptables-legacy", found: false },
+    { name: "nft", found: false },
+  ];
+  assert.equal(firewallToolStatus(tools[1], tools), "error");
+});
+
+void test("a missing firewall tool is an error when the configured engine needs it", () => {
+  const tools = [
+    { name: "iptables", found: true },
+    { name: "nft", found: false },
+  ];
+  assert.equal(firewallToolStatus(tools[1], tools, "nftables"), "error");
+  assert.equal(firewallToolStatus(tools[1], tools, "nft"), "error");
+  assert.equal(firewallToolStatus(tools[1], tools, "iptables"), "neutral");
 });

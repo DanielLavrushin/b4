@@ -171,7 +171,7 @@ that has bit `0x2000000` or `0x20000000` itself, the rules do not tell such pack
 | Sets routed through an interface, router's own packets | `meta mark & 0x8000 == 0x8000 ip daddr @<set> meta mark set ...` | `-m mark --mark 0x8000/0x8000 -m set --match-set <set> dst -j MARK --set-xmark <mark>/0x27fff` |
 | DNS over TCP redirect, while it is on | `meta mark & 0x8000 == 0x8000 return` | `B4_DNSTCP`: `-m mark --mark 0x8000/0x8000 -j RETURN` |
 | TUN on the whole default route | - | `ip rule`: `fwmark 0x8000/0x2ffff` at priorities 90 to 92, see the routing rules below |
-| TUN capture | - | `B4_TUN`: `-m mark --mark 0x8000/0x8000 -j RETURN`, written with `iptables` on both backends; when a Discovery mark lacks a bit of the queue mark, also `-m mark --mark <flow mark>/0xffffffff -j RETURN` or `-m mark --mark <injected mark>/0xefffffff -j RETURN` |
+| TUN capture | - | `B4_TUN`: `-m mark --mark 0x8000/0x8000 -j RETURN`, written with `iptables` on both backends, or with `iptables-legacy` where `iptables` cannot reach the kernel's firewall; when a Discovery mark lacks a bit of the queue mark, also `-m mark --mark <flow mark>/0xffffffff -j RETURN` or `-m mark --mark <injected mark>/0xefffffff -j RETURN` |
 
 In the queue chains `b4_chain` and `B4` and in the rules that queue or copy DNS queries, a
 mark reads as b4's own when it has every bit of the queue mark and no other bit outside
@@ -390,6 +390,10 @@ connections have been claimed, the restore has never matched, and no answered co
 start on either backend until the file is deleted, the set marks every packet to its
 destinations that travels in the direction of its connection's first packet and has no bit
 under `0x27fff`, not only the first.
+
+On iptables without the connmark match or the `CONNMARK` target, the restore rule does not
+install, and the set marks every such packet from the start; b4 does not write
+`.conntrack-mark`.
 
 While a set uses an output interface whose effective `rp_filter` is `1`, b4 writes `2` to
 `net.ipv4.conf.<interface>.rp_filter`, and writes the old value back when the last set on
@@ -708,7 +712,8 @@ the flow or injected mark take rules of their own instead, see [Discovery](#disc
 
 In TUN mode (`queue.mode: "tun"`) packets reach b4 through a TUN device, `b4tun0` unless
 `queue.tun.device_name` says otherwise, instead of a queue. These rules are written with
-`iptables` also on the nftables backend, and cover IPv4 only. The DNS over TCP redirect is the
+`iptables` also on the nftables backend, and cover IPv4 only. Where `iptables` cannot reach the kernel's firewall, as on RouterOS for
+32-bit ARM, they are written with `iptables-legacy`. The DNS over TCP redirect is the
 exception: it follows the firewall backend and **Enable IPv6 Support**, as in NFQUEUE mode.
 
 | Item | Rule |
@@ -1095,6 +1100,7 @@ nft list table inet b4_dscp
 iptables -t mangle -S
 iptables -t nat -S
 iptables -t raw -S
+# on iptables-legacy, the same three with iptables-legacy
 
 # the ipsets of the sets' own DSCP values on iptables, and the entry count of one
 ipset list -n | grep '^b4d_'
