@@ -899,6 +899,7 @@ func TestSetDSCPIptCapabilityBusyNotCached(t *testing.T) {
 	}{
 		{"lock", errors.New("iptables rejected the set match, which needs the xt_set kernel module and the iptables set extension (could not create probe chain B4_MODULE_TEST: command [iptables -w -t mangle -N B4_MODULE_TEST] failed: exit status 4 (Another app is currently holding the xtables lock. Stopped waiting after 1s.))")},
 		{"timeout", errors.New("iptables rejected the set match, which needs the xt_set kernel module and the iptables set extension (command [iptables -w -t mangle -A B4_MODULE_TEST -m set --match-set b4_ipset_probe dst -j RETURN] gave up after 15s: context deadline exceeded)")},
+		{"full set table", errors.New("ipset does not work on this kernel (command [ipset create b4_ipset_probe hash:net family inet -exist] failed: exit status 1 (ipset v7.19: Kernel error received: maximal number of sets reached, cannot create more.))")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -932,6 +933,7 @@ func TestSetDSCPIptEnsureBusyNotCached(t *testing.T) {
 		{"out of memory", "ipset v7.19: Kernel error received: Cannot allocate memory", errors.New("exit status 1")},
 		{"fork out of memory", "", errors.New("fork/exec /usr/sbin/ipset: cannot allocate memory")},
 		{"timeout", "", fmt.Errorf("command [ipset create b4d_s31_v4 hash:net family inet maxelem 262144] gave up after 15s: %w", context.DeadlineExceeded)},
+		{"full set table", "ipset v7.19: Kernel error received: maximal number of sets reached, cannot create more.", errors.New("exit status 1")},
 	}
 	for _, tc := range cases {
 		for _, globalOn := range []bool{true, false} {

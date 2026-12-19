@@ -321,7 +321,7 @@ func dscpIptCapability(im *IPTablesManager, bin string) error {
 
 func dscpIptProbeBusy(err error) bool {
 	msg := err.Error()
-	return isXtablesLockBusy(msg, err) || strings.Contains(msg, context.DeadlineExceeded.Error())
+	return isXtablesLockBusy(msg, err) || strings.Contains(msg, context.DeadlineExceeded.Error()) || ipsetTableFull(msg)
 }
 
 func dscpIptRefuse(bin string, err error) string {
@@ -338,7 +338,7 @@ func dscpIptWarnIncapable(bin string, err error) string {
 
 func dscpIptBusy(out string, err error) bool {
 	text := strings.ToLower(out + " " + err.Error())
-	return dscpTransient(text, err) || strings.Contains(text, "cannot allocate memory")
+	return dscpTransient(text, err) || strings.Contains(text, "cannot allocate memory") || ipsetTableFull(text)
 }
 
 func dscpIptEnsure(w dscpIptWant) (bool, error) {
