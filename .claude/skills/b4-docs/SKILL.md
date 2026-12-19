@@ -58,8 +58,9 @@ the docs are for someone who has already installed it, and nothing here is being
 - **No generated-text patterns.** `docs/STYLE.md`, section "Signs of generated text", lists
   them with b4 examples: inflated significance, a ", ensuring ..." clause hung on a fact,
   "serves as" for "is", a rhetorical "not just X but Y", forced triads, one thing under
-  several names, corrective disclaimers, and in Russian «является» and a participle phrase
-  whose actor is not the subject. The test for a sentence: could it stand unchanged on
+  several names, corrective disclaimers, and in Russian «является», a participle phrase
+  whose actor is not the subject and «называет» for the English "names" («лог называет
+  сет» is «в логе указан сет»). The test for a sentence: could it stand unchanged on
   another page or in another service's docs? Then name the fact it is missing or delete it.
   A synonym for a flagged word is not a fix. After writing, re-read the page once for these
   in both locales; density is the signal, so one "however" is not a finding.
