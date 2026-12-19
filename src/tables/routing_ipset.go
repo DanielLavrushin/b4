@@ -44,18 +44,13 @@ func routeIPSetKernelProbe(cfg *config.Config, be *routeIptBackend) (detail stri
 		switch {
 		case err == nil:
 			return "", true
-		case ipsetProbeTransient(err) || errors.Is(err, errNoProbeChain) || errors.Is(err, errProbeChainGone):
+		case dscpIptProbeBusy(err) || errors.Is(err, errNoProbeChain):
 			return "", false
 		case detail == "":
 			detail = err.Error()
 		}
 	}
 	return detail, detail != ""
-}
-
-func ipsetProbeTransient(err error) bool {
-	msg := strings.ToLower(err.Error())
-	return dscpIptProbeBusy(err) || strings.Contains(msg, "cannot allocate memory") || strings.Contains(msg, "memory allocation problem")
 }
 
 func ipsetTableFull(text string) bool {

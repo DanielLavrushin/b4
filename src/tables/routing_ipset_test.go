@@ -373,11 +373,11 @@ func TestAnOutOfMemoryProbeIsNotTakenForAKernelWithoutIPSet(t *testing.T) {
 		"ipset does not work on this kernel (ipset v7.24: Cannot allocate memory)",
 		"iptables-legacy rejected the set match, which needs the xt_set kernel module and the iptables set extension (iptables: Memory allocation problem.)",
 	} {
-		if !ipsetProbeTransient(errors.New(text)) {
+		if !dscpIptProbeBusy(errors.New(text)) {
 			t.Errorf("an out-of-memory probe counts as a kernel without ipsets: %s", text)
 		}
 	}
-	if ipsetProbeTransient(errors.New("ipset does not work on this kernel (" + kernelWithoutIPSet + ")")) {
+	if dscpIptProbeBusy(errors.New("ipset does not work on this kernel (" + kernelWithoutIPSet + ")")) {
 		t.Errorf("the kernel's own refusal of ipsets counts as a passing condition")
 	}
 }
