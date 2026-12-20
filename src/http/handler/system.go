@@ -161,6 +161,8 @@ type SystemInfoResponse struct {
 	IPv6BypassesSets  bool                   `json:"ipv6_bypasses_sets"`
 	EngineFailure     *metrics.EngineFailure `json:"engine_failure,omitempty"`
 	CompanionSeen     bool                   `json:"companion_seen,omitempty"`
+	IPSetUnusable     bool                   `json:"ipset_unusable,omitempty"`
+	DSCPIPSetUnusable bool                   `json:"dscp_ipset_unusable,omitempty"`
 }
 
 // @Summary Get system information
@@ -194,6 +196,8 @@ func (api *API) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
 		IPv6BypassesSets:  hostIPv6 && cfg != nil && !cfg.Queue.IPv6Enabled,
 		EngineFailure:     GetMetricsCollector().GetEngineFailure(),
 		CompanionSeen:     CompanionSeen.Load(),
+		IPSetUnusable:     routingStatus().IPSetUnusable != "",
+		DSCPIPSetUnusable: dscpValuesUnwritable(cfg, 3*time.Second),
 	}
 
 	setJsonHeader(w)

@@ -26,3 +26,4 @@ export * from "./setNotices";
 export * from "./capabilities";
 export * from "./setChoice";
 export * from "./companion";
+export * from "./routingModes";

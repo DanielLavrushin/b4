@@ -131,7 +131,7 @@ const HubAddressChips = ({ addresses }: HubAddressChipsProps) => {
                     bgcolor: colors.accent.secondary,
                     color: colors.secondary,
                     borderColor: colors.border.strong,
-                    "& .MuiChip-icon": { color: colors.secondary },
+                    "& .MuiChip-icon": { color: colors.state.success },
                   }
                 : {
                     bgcolor:

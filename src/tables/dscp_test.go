@@ -175,6 +175,7 @@ func resetDSCPState(t *testing.T) {
 		dscpLast.Store(nil)
 		dscpNftSets.Store(dscpNftSetsUntested)
 		dscpKeepOnRefresh = false
+		dscpIptUnwritable.Store(false)
 		dscpWarned.Range(func(k, _ any) bool {
 			dscpWarned.Delete(k)
 			return true

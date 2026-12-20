@@ -104,6 +104,7 @@ func familyResetGlobals(t *testing.T) {
 	routeDelSourceCheckRule = func(markStrMask string) {}
 	routeTunnelListenPort = func(string, uint8, string) (uint16, error) { return 0, errors.New("no tunnel in a unit test") }
 	routeForgetTunnelPorts()
+	stubIPSetGapState(t)
 }
 
 func TestFamilyResetGlobalsStartsWithoutInstallFailuresOrAddressLists(t *testing.T) {

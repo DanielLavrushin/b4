@@ -9,7 +9,7 @@ A set in **Network interface** mode sends the traffic of its sites through an in
 ## Requirements
 
 - An interface that is up on the router: a VPN client set up outside b4, such as WireGuard or OpenVPN, or a second uplink.
-- The `ip` command and a firewall backend: nftables, or iptables with the `ipset` command.
+- The `ip` command and a firewall backend: nftables, or iptables with the `ipset` command and [ipset support in the kernel](../sets/routing.md#no-ipset).
 - A set with the sites as domains, or with their IP addresses, CIDR ranges, GeoIP categories or ASNs. See [Adding sites to a set](./add-sites.md).
 
 ## Setup

@@ -157,6 +157,14 @@ In the layout of [Keeping the clients' addresses](../install/mikrotik.md#without
 
 The error on the dashboard card names the cause. `Extension NFQUEUE revision 0 not supported, missing kernel module?` means that the kernel RouterOS runs the container on has no NFQUEUE support. **Switch to TUN** on the same card selects the TUN engine, which needs no queue modules, and restarts b4. See [Packet engine](../settings/core.md#packet-engine). Discovery and the watchdog work under TUN with the limits in [Under the TUN engine](../discovery.md#tun).
 
+### Routing sets route nothing {#mikrotik-no-ipset}
+
+The set editor shows **Firewall rules not installed: this kernel has no ipset support.** **System Info** shows **No ipset in the kernel** under **Firewall**, and the error there contains `Kernel error received: Invalid argument`.
+
+RouterOS on 32-bit ARM routers has no ipset and no nftables in its kernel. No routing set can install its rules there, and no b4 setting changes that. A set's own [DSCP value](../sets/routing.md#dscp) is not written either, so [Routing a set's traffic by its DSCP value](../install/mikrotik.md#routing-by-dscp) does not work there. A set's [MSS clamp](../sets/tcp/general.md#mss-clamping) to addresses is skipped as well. The sets' other bypass settings, **Set DSCP** under **Settings > Core > Firewall** and the MTProto proxy do not use ipset.
+
+On such a router, RouterOS itself sends sites through a VPN. The rules of [Routing chosen destinations through the container](../install/mikrotik.md#routing-by-destination) do it with names of their own: another address list in place of `via_b4`, another connection mark in place of `b4_connections`, and a routing table through the VPN in place of `to_b4`. What the set editor shows is described in [On a kernel without ipset](../sets/routing.md#no-ipset).
+
 ## ASUS Merlin {#asus-merlin}
 
 ### The dashboard reports that AiProtection, QoS or Parental Controls took over the packet queue {#asus-packet-queue}

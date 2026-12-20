@@ -52,7 +52,7 @@ func (b *discoveryIptBackend) takesSetValues(cfg *config.Config, v6 bool) (bool,
 	recorded, known := dscpIptProbes[bin]
 	dscpIptProbeMu.Unlock()
 	if known {
-		return recorded.err == nil, nil
+		return recorded.err == nil && recorded.strikes == 0, nil
 	}
 	err := dscpIptCapability(NewIPTablesManager(cfg, b.legacy), bin)
 	if err != nil && dscpIptProbeBusy(err) {

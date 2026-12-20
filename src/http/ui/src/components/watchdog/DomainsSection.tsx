@@ -42,10 +42,10 @@ import { fullTime, timeAgo } from "./format";
 
 function statusColor(
   status: string,
-): "primary" | "secondary" | "error" | "info" {
+): "success" | "secondary" | "error" | "info" {
   switch (status) {
     case "healthy":
-      return "primary";
+      return "success";
     case "degraded":
       return "secondary";
     default:
@@ -56,7 +56,7 @@ function statusColor(
 function StatusIcon({ status }: Readonly<{ status: string }>) {
   switch (status) {
     case "healthy":
-      return <SuccessIcon sx={{ fontSize: 18, color: colors.primary }} />;
+      return <SuccessIcon sx={{ fontSize: 18, color: colors.state.success }} />;
     case "degraded":
       return <WarningIcon sx={{ fontSize: 18, color: colors.secondary }} />;
     case "escalating":
@@ -323,7 +323,7 @@ export function DomainsSection({
             {healthyCount > 0 && (
               <B4Badge
                 label={`${healthyCount} ${t("watchdog.status.healthy")}`}
-                color="primary"
+                color="success"
                 variant="outlined"
               />
             )}

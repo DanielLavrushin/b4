@@ -331,8 +331,9 @@ func collectFirewallInfo(cfg *config.Config, tun bool, tunRules diagTUNRules, qu
 		NFQueueTakenBy:   tables.NFQueueTakenBy(),
 		NFQueueInstances: tables.NFQueueInstances(),
 	}
-	iptablesGroups := collectIptablesRuleGroups(info.Backend, tunRules.device)
-	info.Backend = tunFirewallBackend(info.Backend, tun, tunRules, iptablesGroups)
+	tunIPTables := b4tun.IPTablesBinary()
+	iptablesGroups := collectIptablesRuleGroups(tunDumpBackend(info.Backend, tun, tunIPTables), tunRules.device)
+	info.Backend = tunFirewallBackend(info.Backend, tunIPTables, tun, tunRules, iptablesGroups)
 
 	info.RuleGroups = append(info.RuleGroups, collectNftRuleGroups()...)
 	info.RuleGroups = append(info.RuleGroups, iptablesGroups...)
@@ -406,18 +407,19 @@ func collectRoutingInfo(cfg *config.Config) *DiagRouting {
 		}
 	}
 	st := routingStatus()
-	if sets == 0 && st.Installed == 0 && st.Error == "" && len(st.SetErrors) == 0 {
+	if sets == 0 && st.Installed == 0 && st.Error == "" && len(st.SetErrors) == 0 && st.IPSetUnusable == "" {
 		return nil
 	}
 	info := &DiagRouting{
-		Sets:         sets,
-		Installed:    st.Installed,
-		Backend:      st.Backend,
-		MissingTool:  st.MissingTool,
-		Error:        st.Error,
-		FailingSince: diagTimestamp(st.FailingSince),
-		LastAttempt:  diagTimestamp(st.LastAttempt),
-		NextRetry:    diagTimestamp(st.NextRetry),
+		Sets:          sets,
+		Installed:     st.Installed,
+		Backend:       st.Backend,
+		MissingTool:   st.MissingTool,
+		IPSetUnusable: st.IPSetUnusable,
+		Error:         st.Error,
+		FailingSince:  diagTimestamp(st.FailingSince),
+		LastAttempt:   diagTimestamp(st.LastAttempt),
+		NextRetry:     diagTimestamp(st.NextRetry),
 	}
 	for _, e := range st.SetErrors {
 		info.SetErrors = append(info.SetErrors, DiagRoutingError{ID: e.ID, Set: e.Set, Error: e.Error})
@@ -448,6 +450,7 @@ var (
 	routingTProxyFamilies = tables.RoutingTProxyFamilies
 	routingStatus         = tables.RoutingStatus
 	dscpStatus            = tables.DSCPStatus
+	dscpValuesUnwritable  = tables.DSCPSetValuesUnwritable
 )
 
 func collectDSCPRuleGroup(cfg *config.Config) []DiagRuleGroup {
@@ -580,13 +583,20 @@ func (r diagTUNRules) owns(l string) bool {
 	return !r.skipSetup && (ruleOnDevice(l, r.device) || tunNotrackRule(l))
 }
 
-func tunFirewallBackend(backend string, tun bool, rules diagTUNRules, iptablesGroups []DiagRuleGroup) string {
+func tunDumpBackend(backend string, tun bool, tunIPTables string) string {
+	if tun && backend == "none" {
+		return tunIPTables
+	}
+	return backend
+}
+
+func tunFirewallBackend(backend, tunIPTables string, tun bool, rules diagTUNRules, iptablesGroups []DiagRuleGroup) string {
 	if !tun || backend != "none" {
 		return backend
 	}
 	for _, g := range iptablesGroups {
 		if slices.ContainsFunc(g.Rules, rules.owns) {
-			return "iptables"
+			return tunIPTables
 		}
 	}
 	return backend
@@ -1134,6 +1144,7 @@ func collectKernelModules(cfg *config.Config, tun bool, tunRules diagTUNRules) D
 		tproxyCap.Detail = "TPROXY/socket match unavailable - transparent redirect (proxy and mtproto-ws routing, e.g. Telegram bridge) will not work"
 	}
 	result.Capabilities = append(result.Capabilities, tproxyCap)
+	result.Capabilities = append(result.Capabilities, ipsetCapabilityRows(routingStatus())...)
 
 	connmarkOK, connmarkMissing, connmarkPkgs := tables.ProbeConnmarkCapability(cfg)
 	connmarkCap := DiagCapability{
@@ -1162,6 +1173,17 @@ func collectKernelModules(cfg *config.Config, tun bool, tunRules diagTUNRules) D
 	}
 
 	return result
+}
+
+func ipsetCapabilityRows(st tables.RoutingState) []DiagCapability {
+	if st.IPSetUnusable == "" {
+		return nil
+	}
+	return []DiagCapability{{
+		Name:    "ipset",
+		Reasons: []string{st.IPSetUnusable},
+		Detail:  fmt.Sprintf("ipset unavailable in this kernel - routing sets cannot install through %s", st.Backend),
+	}}
 }
 
 func packetQueueCapabilityRow(ok bool, missing, pkgs, reasons []string, tun bool) DiagCapability {

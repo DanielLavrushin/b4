@@ -1,6 +1,10 @@
 package handler
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -106,5 +110,84 @@ func TestRoutingDiagnostics(t *testing.T) {
 	got = collectRoutingInfo(routed(false))
 	if got == nil || len(got.SetErrors) != 1 || got.SetErrors[0].ID != "s1" || got.SetErrors[0].Set != "Video" || got.NextRetry != "" {
 		t.Fatalf("a set that failed to install is not named in System Info: %+v", got)
+	}
+}
+
+func TestSystemInfoNamesAKernelWithoutIPSet(t *testing.T) {
+	prev := routingStatus
+	t.Cleanup(func() { routingStatus = prev })
+	const kernelErr = "ipset v7.24: Kernel error received: Invalid argument"
+	status := tables.RoutingState{Backend: "iptables-legacy", IPSetUnusable: kernelErr}
+	routingStatus = func() tables.RoutingState { return status }
+
+	cfg := config.NewConfig()
+	got := collectRoutingInfo(&cfg)
+	if got == nil || got.IPSetUnusable != kernelErr || len(got.SetErrors) != 0 || got.NextRetry != "" {
+		t.Fatalf("System Info does not say that the kernel refuses ipsets: %+v", got)
+	}
+	rows := ipsetCapabilityRows(status)
+	if len(rows) != 1 || rows[0].Name != "ipset" || rows[0].Available || len(rows[0].Reasons) != 1 || rows[0].Reasons[0] != kernelErr || !strings.Contains(rows[0].Detail, "iptables-legacy") {
+		t.Fatalf("Kernel Capabilities has no ipset row naming the kernel's answer: %+v", rows)
+	}
+	listed := func() bool {
+		for _, row := range collectKernelModules(&cfg, true, diagTUNRules{}).Capabilities {
+			if row.Name == "ipset" {
+				return true
+			}
+		}
+		return false
+	}
+	if !listed() {
+		t.Fatal("Kernel Capabilities in System Info does not list the ipset row")
+	}
+
+	api := &API{cfgPtr: testCfgPtr(&cfg), overrideServiceManager: func() string { return "standalone" }}
+	info := func() SystemInfoResponse {
+		rec := httptest.NewRecorder()
+		api.handleSystemInfo(rec, httptest.NewRequest(http.MethodGet, "/api/system/info", nil))
+		var resp SystemInfoResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("system info: %v", err)
+		}
+		return resp
+	}
+	if !info().IPSetUnusable {
+		t.Fatalf("the set editor is not told that routing cannot install on this kernel")
+	}
+
+	status = tables.RoutingState{Backend: "iptables-legacy"}
+	if len(ipsetCapabilityRows(status)) != 0 || listed() || info().IPSetUnusable {
+		t.Fatalf("a kernel whose ipsets were never found missing is reported without them")
+	}
+}
+
+func TestSystemInfoSaysSetDSCPValuesAreNotWritten(t *testing.T) {
+	prev := dscpValuesUnwritable
+	t.Cleanup(func() { dscpValuesUnwritable = prev })
+	unwritable, waited := true, time.Duration(0)
+	dscpValuesUnwritable = func(_ *config.Config, wait time.Duration) bool {
+		waited = wait
+		return unwritable
+	}
+	cfg := config.NewConfig()
+	api := &API{cfgPtr: testCfgPtr(&cfg), overrideServiceManager: func() string { return "standalone" }}
+	info := func() SystemInfoResponse {
+		rec := httptest.NewRecorder()
+		api.handleSystemInfo(rec, httptest.NewRequest(http.MethodGet, "/api/system/info", nil))
+		var resp SystemInfoResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("system info: %v", err)
+		}
+		return resp
+	}
+	if !info().DSCPIPSetUnusable {
+		t.Fatal("the set editor is not told that the firewall cannot write a set's own DSCP value")
+	}
+	if waited <= 0 {
+		t.Error("System Info does not wait for the DSCP pass a save started, so the editor's refetch after a save reads the old answer")
+	}
+	unwritable = false
+	if info().DSCPIPSetUnusable {
+		t.Error("the set editor is told set values are not written on a firewall that writes them")
 	}
 }
