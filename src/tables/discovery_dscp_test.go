@@ -1245,3 +1245,61 @@ func TestDiscoveryRunDoesNotStartOverAStampItCouldNotRemove(t *testing.T) {
 		ClearDiscoverySteeringRules(&cfg, 0x8001, 0x8002)
 	}
 }
+
+func TestDiscoveryFollowsASetRuleHeldBackWhileTheGlobalValueChanges(t *testing.T) {
+	appliedResetGlobals(t)
+	h := dscpIptNewHost(t, backendIPTables)
+	dscpSyncReopen(t)
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := start
+	dscpIptNow = func() time.Time { return now }
+	refusing := true
+	dscpIptInject(t, func(args []string) string {
+		if refusing && dscpIptIsSetStamp(args) {
+			return "iptables v1.8.7 (legacy): Problem when communicating with ipset, errno=22."
+		}
+		return ""
+	})
+	withGlobal := func(on bool) *config.Config {
+		cfg := dscpIptTestConfig(7, on, nil, dscpPlanTestSet("a", 31, "10.0.0.0/8"))
+		cfg.System.Tables.Engine = backendIPTables
+		return cfg
+	}
+	setRule := func() bool {
+		return slices.ContainsFunc(h.chain(backendIPTables), func(r string) bool { return strings.Contains(r, "--match-set") })
+	}
+	stampNow := func(cfg *config.Config) string {
+		stamp, path, err := DiscoveryDSCPStamp(cfg, discoveryProbe(31))
+		return fmt.Sprintf("%+v, %s, %v", stamp, dscpPathText(path), err)
+	}
+
+	_ = applyDSCPFor(withGlobal(false), backendIPTables)
+	now = start.Add(3 * time.Minute)
+	on := withGlobal(true)
+	_ = applyDSCPFor(on, backendIPTables)
+	if setRule() || !slices.Contains(h.chain(backendIPTables), "-j DSCP --set-dscp 0x07") {
+		t.Fatalf("setup: inside the hold only the global rule is live: chain %q", h.chain(backendIPTables))
+	}
+	if got, want := stampNow(on), "<nil>, IPv4 7, IPv6 -, on [], <nil>"; got != want {
+		t.Errorf("the set's rule is held back and its traffic leaves with the global value, so the run's probes must too: got %s, want %s", got, want)
+	}
+
+	now = start.Add(4 * time.Minute)
+	off := withGlobal(false)
+	_ = applyDSCPFor(off, backendIPTables)
+	if got, want := stampNow(off), "<nil>, IPv4 -, IPv6 -, on [], <nil>"; got != want {
+		t.Errorf("with the global value off again and the set's rule still held back, the set's traffic leaves without a value, so the run's probes must too: got %s, want %s", got, want)
+	}
+
+	now = start.Add(5 * time.Minute)
+	_ = applyDSCPFor(on, backendIPTables)
+	refusing = false
+	now = start.Add(11 * time.Minute)
+	dscpSyncPass(on, true, make(chan struct{}))
+	if !setRule() {
+		t.Fatalf("setup: once the hold is over and the set rule works again, the periodic pass installs it: chain %q", h.chain(backendIPTables))
+	}
+	if got, want := stampNow(on), "&{Value:31 IPv4:true IPv6:false}, IPv4 31, IPv6 -, on [], <nil>"; got != want {
+		t.Errorf("the set's rule is live again, so the run's probes carry the set's value again: got %s, want %s", got, want)
+	}
+}
