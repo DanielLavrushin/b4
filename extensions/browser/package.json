@@ -31,7 +31,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "esbuild": "^0.28.2",
     "typescript": "~7.0.2",
-    "vite": "^8.3.4",
+    "vite": "^8.3.7",
     "vite-tsconfig-paths": "^5.1.4"
   }
 }
