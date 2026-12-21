@@ -89,11 +89,26 @@ func TestHubGroupVoteNeedsTheListedVersionUnmodified(t *testing.T) {
 	}
 }
 
+func TestHubGroupVoteLeavesOutASearchTheGroupDoesNotCover(t *testing.T) {
+	env := hubGroupVoteEnv(t)
+	hubApplyGroupOK(t, env, "G", nil)
+
+	for i, search := range []string{"video", "video.example"} {
+		rec := postJSON(t, env.mux, "/api/hub/groups/G/vote", HubVoteRequest{Kind: hubwire.VoteWorks, Domain: search})
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("expected 202, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		if bodies := hubGroupVoteRecords(env); len(bodies) != i+1 || bodies[i].Domain != "" {
+			t.Errorf("%q is no domain the group covers, so the vote must not carry it, got %+v", search, bodies)
+		}
+	}
+}
+
 func TestHubGroupVoteSignsTheGroupAndItsMembersInOrder(t *testing.T) {
 	env := hubGroupVoteEnv(t)
 	hubApplyGroupOK(t, env, "G", nil)
 
-	rec := postJSON(t, env.mux, "/api/hub/groups/G/vote", HubVoteRequest{Kind: " Works ", Domain: " Video.Example.COM. "})
+	rec := postJSON(t, env.mux, "/api/hub/groups/G/vote", HubVoteRequest{Kind: " Works ", Domain: " Video.A.EXAMPLE. "})
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d (%s)", rec.Code, rec.Body.String())
 	}
@@ -108,7 +123,7 @@ func TestHubGroupVoteSignsTheGroupAndItsMembersInOrder(t *testing.T) {
 		Version:     2,
 		Members:     []hubwire.GroupVoteMember{{SetID: "s2", Version: 1}, {SetID: "s1", Version: 3}},
 		Kind:        hubwire.VoteWorks,
-		Domain:      "video.example.com",
+		Domain:      "video.a.example",
 		ASNHint:     "12389",
 		CountryHint: "RU",
 		Engine:      env.api.getCfg().Queue.Mode,

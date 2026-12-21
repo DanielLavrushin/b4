@@ -94,17 +94,32 @@ export function warningText(
   });
 }
 
+function coversOnlySubdomain(set: HubSet): boolean {
+  return set.match?.relation === "covers";
+}
+
 export function matchText(t: TFunction, set: HubSet): string {
-  if (!set.match) return "";
+  if (!set.match || set.match.via === "title") return "";
+  if (coversOnlySubdomain(set))
+    return t("hub.card.match.subdomain", { entry: set.match.entry });
   return set.match.via === "category"
     ? t("hub.card.match.category", { entry: set.match.entry })
     : t("hub.card.match.domain", { entry: set.match.entry });
 }
 
+export function coveredDomain(set: HubSet, searched: string): string | undefined {
+  const covered =
+    set.match && set.match.via !== "title" && !coversOnlySubdomain(set);
+  return covered && searched.includes(".") ? searched : undefined;
+}
+
 export function defaultTestDomain(set: HubSet, searched: string): string {
-  if (searched) return searched;
-  const first = set.targets.domains?.[0] ?? "";
-  return first.replace(/^\*\./, "");
+  const covered = coveredDomain(set, searched);
+  if (covered) return covered;
+  const own = coversOnlySubdomain(set)
+    ? set.match?.entry
+    : set.targets.domains?.[0];
+  return (own ?? "").replace(/^\*\./, "");
 }
 
 export function formatDate(value: string): string {

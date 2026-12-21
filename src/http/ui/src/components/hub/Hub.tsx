@@ -58,7 +58,7 @@ import { HubSetCard } from "./HubSetCard";
 import { ReportDialog } from "./ReportDialog";
 import { StatusPanel } from "./StatusPanel";
 import { TestDialog } from "./TestDialog";
-import { defaultTestDomain, warningText } from "./text";
+import { coveredDomain, defaultTestDomain, warningText } from "./text";
 
 const SEARCH_DEBOUNCE_MS = 400;
 const PAGE_LIMIT = 50;
@@ -79,7 +79,8 @@ const normalizeDomain = (raw: string): string =>
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, "")
-    .split("/")[0];
+    .split("/")[0]
+    .replace(/^[*%.]+/, "");
 
 export const HubBrowser = () => {
   const { t } = useTranslation();
@@ -350,7 +351,7 @@ export const HubBrowser = () => {
       const res = await vote.mutateAsync({
         id: set.id,
         kind,
-        domain: set.match ? domain : undefined,
+        domain: coveredDomain(set, domain),
       });
       showSuccess(res.sent ? t("hub.vote.sent") : t("hub.vote.queued"));
     } catch (e) {

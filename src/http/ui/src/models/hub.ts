@@ -111,7 +111,7 @@ export interface HubTargets {
 export interface HubMatch {
   entry: string;
   relation: string;
-  via: "domain" | "category";
+  via: "domain" | "category" | "title";
 }
 
 export interface HubApplied {

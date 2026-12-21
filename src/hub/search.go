@@ -12,6 +12,7 @@ import (
 const (
 	MatchViaDomain   = "domain"
 	MatchViaCategory = "category"
+	MatchViaTitle    = "title"
 
 	DefaultSearchLimit = 50
 )
@@ -71,13 +72,22 @@ func RegistrableBaseName(domain string) string {
 	return strings.ToLower(parts[0])
 }
 
-func matchSet(cs *hubwire.CatalogueSet, domain, baseName string, resolve CategoryMatcher) *Match {
-	var best *Match
+func titleHas(title, text string) bool {
+	return strings.Contains(strings.ToLower(title), text)
+}
+
+func matchSet(cs *hubwire.CatalogueSet, domain, baseName string, resolve CategoryMatcher, wide bool) *Match {
+	var best, subdomain *Match
 	bestRank := 0
 	for _, entry := range TargetList(cs.Set, "sni_domains") {
 		rel, matched := sni.MatchDomainEntry(entry, domain)
 		switch rel {
 		case sni.RelationExact, sni.RelationCovered, sni.RelationRegexp:
+		case sni.RelationCovers:
+			if wide && subdomain == nil && strings.Contains(domain, ".") {
+				subdomain = &Match{Entry: matched, Relation: string(rel), Via: MatchViaDomain}
+			}
+			continue
 		default:
 			continue
 		}
@@ -102,17 +112,26 @@ func matchSet(cs *hubwire.CatalogueSet, domain, baseName string, resolve Categor
 			return &Match{Entry: category, Relation: string(sni.RelationCovered), Via: MatchViaCategory}
 		}
 	}
-	return nil
+	if wide && titleHas(cs.Title, domain) {
+		return &Match{Entry: cs.Title, Via: MatchViaTitle}
+	}
+	return subdomain
 }
 
 func matchRank(m *Match) int {
 	if m == nil {
 		return 0
 	}
-	if m.Via == MatchViaCategory {
+	if m.Relation == string(sni.RelationCovers) {
 		return 1
 	}
-	return 1 + sni.DomainRelation(m.Relation).Priority()
+	if m.Via == MatchViaTitle {
+		return 2
+	}
+	if m.Via == MatchViaCategory {
+		return 3
+	}
+	return 2 + sni.DomainRelation(m.Relation).Priority()
 }
 
 func bucketRank(bucket string) int {
@@ -150,11 +169,15 @@ func rankResults(results []Result) {
 }
 
 func (s *Service) Search(domain string, limit int) ([]Result, int) {
-	return s.search(domain, limit, false)
+	return s.search(domain, limit, false, false)
 }
 
 func (s *Service) SearchWithGrouped(domain string, limit int) ([]Result, int) {
-	return s.search(domain, limit, true)
+	return s.search(domain, limit, true, false)
+}
+
+func (s *Service) SearchWide(domain string, limit int) ([]Result, int) {
+	return s.search(domain, limit, false, true)
 }
 
 func activeOrInGroup(groups []*hubwire.CatalogueGroup) func(*hubwire.CatalogueSet) bool {
@@ -169,7 +192,7 @@ func activeOrInGroup(groups []*hubwire.CatalogueGroup) func(*hubwire.CatalogueSe
 	}
 }
 
-func (s *Service) search(domain string, limit int, withGrouped bool) ([]Result, int) {
+func (s *Service) search(domain string, limit int, withGrouped, wide bool) ([]Result, int) {
 	domain = sni.NormalizeDomain(domain)
 	baseName := ""
 	if domain != "" {
@@ -197,7 +220,7 @@ func (s *Service) search(domain string, limit int, withGrouped bool) ([]Result, 
 		}
 		var m *Match
 		if domain != "" {
-			m = matchSet(cs, domain, baseName, resolve)
+			m = matchSet(cs, domain, baseName, resolve, wide)
 			if m == nil {
 				continue
 			}
