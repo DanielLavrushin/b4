@@ -53,9 +53,11 @@ RUN COMMIT=$(echo "docker" ) && \
     -o /b4
 
 # Stage 4: Runtime image
-FROM alpine:3.23.3
+FROM alpine:3.23
 
-RUN apk add --no-cache \
+ARG VERSION=dev
+
+RUN apk upgrade --no-cache && apk add --no-cache \
     iptables \
     ip6tables \
     iptables-legacy \
