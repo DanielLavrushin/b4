@@ -224,6 +224,7 @@
       "enableIPv4": "Enable IPv4 Support",
       "enableIPv6": "Enable IPv6 Support",
       "enableIPv6Desc": "b4 processes IPv6 packets, DNS answers and firewall rules.",
+      "ipv6UncapturedWarning": "This host has a working global IPv6 address, but the firewall rules b4 has in place do not cover IPv6: targets reached over IPv6 get no set. If IPv6 support was just turned on, restart b4. Otherwise ip6tables is missing or lacks NFQUEUE or connbytes support.",
       "ipv6BypassWarning": "This host has a working global IPv6 address while b4 processes IPv4 only: targets reached over IPv6 get no set. Turn on IPv6 support or keep Force IPv4 for matched domains on.",
       "firewallFeatures": "Firewall Rules",
       "skipIptables": "Skip IPTables/NFTables Setup",
@@ -1590,6 +1591,7 @@
         "cantCheck": "The watchdog cannot check {{set}}"
       },
       "ipv6": "IPv6 traffic skips all sets: the router has IPv6, b4's IPv6 is off",
+      "ipv6Uncaptured": "IPv6 traffic skips all sets: b4's IPv6 is on, but its firewall rules do not cover IPv6",
       "ipv6Tun": "TUN mode applies no strategies to IPv6 traffic",
       "bridge": {
         "listener": "Telegram bridge: the listener on port {{port}} failed",

@@ -217,6 +217,40 @@ func TestIPv6AnswersKept(t *testing.T) {
 	}
 }
 
+func TestIPv6AnswersKeptFollowsTheCapture(t *testing.T) {
+	t.Cleanup(config.ClearCapturedFamilies)
+	for _, tc := range []struct {
+		name            string
+		enabled, known  bool
+		captured6, keep bool
+		discovery       bool
+		ipVersion       string
+		want            bool
+	}{
+		{name: "switch off", known: true},
+		{name: "switch on, IPv6 captured", enabled: true, known: true, captured6: true, want: true},
+		{name: "switch on, IPv6 not captured", enabled: true, known: true},
+		{name: "switch on, capture unknown", enabled: true, want: true},
+		{name: "IPv6 not captured, answers kept by setting", enabled: true, known: true, keep: true, want: true},
+		{name: "IPv6 not captured, set limited to IPv6", enabled: true, known: true, ipVersion: "6", want: true},
+		{name: "IPv6 not captured, Discovery", enabled: true, known: true, discovery: true, want: true},
+	} {
+		config.ClearCapturedFamilies()
+		if tc.known {
+			config.SetCapturedFamilies(true, tc.captured6)
+		}
+		cfg := &config.Config{}
+		cfg.Queue.IPv6Enabled = tc.enabled
+		cfg.Queue.IsDiscovery = tc.discovery
+		cfg.System.DNS.KeepIPv6Answers = tc.keep
+		set := fallbackSet()
+		set.Targets.IPVersion = tc.ipVersion
+		if got := ipv6AnswersKept(cfg, set); got != tc.want {
+			t.Errorf("%s: kept = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestStripAAAAStripsWithIPv6Supported(t *testing.T) {
 	w := fallbackWorker(t)
 	cfg := &config.Config{}

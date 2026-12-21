@@ -59,6 +59,7 @@ The list appears only when something needs action, errors first. The link on eac
 | **b4 skipped the bypass for N packets**, **b4's packet queue overflowed** | b4 could not keep up with the traffic for a moment, and some connections got no bypass. |
 | **The router's connection table is N% full** | The router is close to its limit of open connections, and new connections may fail. The limit belongs to the router, not to b4. |
 | **b4 holds N OS threads** | b4 uses far more threads than normal and may stop. A restart clears the state. For a [bug report](https://github.com/DanielLavrushin/b4/issues), `goroutines.txt` in the log directory holds the details when file logging is on. |
+| **IPv6 traffic skips all sets: b4's IPv6 is on, but its firewall rules do not cover IPv6** | The router has IPv6 and **Enable IPv6 Support** is on, but the iptables rules b4 has in place take IPv4 only: `ip6tables` is missing or lacks NFQUEUE or `connbytes` support, or the switch was turned on without a restart of b4. |
 | **IPv6 traffic skips all sets** | The router has IPv6, but b4 handles only IPv4, so connections over IPv6 skip the sets. **Enable IPv6 Support** under **Settings > Core > Packet Engine** brings IPv6 into the sets. In TUN mode the message reads **TUN mode applies no strategies to IPv6 traffic**. |
 
 The cross on a start failure or on the IPv6 message hides it.

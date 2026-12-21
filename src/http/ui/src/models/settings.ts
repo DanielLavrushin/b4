@@ -76,6 +76,7 @@ export interface SystemInfo {
   is_docker: boolean;
   host_has_global_ipv6?: boolean;
   ipv6_bypasses_sets?: boolean;
+  ipv6_bypass_cause?: "off" | "uncaptured";
   engine_failure?: EngineFailure;
   companion_seen?: boolean;
   ipset_unusable?: boolean;

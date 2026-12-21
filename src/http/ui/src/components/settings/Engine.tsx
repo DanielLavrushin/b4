@@ -15,7 +15,11 @@ import {
   useIfaceLabel,
 } from "@b4.elements";
 import { Box, FormHelperText } from "@mui/material";
-import { EngineFailure, SettingsPropHandlerType } from "@models/settings";
+import {
+  EngineFailure,
+  SettingsPropHandlerType,
+  SystemInfo,
+} from "@models/settings";
 import { useChangedFields } from "@context/ChangedFieldsContext";
 
 interface EngineCardProps {
@@ -27,7 +31,8 @@ const IPV6_BYPASS_DISMISS_KEY = "b4_ipv6_bypass_dismissed";
 const ENGINE_FAILURE_RECHECK_MS = 15000;
 
 export const useEngineStatus = () => {
-  const [ipv6BypassesSets, setIpv6BypassesSets] = useState(false);
+  const [ipv6BypassCause, setIpv6BypassCause] =
+    useState<SystemInfo["ipv6_bypass_cause"]>();
   const [engineFailure, setEngineFailure] = useState<EngineFailure | null>(
     null,
   );
@@ -36,10 +41,10 @@ export const useEngineStatus = () => {
     systemApi
       .info()
       .then((info) => {
-        setIpv6BypassesSets(!!info?.ipv6_bypasses_sets);
+        setIpv6BypassCause(info?.ipv6_bypass_cause);
         setEngineFailure(info?.engine_failure ?? null);
       })
-      .catch(() => setIpv6BypassesSets(false));
+      .catch(() => setIpv6BypassCause(undefined));
   }, []);
 
   const engineFailed = engineFailure !== null;
@@ -54,7 +59,7 @@ export const useEngineStatus = () => {
     return () => clearInterval(timer);
   }, [engineFailed]);
 
-  return { ipv6BypassesSets, engineFailure };
+  return { ipv6BypassCause, engineFailure };
 };
 
 export const PacketEngineSettings = ({
@@ -232,8 +237,10 @@ export const PacketEngineSettings = ({
 export const IpVersionSettings = ({
   config,
   onChange,
-  ipv6BypassesSets,
-}: EngineCardProps & { ipv6BypassesSets: boolean }) => {
+  ipv6BypassCause,
+}: EngineCardProps & {
+  ipv6BypassCause: SystemInfo["ipv6_bypass_cause"];
+}) => {
   const { t } = useTranslation();
   const [ipv6BypassDismissed, setIpv6BypassDismissed] = useState(() => {
     try {
@@ -253,7 +260,8 @@ export const IpVersionSettings = ({
   };
 
   const showIpv6Bypass =
-    ipv6BypassesSets && !config.queue.ipv6 && !ipv6BypassDismissed;
+    ipv6BypassCause === "off" && !config.queue.ipv6 && !ipv6BypassDismissed;
+  const ipv6Uncaptured = ipv6BypassCause === "uncaptured" && config.queue.ipv6;
   const keepIpv6Answers = config.system.dns?.keep_ipv6_answers ?? false;
 
   return (
@@ -280,9 +288,9 @@ export const IpVersionSettings = ({
         onChange={(checked: boolean) =>
           onChange("system.dns.keep_ipv6_answers", !checked)
         }
-        disabled={config.queue.ipv6}
+        disabled={config.queue.ipv6 && !ipv6Uncaptured}
         description={t(
-          config.queue.ipv6
+          config.queue.ipv6 && !ipv6Uncaptured
             ? "settings.Dns.ipv4FallbackIdle"
             : "settings.Dns.ipv4FallbackDesc",
         )}
@@ -291,6 +299,11 @@ export const IpVersionSettings = ({
       {showIpv6Bypass && (
         <B4Alert severity="warning" noWrapper onClose={dismissIpv6Bypass}>
           {t("settings.Feature.ipv6BypassWarning")}
+        </B4Alert>
+      )}
+      {ipv6Uncaptured && (
+        <B4Alert severity="warning" noWrapper>
+          {t("settings.Feature.ipv6UncapturedWarning")}
         </B4Alert>
       )}
     </B4Section>

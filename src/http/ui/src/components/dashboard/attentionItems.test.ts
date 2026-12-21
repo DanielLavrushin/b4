@@ -77,3 +77,41 @@ void test("a taken packet queue comes before the errors it causes", () => {
     "upstream-work-10.0.0.9:1080:error",
   ]);
 });
+
+function ipv6Items(
+  system: AttentionInput["system"],
+  dismissed: string[] = [],
+  mode: AttentionInput["mode"] = "nfqueue",
+): string[] {
+  return buildAttentionItems({
+    t,
+    locale: "en",
+    now: NOW,
+    mode,
+    quiet: { since: NOW, fromStart: false },
+    watched: [],
+    watchdog: { loaded: true, enabled: false, byId: new Map() },
+    attention: attention(),
+    threads: undefined,
+    errors: [],
+    system,
+    bridge: undefined,
+    dismissed: new Set(dismissed),
+  }).map((item) => item.text);
+}
+
+const OFF = { hostHasIPv6: true, ipv6BypassesSets: true, ipv6Uncaptured: false };
+const UNCAPTURED = { ...OFF, ipv6Uncaptured: true };
+
+void test("the IPv6 item names why IPv6 skips the sets", () => {
+  assert.deepEqual(ipv6Items(OFF), ["dashboard.attention.ipv6"]);
+  assert.deepEqual(ipv6Items(UNCAPTURED), ["dashboard.attention.ipv6Uncaptured"]);
+  assert.deepEqual(ipv6Items(UNCAPTURED, [], "tun"), ["dashboard.attention.ipv6Tun"]);
+  assert.deepEqual(ipv6Items({ ...OFF, ipv6BypassesSets: false }), []);
+});
+
+void test("hiding the item about the switch does not hide the one about the firewall rules", () => {
+  assert.deepEqual(ipv6Items(OFF, ["ipv6"]), []);
+  assert.deepEqual(ipv6Items(UNCAPTURED, ["ipv6"]), ["dashboard.attention.ipv6Uncaptured"]);
+  assert.deepEqual(ipv6Items(UNCAPTURED, ["ipv6-uncaptured"]), []);
+});

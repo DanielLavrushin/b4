@@ -383,6 +383,7 @@ var (
 
 	ipv6BypassMu     sync.Mutex
 	ipv6BypassWarned bool
+	ipv6BypassCause  string
 	ipv6BypassAt     time.Time
 )
 
@@ -435,12 +436,29 @@ func HostHasGlobalIPv6() bool {
 	return hostIPv6Present
 }
 
+func IPv6BypassCause(c *Config) string {
+	cause := ""
+	switch {
+	case c == nil:
+		return ""
+	case !c.Queue.IPv6Enabled:
+		cause = IPv6BypassOff
+	case c.IPv6Uncaptured():
+		cause = IPv6BypassUncaptured
+	}
+	if cause == "" || !HostHasGlobalIPv6() {
+		return ""
+	}
+	return cause
+}
+
 func IPv6BypassesSets(c *Config) bool {
-	return c != nil && !c.Queue.IPv6Enabled && HostHasGlobalIPv6()
+	return IPv6BypassCause(c) != ""
 }
 
 func WarnIPv6Bypass(c *Config) bool {
-	if !IPv6BypassesSets(c) {
+	cause := IPv6BypassCause(c)
+	if cause == "" {
 		ipv6BypassMu.Lock()
 		ipv6BypassWarned = false
 		ipv6BypassMu.Unlock()
@@ -449,14 +467,19 @@ func WarnIPv6Bypass(c *Config) bool {
 
 	ipv6BypassMu.Lock()
 	now := ipv6Now()
-	if ipv6BypassWarned && now.Sub(ipv6BypassAt) < ipv6BypassWarnCooldown {
+	if ipv6BypassWarned && ipv6BypassCause == cause && now.Sub(ipv6BypassAt) < ipv6BypassWarnCooldown {
 		ipv6BypassMu.Unlock()
 		return false
 	}
 	ipv6BypassWarned = true
+	ipv6BypassCause = cause
 	ipv6BypassAt = now
 	ipv6BypassMu.Unlock()
 
+	if cause == IPv6BypassUncaptured {
+		log.Warnf("This host has a working global IPv6 address but the firewall rules b4 has in place do not cover IPv6, so every site your sets match stays reachable over IPv6 and bypasses the set entirely. If IPv6 support was just turned on, restart the service. Otherwise ip6tables is missing or lacks NFQUEUE or connbytes support.")
+		return true
+	}
 	log.Warnf("This host has a working global IPv6 address but b4 is processing IPv4 only, so every site your sets match stays reachable over IPv6 and bypasses the set entirely. Enable IPv6 support in Settings and restart the service.")
 	return true
 }

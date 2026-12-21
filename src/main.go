@@ -409,6 +409,7 @@ func runB4(cmd *cobra.Command, args []string) error {
 		if engineAttempt > 0 {
 			log.Infof("%s engine started on automatic retry %d of %d", engineName, engineAttempt, len(engineRetryDelays))
 		}
+		config.WarnIPv6Bypass(&cfg)
 	}
 
 	if !engineDown.Load() && !cfg.System.Tables.SkipSetup && (isTUN || cfg.System.Tables.MonitorInterval > 0) {

@@ -44,6 +44,7 @@ export interface WatchdogView {
 export interface SystemView {
   hostHasIPv6: boolean;
   ipv6BypassesSets: boolean;
+  ipv6Uncaptured: boolean;
 }
 
 export interface ThreadView {
@@ -74,6 +75,7 @@ export interface AttentionInput {
 }
 
 export const IPV6_DISMISS = "ipv6";
+export const IPV6_UNCAPTURED_DISMISS = "ipv6-uncaptured";
 export const CONNTRACK_WARN_SHARE = 0.9;
 export const QUIET_AFTER_MS = 15 * 60_000;
 export const NFQUEUE_TAKEN_AFTER_MS = 2 * 60_000;
@@ -156,15 +158,21 @@ function watchdogItems(input: AttentionInput, items: AttentionItem[]): void {
 
 function ipv6Item(input: AttentionInput, items: AttentionItem[]): void {
   const { t, system, mode, dismissed } = input;
-  if (!system || dismissed.has(IPV6_DISMISS)) return;
+  if (!system) return;
   const tun = mode === "tun" && system.hostHasIPv6;
   if (!tun && !system.ipv6BypassesSets) return;
+  const uncaptured = !tun && system.ipv6Uncaptured;
+  const dismiss = uncaptured ? IPV6_UNCAPTURED_DISMISS : IPV6_DISMISS;
+  if (dismissed.has(dismiss)) return;
+  let text = "dashboard.attention.ipv6";
+  if (tun) text = "dashboard.attention.ipv6Tun";
+  else if (uncaptured) text = "dashboard.attention.ipv6Uncaptured";
   items.push({
     key: "ipv6",
     level: "warning",
-    text: t(tun ? "dashboard.attention.ipv6Tun" : "dashboard.attention.ipv6"),
+    text: t(text),
     action: linkAction(t, ENGINE_SETTINGS, "settings"),
-    dismiss: IPV6_DISMISS,
+    dismiss,
   });
 }
 

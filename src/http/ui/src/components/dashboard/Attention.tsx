@@ -113,6 +113,7 @@ function useSystemView() {
         ? {
             hostHasIPv6: data.host_has_global_ipv6 === true,
             ipv6BypassesSets: data.ipv6_bypasses_sets === true,
+            ipv6Uncaptured: data.ipv6_bypass_cause === "uncaptured",
           }
         : undefined,
     [data],
