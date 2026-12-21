@@ -77,6 +77,7 @@ export interface SystemInfo {
   host_has_global_ipv6?: boolean;
   ipv6_bypasses_sets?: boolean;
   ipv6_bypass_cause?: "off" | "uncaptured";
+  ipv6_uncaptured?: boolean;
   engine_failure?: EngineFailure;
   companion_seen?: boolean;
   ipset_unusable?: boolean;

@@ -33,6 +33,7 @@ const ENGINE_FAILURE_RECHECK_MS = 15000;
 export const useEngineStatus = () => {
   const [ipv6BypassCause, setIpv6BypassCause] =
     useState<SystemInfo["ipv6_bypass_cause"]>();
+  const [ipv6Uncaptured, setIpv6Uncaptured] = useState(false);
   const [engineFailure, setEngineFailure] = useState<EngineFailure | null>(
     null,
   );
@@ -42,6 +43,7 @@ export const useEngineStatus = () => {
       .info()
       .then((info) => {
         setIpv6BypassCause(info?.ipv6_bypass_cause);
+        setIpv6Uncaptured(info?.ipv6_uncaptured ?? false);
         setEngineFailure(info?.engine_failure ?? null);
       })
       .catch(() => setIpv6BypassCause(undefined));
@@ -59,7 +61,7 @@ export const useEngineStatus = () => {
     return () => clearInterval(timer);
   }, [engineFailed]);
 
-  return { ipv6BypassCause, engineFailure };
+  return { ipv6BypassCause, ipv6Uncaptured, engineFailure };
 };
 
 export const PacketEngineSettings = ({
@@ -238,8 +240,10 @@ export const IpVersionSettings = ({
   config,
   onChange,
   ipv6BypassCause,
+  ipv6Uncaptured,
 }: EngineCardProps & {
   ipv6BypassCause: SystemInfo["ipv6_bypass_cause"];
+  ipv6Uncaptured: boolean;
 }) => {
   const { t } = useTranslation();
   const [ipv6BypassDismissed, setIpv6BypassDismissed] = useState(() => {
@@ -261,7 +265,9 @@ export const IpVersionSettings = ({
 
   const showIpv6Bypass =
     ipv6BypassCause === "off" && !config.queue.ipv6 && !ipv6BypassDismissed;
-  const ipv6Uncaptured = ipv6BypassCause === "uncaptured" && config.queue.ipv6;
+  const showIpv6Uncaptured =
+    ipv6BypassCause === "uncaptured" && config.queue.ipv6;
+  const ipv4FallbackIdle = config.queue.ipv6 && !ipv6Uncaptured;
   const keepIpv6Answers = config.system.dns?.keep_ipv6_answers ?? false;
 
   return (
@@ -288,9 +294,9 @@ export const IpVersionSettings = ({
         onChange={(checked: boolean) =>
           onChange("system.dns.keep_ipv6_answers", !checked)
         }
-        disabled={config.queue.ipv6 && !ipv6Uncaptured}
+        disabled={ipv4FallbackIdle}
         description={t(
-          config.queue.ipv6 && !ipv6Uncaptured
+          ipv4FallbackIdle
             ? "settings.Dns.ipv4FallbackIdle"
             : "settings.Dns.ipv4FallbackDesc",
         )}
@@ -301,7 +307,7 @@ export const IpVersionSettings = ({
           {t("settings.Feature.ipv6BypassWarning")}
         </B4Alert>
       )}
-      {ipv6Uncaptured && (
+      {showIpv6Uncaptured && (
         <B4Alert severity="warning" noWrapper>
           {t("settings.Feature.ipv6UncapturedWarning")}
         </B4Alert>

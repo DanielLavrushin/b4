@@ -118,6 +118,9 @@ func TestHandleSystemInfo(t *testing.T) {
 			if info.IPv6BypassCause != want || info.IPv6BypassesSets != (want != "") {
 				t.Errorf("enabled %v, captured %v: cause = %q, bypasses = %v, want cause %q", tc.enabled, tc.captured, info.IPv6BypassCause, info.IPv6BypassesSets, want)
 			}
+			if uncaptured := tc.enabled && !tc.captured; info.IPv6Uncaptured != uncaptured {
+				t.Errorf("enabled %v, captured %v, global IPv6 %v: uncaptured = %v, want %v", tc.enabled, tc.captured, info.HostHasGlobalIPv6, info.IPv6Uncaptured, uncaptured)
+			}
 		}
 	})
 
