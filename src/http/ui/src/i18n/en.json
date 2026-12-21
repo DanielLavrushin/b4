@@ -4698,18 +4698,18 @@
       }
     },
     "search": {
-      "label": "Domain",
-      "placeholder": "Type a domain to see the sets that cover it",
+      "label": "Domain or name",
+      "placeholder": "Type a domain or a set name",
       "clear": "Clear",
-      "results_one": "{{count}} set covers {{domain}}",
-      "results_other": "{{count}} sets cover {{domain}}",
-      "noResults": "No published set covers {{domain}}.",
+      "results_one": "{{count}} set for {{domain}}",
+      "results_other": "{{count}} sets for {{domain}}",
+      "noResults": "No published sets for {{domain}}.",
       "all_one": "{{count}} set, best rated first",
       "all_other": "{{count}} sets, best rated first",
       "empty": "The catalogue has no active sets yet.",
       "failed": "The sets could not be loaded: {{error}}",
-      "groupResults_one": "{{count}} group covers {{domain}}",
-      "groupResults_other": "{{count}} groups cover {{domain}}",
+      "groupResults_one": "{{count}} group for {{domain}}",
+      "groupResults_other": "{{count}} groups for {{domain}}",
       "groupsAll_one": "{{count}} group",
       "groupsAll_other": "{{count}} groups"
     },
@@ -4741,6 +4741,7 @@
       "openLocal": "Open the local set",
       "match": {
         "domain": "covers it through {{entry}}",
+        "subdomain": "covers its subdomain {{entry}}",
         "category": "covers it through the category {{entry}}"
       },
       "apply": "Apply",

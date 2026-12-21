@@ -27,6 +27,7 @@ import { useHubGroupOffers, useHubSetGrouped } from "@hooks/useHub";
 import { useSnackbar } from "@context/SnackbarProvider";
 import {
   ApplyTarget,
+  COVERING,
   copyText,
   exportSetJson,
   extraTargetNames,
@@ -46,7 +47,6 @@ import { StrategySummary } from "./StrategySummary";
 
 type ApplyMode = "new" | "existing" | "replace";
 
-const COVERING = new Set(["exact", "covered", "regexp"]);
 const OTHER_SET = "__other__";
 
 export interface ReplaceOptions {

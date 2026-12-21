@@ -20,7 +20,10 @@ import {
 
 const setsUrl = (domain: string, limit?: number): string => {
   const params = new URLSearchParams();
-  if (domain) params.set("domain", domain);
+  if (domain) {
+    params.set("domain", domain);
+    params.set("wide", "true");
+  }
   if (limit) params.set("limit", String(limit));
   const query = params.toString();
   return `/api/hub/sets${query ? `?${query}` : ""}`;

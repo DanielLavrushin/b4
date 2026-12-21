@@ -81,7 +81,7 @@ A set published only as part of a group is applied and updated only with its gro
 
 ## Testing an applied set {#testing-an-applied-set}
 
-**Test** on the card of an applied set fetches one domain twice: through b4 with the set active, and with b4 bypassed. The domain defaults to the one the list was filtered by, otherwise to the first domain of the set. Any domain the set covers can be entered. The test sends nothing to the hub.
+**Test** on the card of an applied set fetches one domain twice: through b4 with the set active, and with b4 bypassed. The domain defaults to the one the list was filtered by when the set covers it. For a set found through a subdomain it is that subdomain, otherwise the first domain of the set. Any domain the set covers can be entered. The test sends nothing to the hub.
 
 | Through b4 | Bypassing b4 | Verdict |
 | --- | --- | --- |

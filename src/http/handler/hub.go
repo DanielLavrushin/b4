@@ -341,10 +341,11 @@ func (api *API) handleHubSync(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary List hub sets
-// @Description Without a domain lists every active set in the catalogue, ranked; with one, only the sets that cover it. groups lists the catalogue's set groups the same way, a group covering the domain when any member does; a member set whose author is the group's author is left out of sets while its group is listed, and total counts sets after that.
+// @Description Without a domain lists every active set in the catalogue, ranked; with one, only the sets that cover it, and with wide also the sets whose title contains the text (via title in match) and the sets that list only subdomains of the domain (relation covers in match), in that order after the covering ones. groups lists the catalogue's set groups, with a domain only those with a member that covers it, and with wide also those whose title or a member's title contains the text; a member set whose author is the group's author is left out of sets while its group is listed, and total counts sets after that.
 // @Tags Hub
 // @Produce json
-// @Param domain query string false "Domain to look up"
+// @Param domain query string false "Domain to look up, with wide also a part of a title"
+// @Param wide query bool false "Also match titles, and sets that cover only subdomains of the domain"
 // @Param limit query int false "Maximum number of sets, default 50"
 // @Success 200 {object} HubSetsResponse
 // @Security BearerAuth
@@ -364,9 +365,13 @@ func (api *API) handleHubSets(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg := api.getCfg()
 	applied := hubAppliedIndex(svc, cfg)
-	groups := hubGroupViews(svc, cfg, svc.Groups(domain), applied)
+	findGroups, search := svc.Groups, svc.Search
+	if r.URL.Query().Get("wide") == "true" {
+		findGroups, search = svc.GroupsWide, svc.SearchWide
+	}
+	groups := hubGroupViews(svc, cfg, findGroups(domain), applied)
 	folded := hubFoldedSets(groups)
-	results, _ := svc.Search(domain, math.MaxInt)
+	results, _ := search(domain, math.MaxInt)
 	results = slices.DeleteFunc(results, func(res hub.Result) bool { return folded[res.Set.ID] })
 	total := len(results)
 	if len(results) > limit {

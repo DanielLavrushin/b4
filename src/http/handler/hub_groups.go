@@ -515,12 +515,16 @@ func (api *API) handleHubGroupVote(w http.ResponseWriter, r *http.Request) {
 	}
 	copied := hubGroupCopyOf(cfg.Sets, g.ID).sets
 	network := svc.Network()
+	domain := sni.NormalizeDomain(req.Domain)
+	if !sni.ValidHostName(domain) || !strings.Contains(domain, ".") || !slices.Contains(svc.Groups(domain), g) {
+		domain = ""
+	}
 	body := hubwire.GroupVoteBody{
 		GroupID:     g.ID,
 		Version:     g.Version,
 		Members:     make([]hubwire.GroupVoteMember, 0, len(g.Members)),
 		Kind:        kind,
-		Domain:      sni.NormalizeDomain(req.Domain),
+		Domain:      domain,
 		ASNHint:     network.ASN,
 		CountryHint: network.CC,
 		Engine:      cfg.Queue.Mode,

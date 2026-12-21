@@ -528,6 +528,40 @@ func TestHubApplyCreatesSetWithPayloadAndStamp(t *testing.T) {
 	expectCode(t, postJSON(t, env.mux, "/api/hub/sets/missing/apply", map[string]interface{}{}), http.StatusNotFound, "not_found")
 }
 
+func TestHubSetsWidensTheSearchOnlyOnRequest(t *testing.T) {
+	env := newHubEnv(t)
+	named := hubCatalogueMember(t, "named", 1, "bob", "a.test")
+	named.Title = "Adblock list"
+	member := hubCatalogueMember(t, "member", 1, "alice", "b.test")
+	member.Status = hubwire.SetStatusGrouped
+	env.publishCatalogue(t, 1,
+		[]hubwire.CatalogueSet{hubCatalogueMember(t, "sub", 1, "bob", "api.example.com"), hubCatalogueMember(t, "parent", 1, "bob", "example.com"), named, member},
+		[]hubwire.CatalogueGroup{{ID: "G", Version: 1, Title: "My adblock", Author: "alice", Members: []hubwire.CatalogueGroupMember{{SetID: "member"}}}})
+
+	var strict, wide HubSetsResponse
+	decodeInto(t, getJSON(t, env.mux, "/api/hub/sets?domain=example.com"), &strict)
+	if strict.Total != 1 || len(strict.Sets) != 1 || strict.Sets[0].ID != "parent" {
+		t.Errorf("without wide only what covers the domain is listed, got %+v", strict)
+	}
+	decodeInto(t, getJSON(t, env.mux, "/api/hub/sets?domain=example.com&wide=true"), &wide)
+	if wide.Total != 2 || len(wide.Sets) != 2 || wide.Sets[0].ID != "parent" || wide.Sets[1].ID != "sub" {
+		t.Fatalf("with wide the partial matches follow the covering set, got %+v", wide)
+	}
+	if m := wide.Sets[1].Match; m == nil || m.Relation != "covers" || m.Entry != "api.example.com" {
+		t.Errorf("a partial match names the subdomain, got %+v", m)
+	}
+
+	var strictName, wideName HubSetsResponse
+	decodeInto(t, getJSON(t, env.mux, "/api/hub/sets?domain=adblock"), &strictName)
+	if len(strictName.Sets) != 0 || len(strictName.Groups) != 0 {
+		t.Errorf("without wide a name matches nothing, got %+v", strictName)
+	}
+	decodeInto(t, getJSON(t, env.mux, "/api/hub/sets?domain=adblock&wide=true"), &wideName)
+	if len(wideName.Sets) != 1 || wideName.Sets[0].ID != "named" || wideName.Sets[0].Match == nil || wideName.Sets[0].Match.Via != hub.MatchViaTitle || len(wideName.Groups) != 1 {
+		t.Errorf("with wide a name finds the set and the group, got %+v", wideName)
+	}
+}
+
 func hubCoveredByID(covered []CoveredSet) map[string]CoveredSet {
 	byID := make(map[string]CoveredSet, len(covered))
 	for _, c := range covered {
