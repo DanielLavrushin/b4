@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NetworkIcon, ToggleOnIcon } from "@b4.icons";
 import { B4Config } from "@models/config";
-import { systemApi } from "@api/settings";
+import { useSystemInfo } from "@hooks/useSystemInfo";
 import {
   B4FormGroup,
   B4Section,
@@ -28,40 +28,15 @@ interface EngineCardProps {
 }
 
 const IPV6_BYPASS_DISMISS_KEY = "b4_ipv6_bypass_dismissed";
-const ENGINE_FAILURE_RECHECK_MS = 15000;
 
 export const useEngineStatus = () => {
-  const [ipv6BypassCause, setIpv6BypassCause] =
-    useState<SystemInfo["ipv6_bypass_cause"]>();
-  const [ipv6Uncaptured, setIpv6Uncaptured] = useState(false);
-  const [engineFailure, setEngineFailure] = useState<EngineFailure | null>(
-    null,
-  );
+  const { data } = useSystemInfo();
 
-  useEffect(() => {
-    systemApi
-      .info()
-      .then((info) => {
-        setIpv6BypassCause(info?.ipv6_bypass_cause);
-        setIpv6Uncaptured(info?.ipv6_uncaptured ?? false);
-        setEngineFailure(info?.engine_failure ?? null);
-      })
-      .catch(() => setIpv6BypassCause(undefined));
-  }, []);
-
-  const engineFailed = engineFailure !== null;
-  useEffect(() => {
-    if (!engineFailed) return;
-    const timer = setInterval(() => {
-      systemApi
-        .info()
-        .then((info) => setEngineFailure(info?.engine_failure ?? null))
-        .catch(() => {});
-    }, ENGINE_FAILURE_RECHECK_MS);
-    return () => clearInterval(timer);
-  }, [engineFailed]);
-
-  return { ipv6BypassCause, ipv6Uncaptured, engineFailure };
+  return {
+    ipv6BypassCause: data?.ipv6_bypass_cause,
+    ipv6Uncaptured: data?.ipv6_uncaptured ?? false,
+    engineFailure: data?.engine_failure ?? null,
+  };
 };
 
 export const PacketEngineSettings = ({

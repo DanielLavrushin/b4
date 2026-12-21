@@ -5,8 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { colors, fonts, radiusPx } from "@design";
 import { CloseIcon, ErrorIcon, WarningIcon } from "@b4.icons";
-import { systemApi } from "@api/settings";
 import { mtprotoApi } from "@api/mtproto";
+import { useSystemInfo } from "@hooks/useSystemInfo";
 import { telegramBridgeKey } from "@hooks/useTelegramBridge";
 import { useWatchdogSetStatuses } from "@hooks/useWatchdog";
 import type { B4Event, SetActivity } from "@models/metrics";
@@ -100,13 +100,7 @@ const sameWatched = (a: readonly WatchedSet[], b: readonly WatchedSet[]) =>
   a.every((entry, i) => entry.id === b[i].id && entry.name === b[i].name);
 
 function useSystemView() {
-  const query = useQuery({
-    queryKey: ["system", "info"],
-    queryFn: () => systemApi.info(),
-    staleTime: SYSTEM_INFO_STALE_MS,
-    retry: false,
-  });
-  const data = query.data;
+  const { data } = useSystemInfo(SYSTEM_INFO_STALE_MS);
   return useMemo(
     () =>
       data
