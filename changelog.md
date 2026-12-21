@@ -6,14 +6,14 @@ All notable changes to b4 are recorded in this file.
 
 ### Added
 
-- **Remove AAAA records for this set's domains**, under a set's **DNS Redirect**, keeps devices on IPv4 for those domains, also while **Enable IPv6 Support** is on. ([#805](https://github.com/DanielLavrushin/b4/pull/805), thanks [@dps123](https://github.com/dps123))
-- **Drawing**, on a set's new **Strategy** tab, shows the first packets of a TCP or UDP connection as the set sends them, unsaved changes included: the pieces, the fake packets and their timing. A click on a packet opens its settings.
+- **Remove AAAA records for this set's domains**, under a set's **DNS Redirect**, keeps devices on IPv4 for those domains, even while **Enable IPv6 Support** is on. ([#805](https://github.com/DanielLavrushin/b4/pull/805), thanks [@dps123](https://github.com/dps123))
+- **Drawing**, on a set's new **Strategy** tab, shows the first packets of a TCP or UDP connection as the set sends them, unsaved changes included: the pieces b4 cuts them into, the fake packets and the timing. A click on a packet opens its settings.
 - **Fragment Order**, in a set's UDP settings and under its **DNS Redirect**, chooses which fragment of a QUIC Initial or a DNS query b4 sends first. It has no effect on a router with NAT, where Linux puts the fragments back together.
 
 ### Changed
 
 - The **TCP** and **UDP** tabs of the set editor are merged into **Strategy**, which opens with the drawing and keeps the settings of both under **All settings**.
-- **Reverse Fragment Order** in a set's TCP settings no longer orders the fragments of QUIC packets and DNS queries, where it acted the other way round. Existing sets keep the order they had.
+- **Reverse Fragment Order** in a set's TCP settings no longer sets the fragment order of QUIC packets and DNS queries, where it worked the wrong way round. Existing sets keep the order they had.
 
 ### Fixed
 
@@ -22,7 +22,7 @@ All notable changes to b4 are recorded in this file.
 
 ### Security
 
-- A specially made set could change the router's firewall rules once it was imported or applied.
+- A specially crafted set could change the router's firewall rules once it was imported or applied.
 - While the web interface had no login, a mirror of the community hub could change b4's settings.
 - While the web interface had no login, a mirror of the community hub or a site open in a browser on the same network could get the saved **AI Assistant** key. With a saved key, the model list of a new **Endpoint** loads only after the settings are saved.
 

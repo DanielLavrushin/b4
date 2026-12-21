@@ -1,7 +1,7 @@
 ---
 sidebar_position: 6
 title: DC Relay
-description: Sending the MTProto proxy's direct connections to Telegram through a VPS with socat.
+description: Sending b4's direct connections to Telegram through a VPS with socat.
 ---
 
 A DC Relay sends b4's direct connections to Telegram through a VPS. It is for b4 inside a censored network where Telegram's addresses and the WebSocket routes are both blocked. The VPS runs only `socat`, a TCP forwarder: no keys and no Telegram software.
@@ -10,7 +10,7 @@ A DC Relay sends b4's direct connections to Telegram through a VPS. It is for b4
 
 - A VPS outside the censored network that b4 can reach.
 - Five free ports on the VPS, one for each main data centre, open in its firewall.
-- **Transport mode** set to **Direct TCP** or **Auto (WebSocket → TCP)** on the **Telegram upstream (shared)** card. **WebSocket only** makes no direct connections, so the relay has no effect there.
+- For the MTProto proxy, **Transport mode** set to **Direct TCP** or **Auto (WebSocket → TCP)** on the **Telegram upstream (shared)** card. With **WebSocket only**, the proxy makes no direct connections and does not use the relay. Telegram over WebSocket uses the relay in every mode.
 
 The relay serves the [MTProto proxy](./mtproto-proxy.md) and [Telegram over WebSocket](./websocket-bridge.md), which tries it after its WebSocket routes.
 
@@ -31,7 +31,7 @@ The relay serves the [MTProto proxy](./mtproto-proxy.md) and [Telegram over WebS
 
 ![The DC Relay socat setup dialog](/img/telegram/20260826233006.png)
 
-Each command forwards one VPS port, the base port plus the data centre's number minus one, to that data centre's port 443. Media data centre 203 shares the port of data centre 2 and needs no command of its own. With **Auto (WebSocket → TCP)**, b4 tries the relay first and the WebSocket routes after it. A WebSocket connection that b4 keeps open in advance is still used before the relay.
+Each command forwards one VPS port, the base port plus the data centre's number minus one, to that data centre's port 443. Media data centre 203 shares the port of data centre 2 and needs no command of its own. Only the MTProto proxy reaches it through the relay. With **Auto (WebSocket → TCP)**, the MTProto proxy tries the relay first and the WebSocket routes after it. A WebSocket connection that b4 keeps open in advance is still used before the relay.
 
 ## IPv4 or IPv6
 

@@ -41,7 +41,7 @@ Providers may block TLS 1.2 and TLS 1.3 differently, and a set can be limited to
 | **Domains only** / **All packets** | See [Domains only and all packets](#domains-only-and-all-packets) |
 | Trash can | **Clear Packets**, see [Pausing and clearing](#pausing-and-clearing) |
 
-The dashboard opens this page with **Unmatched only** on from **Domains not in any set** on [Activity](dashboard.md#activity), and with a device selected from [Devices](dashboard.md#devices) or [Blocked](dashboard.md#blocked), all with the period at **All**.
+**Domains not in any set** in the dashboard's [Activity](dashboard.md#activity) panel opens this page with **Unmatched only** on. A device under [Devices](dashboard.md#devices) or [Blocked](dashboard.md#blocked) opens it with that device selected. In both cases the period is **All**.
 
 ### Devices
 

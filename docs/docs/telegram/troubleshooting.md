@@ -107,7 +107,7 @@ The bridge has not been verified with the TUN engine. **Relayed sessions** on th
 
 ### Sets use the Telegram over WebSocket routing mode
 
-The warning lists the sets in the **Telegram over WebSocket (built-in)** mode, disabled ones marked **off**. While the switch is on they add nothing, since the switch already sends Telegram from every device into the same bridge. Such a set, unless it is limited by an included source-device list, still keeps the bridge's connections to its targets out of DPI processing, see [DPI processing](./websocket-bridge.md#dpi-processing).
+The warning lists the sets in the **Telegram over WebSocket (built-in)** mode, disabled ones marked **off**. While the switch is on they add nothing, since the switch already sends Telegram from every device into the same bridge. Such a set, unless it is limited to selected source devices, still keeps the bridge's connections to its targets out of DPI processing, see [DPI processing](./websocket-bridge.md#dpi-processing).
 
 ## The counters under the bridge status
 

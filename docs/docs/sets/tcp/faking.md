@@ -22,7 +22,7 @@ Fake ClientHello packets sent before the real one, for DPI to read in its place.
 | Field | What it does | Default |
 | --- | --- | --- |
 | **Fake Payload Type** | What the fake carries, see the table below. | **Preset: Google (classic)** |
-| **Match Fake Size** | Builds the fake from the real ClientHello with the payload's domain fitted to the length of the real name, so both have the same size. A payload that is not a ClientHello is repeated or cut to that size. On a 1500-byte link a payload file larger than 1448 bytes, what one packet with TCP timestamps carries, is not sent unless this switch is on, and the editor shows a warning for it. | Off |
+| **Match Fake Size** | Builds the fake from the real ClientHello with the payload's domain fitted to the length of the real name, so both have the same size. A payload that is not a ClientHello is repeated or cut to that size. On a 1500-byte link, one packet with TCP timestamps carries 1448 bytes. A larger payload file is not sent unless this switch is on, and the editor shows a warning for it. | Off |
 | **Randomize TLS Random** | Replaces the 32-byte Random field and the Session ID of each fake with random values. | Off |
 | **Duplicate Session ID** | Copies the Session ID of the real ClientHello into the fake. It takes precedence over the random Session ID of **Randomize TLS Random**. | Off |
 
@@ -60,7 +60,7 @@ The **How the server rejects it** section decides why the server discards the fa
 | **Fake Strategy** | How the fake becomes unusable to the server, see the table below. | **Past Sequence** |
 | **Sequence Offset** | How far the sequence number is moved, for **Random Sequence** and **Past Sequence**. | `10000` |
 | **Timestamp Decrease** | How much the TCP timestamp is decreased, for **TCP Timestamp**. | `600000` |
-| **Fake TTL** | The TTL of the fakes, 1 to 64. It has to reach the DPI and expire before the server. **SYN MD5 Signature**, OOB, UDP fakes, the Combo decoy, the fakes with the bytes of **Overlap Pattern** and **Post-ClientHello RST** use it too, also with **Fake SNI Packets** off. | `7` |
+| **Fake TTL** | The TTL of the fakes, 1 to 64. It has to reach the DPI and expire before the server. **SYN MD5 Signature**, **Post-ClientHello RST**, OOB, UDP fakes, the Combo decoy and the fakes that carry **Overlap Pattern** bytes use it too, even with **Fake SNI Packets** off. | `7` |
 | **Apply Fake TTL** | Uses **Fake TTL** whatever the strategy. Without it, the TTL applies only with the **TTL** strategy. | Off |
 | **MD5 Signature on Fake** | Puts the TCP MD5 option on the fake. DPI still reads it. A server that checks the option discards the fake, and one that does not takes it as data unless the fake strategy stops it. | Off |
 

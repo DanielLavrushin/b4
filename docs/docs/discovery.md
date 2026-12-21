@@ -40,7 +40,7 @@ The defaults are the usual choice.
 
 **Start** begins a run through six steps: **DNS**, **Without bypass**, **Strategies**, **Tuning**, **Combining** and **Confirming**. A run that finds a strategy goes on to a seventh step, [Page hosts](#page-hosts). A row per site shows what has been found so far, with the quickest strategy yet as **Fastest so far**, and the [probed addresses](#probed-addresses). The card at the end can offer another strategy (see [Results](#results)). **Show log** opens the log. A run takes from one to ten minutes, depending on the network.
 
-![A run in progress](/img/discovery/20261116120100.png)
+![A run in progress](/img/discovery/20261222004100.png)
 
 **Stop and confirm** ends the search and confirms what was found, without tuning it. **Stop** ends a run that has found nothing. **Stop now**, during the confirmation, ends the run at once and keeps the results unconfirmed. **Skip host check** ends only the **Page hosts** step.
 
@@ -79,7 +79,7 @@ The set's [Discovery tab](./sets/discovery.md#last-search) shows the last run fo
 
 Every site gets one card, under **Results per address** in a run for a set.
 
-![Results of a run](/img/discovery/20261116120200.png)
+![Results of a run](/img/discovery/20261222004200.png)
 
 | Badge | Meaning and next step |
 | --- | --- |
@@ -142,7 +142,7 @@ When the set does not match the sites, **Add &lt;sites&gt; to this set** adds th
 
 The suggested **Set name** is the site without its prefix and top-level domain. **Match** can shorten a single site to a parent domain, so the set also covers its subdomains. A site listed in another enabled set moves into the new one.
 
-The new set goes to the top of the list, enabled. It gets a DNS redirect or pinned addresses only for a site that needed them. The tested addresses become its [Discovery addresses](./sets/discovery.md), so the set can be searched again or watched. Its [Strategy](./sets/strategy.md) tab shows the packets it sends as a drawing.
+The new set goes to the top of the list, enabled. It gets a DNS redirect or pinned addresses only for a site that needed them. The tested addresses become its [Discovery addresses](./sets/discovery.md), so the set can be searched again or watched. The drawing on its [Strategy](./sets/strategy.md) tab shows the packets it sends.
 
 ## Alternative addresses
 

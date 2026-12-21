@@ -117,7 +117,7 @@ The sample shows some of the sections and some of their keys. A real file holds 
 
 ## The `sets` section
 
-Each set is one object in the `sets` array, carrying its whole configuration. Its keys:
+Each set is one object in the `sets` array, carrying its whole configuration. Its main keys:
 
 - `targets` - domains, IPs, GeoSite and GeoIP categories, ASNs, source devices, source IP addresses
 - `tcp` - general TCP settings, the real TCP window, desync, window, incoming, RST protection

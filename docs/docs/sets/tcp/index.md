@@ -14,4 +14,4 @@ With **TCP** and **All settings** chosen, the [Strategy](../strategy.md) tab sho
 
 [Discovery](../../discovery.md) tests strategies against a blocked site and writes the values that work into a set. The strategy it suggests is the first one to try, and manual changes on these sub-tabs are for tuning it.
 
-On the [DNS & Routing](../routing.md) tab, a set's traffic can be sent through a proxy, or through a tunnel interface that is up. b4 then leaves its packets alone: splitting, faking, packet duplication and IP block detection do not apply.
+On the [DNS & Routing](../routing.md) tab, a set's traffic can be sent through a proxy, or through a tunnel interface that is up. Splitting, faking, packet duplication and IP block detection then do not apply.

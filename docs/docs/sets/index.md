@@ -99,7 +99,7 @@ The menu at the top right of a card holds:
 | **Route** | The interface or `socks5` proxy the set routes through, **Telegram bridge**, or `block` with the block action. A set that keeps the default route shows a dash, or **Default route** with `dns pin` for [pinned addresses](../dns.md#pinned-addresses) and `DSCP` with its value for a DSCP mark. A greyed `DSCP` value means b4 does not apply the mark, and the hover details give the reason. |
 | Community slot and menu | The same as on the [set card](#set-card). |
 
-A click on a **Target**, **Split**, **Fake** or **Route** cell opens the matching tab of the editor. On hover the cell shows the details of that part; a cell with a dash has none. The marks and **Compare across sets** belong to the cards.
+A click on a **Target**, **Split**, **Fake** or **Route** cell opens the matching tab of the editor. On hover the cell shows the details of that part; a cell with a dash has none. The table has neither the marks nor **Compare across sets**.
 
 A group's header stands above the group's first row, and the rows of the group have a coloured left edge. A row dragged between the rows of a group joins it, and a row dragged past the group's first or last row leaves it.
 

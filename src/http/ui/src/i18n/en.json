@@ -2462,7 +2462,7 @@
         "strategyMd5sumNote": "The fake carries a TCP MD5 option. A server that does not check the option takes the fake as data.",
         "strategyTimestampNote": "The fake's TCP timestamp is too old. Without TCP timestamps, as from Windows by default, it goes out as with TCP Check.",
         "timestampDecreaseInfo": "Default: 600000.\n\nOn a connection without TCP timestamps, as from Windows by default or to a server that refuses them, the fake goes out with a wrong TCP checksum and a wrong acknowledgment number instead, and the log shows a warning.",
-        "ttlInfo": "The right TTL depends on how many hops away the DPI is. Discovery finds it, and for manual tuning 3 is a starting point.\n\nThe fake ClientHello takes this TTL only with the TTL strategy or with Apply Fake TTL on. SYN MD5 Signature, OOB, UDP fakes, the Combo decoy, the fakes with the bytes of Overlap Pattern and Post-ClientHello RST use it too, also with Fake SNI Packets off.",
+        "ttlInfo": "The right TTL depends on how many hops away the DPI is. Discovery finds it, and for manual tuning 3 is a starting point.\n\nThe fake ClientHello takes this TTL only with the TTL strategy or with Apply Fake TTL on. SYN MD5 Signature, Post-ClientHello RST, OOB, UDP fakes, the Combo decoy and the fakes that carry Overlap Pattern bytes use it too, even with Fake SNI Packets off.",
         "ttlUnused": "Not used now: the fake takes this TTL with the TTL strategy or with Apply Fake TTL on.",
         "applyTtlInfo": "Without it, Fake TTL applies to the fake only when the strategy is TTL.",
         "md5OnFakeInfo": "DPI still reads the fake. A server whose TCP stack checks the option discards the fake. A server that does not check it takes the fake as data unless the fake strategy stops it."
@@ -2843,7 +2843,7 @@
       "routerTrafficHeldBack": "{{iface}} is a tunnel a program on this router reads, so b4 leaves the router's own traffic on the normal route. Routing it into {{iface}} would come back out as a new connection to the same address and loop.",
       "killSwitch": "Kill switch",
       "killSwitchDesc": "While the output interface is down or missing, drop this set's traffic instead of letting it leave by the normal uplink.",
-      "tunnelManipulationNote": "{{iface}} wraps the packet before anything on the network sees it, so b4 leaves this set's packets alone. The settings on the Strategy tab have no effect while the set routes through {{iface}}. Connections that leave through it are tagged routed->{{iface}} in the connection log.",
+      "tunnelManipulationNote": "{{iface}} wraps the packet before anything on the network sees it, so splitting, faking, packet duplication and IP block detection do not apply while the set routes through {{iface}}. Drop and Reject for UDP still do. Connections that leave through it are tagged routed->{{iface}} in the connection log.",
       "dscpTitle": "DSCP",
       "dscpValue": "DSCP value",
       "dscpEnable": "Enable per-set DSCP",

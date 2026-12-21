@@ -45,7 +45,7 @@ b4 tries its strategies on the sites. A run takes from one to ten minutes, depen
 | **does not resolve** | The name has no address, as with a typo |
 | **nothing found** | No strategy loaded the site. [Discovery](discovery.md#results) describes what to try next |
 
-![The results of a run](/img/discovery/20261116120200.png)
+![The results of a run](/img/quickstart/20261222004300.png)
 
 ## Applying the result {#apply-the-configuration}
 
@@ -68,5 +68,5 @@ The **Sets** panel of the dashboard counts the set's connections as well. When t
 - [Adding sites to a set](guides/add-sites.md): more domains, or whole GeoSite categories.
 - [Keeping sets working](guides/keep-working.md): the watchdog and escalation.
 - [Securing the web interface](settings/security.md): it has no password until one is set.
-- [Strategy](sets/strategy.md): the packets the new set sends, as a drawing, and its settings.
+- [Strategy](sets/strategy.md): a drawing of the packets the new set sends, and the strategy's settings.
 - [Key concepts](concepts.md): sets, targets, strategies and the set kinds.

@@ -3,7 +3,7 @@ title: Strategy
 description: The Strategy tab of the set editor, with a drawing of the packets the set sends and all its TCP and UDP settings.
 ---
 
-The **Strategy** tab holds the set's DPI bypass: how b4 splits the first packets of a connection, which fake packets it adds and when each of them leaves. [Discovery](../discovery.md) finds a strategy and writes it into a set. The strategy it suggests is the first one to try, and it can be viewed and tuned on this tab.
+The **Strategy** tab holds the set's DPI bypass: how b4 splits the first packets of a connection, which fake packets it adds and when each packet leaves. [Discovery](../discovery.md) finds a strategy and writes it into a set. The strategy it suggests is the first one to try, and it can be viewed and tuned on this tab.
 
 Two switches at the top choose what the tab shows:
 
@@ -18,22 +18,22 @@ Two switches at the top choose what the tab shows:
 
 ## Reading the drawing {#drawing}
 
-b4 applies the set's settings, unsaved changes included, to a sample connection and draws the first packets that would leave the router. Nothing is sent. Each row is one packet, or several identical ones with a count such as `×6`. The rows follow the order of sending.
+b4 applies the set's settings, unsaved changes included, to a sample connection and draws the first packets that would leave the router. Nothing is sent. Each row is one packet, or several identical ones with a count such as `×6`. The rows are in the order the packets are sent, grouped into stages such as **Handshake** and **ClientHello**.
 
 | Part | What it shows |
 | --- | --- |
 | Time on the left | When the packet leaves, counted from the first packet of its stage. A line such as `+32.0 ms` between two rows is a pause. |
-| First row under **ClientHello** or **QUIC Initial** | The original packet with its fields, the site name and the points where b4 cuts it. |
+| First row under **ClientHello** or **QUIC Initial** | The original packet with its fields, the site name and the split points, where b4 cuts it. |
 | Filled block | Real data, at its place in the original packet. |
 | Dashed outline | A fake packet. |
 | Hatched block | Fake bytes that overlap real data, see [Sequence Overlap](./tcp/splitting.md#sequence-overlap). |
-| **Server receives** | The pieces that make up the packet on the server, with their numbers in the order of sending. Fake packets are not included. |
+| **Server receives** | The pieces the server puts together into the packet, numbered in the order they were sent. Fake packets are not included. |
 
 When the set leaves the packets alone, for example because its traffic goes through a proxy, a note gives the reason.
 
 | Control | What it does |
 | --- | --- |
-| **Host name** | The site for the sample connection. An empty field takes the first domain under **Manual Domains**, or `www.example.com` if there is none. A note tells when the set does not handle the site. |
+| **Host name** | The site for the sample connection. An empty field takes the first domain under **Manual Domains**, or `www.example.com` if there is none. A note says so when the set does not handle the site. |
 | **IP address already known** | Shown for a set that matches by domain and changes the SYN, the first packet of a TCP connection. A SYN carries no site name, so b4 recognises the site only by an IP address it already knows. With the switch off, the SYN goes out as is. |
 | **Game datagram** / **STUN request** / **Discord call** | Shown on **UDP** for a set with a **Port Filter**, a [set for calls](./udp.md#protocol-selection) included. The buttons choose the datagram to draw. |
 | **Draw again** | Draws another sample, with new random lengths, positions and delays. |
@@ -42,13 +42,13 @@ When the set leaves the packets alone, for example because its traffic goes thro
 
 ## Changing settings from the drawing {#panels}
 
-A click on a packet opens a panel with the settings behind it. So does a click on a split point of a TCP connection, or on the name **ClientHello** or **QUIC Initial** next to the original packet. The coloured text in a note leads to the setting it is about. **+** next to a stage adds something the set does not use yet, such as a fake SYN. **All settings** in the panel leads to the same place in the form.
+A click on a packet opens a panel with the settings behind it. So does a click on a split point of a TCP connection, or on the name **ClientHello** or **QUIC Initial** next to the original packet. A coloured note is a link to the setting it is about. **+** next to a stage adds something the set does not use yet, such as a fake SYN. **All settings** in the panel leads to the same place in the form.
 
-The drawing follows every change at once. The router uses the new settings after **Save Changes**.
+The drawing updates with every change. The router uses the new settings after **Save Changes**.
 
 ![The drawing with the settings of a fake ClientHello open](/img/strategy/20261222001600.png)
 
-These settings have no packet in the drawing and are found under **All settings**:
+These settings do not appear in the drawing. They are under **All settings**:
 
 - on **General**: **Port Filter**, **Empty line before HTTP method**, **IP Block Detection**, **RST Injection Protection** and **MSS Clamping**;
 - on **Faking**: **Incoming Response Bypass**.
@@ -57,5 +57,5 @@ These settings have no packet in the drawing and are found under **All settings*
 
 - The sample ClientHello fits into one packet. A browser's ClientHello can be longer and take two.
 - Replies from the server and later packets of the connection are not drawn.
-- On a router with NAT, Linux puts IP fragments back together, and they can leave the router in another form. See [IP fragments and connection tracking](../internals/capture.md#ip-fragments).
+- On a router with NAT, Linux puts IP fragments back together, then sends the packet whole or splits it again by its own rules. See [IP fragments and connection tracking](../internals/capture.md#ip-fragments).
 - The drawing does not show whether a site opens. [Discovery](../discovery.md) tests that.

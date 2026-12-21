@@ -296,7 +296,7 @@ The rules were tested on RouterOS 7.25.1, for IPv4.
 
 Everything b4 sends back to RouterOS leaves through the main route, whatever its set. A set's own [DSCP value](../sets/routing.md#dscp) marks its packets, and by it RouterOS sends that set's traffic through another route, such as a VPN. Routing into the container, above, needs nothing of the kind.
 
-The value is turned on with **Enable per-set DSCP** under **DNS & Routing > Traffic Routing** in the set, here `31`. `wg-vpn` stands for the VPN interface and `via_vpn` for its routing table:
+The value, here `31`, is turned on with **Enable per-set DSCP** under **DNS & Routing > Traffic Routing** in the set. `wg-vpn` stands for the VPN interface and `via_vpn` for its routing table:
 
 ```routeros
 /routing table add disabled=no fib name=via_vpn

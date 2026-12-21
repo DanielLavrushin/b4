@@ -19,4 +19,4 @@ b4 drops a reset when, for example:
 
 When b4 drops resets that the server really sent, a larger value is the fix. Each dropped reset appears in the [logs](../../logs.md) with its reason.
 
-The protection pairs with [Escalation](../escalation.md): it keeps the current page working while b4 detects a block, and the **Escalation** tab suggests turning it on.
+The protection pairs with [Escalation](../escalation.md): it helps keep the current page working while b4 detects a block, and the **Escalation** tab suggests turning it on.

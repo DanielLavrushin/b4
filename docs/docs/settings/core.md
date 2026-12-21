@@ -67,6 +67,8 @@ With IPv6 support off, a targeted site that also answers over IPv6 can be reache
 
 ### Queue & Packet Processing {#queue-and-packet-processing}
 
+The fields are under **Advanced** on this card.
+
 | Field | What it does | Default |
 | --- | --- | --- |
 | **Queue Start Number** | The first NFQUEUE number b4 reads. Another value is needed only when another program uses the same numbers. | `537` |

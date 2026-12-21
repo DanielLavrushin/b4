@@ -79,7 +79,7 @@ While no Telegram set applies, the processing depends on the route:
 | Telegram's WebSocket edge, direct TCP to a data centre | An ordinary set whose targets match applies its DPI settings |
 | Cloudflare-proxied domains, a custom WebSocket domain, a Cloudflare Worker | None |
 
-A set that covers Cloudflare for other sites leaves the routes through Cloudflare alone. Only a Telegram set applies a strategy to them. A set in the **Telegram over WebSocket (built-in)** mode, unless it is limited by an included source-device list, leaves the bridge's connections to its targets unmodified.
+A set that covers Cloudflare for other sites leaves the routes through Cloudflare alone. Only a Telegram set applies a strategy to them. A set in the **Telegram over WebSocket (built-in)** mode, unless it is limited to selected source devices, leaves the bridge's connections to its targets unmodified.
 
 ### Connections the bridge passes on
 

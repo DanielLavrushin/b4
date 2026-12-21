@@ -45,7 +45,7 @@ The table has a row per site, with the results **Direct** and **Through b4** and
 | --- | --- |
 | **Works** | Loads both ways. |
 | **Fixed by b4** | Blocked directly, loads through b4. The row names the set. |
-| **Still blocked** | Blocked both ways. **What happened** says whether no set targets the site, the set is disabled, or the set does not help. |
+| **Still blocked** | Blocked both ways. **What happened** gives the reason: no set targets the site, the set is disabled, or the set does not help. |
 | **Broken by b4** | Loads directly but not through b4. The matching set does harm. |
 | **Site-side error** | The site itself answered with an error, both ways. |
 | **No address from the resolver** | The resolver of b4's host gives no address for the site, while DoH does and the site loads at it. |

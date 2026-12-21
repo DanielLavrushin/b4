@@ -21,7 +21,7 @@ type Feature = {
 };
 
 function useFeatures(): Feature[] {
-  const discovery = useScreenshot("/img/discovery/20261116120100.png");
+  const discovery = useScreenshot("/img/discovery/20261222004100.png");
   const devices = useScreenshot("/img/targets/20261222000400.png");
   const watchdog = useScreenshot("/img/discovery/20261222003400.png");
   const routing = useScreenshot("/img/dashboard/20261003220040.png");
@@ -40,13 +40,13 @@ function useFeatures(): Feature[] {
       to: "/docs/discovery",
       image: discovery,
       width: 1168,
-      height: 626,
+      height: 569,
       alt: translate({
         id: "home.features.discovery.alt",
         message: "The Discovery page during a run: the stages of the search and the sites tested so far",
       }),
       position: "left top",
-      aspect: "1168 / 626",
+      aspect: "1168 / 569",
     },
     {
       id: "devices",
