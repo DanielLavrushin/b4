@@ -379,7 +379,7 @@ export const SystemInfoDialog = ({
           {row(t("settings.SystemInfo.kernel"), data.system.kernel)}
           {row(
             t("settings.SystemInfo.cpu"),
-            `${data.system.cpu_cores} ${t("settings.SystemInfo.cores")}`,
+            t("settings.SystemInfo.cores", { count: data.system.cpu_cores }),
           )}
           {row(
             t("settings.SystemInfo.memory"),
