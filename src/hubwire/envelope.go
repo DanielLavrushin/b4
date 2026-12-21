@@ -419,3 +419,20 @@ func LiveFingerprint(set *config.SetConfig, read func(string) ([]byte, error)) (
 	}
 	return env.Fingerprint, nil
 }
+
+func FingerprintWithoutImpliedOrders(set *config.SetConfig, read func(string) ([]byte, error)) (string, error) {
+	env, _, err := Build(set, BuildOptions{ReadPayload: read})
+	if err != nil {
+		return "", err
+	}
+	effective := *set
+	config.ApplySetDefaults(&effective)
+	udp, dns := effective.FragmentOrdersFollowReverseOrder()
+	if udp {
+		deletePath(env.Set, "udp.fragment_order")
+	}
+	if dns {
+		deletePath(env.Set, "dns.fragment_order")
+	}
+	return Fingerprint(env.Set), nil
+}

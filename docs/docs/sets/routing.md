@@ -24,10 +24,13 @@ The sub-tab sends the DNS queries for the set's domains to the set's own resolve
 | **Fail closed when no resolver is reachable** | On, the set's names stop resolving while none of its resolvers is reachable. Off, b4 answers from the last good reply or from the device's own resolver. | Off |
 | **Resolvers** | The set's resolvers, up to eight: IP addresses for plain DNS and `https://` URLs for DoH. b4 asks them in the order shown, see [A set with more than one resolver](../dns.md#more-resolvers). | Empty |
 | **Fragment DNS Queries** | Splits each query to a resolver given by its IP address into IP fragments, for DPI that reads names in DNS queries. Shown when **Resolvers** holds an IP address. | Off |
+| **Fragment Order** | Which fragment of a query goes first: **Start first** sends the one with the start of the query, **End first** the one with its end. Shown while **Fragment DNS Queries** is on. | **Start first** |
 | **Recommended DNS Servers** | Public resolvers to pick from, all of them or only **Plain DNS** or **DNS-over-HTTPS**. A click adds a server to **Resolvers**, and a click on an added server removes it. | **All** |
 | **Remove AAAA records for this set's domains** | Removes the IPv6 addresses from DNS answers for the set's domains, so devices reach them over IPv4, also while **Enable IPv6 Support** is on. See [The IPv4 fallback](../dns.md#the-ipv4-fallback). | Off |
 | **Remove ECH keys from DNS answers** | Browsers then send an ordinary ClientHello. See [Removing ECH keys](../dns.md#removing-ech-keys). | Off |
 | **Domain and addresses** | Pinned addresses in hosts file order: `157.240.0.174 www.instagram.com`. A pin applies only to names the set targets, also with the redirect off. | Empty |
+
+On a router with NAT, **Fragment Order** has no effect: Linux joins the fragments of a query again before they leave the router. It then sends the query whole or splits it again, possibly at another point, with the start first. See [IP fragments and connection tracking](../internals/capture.md#ip-fragments).
 
 ## Traffic Routing {#traffic-routing}
 

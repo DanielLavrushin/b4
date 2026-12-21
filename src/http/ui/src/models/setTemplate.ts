@@ -1,4 +1,5 @@
-import { exportSetJson } from "@utils";
+import { exportSetJson } from "../utils/setExport";
+import { withImpliedFragmentOrders } from "../utils/fragmentOrder";
 import { B4SetConfig, SetTemplate } from "./config";
 import { createDefaultSet } from "./defaults";
 
@@ -42,7 +43,10 @@ export function createSetFromTemplate(
 ): B4SetConfig {
   const set = createDefaultSet(setCount);
   if (!template) return set;
-  return overlay(set, withoutOwnKeys(template)) as B4SetConfig;
+  return overlay(
+    set,
+    withImpliedFragmentOrders(withoutOwnKeys(template)),
+  ) as B4SetConfig;
 }
 
 function withoutProxyLogin(fields: Obj): Obj {

@@ -8,7 +8,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams, type BlockerFunction } from "react-router";
 import { useSnackbar } from "@context/SnackbarProvider";
 
@@ -17,6 +17,7 @@ import {
   DomainIcon,
   EscalateIcon,
   ImportExportIcon,
+  PacketsIcon,
   RoutingIcon,
   SaveIcon,
   TcpIcon,
@@ -27,7 +28,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { B4Tab, B4TabPanel, B4Tabs, B4TextField } from "@b4.elements";
 
 import { colors } from "@design";
-import { rebaseDraft, setByPath } from "@utils";
+import { portFilterCovers, rebaseDraft, setByPath } from "@utils";
 import { ChangedFieldsProvider } from "@context/ChangedFieldsContext";
 import { useUnsavedChangesGuard } from "@hooks/useUnsavedChangesGuard";
 import {
@@ -50,6 +51,7 @@ import { TargetSettings, TARGET_SUB_TABS } from "./Target";
 import { TelegramSetNote } from "./targets/TelegramSetNote";
 import { TcpTabContainer, TCP_SUB_TABS } from "./tcp/TcpTabContainer";
 import { UdpSettings } from "./Udp";
+import { PacketsTab, type PacketsInputs } from "./packets/PacketsTab";
 import { FAKING_ACCORDIONS } from "./tcp/TcpFaking";
 import { CallsSession } from "./udpL7";
 import { useTranslation } from "react-i18next";
@@ -58,6 +60,7 @@ const EDITOR_TABS = [
   { key: "targets", labelKey: "sets.editor.tabs.targets", icon: <DomainIcon />, prefixes: ["targets"] },
   { key: "tcp", labelKey: "sets.editor.tabs.tcp", icon: <TcpIcon />, prefixes: ["tcp", "fragmentation", "faking", "mss_clamp"] },
   { key: "udp", labelKey: "sets.editor.tabs.udp", icon: <UdpIcon />, prefixes: ["udp"] },
+  { key: "packets", labelKey: "sets.editor.tabs.packets", icon: <PacketsIcon />, prefixes: [] as string[] },
   { key: "routing", labelKey: "sets.editor.tabs.routing", icon: <RoutingIcon />, prefixes: ["routing", "dscp", "dns"] },
   { key: "escalation", labelKey: "sets.editor.tabs.escalation", icon: <EscalateIcon />, prefixes: ["escalate"] },
   { key: "discovery", labelKey: "sets.editor.tabs.discovery", icon: <DiscoveryIcon />, prefixes: ["discovery"] },
@@ -119,6 +122,9 @@ export const SetEditorPage = ({
     );
   }
   const [callsSession, setCallsSession] = useState<CallsSession>({});
+  const [packetsInputs, setPacketsInputs] = useState<PacketsInputs>({});
+  const [tabSub, setTabSub] = useState<string>();
+  const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!requestedTab) return;
@@ -227,10 +233,10 @@ export const SetEditorPage = ({
     if (editedId) map.set(editedId, editedName || editedId);
     return map;
   }, [config.sets, editedId, editedName]);
-  const escalationTarget = (config.sets ?? []).some((item) => {
-    const set = (item as unknown as { set?: B4SetConfig }).set ?? item;
-    return Boolean(editedId) && set.enabled && set.id !== editedId && set.escalate?.to === editedId;
-  });
+  const escalatedFrom = (config.sets ?? [])
+    .map((item) => (item as unknown as { set?: B4SetConfig }).set ?? item)
+    .filter((set) => Boolean(editedId) && set.enabled && set.id !== editedId && set.escalate?.to === editedId);
+  const escalationTarget = escalatedFrom.length > 0;
   const telegramId = telegramSetId(config);
   const telegramState = useMemo(() => {
     if (!editedSet || isNew || telegramId !== editedSet.id) return undefined;
@@ -383,6 +389,7 @@ export const SetEditorPage = ({
           <B4Tabs
             value={activeTab}
             onChange={(_, v: number) => {
+              setTabSub(undefined);
               setActiveTab(v);
             }}
           >
@@ -402,14 +409,14 @@ export const SetEditorPage = ({
       </Paper>
 
       {/* Tab Content */}
-      <Box sx={{ flex: 1, overflow: "auto", pb: 2, pr: 1, scrollbarGutter: "stable" }}>
+      <Box ref={contentRef} sx={{ flex: 1, overflow: "auto", pb: 2, pr: 1, scrollbarGutter: "stable" }}>
         <B4TabPanel value={activeTab} index={TAB_INDEX.targets} idPrefix="set-tab" sx={{ pt: 3 }}>
           <Stack spacing={3}>
             {telegramState && (
               <TelegramSetNote set={editedSet} problem={telegramState.problem} />
             )}
             <TargetSettings
-              initialSub={requestedSub}
+              initialSub={tabSub ?? requestedSub}
               geo={settings.geo}
               config={editedSet}
               stats={stats}
@@ -427,7 +434,7 @@ export const SetEditorPage = ({
 
         <B4TabPanel value={activeTab} index={TAB_INDEX.tcp} idPrefix="set-tab" sx={{ pt: 3 }}>
           <TcpTabContainer
-            initialSub={requestedSub}
+            initialSub={tabSub ?? requestedSub}
             config={editedSet}
             queueMode={config.queue.mode}
             skipSetup={config.system.tables.skip_setup}
@@ -445,9 +452,36 @@ export const SetEditorPage = ({
           />
         </B4TabPanel>
 
+        <B4TabPanel value={activeTab} index={TAB_INDEX.packets} idPrefix="set-tab" sx={{ pt: 3 }}>
+          <PacketsTab
+            config={editedSet}
+            escalationDomains={escalatedFrom
+              .filter(
+                (set) =>
+                  !(set.routing?.enabled && set.routing.mode === "block") &&
+                  (portFilterCovers(set.tcp?.dport_filter, 443) || portFilterCovers(set.udp?.dport_filter, 443)),
+              )
+              .flatMap((set) => set.targets?.sni_domains ?? [])}
+            queueMode={config.queue.mode}
+            skipSetup={config.system.tables.skip_setup}
+            queueMark={config.queue.mark}
+            callsSession={callsSession}
+            onCallsSessionChange={setCallsSession}
+            inputs={packetsInputs}
+            onInputsChange={setPacketsInputs}
+            onChange={handleChange}
+            onTab={(tab, sub) => {
+              setTabSub(sub);
+              setActiveTab(TAB_INDEX[tab]);
+              contentRef.current?.scrollTo({ top: 0 });
+              document.getElementById(`set-tab-${TAB_INDEX[tab]}`)?.focus();
+            }}
+          />
+        </B4TabPanel>
+
         <B4TabPanel value={activeTab} index={TAB_INDEX.routing} idPrefix="set-tab" sx={{ pt: 3 }}>
           <RoutingSettings
-            initialSub={requestedSub}
+            initialSub={tabSub ?? requestedSub}
             set={editedSet}
             ipv6={config.queue.ipv6}
             availableIfaces={config.available_ifaces ?? []}

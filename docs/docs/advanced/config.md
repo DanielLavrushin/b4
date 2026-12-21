@@ -23,7 +23,7 @@ The **Download Configuration** card under [Settings > System > Backup](../settin
 
 ## Only what differs from the defaults is stored
 
-The file is sparse. A setting that holds its built-in default is left out, so a fresh installation writes a very short file, and a section whose settings were never changed is absent. A missing key is not a missing setting, and adding it back with its default value changes nothing. Saves from the web interface, the API and MCP write the file the same way.
+The file is sparse. A setting that holds its built-in default is left out, so a fresh installation writes a very short file, and a section whose settings were never changed is absent. A missing key is not a missing setting, and adding it back with its default value changes nothing. The exception is a set's two [fragment order](#set-fragment-order) keys: what a missing one means depends on another setting. Saves from the web interface, the API and MCP write the file the same way.
 
 ## Structure
 
@@ -180,6 +180,21 @@ b4 asks `dns.doh_url` first when it is filled, otherwise `dns.target_dns`, then 
 `dns.target_dns` holds an IP address and nothing else. A host name or a URL there gives the set no resolver, and the set's queries pass on unchanged unless `dns.upstreams` holds a usable entry. An entry of `dns.upstreams` is an IP address without a port or an `https://` URL. While `dns.enabled` is `true`, any other entry is refused, and so are `0.0.0.0` and a URL without a host or with a user name: the web interface refuses the save, and a file that holds one stops b4 at start. With `dns.enabled` off, the list is stored as written and not checked.
 
 While `dns.enabled` is `true`, b4 also drops an entry that repeats the first resolver or an earlier entry, and drops the entries past the eighth resolver with a warning in the log. `dns.upstreams` is writable over MCP as one comma-separated value that replaces the whole list. It is never carried in a [shared set](../sets/sharing.md), and neither is `dns.target_dns`.
+
+### A set's fragment order: `udp.fragment_order` and `dns.fragment_order` {#set-fragment-order}
+
+**Fragment Order** is stored as `start_first` for **Start first** and `end_first` for **End first**. `udp.fragment_order` holds the one on a set's [UDP](../sets/udp.md#fake-settings) tab, `dns.fragment_order` the one on the [DNS Redirect](../sets/routing.md#dns-redirect) sub-tab. Neither has an effect on a router with NAT, see [IP fragments and connection tracking](../internals/capture.md#ip-fragments).
+
+The value of a missing key depends on `fragmentation.reverse_order`, which is **Reverse Fragment Order** on the [TCP > Splitting](../sets/tcp/splitting.md) sub-tab and `true` by default:
+
+| `fragmentation.reverse_order` | Missing `udp.fragment_order` | Missing `dns.fragment_order` |
+| --- | --- | --- |
+| `true` | `start_first` | `start_first` |
+| `false` | `end_first` while `udp.mode` is `fake`, otherwise `start_first` | `end_first` while `dns.fragment_query` is `true`, otherwise `start_first` |
+
+b4 leaves a key out while its value is the one in this table and stores any other value, `start_first` included. Changing `fragmentation.reverse_order` by hand in a file without these keys therefore changes these orders too. **Reverse Fragment Order** in the web interface leaves them as they are. An empty or unknown value is read as a missing key, and a JSON imported into a set follows the same rules.
+
+When a strategy found by Discovery or the watchdog replaces the set's own, an order equal to the one in the table follows the new `fragmentation.reverse_order`, and any other order stays. A strategy that brings its own DNS redirect replaces `dns.fragment_order` as well. Both keys are writable over MCP and are carried in a [shared set](../sets/sharing.md).
 
 ## Settings and their configuration paths {#settings-and-their-configuration-paths}
 
@@ -359,9 +374,11 @@ The AI API key is not part of this file. b4 keeps it in `ai_secrets.json`.
 | UDP | **Which calls** | `udp.filter_l7`, `discord` and `stun` for **Discord app and browsers**, `discord` for **Discord app**, `stun` for **Browsers** |
 | UDP | **Action Mode** | `udp.mode` |
 | UDP | **Fake Packet Payload** | `udp.fake_payload_file`, `@stun` for **(auto: STUN request)** |
+| UDP | **Fragment Order** | `udp.fragment_order`, see [A set's fragment order](#set-fragment-order) |
 | DNS & Routing | **Enable DNS Redirect** | `dns.enabled` |
 | DNS & Routing | **Resolvers** | `dns.doh_url` or `dns.target_dns` for the first resolver and `dns.upstreams` for the others, see [A set's resolvers](#set-dns-resolvers) |
 | DNS & Routing | **Fragment DNS Queries** | `dns.fragment_query` |
+| DNS & Routing | **Fragment Order** | `dns.fragment_order`, see [A set's fragment order](#set-fragment-order) |
 | DNS & Routing | **Fail closed when no resolver is reachable** | `dns.strict` |
 | DNS & Routing | **Remove AAAA records for this set's domains** | `dns.strip_aaaa` |
 | DNS & Routing | **Remove ECH keys from DNS answers** | `dns.strip_ech` |

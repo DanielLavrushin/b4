@@ -134,7 +134,7 @@ A result is applied only to a set whose traffic takes the network path the run t
 
 ### Writing into an existing set
 
-**Which set to change** lists the run's set and the enabled sets without routing that already match the site. **Another set** picks any other set without routing. Only the bypass strategy is written: TCP, fragmentation, fake packets and, when the result uses them, a DNS redirect, pinned addresses and removing ECH keys. The port filter, RST protection, UDP, routing and escalation stay as they are. **Use these addresses as the set's discovery URLs** also replaces the set's Discovery addresses.
+**Which set to change** lists the run's set and the enabled sets without routing that already match the site. **Another set** picks any other set without routing. Only the bypass strategy is written: TCP, fragmentation, fake packets and, when the result uses them, a DNS redirect, pinned addresses and removing ECH keys. The port filter, RST protection, UDP, routing and escalation stay as they are. The [fragment order](./advanced/config.md#set-fragment-order) of QUIC and DNS queries can change along with the fragmentation. **Use these addresses as the set's discovery URLs** also replaces the set's Discovery addresses.
 
 When the set does not match the sites, **Add &lt;sites&gt; to this set** adds them and moves them out of other enabled sets. The dialog warns when another set handles a site, since the new strategy has no effect there.
 

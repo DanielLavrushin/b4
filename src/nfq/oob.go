@@ -129,22 +129,22 @@ func (w *Worker) sendOOBFragments(cfg *config.SetConfig, packet []byte, dst net.
 		// Reverse: seg2, fake, seg1
 		_ = w.sock.SendIPv4(seg2, dst)
 		if seg2delay > 0 {
-			time.Sleep(time.Duration(seg2delay) * time.Millisecond)
+			w.sleep(time.Duration(seg2delay) * time.Millisecond)
 		}
 		_ = w.sock.SendIPv4(fake, dst)
 		if seg2delay > 0 {
-			time.Sleep(time.Duration(seg2delay) * time.Millisecond)
+			w.sleep(time.Duration(seg2delay) * time.Millisecond)
 		}
 		_ = w.sock.SendIPv4(seg1, dst)
 	} else {
 		// Normal: seg1, fake, seg2
 		_ = w.sock.SendIPv4(seg1, dst)
 		if seg2delay > 0 {
-			time.Sleep(time.Duration(seg2delay) * time.Millisecond)
+			w.sleep(time.Duration(seg2delay) * time.Millisecond)
 		}
 		_ = w.sock.SendIPv4(fake, dst)
 		if seg2delay > 0 {
-			time.Sleep(time.Duration(seg2delay) * time.Millisecond)
+			w.sleep(time.Duration(seg2delay) * time.Millisecond)
 		}
 		_ = w.sock.SendIPv4(seg2, dst)
 	}
@@ -251,21 +251,21 @@ func (w *Worker) sendOOBFragmentsV6(cfg *config.SetConfig, packet []byte, dst ne
 	if cfg.Fragmentation.ReverseOrder {
 		_ = w.sock.SendIPv6(seg2, dst)
 		if seg2delay > 0 {
-			time.Sleep(time.Duration(seg2delay) * time.Millisecond)
+			w.sleep(time.Duration(seg2delay) * time.Millisecond)
 		}
 		_ = w.sock.SendIPv6(fake, dst)
 		if seg2delay > 0 {
-			time.Sleep(time.Duration(seg2delay) * time.Millisecond)
+			w.sleep(time.Duration(seg2delay) * time.Millisecond)
 		}
 		_ = w.sock.SendIPv6(seg1, dst)
 	} else {
 		_ = w.sock.SendIPv6(seg1, dst)
 		if seg2delay > 0 {
-			time.Sleep(time.Duration(seg2delay) * time.Millisecond)
+			w.sleep(time.Duration(seg2delay) * time.Millisecond)
 		}
 		_ = w.sock.SendIPv6(fake, dst)
 		if seg2delay > 0 {
-			time.Sleep(time.Duration(seg2delay) * time.Millisecond)
+			w.sleep(time.Duration(seg2delay) * time.Millisecond)
 		}
 		_ = w.sock.SendIPv6(seg2, dst)
 	}

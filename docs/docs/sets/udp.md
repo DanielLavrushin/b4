@@ -53,7 +53,7 @@ A set for calls has three requirements. When it breaks one, b4 refuses to save i
 - A **Port Filter** on this tab with the ports the calls arrive on. While it is empty, the warning offers **Use Discord ports**, which enters `19294-19344,50000-50100`.
 - An empty **Port Filter** on the [TCP](./tcp/general.md) tab. Without targets, a TCP port filter would make the set act on every TCP connection on those ports. The **TCP** tab shows a warning too.
 
-While **Handle only calls** is chosen, the tab hides **Blocking QUIC** and **QUIC Matching**. With **Action Mode** on **Drop** or **Reject**, or with **Block (blackhole)** routing on the [DNS & Routing](./routing.md) tab, the set blocks the packet that opens each call, and a warning says so. The **IP Version Filter** on the [Targets](./targets.md) tab limits such a set as well.
+While **Handle only calls** is chosen, the tab hides **Blocking QUIC**, **QUIC Matching** and **Fragment Order**. With **Action Mode** on **Drop** or **Reject**, or with **Block (blackhole)** routing on the [DNS & Routing](./routing.md) tab, the set blocks the packet that opens each call, and a warning says so. The **IP Version Filter** on the [Targets](./targets.md) tab limits such a set as well.
 
 Choosing **Handle only calls** changes **Fake Packet Payload** from **(zero fill)** or **(auto: QUIC Initial)** to **(auto: STUN request)**, and any other payload stays. On some networks zero-filled fakes cut Discord calls short. Leaving **Handle only calls** in the same edit restores the previous payload. When a set without targets leaves **Handle only calls** and keeps its UDP **Port Filter**, it acts on all UDP on those ports, and a hint on the tab says so. A set that routes [UDP by port](./routing.md#udp-by-port) sends that UDP through the proxy instead. [Discord voice calls](../guides/discord-voice.md) sets up such a set step by step.
 
@@ -79,7 +79,7 @@ Everything on this tab applies to IPv6 only while **Enable IPv6 Support** is on 
 
 ## Fake & Fragment settings {#fake-settings}
 
-Shown in **Fake & Fragment** mode.
+Shown in **Fake & Fragment** mode, the last three under **Advanced**.
 
 | Field | What it does | Default |
 | --- | --- | --- |
@@ -87,10 +87,13 @@ Shown in **Fake & Fragment** mode.
 | **Fake Packet Size** | The payload size of each fake, 32 to 1472 bytes. Over IPv6 a fake carries at most 1452 bytes. | `64` |
 | **Fake Packet Payload** | What the fakes carry: **(zero fill)**, **(auto: QUIC Initial)** for a fresh random QUIC Initial in each fake, **(auto: STUN request)** for a fresh STUN request in each fake, **QUIC preset 1**, **QUIC preset 2**, or a payload from [Settings > Payloads](../settings/payloads.md). Presets and payload files are cut or padded with zeros to **Fake Packet Size**, **(auto: STUN request)** is padded with random bytes, and 1200 bytes suits **(auto: QUIC Initial)**. | **(zero fill)** |
 | **Evasion Technique** | How the fakes are made unusable to the server. UDP fakes always use the set's **Fake TTL** from [TCP > Faking](./tcp/faking.md): **None** sends them without extra corruption, **TTL** is the same as **None**, **Checksum** also breaks the UDP checksum. | **None** |
-| **Segment 2 Delay** | Delay between the fakes and the real packet, 0 to 1000 ms. A range makes each connection pick a random value. | `0` |
+| **Segment 2 Delay** | The pause after each fake and between the fragments of the Initial packet, 0 to 1000 ms. With a range, b4 picks a random value for each packet. | `0` |
+| **Fragment Order** | Which fragment of the Initial packet goes first: **Start first** sends the one with the start of the packet, **End first** the one with its end. | **Start first** |
+
+On a router with NAT, **Fragment Order** has no effect: Linux joins the two fragments again before they leave the router. It then sends the packet whole or splits it again, possibly at another point. The start of the packet goes first, without a pause between the fragments. See [IP fragments and connection tracking](../internals/capture.md#ip-fragments).
 
 When **Fake Packet Payload** is **QUIC preset 1**, **QUIC preset 2** or a payload file, and **Fake Packet Size** is smaller than it, a note on the tab says how many of its bytes go out. **Use the file size** sets **Fake Packet Size** to the size of the payload. A payload over 1472 bytes does not fit one fake: the note says so, and its button sets the largest size, 1472 bytes. [Built In](../settings/payloads.md#built-in) lists the sizes of the presets.
 
-![The UDP tab in Fake & Fragment mode, with a note that only 64 of 1200 bytes go out](/img/udp/20261121100500.png)
+![The UDP tab in Fake & Fragment mode, with a note that only 64 of 1200 bytes go out](/img/udp/20261221145529.png)
 
 A payload file the set names that is gone from the router stays selected, with (file missing) after its name, and an empty one with (file empty); the fakes carry zeros until another payload is picked. A file that is on the router but not in the payload list gets (not in the list), and the fakes carry it.

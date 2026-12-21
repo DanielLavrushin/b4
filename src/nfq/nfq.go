@@ -214,7 +214,7 @@ func (w *Worker) dropAndInjectQUIC(cfg *config.SetConfig, raw []byte, dst net.IP
 					w.warnUDPFakeSend(cfg, len(fake), dst, err)
 				}
 				if seg2d > 0 {
-					time.Sleep(time.Duration(seg2d) * time.Millisecond)
+					w.sleep(time.Duration(seg2d) * time.Millisecond)
 				}
 			}
 		}
@@ -243,7 +243,8 @@ func (w *Worker) dropAndInjectQUIC(cfg *config.SetConfig, raw []byte, dst net.IP
 		return
 	}
 
-	w.SendTwoSegmentsV4(frags[0], frags[1], dst, seg2d, cfg.Fragmentation.ReverseOrder)
+	first, second := sock.UDPFragmentsInOrder(frags, cfg.QUICFragmentsHeadFirst())
+	w.SendTwoSegmentsV4(first, second, dst, seg2d, false)
 }
 
 func (w *Worker) dropAndInjectTCP(cfg *config.SetConfig, raw []byte, dst net.IP, fakes bool) {
@@ -273,21 +274,28 @@ func (w *Worker) injectTCP(cfg *config.SetConfig, raw []byte, dst net.IP, fakes 
 	if cfg.Faking.SNIMutation.Mode != config.ConfigOff {
 		raw = w.MutateClientHello(cfg, raw, dst)
 	}
+	w.step(stepPayload, raw)
 
 	if cfg.TCP.Desync.Mode != config.ConfigOff {
+		w.step(stepDesync, nil)
 		w.ExecuteDesyncIPv4(cfg, raw, dst)
-		time.Sleep(time.Duration(config.ResolveSeg2Delay(cfg.TCP.Seg2Delay, cfg.TCP.Seg2DelayMax)) * time.Millisecond)
+		w.sleep(time.Duration(config.ResolveSeg2Delay(cfg.TCP.Seg2Delay, cfg.TCP.Seg2DelayMax)) * time.Millisecond)
 	}
 
 	if cfg.TCP.Win.Mode != config.ConfigOff {
+		w.step(stepWindow, nil)
 		w.ManipulateWindowIPv4(cfg, raw, dst)
 	}
 
 	if fakes && cfg.Faking.SNI && cfg.Faking.SNISeqLength > 0 {
+		w.step(stepFakeHello, nil)
 		w.sendFakeSNISequence(cfg, raw, dst)
 	}
 
 	strategy := config.ResolveStrategyPool(cfg.Fragmentation.StrategyPool, cfg.Fragmentation.Strategy)
+	if w.onStep != nil {
+		w.step(stepSplit+strategy, nil)
+	}
 
 	log.Tracef("Sending TCP packet with fragmentation strategy: %s", strategy)
 	switch strategy {
@@ -316,7 +324,10 @@ func (w *Worker) injectTCP(cfg *config.SetConfig, raw []byte, dst net.IP, fakes 
 	}
 
 	if cfg.TCP.Desync.PostDesync {
-		return postDesyncLater(func() { w.sendPostDesyncRST(cfg, raw, ipHdrLen, dst) })
+		return w.postDesyncLater(func() {
+			w.step(stepPostDesync, nil)
+			w.sendPostDesyncRST(cfg, raw, ipHdrLen, dst)
+		})
 	}
 	return nil
 }
@@ -404,22 +415,22 @@ func (w *Worker) sendTCPFragments(cfg *config.SetConfig, packet []byte, dst net.
 			log.Tracef("Sending TCP fragments in reverse order to %s: seg3=%d, seg2=%d, seg1=%d", dst.String(), seg3Len, seg2Len, seg1Len)
 			_ = w.sock.SendIPv4(seg2, dst)
 			if seg2d > 0 {
-				time.Sleep(time.Duration(seg2d) * time.Millisecond)
+				w.sleep(time.Duration(seg2d) * time.Millisecond)
 			}
 			_ = w.sock.SendIPv4(seg1, dst)
 			if seg2d > 0 {
-				time.Sleep(time.Duration(seg2d) * time.Millisecond)
+				w.sleep(time.Duration(seg2d) * time.Millisecond)
 			}
 			_ = w.sock.SendIPv4(seg3, dst)
 		} else {
 			log.Tracef("Sending TCP fragments to %s: seg1=%d, seg2=%d, seg3=%d", dst.String(), seg1Len, seg2Len, seg3Len)
 			_ = w.sock.SendIPv4(seg1, dst)
 			if seg2d > 0 {
-				time.Sleep(time.Duration(seg2d) * time.Millisecond)
+				w.sleep(time.Duration(seg2d) * time.Millisecond)
 			}
 			_ = w.sock.SendIPv4(seg2, dst)
 			if seg2d > 0 {
-				time.Sleep(time.Duration(seg2d) * time.Millisecond)
+				w.sleep(time.Duration(seg2d) * time.Millisecond)
 			}
 			_ = w.sock.SendIPv4(seg3, dst)
 		}

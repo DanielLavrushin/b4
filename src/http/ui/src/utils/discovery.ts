@@ -181,11 +181,12 @@ export interface SiteEntry {
 
 export type ResultEntry = FoundGroup | SiteEntry;
 
-const emptyDns = () => ({
+const emptyDns = (): B4SetConfig["dns"] => ({
   enabled: false,
   target_dns: "",
   doh_url: "",
   fragment_query: false,
+  fragment_order: "start_first",
   strict: false,
 });
 

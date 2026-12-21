@@ -34,7 +34,9 @@ The **Splitting** sub-tab decides how b4 splits the first data packet of a conne
 | Field | What it does | Default |
 | --- | --- | --- |
 | **Smart SNI Split** | Splits in the middle of the server name. The recommended choice. | On |
-| **Fixed Split Position** | Splits at this many bytes from the start of the TLS payload, 0 to 50, where `0` turns it off. A range makes each connection pick a random position. With **Smart SNI Split** also on, the packet becomes three segments. | `1` |
+| **Fixed Split Position** | Splits at this many bytes from the start of the TLS payload, 0 to 50, where `0` turns it off. A range makes each connection pick a random position. With **Smart SNI Split** also on, **TCP Segmentation** makes three segments, and **IP Fragmentation** splits only at the server name. | `1` |
+
+On a router with NAT, Linux joins the two fragments of **IP Fragmentation** again before they leave the router. It then sends the packet whole or splits it again, possibly at another point. The start goes first even with **Reverse Fragment Order** on, and **Segment 2 Delay** delays the whole packet. The segments of **TCP Segmentation** are not joined. See [IP fragments and connection tracking](../../internals/capture.md#ip-fragments).
 
 ## Combo
 

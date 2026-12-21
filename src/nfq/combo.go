@@ -8,7 +8,6 @@ import (
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/sock"
-	"github.com/daniellavrushin/b4/utils"
 )
 
 func (w *Worker) sendComboFragments(cfg *config.SetConfig, packet []byte, dst net.IP, fakes bool) {
@@ -69,7 +68,7 @@ func (w *Worker) sendComboFragments(cfg *config.SetConfig, packet []byte, dst ne
 		}
 	}
 
-	r := utils.NewRand()
+	r := w.rand()
 	ShuffleSegments(segments, combo.ShuffleMode, r)
 	SetMaxSeqPSH(segments, pi.IPHdrLen, sock.FixTCPChecksum)
 
@@ -100,7 +99,7 @@ func (w *Worker) sendComboFragments(cfg *config.SetConfig, packet []byte, dst ne
 					fakeSeg := BuildFakeOverlapSegmentV4(packet, pi, payloadLen, seqOffset, seqovlPattern, cfg.Faking.TTL)
 					if fakeSeg != nil {
 						_ = w.sock.SendIPv4(fakeSeg, dst)
-						time.Sleep(50 * time.Microsecond)
+						w.sleep(50 * time.Microsecond)
 					}
 				}
 			}
@@ -110,9 +109,9 @@ func (w *Worker) sendComboFragments(cfg *config.SetConfig, packet []byte, dst ne
 
 		if i == 0 {
 			jitter := r.Intn(firstDelayMs/3 + 1)
-			time.Sleep(time.Duration(firstDelayMs+jitter) * time.Millisecond)
+			w.sleep(time.Duration(firstDelayMs+jitter) * time.Millisecond)
 		} else if i < len(segments)-1 {
-			time.Sleep(time.Duration(r.Intn(jitterMaxUs)) * time.Microsecond)
+			w.sleep(time.Duration(r.Intn(jitterMaxUs)) * time.Microsecond)
 		}
 	}
 }
@@ -169,10 +168,10 @@ func (w *Worker) sendDecoyPacket(cfg *config.SetConfig, packet []byte, pi Packet
 	seg2 := BuildSegmentV4(fakePacket, decoy, fakeBlob[splitPos:], uint32(splitPos), 1)
 
 	_ = w.sock.SendIPv4(seg1, dst)
-	time.Sleep(50 * time.Microsecond)
+	w.sleep(50 * time.Microsecond)
 	_ = w.sock.SendIPv4(seg2, dst)
 
 	if seg2d := config.ResolveSeg2Delay(cfg.TCP.Seg2Delay, cfg.TCP.Seg2DelayMax); seg2d > 0 {
-		time.Sleep(time.Duration(seg2d) * time.Millisecond)
+		w.sleep(time.Duration(seg2d) * time.Millisecond)
 	}
 }

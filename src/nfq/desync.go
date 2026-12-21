@@ -140,7 +140,7 @@ func (w *Worker) sendDesyncRST(packet []byte, dst net.IP, da *DesyncAttacker) {
 		corruptTCPChecksum(fake, ipHdrLen)
 
 		_ = w.sock.SendIPv4(fake, dst)
-		time.Sleep(100 * time.Microsecond)
+		w.sleep(100 * time.Microsecond)
 	}
 }
 
@@ -183,7 +183,7 @@ func (w *Worker) sendDesyncFIN(packet []byte, dst net.IP, da *DesyncAttacker) {
 		corruptTCPChecksum(fake, ipHdrLen)
 
 		_ = w.sock.SendIPv4(fake, dst)
-		time.Sleep(200 * time.Microsecond)
+		w.sleep(200 * time.Microsecond)
 	}
 }
 
@@ -236,7 +236,7 @@ func (w *Worker) sendDesyncACK(packet []byte, dst net.IP, da *DesyncAttacker) {
 		corruptTCPChecksum(fake, ipHdrLen)
 
 		_ = w.sock.SendIPv4(fake, dst)
-		time.Sleep(50 * time.Microsecond)
+		w.sleep(50 * time.Microsecond)
 	}
 }
 
@@ -244,10 +244,10 @@ func (w *Worker) sendDesyncCombo(packet []byte, dst net.IP, da *DesyncAttacker) 
 	log.Tracef("Desync: Combo attack (RST+FIN+ACK)")
 
 	w.sendDesyncRST(packet, dst, &DesyncAttacker{ttl: da.ttl, count: 1})
-	time.Sleep(500 * time.Microsecond)
+	w.sleep(500 * time.Microsecond)
 
 	w.sendDesyncFIN(packet, dst, &DesyncAttacker{ttl: da.ttl, count: 1})
-	time.Sleep(500 * time.Microsecond)
+	w.sleep(500 * time.Microsecond)
 
 	w.sendDesyncACK(packet, dst, &DesyncAttacker{ttl: da.ttl, count: 2})
 }
@@ -279,7 +279,7 @@ func (w *Worker) sendDesyncFull(packet []byte, dst net.IP, da *DesyncAttacker) {
 	corruptTCPChecksum(synFake, ipHdrLen)
 	_ = w.sock.SendIPv4(synFake, dst)
 
-	time.Sleep(100 * time.Microsecond)
+	w.sleep(100 * time.Microsecond)
 
 	for i := 0; i < 3; i++ {
 		rstFake := make([]byte, ipHdrLen+tcpHdrLen)
@@ -297,7 +297,7 @@ func (w *Worker) sendDesyncFull(packet []byte, dst net.IP, da *DesyncAttacker) {
 		corruptTCPChecksum(rstFake, ipHdrLen)
 
 		_ = w.sock.SendIPv4(rstFake, dst)
-		time.Sleep(50 * time.Microsecond)
+		w.sleep(50 * time.Microsecond)
 	}
 
 	pushFake := make([]byte, ipHdrLen+tcpHdrLen)
@@ -311,7 +311,7 @@ func (w *Worker) sendDesyncFull(packet []byte, dst net.IP, da *DesyncAttacker) {
 	corruptTCPChecksum(pushFake, ipHdrLen)
 	_ = w.sock.SendIPv4(pushFake, dst)
 
-	time.Sleep(100 * time.Microsecond)
+	w.sleep(100 * time.Microsecond)
 
 	urgFake := make([]byte, ipHdrLen+tcpHdrLen)
 	copy(urgFake, packet[:ipHdrLen+tcpHdrLen])
@@ -402,7 +402,7 @@ func (w *Worker) sendDesyncRSTv6(packet []byte, dst net.IP, da *DesyncAttacker) 
 		corruptTCPChecksum(fake, ipv6HdrLen)
 
 		_ = w.sock.SendIPv6(fake, dst)
-		time.Sleep(100 * time.Microsecond)
+		w.sleep(100 * time.Microsecond)
 	}
 }
 
@@ -441,7 +441,7 @@ func (w *Worker) sendDesyncFINv6(packet []byte, dst net.IP, da *DesyncAttacker) 
 		corruptTCPChecksum(fake, ipv6HdrLen)
 
 		_ = w.sock.SendIPv6(fake, dst)
-		time.Sleep(200 * time.Microsecond)
+		w.sleep(200 * time.Microsecond)
 	}
 }
 
@@ -490,16 +490,16 @@ func (w *Worker) sendDesyncACKv6(packet []byte, dst net.IP, da *DesyncAttacker) 
 		corruptTCPChecksum(fake, ipv6HdrLen)
 
 		_ = w.sock.SendIPv6(fake, dst)
-		time.Sleep(50 * time.Microsecond)
+		w.sleep(50 * time.Microsecond)
 	}
 }
 
 func (w *Worker) sendDesyncCombov6(packet []byte, dst net.IP, da *DesyncAttacker) {
 	w.sendDesyncRSTv6(packet, dst, &DesyncAttacker{ttl: da.ttl, count: 1})
-	time.Sleep(500 * time.Microsecond)
+	w.sleep(500 * time.Microsecond)
 
 	w.sendDesyncFINv6(packet, dst, &DesyncAttacker{ttl: da.ttl, count: 1})
-	time.Sleep(500 * time.Microsecond)
+	w.sleep(500 * time.Microsecond)
 
 	w.sendDesyncACKv6(packet, dst, &DesyncAttacker{ttl: da.ttl, count: 2})
 }
@@ -527,7 +527,7 @@ func (w *Worker) sendDesyncFullv6(packet []byte, dst net.IP, da *DesyncAttacker)
 	corruptTCPChecksum(synFake, ipv6HdrLen)
 	_ = w.sock.SendIPv6(synFake, dst)
 
-	time.Sleep(100 * time.Microsecond)
+	w.sleep(100 * time.Microsecond)
 
 	for i := 0; i < 3; i++ {
 		rstFake := make([]byte, ipv6HdrLen+tcpHdrLen)
@@ -543,6 +543,6 @@ func (w *Worker) sendDesyncFullv6(packet []byte, dst net.IP, da *DesyncAttacker)
 		corruptTCPChecksum(rstFake, ipv6HdrLen)
 
 		_ = w.sock.SendIPv6(rstFake, dst)
-		time.Sleep(50 * time.Microsecond)
+		w.sleep(50 * time.Microsecond)
 	}
 }

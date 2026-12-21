@@ -82,6 +82,8 @@ var mcpEnums = map[string][]string{
 	},
 	mcpSetPathPrefix + ".faking.fake_len_mode": {"", "match"},
 	mcpSetPathPrefix + ".udp.faking_strategy":  {"none", "checksum"},
+	mcpSetPathPrefix + ".udp.fragment_order":   {config.FragmentOrderStartFirst, config.FragmentOrderEndFirst},
+	mcpSetPathPrefix + ".dns.fragment_order":   {config.FragmentOrderStartFirst, config.FragmentOrderEndFirst},
 	mcpSetPathPrefix + ".routing.mode": {
 		config.RoutingModeInterface, config.RoutingModeProxy, config.RoutingModeMTProtoWS, config.RoutingModeBlock,
 	},

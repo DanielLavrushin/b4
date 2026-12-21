@@ -90,6 +90,26 @@ Devices pick the source ports of their own connections from 32768-60999 (Linux, 
 
 Without **Skip IPTables/NFTables Setup**, b4 sets the kernel's TCP connection tracking to accept packets outside the expected window (`net.netfilter.nf_conntrack_tcp_be_liberal` set to `1`) and to skip checksum checks while it runs. With the switch on, both settings stay as they are. In NFQUEUE mode the fakes of **TCP Check**, and of **TCP Timestamp** on connections without TCP timestamps, acknowledge data the server never sent. Strict tracking marks such a fake invalid, so the router's NAT does not translate it, and a rule that drops invalid packets on the output path drops it. The log warns once when a set sends such fakes while `net.netfilter.nf_conntrack_tcp_be_liberal` is `0`.
 
+## IP fragments and connection tracking {#ip-fragments}
+
+b4 sends a packet as two IP fragments in three cases:
+
+- a QUIC Initial in the [Fake & Fragment](../sets/udp.md#fake-settings) mode;
+- a TCP packet with the [IP Fragmentation](../sets/tcp/splitting.md) method;
+- a DNS query with [Fragment DNS Queries](../sets/routing.md) on.
+
+Linux connection tracking joins the fragments again before they leave, in NFQUEUE and TUN mode alike. It is active when a firewall rule needs it, as NAT and b4's own capture rules do. The [`NOTRACK` rule](#tun-forwarded) of TUN mode applies only after the fragments are joined. The kernel may then split the joined packet itself, which changes what the settings do:
+
+| Setting | With connection tracking |
+| --- | --- |
+| **Fragment Order**, and **Reverse Fragment Order** with **IP Fragmentation** | The fragment with the start of the packet always goes first. |
+| **Segment 2 Delay** between the fragments | The whole packet waits, and the fragments go out one right after the other. |
+| The cut | Depends on the kernel: the first fragment keeps its size or takes the size of the larger one, or the packet leaves whole. |
+
+An IPv4 packet that fits the MTU leaves whole on kernels older than 5.11 whose stable updates do not include the fix from 5.11. TCP segments and fakes are separate packets, and connection tracking does not join them.
+
+A router with NAT between b4 and the provider, such as the RouterOS host of a b4 container, joins the fragments too.
+
 ## Dropped QUIC connections {#dropped-quic-connections}
 
 b4 sees only the first packets of a connection. When a set drops or rejects a QUIC connection, by its UDP action mode, as a block set or because the address is [banned](../sets/tcp/general.md#banned-addresses), b4 keeps the later packets of the connection from passing as well:

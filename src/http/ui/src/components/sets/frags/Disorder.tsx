@@ -21,17 +21,21 @@ const JITTER_PATHS = [
   "fragmentation.disorder.max_jitter_us",
 ];
 
+export type DisorderPart = "cuts" | "order" | "timing" | "fakes";
+
 interface DisorderSettingsProps {
   config: B4SetConfig;
   onChange: (
     field: string,
     value: string | boolean | number | string[],
   ) => void;
+  parts?: readonly DisorderPart[];
 }
 
 export const DisorderSettings = ({
   config,
   onChange,
+  parts,
 }: DisorderSettingsProps) => {
   const { t } = useTranslation();
   const disorder = config.fragmentation.disorder;
@@ -105,55 +109,121 @@ export const DisorderSettings = ({
       </B4FieldMessage>
     ),
   ].filter(Boolean);
-
-  return (
+  const show = (part: DisorderPart) => !parts || parts.includes(part);
+  const timingAlert = jitterUnused && (
+    <B4FieldMessage severity="info">
+      {t("sets.tcp.splitting.disorder.timingAlert")}
+    </B4FieldMessage>
+  );
+  const timingFields = (
     <>
-      <B4FormHeader label={t("sets.tcp.splitting.disorder.header")} />
-
       <Grid size={{ xs: 12, md: 6 }}>
-        <B4Switch
-          label={t("sets.tcp.splitting.disorder.sniSplit")}
-          checked={middleSni}
-          path="fragmentation.middle_sni"
-          onChange={(checked: boolean) =>
-            onChange("fragmentation.middle_sni", checked)
+        <B4Slider
+          label={t("sets.tcp.splitting.disorder.minJitter")}
+          value={disorder.min_jitter_us}
+          path="fragmentation.disorder.min_jitter_us"
+          onChange={(value: number) =>
+            onChange("fragmentation.disorder.min_jitter_us", value)
           }
-          description={t("sets.tcp.splitting.disorder.sniSplitDesc")}
+          min={100}
+          max={5000}
+          step={100}
+          helperText={t("sets.tcp.splitting.disorder.minJitterHelper")}
+          info={t("sets.tcp.splitting.disorder.jitterInfo")}
           learnMore="sets/tcp/splitting#disorder"
-          aiTopic="fragmentation.middle_sni"
+          aiTopic="fragmentation.disorder.jitter"
+          aiContext={{
+            min_jitter_us: disorder.min_jitter_us,
+            max_jitter_us: disorder.max_jitter_us,
+          }}
         />
       </Grid>
 
       <Grid size={{ xs: 12, md: 6 }}>
-        <B4Select
-          value={disorder.shuffle_mode}
-          options={shuffleModeOptions}
-          path="fragmentation.disorder.shuffle_mode"
-          onChange={(e) =>
-            onChange("fragmentation.disorder.shuffle_mode", e.target.value)
+        <B4Slider
+          label={t("sets.tcp.splitting.disorder.maxJitter")}
+          value={disorder.max_jitter_us}
+          path="fragmentation.disorder.max_jitter_us"
+          onChange={(value: number) =>
+            onChange("fragmentation.disorder.max_jitter_us", value)
           }
-          helperText={t(
-            {
-              full: "sets.tcp.splitting.disorder.shuffleFullDesc",
-              reverse: "sets.tcp.splitting.disorder.shuffleReverseDesc",
-              none: "sets.tcp.splitting.disorder.shuffleInOrderDesc",
-            }[disorder.shuffle_mode],
-          )}
-          message={
-            overlapFits && reversed ? (
+          min={500}
+          max={10000}
+          step={100}
+          helperText={t("sets.tcp.splitting.disorder.maxJitterHelper")}
+          info={t("sets.tcp.splitting.disorder.jitterInfo")}
+          learnMore="sets/tcp/splitting#disorder"
+          alert={
+            disorder.min_jitter_us >= disorder.max_jitter_us ? (
               <B4FieldMessage>
-                {t("sets.tcp.splitting.disorder.overlapReverseWarning")}
+                {t("sets.tcp.splitting.disorder.jitterWarning")}
               </B4FieldMessage>
             ) : undefined
           }
-          info={t("sets.tcp.splitting.disorder.shuffleModeInfo")}
-          learnMore="sets/tcp/splitting#disorder"
-          aiTopic="fragmentation.disorder.shuffle_mode"
-          aiContext={{ available: shuffleModeOptions.map((o) => o.value) }}
+          aiTopic="fragmentation.disorder.jitter"
+          aiContext={{
+            min_jitter_us: disorder.min_jitter_us,
+            max_jitter_us: disorder.max_jitter_us,
+          }}
         />
       </Grid>
+    </>
+  );
 
-      {!middleSni && (
+  return (
+    <>
+      {!parts && (
+        <B4FormHeader label={t("sets.tcp.splitting.disorder.header")} />
+      )}
+
+      {show("cuts") && (
+        <Grid size={{ xs: 12, md: 6 }}>
+          <B4Switch
+            label={t("sets.tcp.splitting.disorder.sniSplit")}
+            checked={middleSni}
+            path="fragmentation.middle_sni"
+            onChange={(checked: boolean) =>
+              onChange("fragmentation.middle_sni", checked)
+            }
+            description={t("sets.tcp.splitting.disorder.sniSplitDesc")}
+            learnMore="sets/tcp/splitting#disorder"
+            aiTopic="fragmentation.middle_sni"
+          />
+        </Grid>
+      )}
+
+      {show("order") && (
+        <Grid size={{ xs: 12, md: 6 }}>
+          <B4Select
+            value={disorder.shuffle_mode}
+            options={shuffleModeOptions}
+            path="fragmentation.disorder.shuffle_mode"
+            onChange={(e) =>
+              onChange("fragmentation.disorder.shuffle_mode", e.target.value)
+            }
+            helperText={t(
+              {
+                full: "sets.tcp.splitting.disorder.shuffleFullDesc",
+                reverse: "sets.tcp.splitting.disorder.shuffleReverseDesc",
+                none: "sets.tcp.splitting.disorder.shuffleInOrderDesc",
+              }[disorder.shuffle_mode],
+            )}
+            message={
+              overlapFits && reversed ? (
+                <B4FieldMessage>
+                  {t("sets.tcp.splitting.disorder.overlapReverseWarning")}
+                </B4FieldMessage>
+              ) : undefined
+            }
+            info={t("sets.tcp.splitting.disorder.shuffleModeInfo")}
+            learnMore="sets/tcp/splitting#disorder"
+            aiTopic="fragmentation.disorder.shuffle_mode"
+            aiContext={{ available: shuffleModeOptions.map((o) => o.value) }}
+          />
+        </Grid>
+      )}
+
+      {show("cuts") && !middleSni && (
         <Grid size={{ xs: 12, md: 6 }}>
           <B4NumberField
             label={t("sets.tcp.splitting.disorder.splitPos")}
@@ -177,208 +247,172 @@ export const DisorderSettings = ({
         </Grid>
       )}
 
-      <Grid size={{ xs: 12 }}>
-        <Box
-          sx={{
-            p: 2,
-            bgcolor: colors.background.paper,
-            borderRadius: 1,
-            border: `1px solid ${colors.border.default}`,
-          }}
-        >
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            component="div"
-            sx={{ mb: 1 }}
-          >
-            {t("sets.tcp.splitting.disorder.segOrderExample")}
-          </Typography>
+      {!parts && (
+        <Grid size={{ xs: 12 }}>
           <Box
             sx={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: 1,
-              alignItems: "center",
+              p: 2,
+              bgcolor: colors.background.paper,
+              borderRadius: 1,
+              border: `1px solid ${colors.border.default}`,
             }}
           >
-            <Box sx={{ display: "flex", gap: 0.5, fontFamily: "monospace" }}>
-              {segmentsInOrder.map((n) => (
-                <Box
-                  key={n}
-                  sx={{
-                    p: 1,
-                    bgcolor: colors.accent.primary,
-                    borderRadius: 0.5,
-                    minWidth: 32,
-                    textAlign: "center",
-                  }}
-                >
-                  {n}
-                </Box>
-              ))}
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              component="div"
+              sx={{ mb: 1 }}
+            >
+              {t("sets.tcp.splitting.disorder.segOrderExample")}
+            </Typography>
+            <Box
+              sx={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 1,
+                alignItems: "center",
+              }}
+            >
+              <Box sx={{ display: "flex", gap: 0.5, fontFamily: "monospace" }}>
+                {segmentsInOrder.map((n) => (
+                  <Box
+                    key={n}
+                    sx={{
+                      p: 1,
+                      bgcolor: colors.accent.primary,
+                      borderRadius: 0.5,
+                      minWidth: 32,
+                      textAlign: "center",
+                    }}
+                  >
+                    {n}
+                  </Box>
+                ))}
+              </Box>
+              <Typography sx={{ mx: 2 }}>→</Typography>
+              <Box sx={{ display: "flex", gap: 0.5, fontFamily: "monospace" }}>
+                {sendOrder.map((n) => (
+                  <Box
+                    key={n}
+                    sx={{
+                      p: 1,
+                      bgcolor: colors.tertiary,
+                      borderRadius: 0.5,
+                      minWidth: 32,
+                      textAlign: "center",
+                    }}
+                  >
+                    {n}
+                  </Box>
+                ))}
+              </Box>
             </Box>
-            <Typography sx={{ mx: 2 }}>→</Typography>
-            <Box sx={{ display: "flex", gap: 0.5, fontFamily: "monospace" }}>
-              {sendOrder.map((n) => (
-                <Box
-                  key={n}
-                  sx={{
-                    p: 1,
-                    bgcolor: colors.tertiary,
-                    borderRadius: 0.5,
-                    minWidth: 32,
-                    textAlign: "center",
-                  }}
-                >
-                  {n}
-                </Box>
-              ))}
-            </Box>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ mt: 1, display: "block" }}
+            >
+              {orderCaption}
+            </Typography>
           </Box>
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ mt: 1, display: "block" }}
-          >
-            {orderCaption}
-          </Typography>
-        </Box>
-      </Grid>
-
-      <Grid size={{ xs: 12 }}>
-        <B4Advanced
-          title={t("sets.tcp.splitting.disorder.timingHeader")}
-          paths={JITTER_PATHS}
-          customized={jitterCustomized}
-        >
-          {jitterUnused && (
-            <B4FieldMessage severity="info">
-              {t("sets.tcp.splitting.disorder.timingAlert")}
-            </B4FieldMessage>
-          )}
-          <Grid container spacing={3}>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <B4Slider
-                label={t("sets.tcp.splitting.disorder.minJitter")}
-                value={disorder.min_jitter_us}
-                path="fragmentation.disorder.min_jitter_us"
-                onChange={(value: number) =>
-                  onChange("fragmentation.disorder.min_jitter_us", value)
-                }
-                min={100}
-                max={5000}
-                step={100}
-                helperText={t("sets.tcp.splitting.disorder.minJitterHelper")}
-                info={t("sets.tcp.splitting.disorder.jitterInfo")}
-                learnMore="sets/tcp/splitting#disorder"
-                aiTopic="fragmentation.disorder.jitter"
-                aiContext={{
-                  min_jitter_us: disorder.min_jitter_us,
-                  max_jitter_us: disorder.max_jitter_us,
-                }}
-              />
-            </Grid>
-
-            <Grid size={{ xs: 12, md: 6 }}>
-              <B4Slider
-                label={t("sets.tcp.splitting.disorder.maxJitter")}
-                value={disorder.max_jitter_us}
-                path="fragmentation.disorder.max_jitter_us"
-                onChange={(value: number) =>
-                  onChange("fragmentation.disorder.max_jitter_us", value)
-                }
-                min={500}
-                max={10000}
-                step={100}
-                helperText={t("sets.tcp.splitting.disorder.maxJitterHelper")}
-                info={t("sets.tcp.splitting.disorder.jitterInfo")}
-                learnMore="sets/tcp/splitting#disorder"
-                alert={
-                  disorder.min_jitter_us >= disorder.max_jitter_us ? (
-                    <B4FieldMessage>
-                      {t("sets.tcp.splitting.disorder.jitterWarning")}
-                    </B4FieldMessage>
-                  ) : undefined
-                }
-                aiTopic="fragmentation.disorder.jitter"
-                aiContext={{
-                  min_jitter_us: disorder.min_jitter_us,
-                  max_jitter_us: disorder.max_jitter_us,
-                }}
-              />
-            </Grid>
-          </Grid>
-        </B4Advanced>
-      </Grid>
-
-      <B4FormHeader label={t("sets.tcp.splitting.disorder.fakePerSegHeader")} />
-
-      <Grid size={{ xs: 12, md: 6 }}>
-        <B4Switch
-          label={t("sets.tcp.splitting.disorder.fakePerSeg")}
-          checked={disorder.fake_per_segment}
-          path="fragmentation.disorder.fake_per_segment"
-          onChange={(checked: boolean) =>
-            onChange("fragmentation.disorder.fake_per_segment", checked)
-          }
-          description={t("sets.tcp.splitting.disorder.fakePerSegDesc")}
-          message={
-            disorder.fake_per_segment && seqPattern.length === 0 ? (
-              <B4FieldMessage>
-                {t("sets.tcp.splitting.disorder.fakePerSegNeedsPattern")}
-              </B4FieldMessage>
-            ) : undefined
-          }
-          info={t("sets.tcp.splitting.disorder.fakePerSegInfo")}
-          learnMore="sets/tcp/splitting#disorder"
-          aiTopic="fragmentation.disorder.fake_per_segment"
-          aiContext={{
-            fake_per_seg_count: disorder.fake_per_seg_count,
-            fake_per_seg_count_max: disorder.fake_per_seg_count_max,
-            seq_overlap_pattern_set: seqPattern.length > 0,
-          }}
-        />
-      </Grid>
-
-      {disorder.fake_per_segment && (
-        <Grid size={{ xs: 12, md: 6 }}>
-          <B4RangeSlider
-            label={t("sets.tcp.splitting.disorder.fakesPerSeg")}
-            value={[
-              disorder.fake_per_seg_count || 1,
-              disorder.fake_per_seg_count_max ||
-                disorder.fake_per_seg_count ||
-                1,
-            ]}
-            path="fragmentation.disorder.fake_per_seg_count"
-            onChange={(value: [number, number]) => {
-              onChange("fragmentation.disorder.fake_per_seg_count", value[0]);
-              onChange(
-                "fragmentation.disorder.fake_per_seg_count_max",
-                value[1],
-              );
-            }}
-            min={1}
-            max={11}
-            step={1}
-            helperText={t("sets.tcp.splitting.disorder.fakesPerSegHelper")}
-            learnMore="sets/tcp/splitting#disorder"
-          />
         </Grid>
       )}
 
-      <SeqOverlapPatternFields
-        pattern={seqPattern}
-        onChange={(value) =>
-          onChange("fragmentation.seq_overlap_pattern", value)
-        }
-        length={overlapLength}
-        onLengthChange={(value) =>
-          onChange("fragmentation.seq_overlap_length", value)
-        }
-        lengthMessages={overlapMessages}
-      />
+      {parts ? (
+        show("timing") && (
+          <>
+            {timingAlert && <Grid size={{ xs: 12 }}>{timingAlert}</Grid>}
+            {timingFields}
+          </>
+        )
+      ) : (
+        <Grid size={{ xs: 12 }}>
+          <B4Advanced
+            title={t("sets.tcp.splitting.disorder.timingHeader")}
+            paths={JITTER_PATHS}
+            customized={jitterCustomized}
+          >
+            {timingAlert}
+            <Grid container spacing={3}>
+              {timingFields}
+            </Grid>
+          </B4Advanced>
+        </Grid>
+      )}
+
+      {!parts && (
+        <B4FormHeader label={t("sets.tcp.splitting.disorder.fakePerSegHeader")} />
+      )}
+
+      {show("fakes") && (
+        <>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <B4Switch
+              label={t("sets.tcp.splitting.disorder.fakePerSeg")}
+              checked={disorder.fake_per_segment}
+              path="fragmentation.disorder.fake_per_segment"
+              onChange={(checked: boolean) =>
+                onChange("fragmentation.disorder.fake_per_segment", checked)
+              }
+              description={t("sets.tcp.splitting.disorder.fakePerSegDesc")}
+              message={
+                disorder.fake_per_segment && seqPattern.length === 0 ? (
+                  <B4FieldMessage>
+                    {t("sets.tcp.splitting.disorder.fakePerSegNeedsPattern")}
+                  </B4FieldMessage>
+                ) : undefined
+              }
+              info={t("sets.tcp.splitting.disorder.fakePerSegInfo")}
+              learnMore="sets/tcp/splitting#disorder"
+              aiTopic="fragmentation.disorder.fake_per_segment"
+              aiContext={{
+                fake_per_seg_count: disorder.fake_per_seg_count,
+                fake_per_seg_count_max: disorder.fake_per_seg_count_max,
+                seq_overlap_pattern_set: seqPattern.length > 0,
+              }}
+            />
+          </Grid>
+
+          {disorder.fake_per_segment && (
+            <Grid size={{ xs: 12, md: 6 }}>
+              <B4RangeSlider
+                label={t("sets.tcp.splitting.disorder.fakesPerSeg")}
+                value={[
+                  disorder.fake_per_seg_count || 1,
+                  disorder.fake_per_seg_count_max ||
+                    disorder.fake_per_seg_count ||
+                    1,
+                ]}
+                path="fragmentation.disorder.fake_per_seg_count"
+                onChange={(value: [number, number]) => {
+                  onChange("fragmentation.disorder.fake_per_seg_count", value[0]);
+                  onChange(
+                    "fragmentation.disorder.fake_per_seg_count_max",
+                    value[1],
+                  );
+                }}
+                min={1}
+                max={11}
+                step={1}
+                helperText={t("sets.tcp.splitting.disorder.fakesPerSegHelper")}
+                learnMore="sets/tcp/splitting#disorder"
+              />
+            </Grid>
+          )}
+
+          <SeqOverlapPatternFields
+            pattern={seqPattern}
+            onChange={(value) =>
+              onChange("fragmentation.seq_overlap_pattern", value)
+            }
+            length={overlapLength}
+            onLengthChange={(value) =>
+              onChange("fragmentation.seq_overlap_length", value)
+            }
+            lengthMessages={overlapMessages}
+          />
+        </>
+      )}
     </>
   );
 };

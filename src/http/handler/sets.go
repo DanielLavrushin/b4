@@ -32,6 +32,7 @@ func (api *API) RegisterSetsApi() {
 	api.mux.HandleFunc("/api/sets", api.handleSets)
 	api.mux.HandleFunc("/api/sets/targeted-domains", api.handleTargetedDomains)
 	api.mux.HandleFunc("/api/sets/check-domain", api.handleCheckDomain)
+	api.mux.HandleFunc("/api/sets/preview", api.handleSetPreview)
 	api.mux.HandleFunc("/api/sets/{id}", api.handleSetById)
 	api.mux.HandleFunc("/api/sets/reorder", api.handleReorderSets)
 	api.mux.HandleFunc("/api/sets/{id}/add-domain", api.handleSetDomains)

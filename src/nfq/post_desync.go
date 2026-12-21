@@ -58,7 +58,7 @@ func (w *Worker) sendPostDesyncRST(cfg *config.SetConfig, raw []byte, ipHdrLen i
 
 		log.Tracef("Sending post-desync RST to %s with flags 0x%02x and seq offset %d", dst.String(), ft.flags, ft.seqOff)
 		_ = w.sock.SendIPv4(rst, dst)
-		time.Sleep(100 * time.Microsecond)
+		w.sleep(100 * time.Microsecond)
 	}
 }
 

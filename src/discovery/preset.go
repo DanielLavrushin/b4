@@ -1534,7 +1534,9 @@ func comboFrag() config.FragmentationConfig {
 }
 
 func baseConfig() config.SetConfig {
-	return config.NewSetConfig()
+	set := config.NewSetConfig()
+	set.UDP.FragmentOrder, set.DNS.FragmentOrder = "", ""
+	return set
 }
 
 func baselineConfig() config.SetConfig {

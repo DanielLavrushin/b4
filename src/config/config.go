@@ -39,6 +39,7 @@ var DefaultSetConfig = SetConfig{
 		FilterSTUN:     true,
 		ConnBytesLimit: 8,
 		Seg2Delay:      0,
+		FragmentOrder:  FragmentOrderStartFirst,
 	},
 
 	TCP: TCPConfig{
@@ -99,6 +100,7 @@ var DefaultSetConfig = SetConfig{
 	DNS: DNSConfig{
 		Enabled:       false,
 		FragmentQuery: false,
+		FragmentOrder: FragmentOrderStartFirst,
 		TargetDNS:     "",
 		DoHURL:        "",
 	},

@@ -1015,6 +1015,7 @@ func dnsShape(dns config.DNSConfig) config.DNSConfig {
 		TargetDNS:     dns.TargetDNS,
 		DoHURL:        dns.DoHURL,
 		FragmentQuery: dns.FragmentQuery,
+		FragmentOrder: dns.FragmentOrder,
 		StripECH:      dns.StripECH,
 	}
 	if len(dns.Upstreams) == 0 || shape.HasUpstream() {

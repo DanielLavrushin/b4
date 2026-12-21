@@ -18,6 +18,7 @@ import {
   B4FieldMessage,
   B4FormHeader,
   B4ResolverInput,
+  B4Select,
   B4Switch,
   B4TextField,
 } from "@b4.elements";
@@ -125,6 +126,7 @@ export const DnsRedirect = ({ config, ipv6, onChange }: DnsRedirectProps) => {
     target_dns: "",
     doh_url: "",
     fragment_query: false,
+    fragment_order: "start_first",
     strict: false,
   };
 
@@ -270,7 +272,25 @@ export const DnsRedirect = ({ config, ipv6, onChange }: DnsRedirectProps) => {
   const fragmentShown = asked.some(isResolverAddress);
   const advancedCustomized =
     (dnsConfig.strict ? 1 : 0) +
-    (fragmentShown && dnsConfig.fragment_query ? 1 : 0);
+    (fragmentShown && dnsConfig.fragment_query ? 1 : 0) +
+    (fragmentShown &&
+    dnsConfig.fragment_query &&
+    dnsConfig.fragment_order === "end_first"
+      ? 1
+      : 0);
+
+  const fragmentOrders = [
+    {
+      value: "start_first",
+      label: t("sets.dns.fragmentOrderStartFirst"),
+      note: t("sets.dns.fragmentOrderStartFirstDesc"),
+    },
+    {
+      value: "end_first",
+      label: t("sets.dns.fragmentOrderEndFirst"),
+      note: t("sets.dns.fragmentOrderEndFirstDesc"),
+    },
+  ];
 
   const resolverMessages = [
     asked.length === 0 && (
@@ -501,7 +521,11 @@ export const DnsRedirect = ({ config, ipv6, onChange }: DnsRedirectProps) => {
 
           <Grid size={{ xs: 12 }}>
             <B4Advanced
-              paths={["dns.strict", "dns.fragment_query"]}
+              paths={[
+                "dns.strict",
+                "dns.fragment_query",
+                "dns.fragment_order",
+              ]}
               customized={advancedCustomized}
             >
               <Stack spacing={2}>
@@ -526,6 +550,24 @@ export const DnsRedirect = ({ config, ipv6, onChange }: DnsRedirectProps) => {
                     description={t("sets.dns.fragmentQueryDesc")}
                     learnMore="dns"
                     aiTopic="dns.fragment_query"
+                  />
+                )}
+                {fragmentShown && dnsConfig.fragment_query && (
+                  <B4Select
+                    value={dnsConfig.fragment_order}
+                    options={fragmentOrders}
+                    path="dns.fragment_order"
+                    onChange={(e) =>
+                      onChange("dns.fragment_order", e.target.value)
+                    }
+                    helperText={t(
+                      dnsConfig.fragment_order === "end_first"
+                        ? "sets.dns.fragmentOrderEndFirstDesc"
+                        : "sets.dns.fragmentOrderStartFirstDesc",
+                    )}
+                    info={t("sets.dns.fragmentOrderInfo")}
+                    learnMore="dns"
+                    aiTopic="dns.fragment_order"
                   />
                 )}
               </Stack>

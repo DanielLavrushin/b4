@@ -1380,3 +1380,32 @@ func TestMatchAddressesToSetsNamesTheSetCoveringTheHubAddress(t *testing.T) {
 		t.Fatalf("matches = %+v, want the producer's id for an address its reuse companion holds", viaCompanion)
 	}
 }
+
+func TestASetStampedBeforeTheFragmentOrdersExistedStaysUnmodified(t *testing.T) {
+	const old = `{"fragmentation":{"strategy":"none"}}`
+	const oldDNS = `{"dns":{"doh_url":"https://cloudflare-dns.com/dns-query","enabled":true,"fragment_query":true},"fragmentation":{"strategy":"none"}}`
+	const dnsSet = `"dns":{"enabled":true,"fragment_query":true,"doh_url":"https://cloudflare-dns.com/dns-query"}`
+	cases := []struct {
+		name, set, shared, want string
+	}{
+		{"no strategy, reverse off", `{"fragmentation":{"strategy":"none","reverse_order":false}}`, old, HubStateUnmodified},
+		{"no strategy, reverse off, fragmented DNS", `{"fragmentation":{"strategy":"none","reverse_order":false},` + dnsSet + `}`, oldDNS, HubStateUnmodified},
+		{"no strategy, reverse on, QUIC end first", `{"fragmentation":{"strategy":"none"},"udp":{"fragment_order":"end_first"}}`, old, HubStateModified},
+		{"no strategy, reverse on, DNS end first", `{"fragmentation":{"strategy":"none"},"dns":{"enabled":true,"fragment_query":true,"fragment_order":"end_first","doh_url":"https://cloudflare-dns.com/dns-query"}}`, oldDNS, HubStateModified},
+		{"reverse off, QUIC start first", `{"fragmentation":{"reverse_order":false},"udp":{"fragment_order":"start_first"}}`, `{"fragmentation":{"reverse_order":false}}`, HubStateModified},
+	}
+	for _, c := range cases {
+		set := config.NewSetConfig()
+		if err := json.Unmarshal([]byte(c.set), &set); err != nil {
+			t.Fatal(err)
+		}
+		var shared map[string]interface{}
+		if err := json.Unmarshal([]byte(c.shared), &shared); err != nil {
+			t.Fatal(err)
+		}
+		set.Hub = &config.HubOrigin{ID: "x", Version: 1, Hash: hubwire.Fingerprint(shared)}
+		if got := hubStateOf(&config.Config{}, &set); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}

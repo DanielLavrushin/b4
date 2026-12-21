@@ -5,6 +5,7 @@ export {
   Close as CloseIcon,
   SyncAlt as TcpIcon,
   MultipleStop as UdpIcon,
+  ViewTimeline as PacketsIcon,
   Menu as MenuIcon,
   Language as DomainIcon,
   Place as IpIcon,

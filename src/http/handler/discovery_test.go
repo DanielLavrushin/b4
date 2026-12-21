@@ -168,6 +168,7 @@ func TestSimilarSetsCompareTheResolverASetAsksFirst(t *testing.T) {
 	foundDoH := withDNS(config.DNSConfig{Enabled: true, DoHURL: doh})
 	foundTarget := withDNS(config.DNSConfig{Enabled: true, TargetDNS: target})
 	foundNoDNS := withDNS(config.DNSConfig{})
+	foundFragmented := withDNS(config.DNSConfig{Enabled: true, TargetDNS: target, FragmentQuery: true, FragmentOrder: config.FragmentOrderStartFirst})
 
 	for _, tc := range []struct {
 		name  string
@@ -190,6 +191,8 @@ func TestSimilarSetsCompareTheResolverASetAsksFirst(t *testing.T) {
 		{"query fragmentation behind a redirect that is off, no DNS fix found", config.DNSConfig{FragmentQuery: true}, foundNoDNS, true},
 		{"a target behind a redirect that is off, the target found", config.DNSConfig{TargetDNS: target}, foundTarget, false},
 		{"ECH stripping with a redirect that is off, no DNS fix found", config.DNSConfig{StripECH: true}, foundNoDNS, false},
+		{"the found target fragmented in the same order", config.DNSConfig{Enabled: true, TargetDNS: target, FragmentQuery: true, FragmentOrder: config.FragmentOrderStartFirst}, foundFragmented, true},
+		{"the found target fragmented tail first", config.DNSConfig{Enabled: true, TargetDNS: target, FragmentQuery: true, FragmentOrder: config.FragmentOrderEndFirst}, foundFragmented, false},
 	} {
 		if got := setsHaveSimilarConfig(withDNS(tc.live), tc.found); got != tc.want {
 			t.Errorf("%s: similar = %v, want %v", tc.name, got, tc.want)

@@ -339,3 +339,58 @@ func TestAdoptStrategyKeepsTheSetsOwnAAAASwitch(t *testing.T) {
 		t.Fatalf("adopting a redirect turned the set's AAAA switch off: %+v", target.DNS)
 	}
 }
+
+func TestAdoptStrategyMovesAnOrderThatFollowsReverseOrder(t *testing.T) {
+	follows := func(reverse bool) string {
+		return ImpliedFragmentOrder(true, reverse)
+	}
+	for _, before := range []bool{true, false} {
+		for _, after := range []bool{true, false} {
+			for _, redirect := range []bool{true, false} {
+				target := NewSetConfig()
+				target.Fragmentation.ReverseOrder = before
+				target.UDP.FragmentOrder = follows(before)
+				target.DNS.FragmentQuery = true
+				target.DNS.FragmentOrder = follows(before)
+
+				strategy := NewSetConfig()
+				strategy.Fragmentation.ReverseOrder = after
+				strategy.UDP.FragmentOrder = follows(after)
+				strategy.DNS.Enabled = redirect
+				strategy.DNS.FragmentQuery = redirect
+				if redirect {
+					strategy.DNS.FragmentOrder = follows(after)
+				}
+
+				target.AdoptStrategy(&strategy)
+				if target.QUICFragmentsHeadFirst() != after {
+					t.Errorf("reverse_order %v to %v, redirect %v: the QUIC order stayed at %q", before, after, redirect, target.UDP.FragmentOrder)
+				}
+				if target.DNSFragmentsHeadFirst() != after {
+					t.Errorf("reverse_order %v to %v, redirect %v: the DNS order stayed at %q", before, after, redirect, target.DNS.FragmentOrder)
+				}
+			}
+		}
+	}
+}
+
+func TestAdoptStrategyKeepsAnOrderSetApartFromReverseOrder(t *testing.T) {
+	for _, before := range []bool{true, false} {
+		for _, after := range []bool{true, false} {
+			chosen := ImpliedFragmentOrder(true, !before)
+			target := NewSetConfig()
+			target.Fragmentation.ReverseOrder = before
+			target.UDP.FragmentOrder = chosen
+			target.DNS.FragmentQuery = true
+			target.DNS.FragmentOrder = chosen
+
+			strategy := NewSetConfig()
+			strategy.Fragmentation.ReverseOrder = after
+
+			target.AdoptStrategy(&strategy)
+			if target.UDP.FragmentOrder != chosen || target.DNS.FragmentOrder != chosen {
+				t.Errorf("reverse_order %v to %v: the chosen order %q became udp %q dns %q", before, after, chosen, target.UDP.FragmentOrder, target.DNS.FragmentOrder)
+			}
+		}
+	}
+}

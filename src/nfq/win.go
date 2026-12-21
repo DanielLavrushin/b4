@@ -103,7 +103,7 @@ func (w *Worker) sendOscillatingWindows(packet []byte, dst net.IP, ipHdrLen int,
 		_ = w.sock.SendIPv4(fake, dst)
 
 		// Small delay between fakes
-		time.Sleep(100 * time.Microsecond)
+		w.sleep(100 * time.Microsecond)
 	}
 }
 
@@ -129,7 +129,7 @@ func (w *Worker) sendZeroWindow(packet []byte, dst net.IP, ipHdrLen int) {
 	_ = w.sock.SendIPv4(fake, dst)
 
 	// Small delay
-	time.Sleep(500 * time.Microsecond)
+	w.sleep(500 * time.Microsecond)
 
 	// Send another fake with max window
 	fake2 := make([]byte, len(packet))
@@ -146,7 +146,7 @@ func (w *Worker) sendZeroWindow(packet []byte, dst net.IP, ipHdrLen int) {
 func (w *Worker) sendRandomWindows(packet []byte, dst net.IP, ipHdrLen int, wm *WindowManipulator) {
 	log.Tracef("Window manipulation: random windows")
 
-	r := rand.New(rand.NewSource(time.Now().UnixNano()))
+	r := w.rand()
 
 	// Send 3-5 fake packets with random windows
 	numFakes := 3 + r.Intn(3)
@@ -177,7 +177,7 @@ func (w *Worker) sendRandomWindows(packet []byte, dst net.IP, ipHdrLen int, wm *
 		sock.FixTCPChecksum(fake)
 
 		_ = w.sock.SendIPv4(fake, dst)
-		time.Sleep(time.Duration(r.Intn(500)) * time.Microsecond)
+		w.sleep(time.Duration(r.Intn(500)) * time.Microsecond)
 	}
 }
 
@@ -207,7 +207,7 @@ func (w *Worker) sendEscalatingWindows(packet []byte, dst net.IP, ipHdrLen int) 
 		_ = w.sock.SendIPv4(fake, dst)
 
 		// Exponential backoff in delays
-		time.Sleep(time.Duration(1<<uint(i)) * 10 * time.Microsecond)
+		w.sleep(time.Duration(1<<uint(i)) * 10 * time.Microsecond)
 	}
 }
 
@@ -272,7 +272,7 @@ func (w *Worker) sendOscillatingWindowsV6(packet []byte, dst net.IP, wm *WindowM
 		sock.FixTCPChecksumV6(fake)
 
 		_ = w.sock.SendIPv6(fake, dst)
-		time.Sleep(100 * time.Microsecond)
+		w.sleep(100 * time.Microsecond)
 	}
 }
 
@@ -288,7 +288,7 @@ func (w *Worker) sendZeroWindowV6(packet []byte, dst net.IP) {
 	sock.FixTCPChecksumV6(fake)
 	_ = w.sock.SendIPv6(fake, dst)
 
-	time.Sleep(500 * time.Microsecond)
+	w.sleep(500 * time.Microsecond)
 
 	fake2 := make([]byte, len(packet))
 	copy(fake2, packet)
@@ -326,7 +326,7 @@ func (w *Worker) sendRandomWindowsV6(packet []byte, dst net.IP, wm *WindowManipu
 		sock.FixTCPChecksumV6(fake)
 		_ = w.sock.SendIPv6(fake, dst)
 
-		time.Sleep(time.Duration(r.Intn(500)) * time.Microsecond)
+		w.sleep(time.Duration(r.Intn(500)) * time.Microsecond)
 	}
 }
 
@@ -348,6 +348,6 @@ func (w *Worker) sendEscalatingWindowsV6(packet []byte, dst net.IP) {
 		sock.FixTCPChecksumV6(fake)
 		_ = w.sock.SendIPv6(fake, dst)
 
-		time.Sleep(time.Duration(1<<uint(i)) * 10 * time.Microsecond)
+		w.sleep(time.Duration(1<<uint(i)) * 10 * time.Microsecond)
 	}
 }

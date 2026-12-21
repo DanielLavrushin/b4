@@ -227,8 +227,12 @@ func (w *Worker) reorderExtensions(packet []byte, cfg *config.SetConfig) []byte 
 	}
 
 	// Random shuffle other extensions
+	pick := func(n int) int { return int(utils.RandUint32() % uint32(n)) }
+	if w.seed != 0 {
+		pick = w.rand().Intn
+	}
 	for i := len(otherExts) - 1; i > 0; i-- {
-		j := int(utils.RandUint32() % uint32(i+1))
+		j := pick(i + 1)
 		otherExts[i], otherExts[j] = otherExts[j], otherExts[i]
 	}
 

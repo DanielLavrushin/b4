@@ -1,6 +1,7 @@
 import { B4SetConfig, HubState, HubVote } from "./config";
 import { createDefaultSet } from "./defaults";
 import { CoveredSet, DomainReassignment, SetDomainMatch } from "./sets";
+import { withImpliedFragmentOrders } from "../utils/fragmentOrder";
 
 export interface HubPayload {
   sha256: string;
@@ -320,7 +321,10 @@ export function projectionToSet(
   title: string,
 ): B4SetConfig {
   const defaults = createDefaultSet(0) as unknown as PlainObject;
-  const merged = mergeWithDefaults(projection, defaults) as B4SetConfig;
+  const merged = mergeWithDefaults(
+    withImpliedFragmentOrders(projection),
+    defaults,
+  ) as B4SetConfig;
   merged.id = "";
   merged.name = title || merged.name;
   merged.enabled = true;

@@ -35,6 +35,7 @@ import {
   mergeHubLink,
   payloadBaseName,
   sanitizeProbeUrls,
+  withImpliedFragmentOrders,
 } from "@utils";
 
 type Obj = Record<string, unknown>;
@@ -265,7 +266,7 @@ export const ImportExportSettings = ({
 
       const defaults = createDefaultSet(0);
       const fullConfig = mergeWithDefaults(
-        convertLegacySetShape(configFields),
+        withImpliedFragmentOrders(convertLegacySetShape(configFields)),
         defaults,
       ) as Record<string, unknown>;
 
