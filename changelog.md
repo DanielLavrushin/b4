@@ -28,6 +28,7 @@ All notable changes to b4 are recorded in this file.
 - While the web interface had no login, a mirror of the community hub could change b4's settings.
 - While the web interface had no login, a mirror of the community hub or a site open in a browser on the same network could get the saved **AI Assistant** key. With a saved key, the model list of a new **Endpoint** loads only after the settings are saved.
 - Sessions signed in to the web interface stayed valid after the username or password was changed under **Settings, System, Web Server**.
+- The container image shipped with outdated Alpine packages that have known vulnerabilities, among them OpenSSL, BusyBox and musl. The fix comes with the new image: an update from the web interface does not include it.
 
 ## [1.95.3] - 2026-12-15
 
