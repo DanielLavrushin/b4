@@ -347,7 +347,7 @@ func ipv6AnswersKept(cfg *config.Config, set *config.SetConfig) bool {
 	if set.DNS.StripAAAA && set.Targets.IPVersion != "6" {
 		return false
 	}
-	if cfg.Queue.IPv6Enabled || cfg.System.DNS.KeepIPv6Answers {
+	if cfg.System.DNS.KeepIPv6Answers || cfg.Queue.IPv6Enabled && !cfg.IPv6Uncaptured() {
 		return true
 	}
 	return set.Targets.IPVersion == "6"

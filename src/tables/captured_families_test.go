@@ -55,6 +55,9 @@ func TestChecksDialTheFamilyTheIPTablesRulesCapture(t *testing.T) {
 			if err := manager.Apply(); err != nil {
 				t.Fatalf("Apply: %v", err)
 			}
+			if got := cfg.IPv6CaptureFailed(); got != (tc.want == "tcp4") {
+				t.Errorf("IPv6 capture reported as failed: %v, with checks dialing %q", got, tc.want)
+			}
 			if got := cfg.HandledNetwork(); got != tc.want {
 				t.Errorf("with both IP versions switched on, checks dial %q, want %q: the family the rules capture", got, tc.want)
 			}
@@ -73,6 +76,9 @@ func TestChecksDialTheFamilyTheIPTablesRulesCapture(t *testing.T) {
 			}
 			if got := cfg.HandledNetwork(); got != "" {
 				t.Errorf("after the rules are cleared the switches decide again, got %q", got)
+			}
+			if cfg.IPv6CaptureFailed() {
+				t.Error("after the rules are cleared no IPv6 capture failure is reported")
 			}
 		})
 	}
@@ -115,6 +121,24 @@ func TestAnIPTablesApplyWithAFailingLaterRuleStillCapturesOnlyIPv4(t *testing.T)
 	}
 }
 
+func TestASavedIPv6SwitchIsNotAFailedCaptureUntilTheRulesAreRefreshed(t *testing.T) {
+	manager, cfg := capturedFamiliesManager(t, true, false)
+	cfg.Queue.IPv6Enabled = false
+	if err := manager.Apply(); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	cfg.Queue.IPv6Enabled = true
+	if cfg.IPv6CaptureFailed() {
+		t.Error("the rules in place were never asked for IPv6, so ip6tables is not to blame yet")
+	}
+	if err := manager.Apply(); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if !cfg.IPv6CaptureFailed() {
+		t.Error("the refreshed rules were asked for IPv6 and could not capture it")
+	}
+}
+
 func TestASavedIPv6SwitchWaitsForTheNFTablesRules(t *testing.T) {
 	noteQueueRulesCleared()
 	t.Cleanup(noteQueueRulesCleared)
@@ -128,6 +152,9 @@ func TestASavedIPv6SwitchWaitsForTheNFTablesRules(t *testing.T) {
 	saved := directionConfig(backendNFTables)
 	if got := saved.HandledNetwork(); got != "tcp4" {
 		t.Errorf("the nftables rules in place capture IPv4 only until the saved IPv6 switch reaches them, so checks dial tcp4, got %q", got)
+	}
+	if saved.IPv6CaptureFailed() {
+		t.Error("a saved IPv6 switch the nftables rules have not caught up with is not a failed capture")
 	}
 }
 

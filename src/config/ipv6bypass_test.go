@@ -67,6 +67,75 @@ func TestIPv6BypassesSetsIPv4OnlyHost(t *testing.T) {
 	}
 }
 
+func TestIPv6BypassCause(t *testing.T) {
+	t.Cleanup(ClearCapturedFamilies)
+	for _, tc := range []struct {
+		name                 string
+		host, enabled, known bool
+		captured4, captured6 bool
+		failed               bool
+		want                 string
+	}{
+		{"switch off", true, false, false, false, false, false, IPv6BypassOff},
+		{"switch off, IPv6 captured", true, false, true, true, true, false, IPv6BypassOff},
+		{"switch off after a failed IPv6 capture", true, false, true, true, false, true, IPv6BypassOff},
+		{"switch on, IPv6 captured", true, true, true, true, true, false, ""},
+		{"switch on, IPv6 capture failed", true, true, true, true, false, true, IPv6BypassUncaptured},
+		{"switch just saved, rules not refreshed yet", true, true, true, true, false, false, ""},
+		{"switch on, capture unknown", true, true, false, false, false, false, ""},
+		{"switch off, host without IPv6", false, false, false, false, false, false, ""},
+		{"switch on, IPv6 capture failed, host without IPv6", false, true, true, true, false, true, ""},
+	} {
+		stubIPv6Host(t, tc.host)
+		ClearCapturedFamilies()
+		if tc.known {
+			SetCapturedFamilies(tc.captured4, tc.captured6)
+		}
+		if tc.failed {
+			NoteIPv6CaptureFailed()
+		}
+		cfg := NewConfig()
+		cfg.Queue.IPv6Enabled = tc.enabled
+		if got := IPv6BypassCause(&cfg); got != tc.want {
+			t.Errorf("%s: cause = %q, want %q", tc.name, got, tc.want)
+		}
+		if got := IPv6BypassesSets(&cfg); got != (tc.want != "") {
+			t.Errorf("%s: IPv6BypassesSets = %v", tc.name, got)
+		}
+	}
+	if got := IPv6BypassCause(nil); got != "" {
+		t.Errorf("nil config: cause = %q", got)
+	}
+}
+
+func TestWarnIPv6BypassNamesTheCause(t *testing.T) {
+	stubIPv6Host(t, true)
+	now := time.Now()
+	stubIPv6Clock(t, &now)
+	t.Cleanup(ClearCapturedFamilies)
+	out := captureValidationWarnings(t)
+
+	cfg := NewConfig()
+	cfg.Queue.IPv6Enabled = false
+	if !WarnIPv6Bypass(&cfg) || !strings.Contains(out.String(), "Enable IPv6 support") {
+		t.Fatalf("with the switch off the warning must point at the switch, got %q", out.String())
+	}
+
+	out.Reset()
+	SetCapturedFamilies(true, false)
+	NoteIPv6CaptureFailed()
+	cfg.Queue.IPv6Enabled = true
+	if !WarnIPv6Bypass(&cfg) {
+		t.Fatal("a new cause must be reported within the cooldown of the old one")
+	}
+	if got := out.String(); !strings.Contains(got, "ip6tables") || strings.Contains(got, "Enable IPv6 support") {
+		t.Errorf("with IPv6 on but not captured the warning must name ip6tables and not the switch, got %q", got)
+	}
+	if WarnIPv6Bypass(&cfg) {
+		t.Error("the same cause must not be repeated within the cooldown")
+	}
+}
+
 func TestWarnIPv6BypassRateLimitsRepeatedSaves(t *testing.T) {
 	stubIPv6Host(t, true)
 	now := time.Now()

@@ -32,7 +32,7 @@ interface CoreSettingsProps {
 type SectionProps = Pick<CoreSettingsProps, "config" | "onChange">;
 
 const EngineSection = (props: SectionProps) => {
-  const { ipv6BypassesSets, engineFailure } = useEngineStatus();
+  const { ipv6BypassCause, ipv6Uncaptured, engineFailure } = useEngineStatus();
 
   return (
     <TwoColumns
@@ -44,7 +44,11 @@ const EngineSection = (props: SectionProps) => {
       }
       right={
         <>
-          <IpVersionSettings {...props} ipv6BypassesSets={ipv6BypassesSets} />
+          <IpVersionSettings
+            {...props}
+            ipv6BypassCause={ipv6BypassCause}
+            ipv6Uncaptured={ipv6Uncaptured}
+          />
           <QueueSettings {...props} />
         </>
       }
