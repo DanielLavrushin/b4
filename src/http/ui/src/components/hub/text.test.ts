@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HubMatch, HubSet } from "../../models/hub";
-import { coveredDomain, defaultTestDomain } from "./text";
+import { coveredDomain, defaultTestDomain, searchText } from "./text";
 
 const setWith = (match?: HubMatch): HubSet =>
   ({ match, targets: { domains: ["first.test"] } }) as HubSet;
@@ -39,4 +39,20 @@ void test("a report carries the searched domain only when the set covers it", ()
   assert.equal(coveredDomain(byCategory, "youtube"), undefined);
   assert.equal(coveredDomain(byCategory, "youtube.com"), "youtube.com");
   assert.equal(coveredDomain(setWith(), "example.com"), undefined);
+});
+
+void test("a typed address is reduced to its host and a name is kept whole", () => {
+  const cases: Record<string, string> = {
+    " https://WWW.Example.com/watch?v=1 ": "www.example.com",
+    "www.example.com:443": "www.example.com",
+    "*.example.com": "example.com",
+    "*example*": "example",
+    "example.*": "example",
+    "%example%": "example",
+    "Video / Voice": "video / voice",
+    "video/voice v1.2": "video/voice v1.2",
+    "*": "",
+  };
+  for (const [typed, want] of Object.entries(cases))
+    assert.equal(searchText(typed), want, typed);
 });

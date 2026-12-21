@@ -14,6 +14,15 @@ import { udpL7Label } from "@components/sets/udpL7";
 const PREVIEW_DOMAINS = 3;
 const AUTHOR_PREVIEW = 12;
 
+export function searchText(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/^([^\s/:]+\.[^\s/:]+)[/:].*$/, "$1")
+    .replace(/^[*%.]+|[*%.]+$/g, "");
+}
+
 export function reportsText(t: TFunction, display: HubDisplayed): string {
   const count = Math.round(display.n);
   switch (display.bucket) {

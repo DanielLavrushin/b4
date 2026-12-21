@@ -63,7 +63,7 @@ The line at the top of the page shows the catalogue date, the number of sets, th
 
 ## Search
 
-The **Domain or name** field narrows the list to the sets that match a domain or a part of a set's name. A pasted URL is reduced to its host name, and a leading `*.` is dropped.
+The **Domain or name** field narrows the list to the sets that match a domain or a part of a set's name. A pasted URL is reduced to its host name, and `*` or `%` at either end is dropped.
 
 A set covers a domain through a domain entry, a `regexp:` entry or a geosite category, and the card names the entry it matched through. A set that lists only a subdomain of the typed domain is found too, and its card shows **covers its subdomain** with that entry.
 

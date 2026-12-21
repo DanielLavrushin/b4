@@ -58,7 +58,12 @@ import { HubSetCard } from "./HubSetCard";
 import { ReportDialog } from "./ReportDialog";
 import { StatusPanel } from "./StatusPanel";
 import { TestDialog } from "./TestDialog";
-import { coveredDomain, defaultTestDomain, warningText } from "./text";
+import {
+  coveredDomain,
+  defaultTestDomain,
+  searchText,
+  warningText,
+} from "./text";
 
 const SEARCH_DEBOUNCE_MS = 400;
 const PAGE_LIMIT = 50;
@@ -74,14 +79,6 @@ interface AppliedNotice {
   open: { label: string; path: string };
 }
 
-const normalizeDomain = (raw: string): string =>
-  raw
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//, "")
-    .split("/")[0]
-    .replace(/^[*%.]+/, "");
-
 export const HubBrowser = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -89,7 +86,7 @@ export const HubBrowser = () => {
   const { showSuccess, showError, showSnackbar } = useSnackbar();
 
   const [query, setQuery] = useState(searchParams.get("domain") ?? "");
-  const [domain, setDomain] = useState(normalizeDomain(query));
+  const [domain, setDomain] = useState(searchText(query));
   const [testSet, setTestSet] = useState<HubSet | null>(null);
   const [reportSet, setReportSet] = useState<HubSet | null>(null);
   const [updateSet, setUpdateSet] = useState<HubSet | null>(null);
@@ -98,7 +95,7 @@ export const HubBrowser = () => {
 
   useEffect(() => {
     const timer = setTimeout(
-      () => setDomain(normalizeDomain(query)),
+      () => setDomain(searchText(query)),
       SEARCH_DEBOUNCE_MS,
     );
     return () => clearTimeout(timer);
