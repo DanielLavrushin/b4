@@ -37,7 +37,7 @@ The score describes other networks. DPI differs between regions of one ISP and c
 
 ## Groups {#groups}
 
-A group of sets published as a whole shows as one [group card](./index.md#group-card), above the set cards. The search lists a group when any of its sets covers the domain or when a name in the group matches, and the line above the list counts the groups separately, such as **1 group for youtube.com**.
+A group of sets published as a whole shows as one [group card](./index.md#group-card), above the set cards. The search lists a group when any of its sets covers the domain or when a name in the group matches. The line above the list counts the groups separately, such as **1 group for youtube.com**.
 
 The score of a group counts reports on the group as a whole, picked from the nearest network with enough reports, as for a set. Under the percentage, the card shows only the number of reports. Reports on a group do not change the scores of its sets. A new version of the group that keeps the strategies of its sets, their order and their escalation settings keeps the score. How a group is rated is described under [Rating a group](./feedback.md#groups).
 
