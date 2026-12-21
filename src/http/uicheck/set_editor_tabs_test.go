@@ -52,11 +52,13 @@ func TestEveryLinkToASetEditorTabOpensOne(t *testing.T) {
 func TestTheStrategyTabDrawsOneViewAtATime(t *testing.T) {
 	editor := readUI(t, setsUI+"/Editor.tsx")
 	for part, why := range map[string]string{
-		`{protocolView === "drawing" && (`:                                  "a hidden drawing asks for a new preview on every edit in the forms",
-		`{protocolView === "settings" && protocol === "tcp" && (`:           "the TCP settings do not follow the two switches",
-		`{protocolView === "settings" && protocol === "udp" && (`:           "the UDP settings do not follow the two switches",
-		"onSubChange={setTabSub}":                                           "a look at the drawing and back lands on General instead of the open TCP sub-tab",
-		"place.view ? SETTINGS_VIEW_ID : `set-tab-${TAB_INDEX[place.tab]}`": "All settings in a panel drops the focus to the page with the panel that held it",
+		`{protocolView === "drawing" && (`:                                                              "a hidden drawing asks for a new preview on every edit in the forms",
+		`{protocolView === "settings" && protocol === "tcp" && (`:                                       "the TCP settings do not follow the two switches",
+		`{protocolView === "settings" && protocol === "udp" && (`:                                       "the UDP settings do not follow the two switches",
+		"setTabSub((open) => sub ?? open)":                                                              "All settings in a UDP panel sends the TCP settings back to General",
+		"setTabSub(undefined);\n    if (place) goTo(place);\n  }, [requestedTab, requestedSub, goTo]);": "a link to a sub-tab of the open set loses to an earlier click",
+		"onSubChange={setTabSub}":                                                                       "a look at the drawing and back lands on General instead of the open TCP sub-tab",
+		"place.view ? SETTINGS_VIEW_ID : `set-tab-${TAB_INDEX[place.tab]}`":                             "All settings in a panel drops the focus to the page with the panel that held it",
 	} {
 		if !strings.Contains(editor, part) {
 			t.Errorf("the set editor lost %q: %s", part, why)
@@ -90,5 +92,57 @@ func TestNoTextSendsTheReaderToATabThatIsGone(t *testing.T) {
 				t.Errorf("%s:%d mentions %q, which the set editor no longer has", path, i+1, m)
 			}
 		}
+	}
+}
+
+func TestRussianPacketNotesQuoteControlsByTheirLabel(t *testing.T) {
+	labels := map[string]bool{}
+	var collect func(v any)
+	collect = func(v any) {
+		switch v := v.(type) {
+		case string:
+			labels[v] = true
+		case map[string]any:
+			for _, child := range v {
+				collect(child)
+			}
+		}
+	}
+	doc := loadLocale(t, "ru.json")
+	collect(doc)
+	notes, _ := doc["sets"].(map[string]any)["packets"].(map[string]any)["note"].(map[string]any)
+	quoted := 0
+	for key, text := range notes {
+		for _, m := range regexp.MustCompile(`«([^»]+)»`).FindAllStringSubmatch(text.(string), -1) {
+			quoted++
+			if !labels[m[1]] {
+				t.Errorf("the note %s mentions «%s», and no control has that label", key, m[1])
+			}
+		}
+	}
+	if quoted < 10 {
+		t.Errorf("found %d quoted controls in the notes, so the scan no longer reads them", quoted)
+	}
+}
+
+func TestTextsOutsideTheStrategyTabSayWhereItsSettingsAre(t *testing.T) {
+	points := regexp.MustCompile(`in the (?:set's )?(?:TCP|UDP) settings|в настройках (?:TCP|UDP)`)
+	tab := map[string]string{"en.json": "Strategy tab", "ru.json": "вкладке «Стратегия»"}
+	inside := regexp.MustCompile(`^sets\.(?:tcp|udp|faking|packets)\.`)
+	for _, locale := range locales {
+		var walk func(key string, v any)
+		walk = func(key string, v any) {
+			switch v := v.(type) {
+			case string:
+				if points.MatchString(v) && !strings.Contains(v, tab[locale]) && !inside.MatchString(key) {
+					t.Errorf("%s %s points at settings without the tab they are on: %s", locale, key, v)
+				}
+			case map[string]any:
+				for name, child := range v {
+					walk(strings.TrimPrefix(key+"."+name, "."), child)
+				}
+			}
+		}
+		walk("", loadLocale(t, locale))
 	}
 }

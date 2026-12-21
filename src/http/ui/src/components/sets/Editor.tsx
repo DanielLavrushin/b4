@@ -148,8 +148,9 @@ export const SetEditorPage = ({
 
   useEffect(() => {
     const place = editorPlace(requestedTab);
+    setTabSub(undefined);
     if (place) goTo(place);
-  }, [requestedTab, goTo]);
+  }, [requestedTab, requestedSub, goTo]);
 
   const handleChange = (
     field: string,
@@ -474,7 +475,7 @@ export const SetEditorPage = ({
                 onTab={(tab, sub) => {
                   const place = editorPlace(tab);
                   if (!place) return;
-                  setTabSub(sub);
+                  setTabSub((open) => sub ?? open);
                   goTo(place);
                   contentRef.current?.scrollTo({ top: 0 });
                   document

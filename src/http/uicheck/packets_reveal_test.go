@@ -54,11 +54,11 @@ func TestTheAddressSwitchShowsOnlyWhenItChangesTheHandshake(t *testing.T) {
 	tab := readUI(t, setsUI+"/packets/PacketsTab.tsx")
 	at := strings.Index(tab, `label={t("sets.packets.addressKnown")}`)
 	if at < 0 {
-		t.Fatal("PacketsTab has no Address known at the SYN switch")
+		t.Fatal("PacketsTab has no IP address already known switch")
 	}
 	from := strings.LastIndex(tab[:at], `drawn.syn_match === "known"`)
 	if from < 0 || !strings.Contains(tab[from:at], "drawn.syn_changes") {
-		t.Error("the Address known at the SYN switch shows for a set that leaves the SYN alone, where it changes nothing")
+		t.Error("the IP address already known switch shows for a set that leaves the SYN alone, where it changes nothing")
 	}
 	if !regexp.MustCompile(`if \(!p\.syn_changes\)\s*onInputsChange\(\(v\) => \(v\.addressKnown === false \? \{ \.\.\.v, addressKnown: true \} : v\)\);`).MatchString(tab) {
 		t.Error("a switch that was turned off stays off while it is hidden, so the next SYN setting is drawn as if the set never applied it")
