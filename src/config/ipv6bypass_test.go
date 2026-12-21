@@ -73,20 +73,26 @@ func TestIPv6BypassCause(t *testing.T) {
 		name                 string
 		host, enabled, known bool
 		captured4, captured6 bool
+		failed               bool
 		want                 string
 	}{
-		{"switch off", true, false, false, false, false, IPv6BypassOff},
-		{"switch off, IPv6 captured", true, false, true, true, true, IPv6BypassOff},
-		{"switch on, IPv6 captured", true, true, true, true, true, ""},
-		{"switch on, only IPv4 captured", true, true, true, true, false, IPv6BypassUncaptured},
-		{"switch on, capture unknown", true, true, false, false, false, ""},
-		{"switch off, host without IPv6", false, false, false, false, false, ""},
-		{"switch on, only IPv4 captured, host without IPv6", false, true, true, true, false, ""},
+		{"switch off", true, false, false, false, false, false, IPv6BypassOff},
+		{"switch off, IPv6 captured", true, false, true, true, true, false, IPv6BypassOff},
+		{"switch off after a failed IPv6 capture", true, false, true, true, false, true, IPv6BypassOff},
+		{"switch on, IPv6 captured", true, true, true, true, true, false, ""},
+		{"switch on, IPv6 capture failed", true, true, true, true, false, true, IPv6BypassUncaptured},
+		{"switch just saved, rules not refreshed yet", true, true, true, true, false, false, ""},
+		{"switch on, capture unknown", true, true, false, false, false, false, ""},
+		{"switch off, host without IPv6", false, false, false, false, false, false, ""},
+		{"switch on, IPv6 capture failed, host without IPv6", false, true, true, true, false, true, ""},
 	} {
 		stubIPv6Host(t, tc.host)
 		ClearCapturedFamilies()
 		if tc.known {
 			SetCapturedFamilies(tc.captured4, tc.captured6)
+		}
+		if tc.failed {
+			NoteIPv6CaptureFailed()
 		}
 		cfg := NewConfig()
 		cfg.Queue.IPv6Enabled = tc.enabled
@@ -117,6 +123,7 @@ func TestWarnIPv6BypassNamesTheCause(t *testing.T) {
 
 	out.Reset()
 	SetCapturedFamilies(true, false)
+	NoteIPv6CaptureFailed()
 	cfg.Queue.IPv6Enabled = true
 	if !WarnIPv6Bypass(&cfg) {
 		t.Fatal("a new cause must be reported within the cooldown of the old one")

@@ -103,6 +103,9 @@ func TestHandleSystemInfo(t *testing.T) {
 				want = ""
 			}
 			config.SetCapturedFamilies(true, tc.captured)
+			if tc.enabled && !tc.captured {
+				config.NoteIPv6CaptureFailed()
+			}
 			ipv6Cfg := config.NewConfig()
 			ipv6Cfg.Queue.IPv6Enabled = tc.enabled
 			ipv6API := &API{cfgPtr: testCfgPtr(&ipv6Cfg)}

@@ -443,7 +443,7 @@ func IPv6BypassCause(c *Config) string {
 		return ""
 	case !c.Queue.IPv6Enabled:
 		cause = IPv6BypassOff
-	case c.IPv6Uncaptured():
+	case c.IPv6CaptureFailed():
 		cause = IPv6BypassUncaptured
 	}
 	if cause == "" || !HostHasGlobalIPv6() {
@@ -477,7 +477,7 @@ func WarnIPv6Bypass(c *Config) bool {
 	ipv6BypassMu.Unlock()
 
 	if cause == IPv6BypassUncaptured {
-		log.Warnf("This host has a working global IPv6 address but the firewall rules b4 has in place do not cover IPv6, so every site your sets match stays reachable over IPv6 and bypasses the set entirely. If IPv6 support was just turned on, restart the service. Otherwise ip6tables is missing or lacks NFQUEUE or connbytes support.")
+		log.Warnf("This host has a working global IPv6 address but the firewall rules b4 has in place do not cover IPv6, so every site your sets match stays reachable over IPv6 and bypasses the set entirely. ip6tables is missing or lacks NFQUEUE or connbytes support. Install what is missing and restart the service.")
 		return true
 	}
 	log.Warnf("This host has a working global IPv6 address but b4 is processing IPv4 only, so every site your sets match stays reachable over IPv6 and bypasses the set entirely. Enable IPv6 support in Settings and restart the service.")

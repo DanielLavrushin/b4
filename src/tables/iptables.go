@@ -1386,6 +1386,9 @@ func (ipt *IPTablesManager) Apply() error {
 		}
 	}
 	noteQueueRulesApplied(m.DirectionExact, result == nil)
+	if ipt.cfg.IPv6Uncaptured() {
+		config.NoteIPv6CaptureFailed()
+	}
 	if result == nil {
 		for _, s := range m.IPSets {
 			if s.collected != nil {

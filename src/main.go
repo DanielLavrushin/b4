@@ -267,6 +267,7 @@ func runB4(cmd *cobra.Command, args []string) error {
 		if err := tables.RefreshRules(c); err != nil {
 			return err
 		}
+		config.WarnIPv6Bypass(c)
 		nfq.ResetIfaceTraffic()
 		tproxyMgr.SyncConfig(c)
 		tables.RoutingSyncConfig(c)
