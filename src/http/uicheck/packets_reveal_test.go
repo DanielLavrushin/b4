@@ -78,9 +78,10 @@ func TestAMapBlockPrintsOnlyALabelThatFits(t *testing.T) {
 	for part, why := range map[string]string{
 		"b.name === NAME_BLOCK && name && !short ? lettersPx(name.text)":                  "a site name too long for the map never asks for the room of the short SNI label",
 		"isName && name && lettersPx(name.text) <= share * width ? name.text : undefined": "the letters of a site name are printed in a block too narrow for them",
-		"const fits = !letters && labelPx(label) <= share * width + 0.5;":                 "a site name that does not fit leaves its block without the SNI label",
-		"px: fits ? 0.5 : 0,": "a block narrower than its padding spills over the site name next to it",
-		"<NameLetters text={letters} width={share * width} /> : fits && label": "a block prints neither the letters nor the label that fits",
+		"const fits = !letters && !b.quiet && labelPx(label) <= share * width + 0.5;":     "a site name that does not fit leaves its block without the SNI label, or the bytes before it are labelled again",
+		"if (b.quiet && name) return 0;":                                                  "the bytes before the site name ask for the room of a label they never print",
+		"px: fits ? 0.5 : 0,":                                                             "a block narrower than its padding spills over the site name next to it",
+		"<NameLetters text={letters} width={share * width} /> : fits && label":            "a block prints neither the letters nor the label that fits",
 	} {
 		if !strings.Contains(src, part) {
 			t.Errorf("FieldBlocks lost %q: %s", part, why)
@@ -88,21 +89,59 @@ func TestAMapBlockPrintsOnlyALabelThatFits(t *testing.T) {
 	}
 }
 
+func TestTheQUICRowsGetTheSiteNameOfTheirMap(t *testing.T) {
+	tab := readUI(t, setsUI+"/packets/PacketsTab.tsx")
+	rows := regexp.MustCompile(`(?s)<PacketRows\s+packets=\{quicPackets\}.*?/>`).FindString(tab)
+	for _, part := range []string{"name={nameBytes(quic)}", "width={mapWidth}"} {
+		if !strings.Contains(rows, part) {
+			t.Errorf("the QUIC rows lost %q, so no fragment shows the letters of the site name it carries", part)
+		}
+	}
+}
+
 func TestAPacketRowTellsWhatItsGroupCarries(t *testing.T) {
 	src := readUI(t, setsUI+"/packets/PacketRows.tsx")
 	for part, why := range map[string]string{
-		"marked >= i && marked < i + count":                                            "a marked packet inside a group of equal ones marks no row",
-		"i + count === packets.length":                                                 "the timeline runs past the last row when it stands for several packets",
-		"{count > 1 && ` ×${count}`}":                                                  "a row of equal packets does not tell how many there are",
-		`t("sets.packets.badge.oldSequence")`:                                          "a fake before the stream shows its raw sequence number",
-		`t("sets.packets.badge.oldTimestamp")`:                                         "a fake with an old timestamp shows the raw difference",
-		"pieceLetters(p, name)":                                                        "a piece does not show the letters of the site name it carries",
+		"marked >= i && marked < i + count":    "a marked packet inside a group of equal ones marks no row",
+		"i + count === packets.length":         "the timeline runs past the last row when it stands for several packets",
+		"{count > 1 && ` ×${count}`}":          "a row of equal packets does not tell how many there are",
+		`t("sets.packets.badge.oldSequence")`:  "a fake before the stream shows its raw sequence number",
+		`t("sets.packets.badge.oldTimestamp")`: "a fake with an old timestamp shows the raw difference",
+		"pieceLetters(p, name)":                "a piece does not show the letters of the site name it carries",
+		"{numbered.has(r) && (":                "Server receives leaves the number out of a piece too narrow for it",
 		"if (p.step === \"window\" && !p.layout?.length) out.push(`win ${p.window}`);": "a Window Manipulation fake without data hides its window value",
 		"...(p.step === \"window\" ? [`win ${p.window}`] : []),":                       "a Window Manipulation fake with data hides its window value",
 	} {
 		if !strings.Contains(src, part) {
 			t.Errorf("PacketRows lost %q: %s", part, why)
 		}
+	}
+}
+
+func TestServerReceivesPrintsTheNumberOfANarrowPiece(t *testing.T) {
+	src := readUI(t, setsUI+"/packets/PacketRows.tsx")
+	if !strings.Contains(src, "const numbered = new Set(pieces.filter((_, i) => clear.has(i)));") {
+		t.Error("something other than a collision with the number before it leaves a piece without its number")
+	}
+	run := regexp.MustCompile(`(?s)title=\{runTitle\(r, t\)\}(.*?)\{numbered\.has\(r\) && \((.*?)\{r\.piece\}`).FindStringSubmatch(src)
+	if run == nil {
+		t.Fatal("the Server receives row has no numbered piece")
+	}
+	if strings.Contains(run[1], "overflow") {
+		t.Error("a piece narrower than its number cuts the number off")
+	}
+	if !strings.Contains(run[2], `position: "relative"`) || !strings.Contains(run[2], "zIndex: 1") {
+		t.Error("the next piece paints over the number of a narrow one")
+	}
+}
+
+func TestACutNumberMovesOffTheOneBeforeIt(t *testing.T) {
+	src := readUI(t, setsUI+"/packets/HelloMap.tsx")
+	if !regexp.MustCompile(`(?s)const labelled = clearLabels\([^;]*CUT_LABEL_GAP_PX,\s*0\.5,\s*\);`).MatchString(src) {
+		t.Error("a cut number next to another one is left out instead of moving aside")
+	}
+	if !strings.Contains(src, "transform: `translateX(calc(-50% + ${labelled.get(i)}px))`") {
+		t.Error("a cut number that has to move aside is printed over the one before it")
 	}
 }
 

@@ -7,7 +7,7 @@ import type { PreviewField } from "@models/setPreview";
 import { measureText, useElementWidth } from "@common/charts/measure";
 import { FieldBlocks } from "./FieldBlocks";
 import { PACKET_ROW_SX } from "./PacketRows";
-import type { ByteScale, NameBytes } from "./previewModel";
+import { clearLabels, type ByteScale, type NameBytes } from "./previewModel";
 
 const CUT_LABEL_PX = 10;
 const CUT_LABEL_GAP_PX = 4;
@@ -47,15 +47,11 @@ export const HelloMap = ({
   const [ref, width] = useElementWidth<HTMLDivElement>();
   useEffect(() => onWidth?.(width), [width, onWidth]);
   const at = (n: number) => `${scale.at(n) * 100}%`;
-  const labelled = new Set<number>();
-  let lastEdge = -Infinity;
-  for (const c of cuts) {
-    const half = measureText(String(c), CUT_LABEL_PX) / 2;
-    const x = scale.at(c) * width;
-    if (x - half < lastEdge + CUT_LABEL_GAP_PX) continue;
-    labelled.add(c);
-    lastEdge = x + half;
-  }
+  const labelled = clearLabels(
+    cuts.map((c) => ({ x: scale.at(c) * width, px: measureText(String(c), CUT_LABEL_PX) })),
+    CUT_LABEL_GAP_PX,
+    0.5,
+  );
 
   const name = (
     <>
@@ -123,14 +119,14 @@ export const HelloMap = ({
           const mark = (
             <>
               <Box sx={{ position: "absolute", left: "50%", top: -2, bottom: 12, width: 2, ml: "-1px", bgcolor: colors.primaryLight }} />
-              {labelled.has(c) && (
+              {labelled.has(i) && (
                 <Typography
                   component="span"
                   sx={{
                     position: "absolute",
                     left: "50%",
                     bottom: 0,
-                    transform: "translateX(-50%)",
+                    transform: `translateX(calc(-50% + ${labelled.get(i)}px))`,
                     fontFamily: fonts.mono,
                     fontSize: CUT_LABEL_PX,
                     lineHeight: 1,

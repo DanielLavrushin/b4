@@ -7,11 +7,8 @@ import { TcpSplitting } from "./TcpSplitting";
 import { TcpFaking } from "./TcpFaking";
 import { useTranslation } from "react-i18next";
 import { useChangedFields } from "@context/ChangedFieldsContext";
-const TCP_SUB_INDEX: Record<string, number> = {
-  general: 0,
-  splitting: 1,
-  faking: 2,
-};
+const TCP_SUB_KEYS = ["general", "splitting", "faking"];
+const TCP_SUB_INDEX: Record<string, number> = Object.fromEntries(TCP_SUB_KEYS.map((key, index) => [key, index]));
 export const TCP_SUB_TABS: { labelKey: string; prefixes: string[] }[] = [
   { labelKey: "sets.tcp.tabs.general", prefixes: ["tcp.conn_bytes_limit", "tcp.dport_filter", "tcp.drop_sack", "tcp.http_methodeol", "tcp.duplicate", "tcp.ip_block_detect", "tcp.rst_protection", "tcp.seg2delay", "tcp.seg2delay_max", "tcp.wssize", "tcp.wssize_reuse", "mss_clamp"] },
   { labelKey: "sets.tcp.tabs.splitting", prefixes: ["fragmentation"] },
@@ -20,6 +17,7 @@ export const TCP_SUB_TABS: { labelKey: string; prefixes: string[] }[] = [
 
 interface TcpTabContainerProps {
   initialSub?: string;
+  onSubChange: (sub: string) => void;
   config: B4SetConfig;
   queueMode?: string;
   skipSetup?: boolean;
@@ -38,6 +36,7 @@ enum TCP_TABS {
 
 export const TcpTabContainer = ({
   initialSub,
+  onSubChange,
   config,
   queueMode,
   skipSetup,
@@ -72,6 +71,7 @@ export const TcpTabContainer = ({
         value={activeTab}
         onChange={(_, v: number) => {
           setActiveTab(v);
+          onSubChange(TCP_SUB_KEYS[v]);
         }}
       >
         <B4Tab icon={<CoreIcon />} label={t("sets.tcp.tabs.general")} inline hasChanges={hasSubChanges(TCP_SUB_TABS[0].prefixes)} />

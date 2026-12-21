@@ -334,7 +334,7 @@ func TestEveryTcpAndUdpSettingOpensInAPacketsPanelOrIsListedAsTabOnly(t *testing
 	panelSrc := readUI(t, panelFile)
 	imports := panelImportRe.FindAllStringSubmatch(panelSrc, -1)
 	if len(imports) == 0 {
-		t.Fatal("SettingsPanel imports no field components from the TCP and UDP tabs")
+		t.Fatal("SettingsPanel imports no field components from the TCP and UDP settings")
 	}
 	files := tcpUdpFormFiles(t)
 	controls, writes := map[string]bool{}, map[string]bool{}

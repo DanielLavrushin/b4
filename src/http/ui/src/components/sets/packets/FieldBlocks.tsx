@@ -48,8 +48,10 @@ export function useLabelRoom(name: NameBytes | undefined, width: number): LabelR
   const { t } = useTranslation();
   return {
     width,
-    need: (b, short) =>
-      b.name === NAME_BLOCK && name && !short ? lettersPx(name.text) + LABEL_PAD_PX : labelPx(fieldName(b.name, t)),
+    need: (b, short) => {
+      if (b.quiet && name) return 0;
+      return b.name === NAME_BLOCK && name && !short ? lettersPx(name.text) + LABEL_PAD_PX : labelPx(fieldName(b.name, t));
+    },
   };
 }
 
@@ -86,7 +88,7 @@ export const FieldBlocks = ({ layout, scale, width, name, fake = false }: FieldB
     const label = fieldName(b.name, t);
     const isName = b.name === NAME_BLOCK;
     const letters = isName && name && lettersPx(name.text) <= share * width ? name.text : undefined;
-    const fits = !letters && labelPx(label) <= share * width + 0.5;
+    const fits = !letters && !b.quiet && labelPx(label) <= share * width + 0.5;
     return (
       <Tooltip
         key={`${b.name}-${b.start}`}

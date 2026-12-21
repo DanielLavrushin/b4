@@ -31,6 +31,7 @@ import type {
   SetPreview,
   UdpSample,
 } from "@models/setPreview";
+import type { Protocol } from "../editorTabs";
 import type { CallsSession } from "../udpL7";
 import { useLabelRoom } from "./FieldBlocks";
 import { HelloMap } from "./HelloMap";
@@ -74,8 +75,6 @@ import {
   wssizeRewrites,
   type Note,
 } from "./previewModel";
-
-type Protocol = "tcp" | "udp";
 
 export type PacketsInputs = {
   protocol?: Protocol;
@@ -263,6 +262,11 @@ export const PacketsTab = ({
   const [loading, setLoading] = useState(false);
   const [mapWidth, setMapWidth] = useState(0);
   const [target, setTarget] = useState<OpenPanel | null>(null);
+  const [panelProtocol, setPanelProtocol] = useState(protocol);
+  if (panelProtocol !== protocol) {
+    setPanelProtocol(protocol);
+    setTarget(null);
+  }
   const [viewH, setViewH] = useState(() => window.innerHeight);
   const wide = useMediaQuery(useTheme().breakpoints.up(1400));
   const room = useLabelRoom(
@@ -567,53 +571,28 @@ export const PacketsTab = ({
             }
           >
             <Stack spacing={2}>
-              <Stack
-                direction="row"
-                spacing={2}
-                useFlexGap
-                sx={{ px: 1, flexWrap: "wrap", alignItems: "flex-start" }}
-              >
-                <ToggleButtonGroup
-                  size="small"
-                  exclusive
-                  value={protocol}
-                  onChange={(_, next: Protocol | null) => {
-                    if (!next) return;
-                    onInputsChange((v) => ({ ...v, protocol: next }));
-                    setTarget(null);
-                  }}
-                  aria-label={t("sets.packets.protocol")}
-                >
-                  <ToggleButton value="tcp">
-                    {t("sets.editor.tabs.tcp")}
-                  </ToggleButton>
-                  <ToggleButton value="udp">
-                    {t("sets.editor.tabs.udp")}
-                  </ToggleButton>
-                </ToggleButtonGroup>
-                <Autocomplete
-                  freeSolo
-                  size="small"
-                  options={hostOptions}
-                  filterOptions={hostFilter}
-                  inputValue={host}
-                  onInputChange={(_, value) => onInputsChange((v) => ({ ...v, host: value }))}
-                  sx={{ flex: 1, minWidth: 220, maxWidth: 420 }}
-                  renderInput={(params) => (
-                    <B4TextField
-                      {...params}
-                      label={t("sets.packets.host")}
-                      placeholder={sampleHost}
-                      error={hostMatch === "invalid"}
-                      helperText={
-                        hostMatch === "invalid"
-                          ? t("sets.packets.hostInvalid")
-                          : undefined
-                      }
-                    />
-                  )}
-                />
-              </Stack>
+              <Autocomplete
+                freeSolo
+                size="small"
+                options={hostOptions}
+                filterOptions={hostFilter}
+                inputValue={host}
+                onInputChange={(_, value) => onInputsChange((v) => ({ ...v, host: value }))}
+                sx={{ px: 1, maxWidth: 436 }}
+                renderInput={(params) => (
+                  <B4TextField
+                    {...params}
+                    label={t("sets.packets.host")}
+                    placeholder={sampleHost}
+                    error={hostMatch === "invalid"}
+                    helperText={
+                      hostMatch === "invalid"
+                        ? t("sets.packets.hostInvalid")
+                        : undefined
+                    }
+                  />
+                )}
+              />
               {error && (
                 <B4Alert severity="error">
                   {t("sets.packets.error", { message: error })}
@@ -805,6 +784,8 @@ export const PacketsTab = ({
                             cuts={quicCuts}
                             server={!quic.truncated}
                             fakePayload={udpCaption(quic)}
+                            name={nameBytes(quic)}
+                            width={mapWidth}
                             marked={markedRow(quicPackets, shown, "quic")}
                             opens={opens}
                             onPick={pickIn("quic")}

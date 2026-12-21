@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PreviewPacket, PreviewQuic, PreviewUdp, SetPreview } from "../../../models/setPreview";
 import type { B4SetConfig } from "../../../models/config";
-import { beforeStream, blocksLookups, cutPoints, formatDuration, linearScale, mapBlocks, nameBytes, packetGroups, packetSpan, pieceLetters, quicNote, quicNotes, readableScale, realBytes, serverView, takenNote, tcpNotes, timelineGaps, udpNote, udpNotes, udpPayloadCut, udpPayloadKey, wssizeRewrites } from "./previewModel";
+import { beforeStream, blocksLookups, clearLabels, cutPoints, formatDuration, linearScale, mapBlocks, nameBytes, packetGroups, packetSpan, pieceLetters, quicNote, quicNotes, readableScale, realBytes, serverView, takenNote, tcpNotes, timelineGaps, udpNote, udpNotes, udpPayloadCut, udpPayloadKey, wssizeRewrites } from "./previewModel";
 
 const pkt = (over: Partial<PreviewPacket>): PreviewPacket => ({
   at_us: 0,
@@ -244,22 +244,69 @@ void test("the record, handshake and version headers merge into one block", () =
 void test("the host name is a block of its own after the extension's header", () => {
   const field = [{ name: "server_name", start: 116, end: 136 }];
   assert.deepEqual(mapBlocks(field, [125, 136]), [
-    { name: "server_name", start: 116, end: 125 },
+    { name: "server_name", start: 116, end: 125, quiet: true },
     { name: "sni", start: 125, end: 136 },
   ]);
   assert.deepEqual(mapBlocks([{ name: "server_name", start: 116, end: 140 }], [125, 136]).at(-1), {
     name: "server_name",
     start: 136,
     end: 140,
+    quiet: true,
   });
   assert.deepEqual(mapBlocks(field, [0, 0]), field);
   assert.deepEqual(mapBlocks([{ name: "crypto_frame", start: 100, end: 160 }], [125, 136]).length, 1);
+});
+
+void test("the server_name extensions a mutation adds are as quiet as the one with the host name", () => {
+  const added = { name: "server_name", start: 200, end: 215 };
+  const fields = [{ name: "server_name", start: 116, end: 136 }, { name: "key_share", start: 136, end: 200 }, added];
+  assert.deepEqual(mapBlocks(fields, [125, 136]).slice(2), [
+    { name: "key_share", start: 136, end: 200 },
+    { ...added, quiet: true },
+  ]);
+  assert.deepEqual(mapBlocks(fields, [0, 0]), fields);
+  assert.deepEqual(mapBlocks(fields), fields);
 });
 
 void test("every byte of the host name takes the same width, with cuts inside it too", () => {
   const scale = readableScale(600, HELLO_FIELDS, [55, 56], [50, 61]);
   const step = scale.at(51) - scale.at(50);
   for (let n = 51; n < 61; n++) assert.ok(Math.abs(scale.at(n + 1) - scale.at(n) - step) < 1e-9, `byte ${n}`);
+});
+
+void test("the bytes before the host name take no more room than their size gives them", () => {
+  const needs: Record<string, number> = { header: 45, random: 45, sni: 74, key_share: 62 };
+  const width = 300;
+  const px = (need: number) => {
+    const room = { width, need: (b: { name: string }) => needs[b.name] ?? need };
+    const scale = readableScale(600, HELLO_FIELDS, [], [50, 61], room);
+    assert.ok((scale.at(61) - scale.at(50)) * width >= needs.sni - 0.01);
+    return (scale.at(50) - scale.at(41)) * width;
+  };
+  assert.ok(px(0) > 0);
+  assert.ok(px(0) < 20 && px(40) >= 40 - 0.01);
+});
+
+void test("a number is left out only where it would run into the one before it", () => {
+  const at = (...xs: number[]) => [...clearLabels(xs.map((x) => ({ x, px: 6 })), 1).keys()];
+  assert.deepEqual(at(1, 200, 300), [0, 1, 2]);
+  assert.deepEqual(at(1, 8, 12, 16), [0, 1, 3]);
+  assert.deepEqual(at(), []);
+});
+
+void test("a cut number slides off the one before it, by half its width at most", () => {
+  const at = (...xs: number[]) => [...clearLabels(xs.map((x) => ({ x, px: 18 })), 4, 0.5)];
+  assert.deepEqual(at(100, 200), [[0, 0], [1, 0]]);
+  assert.deepEqual(at(100, 116, 150), [[0, 0], [1, 6], [2, 0]]);
+  assert.deepEqual(at(100, 116, 140), [[0, 0], [1, 6], [2, 4]]);
+  assert.deepEqual(at(100, 104, 130), [[0, 0], [2, 0]]);
+});
+
+void test("a cut number that would slide closer to the next cut is left out", () => {
+  const at = (...xs: number[]) => [...clearLabels(xs.map((x) => ({ x, px: 18 })), 4, 0.5)];
+  assert.deepEqual(at(100, 116, 126), [[0, 0], [2, 0]]);
+  assert.deepEqual(at(100, 116, 128), [[0, 0], [1, 6]]);
+  assert.deepEqual(at(0, 0, 0), [[0, 0]]);
 });
 
 const NAME = { start: 125, text: "youtube.com" };
@@ -274,13 +321,26 @@ void test("a piece shows the letters of the host name it carries, at the bytes t
   assert.equal(pieceLetters(pkt({ seq: 0, len: 120 }), NAME), undefined);
 });
 
-void test("overlap bytes, fakes and IP fragments show no letters", () => {
+void test("overlap bytes and fakes show no letters", () => {
   assert.deepEqual(pieceLetters(pkt({ seq: 122, len: 541, overlap: 8 }), NAME), { start: 130, text: "be.com" });
   assert.equal(pieceLetters(pkt({ seq: 100, len: 30, overlap: 30 }), NAME), undefined);
   assert.equal(pieceLetters(pkt({ step: "decoy", fake: true, seq: 0, len: 663 }), NAME), undefined);
-  assert.equal(pieceLetters(pkt({ step: "fragment", fragment: true, seq: 0, len: 152 }), NAME), undefined);
-  assert.equal(pieceLetters(pkt({ fragment: true, seq: 0, len: 152 }), NAME), undefined);
+  assert.equal(pieceLetters(pkt({ step: "udp_fake", fake: true, seq: 0, len: 663 }), NAME), undefined);
+  assert.equal(pieceLetters(pkt({ fake: true, seq: 0, len: 663 }), NAME), undefined);
   assert.equal(pieceLetters(pkt({ seq: 0, len: 663 })), undefined);
+});
+
+void test("IP fragments, a whole Initial and a coalesced datagram show the letters they carry", () => {
+  const name = { start: 146, text: "www.youtube.com" };
+  const tail = pkt({ step: "fragment", fragment: true, frag_offset: 160, seq: 152, len: 1048 });
+  const head = pkt({ step: "fragment", fragment: true, seq: 0, len: 152 });
+  assert.deepEqual([tail, head].map((p) => pieceLetters(p, name)?.text), ["utube.com", "www.yo"]);
+  const short = { start: 146, text: "meduza.io" };
+  const cut = [pkt({ step: "fragment", fragment: true, seq: 0, len: 144 }), pkt({ step: "fragment", fragment: true, seq: 144, len: 1056 })];
+  assert.deepEqual(cut.map((p) => pieceLetters(p, short)?.text), [undefined, "meduza.io"]);
+  for (const step of ["initial", "coalesced"] as const)
+    assert.deepEqual(pieceLetters(pkt({ step, seq: 0, len: 1200 }), name), name);
+  assert.deepEqual(pieceLetters(pkt({ fragment: true, seq: 0, len: 130 }), NAME), { start: 125, text: "youtu" });
 });
 
 void test("the letters of all pieces together spell the host name", () => {

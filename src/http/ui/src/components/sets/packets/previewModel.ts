@@ -243,10 +243,23 @@ export const nameBytes = (at: { sni?: string; sni_start?: number }): NameBytes |
   at.sni && /^[ -~]+$/.test(at.sni) ? { start: at.sni_start ?? 0, text: at.sni } : undefined;
 
 export function pieceLetters(p: PreviewPacket, name?: NameBytes): NameBytes | undefined {
-  if (!name || p.fake || p.fragment || (p.step !== "segment" && p.step !== "hello")) return undefined;
+  if (!name || p.fake || !DATA_STEPS.has(p.step)) return undefined;
   const from = Math.max(p.seq + (p.overlap ?? 0), name.start);
   const text = name.text.slice(from - name.start, Math.max(p.seq + p.len - name.start, 0));
   return text ? { start: from, text } : undefined;
+}
+
+export function clearLabels(labels: { x: number; px: number }[], gap: number, slide = 0): Map<number, number> {
+  const shifts = new Map<number, number>();
+  let edge = -Infinity;
+  labels.forEach(({ x, px }, i) => {
+    const shift = Math.max(edge + gap - (x - px / 2), 0);
+    const toNext = (labels[i + 1]?.x ?? Infinity) - x;
+    if (shift > Math.min(px * slide, toNext / 2)) return;
+    shifts.set(i, shift);
+    edge = x + shift + px / 2;
+  });
+  return shifts;
 }
 
 export const beforeStream = (p: PreviewPacket) => p.seq < 0 && p.seq + p.len <= 0;
@@ -424,6 +437,7 @@ export interface MapBlock {
   name: string;
   start: number;
   end: number;
+  quiet?: boolean;
 }
 
 export const NAME_BLOCK = "sni";
@@ -432,6 +446,8 @@ const HEADER_FIELDS = new Set(["record_header", "handshake_header", "version"]);
 
 export function mapBlocks(layout: PreviewField[], sni?: [number, number]): MapBlock[] {
   const out: MapBlock[] = [];
+  const holdsName = (f: PreviewField) => !!sni && f.name === "server_name" && f.start <= sni[0] && f.end >= sni[1];
+  const named = layout.some(holdsName);
   for (const f of layout) {
     const name = HEADER_FIELDS.has(f.name) ? "header" : f.name;
     const last = out[out.length - 1];
@@ -439,14 +455,14 @@ export function mapBlocks(layout: PreviewField[], sni?: [number, number]): MapBl
       last.end = f.end;
       continue;
     }
-    if (!sni || name !== "server_name" || f.start > sni[0] || f.end < sni[1]) {
-      out.push({ name, start: f.start, end: f.end });
+    if (!sni || !holdsName(f)) {
+      out.push({ name, start: f.start, end: f.end, ...(named && name === "server_name" && { quiet: true }) });
       continue;
     }
     for (const b of [
-      { name, start: f.start, end: sni[0] },
+      { name, start: f.start, end: sni[0], quiet: true },
       { name: NAME_BLOCK, start: sni[0], end: sni[1] },
-      { name, start: sni[1], end: f.end },
+      { name, start: sni[1], end: f.end, quiet: true },
     ])
       if (b.end > b.start) out.push(b);
   }

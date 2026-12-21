@@ -5,11 +5,12 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { colors, facets, fonts } from "@design";
 import type { PreviewPacket } from "@models/setPreview";
-import { useElementWidth } from "@common/charts/measure";
+import { measureText, useElementWidth } from "@common/charts/measure";
 import { FieldBlocks, NameLetters, useLabelRoom } from "./FieldBlocks";
 import { rowPick, type RowPick } from "./panelModel";
 import {
   beforeStream,
+  clearLabels,
   formatDuration,
   nameBytes,
   packetGroups,
@@ -362,7 +363,7 @@ const Track = ({
   );
 };
 
-const PIECE_LABEL_PX = 12;
+const PIECE_LABEL_PX = 10;
 
 function runTitle(r: ServerRun, t: TFunction): string {
   const range = { from: r.start, to: r.end - 1, n: r.piece };
@@ -396,6 +397,15 @@ const ServerRow = ({
       : []),
     ...(fakes ? [t("sets.packets.server.noFakes")] : []),
   ].join(" · ");
+  const pieces = view.runs.filter((r) => r.piece > 0);
+  const clear = clearLabels(
+    pieces.map((r) => ({
+      x: ((scale.at(r.start) + scale.at(r.end)) / 2) * width,
+      px: measureText(String(r.piece), PIECE_LABEL_PX),
+    })),
+    1,
+  );
+  const numbered = new Set(pieces.filter((_, i) => clear.has(i)));
   return (
     <Box
       sx={{
@@ -440,7 +450,6 @@ const ServerRow = ({
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                overflow: "hidden",
                 ...(r.piece
                   ? {
                       bgcolor: alpha(facets.split, 0.55),
@@ -452,12 +461,15 @@ const ServerRow = ({
                 }),
               }}
             >
-              {r.piece > 0 && share * width >= PIECE_LABEL_PX && (
+              {numbered.has(r) && (
                 <Typography
                   component="span"
                   sx={{
                     ...MONO,
-                    fontSize: 10,
+                    position: "relative",
+                    zIndex: 1,
+                    flexShrink: 0,
+                    fontSize: PIECE_LABEL_PX,
                     lineHeight: 1,
                     color: colors.text.primary,
                   }}
