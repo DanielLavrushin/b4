@@ -21,7 +21,7 @@ All notable changes to b4 are recorded in this file.
 - On a router whose kernel has no connmark module, a set routed through an interface sent only the first packet of each connection that way, and every packet after it by the ordinary uplink.
 - On 32-bit ARM MikroTik routers, b4 in the official container image processed no traffic in the **TUN interface** ingestion mode, although the engine showed as running. The fix comes with the new image: an update from the web interface does not include it.
 - **System Info** showed errors in a dark red that was hard to read, and marked NFQUEUE in TUN mode and a missing firewall tool as failures even though b4 did not need them.
-- On routers with iptables where `ip6tables` is missing or cannot take b4's rules, sites from the sets opened over IPv6 past every set while **Enable IPv6 Support** was on, and nothing said so. The **Dashboard**, the settings and the log now name the cause, and **Force IPv4 for matched domains** works there. [#761](https://github.com/DanielLavrushin/b4/issues/761)
+- On routers with iptables where `ip6tables` is missing or cannot take b4's rules, sites from the sets opened over IPv6 past every set although **Enable IPv6 Support** was on: **Force IPv4 for matched domains** had no effect, and the **Dashboard** showed no warning. ([#821](https://github.com/DanielLavrushin/b4/pull/821), thanks [@GuerinecheMI](https://github.com/GuerinecheMI); [#761](https://github.com/DanielLavrushin/b4/issues/761))
 
 ### Security
 
