@@ -59,7 +59,7 @@ IP block detection is turned on per set, on the **TCP > General** tab. This card
 | --- | --- | --- |
 | **Enable IPv4 Support** | b4 handles IPv4 traffic. | On |
 | **Enable IPv6 Support** | b4 handles IPv6 packets, DNS answers and firewall rules. While it is off, sets with [Remove ECH keys from DNS answers](../dns.md#removing-ech-keys) on still remove ECH keys from IPv6 DNS answers in NFQUEUE mode. | Off |
-| **Force IPv4 for matched domains** | While IPv6 support is off, b4 removes IPv6 addresses from DNS answers for domains a set matched, so clients reach them over IPv4. | On |
+| **Force IPv4 for matched domains** | While IPv6 support is off, or on but the firewall rules do not cover IPv6, b4 removes IPv6 addresses from DNS answers for domains a set matched, so clients reach them over IPv4. | On |
 
 :::warning IPv6 support off
 With IPv6 support off, a targeted site that also answers over IPv6 can be reached over IPv6 past every set. **Force IPv4 for matched domains** narrows the gap for devices that resolve names through the router, see [The IPv4 fallback](../dns.md#the-ipv4-fallback).

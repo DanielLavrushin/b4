@@ -112,7 +112,7 @@ The extension's window closes on a click outside it. **Keep open**, the button n
 | **The extension did not see this page load.** | The page was open before the extension was installed, updated or turned on, or the site showed a copy it keeps in the browser. **Reload** on that line loads the page from the network. |
 | **The extension's access to sites is limited.** | The browser's settings for the extension limit it to chosen sites or to a click on its icon. It sees a page's requests only with access to all sites. |
 | **The NFQUEUE engine did not start.** or **The TUN engine did not start.** | b4's packet engine is not running, and no set is applied, see [When the engine does not start](../settings/core.md#when-the-engine-does-not-start). |
-| **IPv6 traffic skips all sets.** | The router has IPv6 while **Enable IPv6 Support** is off in b4. A site that also answers over IPv6 is then reached past its set, see [IPv4 / IPv6](../settings/core.md#protocols). |
+| **IPv6 traffic skips all sets.** | The router has IPv6, but in b4 **Enable IPv6 Support** is off or the firewall rules in place do not cover IPv6. A site that also answers over IPv6 is then reached past its set, see [IPv4 / IPv6](../settings/core.md#protocols). |
 | **This strategy belongs to a community set group and is applied only with the whole group.** | The hub offers the set only inside a group, which b4's **Community** page applies, see [Applying a group](../community/applying.md#groups). |
 
 When the site still fails after its set exists, the checks under [Unblocking a site](./unblock.md#when-it-does-not-work) apply.
