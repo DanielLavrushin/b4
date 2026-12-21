@@ -32,7 +32,7 @@ While the Community Hub is on, Discovery tests sets that other b4 users publishe
 2. Type the address of a site that does not open into **Site or URL** and press Enter. Several sites can go in at once, separated by commas.
 3. Click **Start**.
 
-![Two sites added to Discovery](/img/quickstart/20260905160500.png)
+![Two sites added to Discovery](/img/quickstart/20261222004000.png)
 
 b4 tries its strategies on the sites. A run takes from one to ten minutes, depending on the provider. When it ends, every site gets a verdict:
 
@@ -45,7 +45,7 @@ b4 tries its strategies on the sites. A run takes from one to ten minutes, depen
 | **does not resolve** | The name has no address, as with a typo |
 | **nothing found** | No strategy loaded the site. [Discovery](discovery.md#results) describes what to try next |
 
-![The results of a run](/img/quickstart/20260905160700.png)
+![The results of a run](/img/discovery/20261116120200.png)
 
 ## Applying the result {#apply-the-configuration}
 
@@ -68,4 +68,5 @@ The **Sets** panel of the dashboard counts the set's connections as well. When t
 - [Adding sites to a set](guides/add-sites.md): more domains, or whole GeoSite categories.
 - [Keeping sets working](guides/keep-working.md): the watchdog and escalation.
 - [Securing the web interface](settings/security.md): it has no password until one is set.
+- [Strategy](sets/strategy.md): the packets the new set sends, as a drawing, and its settings.
 - [Key concepts](concepts.md): sets, targets, strategies and the set kinds.

@@ -33,7 +33,7 @@ The fields are described under [Devices](../settings/core.md#device-filtering).
 1. Open the set, then **Targets > Sources**.
 2. Select the devices.
 3. To apply the set to every device except the selected ones, turn on **All devices except selected**.
-4. Save the set.
+4. Click **Save Changes**.
 
 A set limited to source devices takes priority over a set limited to neither source devices nor source addresses that has the same domain entry or covers the same address. Source devices narrow whom a set applies to, but they do not select traffic. A routing set still needs a domain, IP or ASN target, and **Match any IP address** under **IP Addresses** routes everything from those devices. See [Source devices](../sets/targets.md#source-devices).
 

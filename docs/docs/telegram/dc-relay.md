@@ -4,7 +4,7 @@ title: DC Relay
 description: Sending the MTProto proxy's direct connections to Telegram through a VPS with socat.
 ---
 
-A DC Relay sends the MTProto proxy's direct connections to Telegram through a VPS. It is for b4 inside a censored network where Telegram's addresses and the WebSocket routes are both blocked. The VPS runs only `socat`, a TCP forwarder: no keys and no Telegram software.
+A DC Relay sends b4's direct connections to Telegram through a VPS. It is for b4 inside a censored network where Telegram's addresses and the WebSocket routes are both blocked. The VPS runs only `socat`, a TCP forwarder: no keys and no Telegram software.
 
 ## Requirements
 
@@ -12,7 +12,7 @@ A DC Relay sends the MTProto proxy's direct connections to Telegram through a VP
 - Five free ports on the VPS, one for each main data centre, open in its firewall.
 - **Transport mode** set to **Direct TCP** or **Auto (WebSocket → TCP)** on the **Telegram upstream (shared)** card. **WebSocket only** makes no direct connections, so the relay has no effect there.
 
-The relay serves the [MTProto proxy](./mtproto-proxy.md) only. [Telegram over WebSocket](./websocket-bridge.md) does not use it.
+The relay serves the [MTProto proxy](./mtproto-proxy.md) and [Telegram over WebSocket](./websocket-bridge.md), which tries it after its WebSocket routes.
 
 ## Setup
 

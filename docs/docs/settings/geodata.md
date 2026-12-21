@@ -6,7 +6,7 @@ description: Sources, downloads and updates of the GeoSite and GeoIP databases t
 
 The **Geodat Settings** tab downloads and updates the GeoSite and GeoIP databases. With them, a set can target a whole category of domains or addresses instead of single entries, see [Adding sites to a set](../guides/add-sites.md).
 
-![The Geodat Settings tab](/img/geodata/20261004000202.png)
+![The Geodat Settings tab](/img/geodata/20261222003300.png)
 
 ## GeoSite and GeoIP
 

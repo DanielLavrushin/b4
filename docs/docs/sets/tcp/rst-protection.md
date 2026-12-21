@@ -4,7 +4,7 @@ title: RST Injection Protection
 description: Dropping the connection resets that DPI injects in the server's name.
 ---
 
-Some DPI breaks connections by sending a forged TCP reset (RST) in the server's name. The device takes it for a real one and closes the connection. RST injection protection drops resets that do not look like the server's own. It is turned on per set, in the **RST Injection Protection** section of the [General](./general.md) sub-tab.
+Some DPI breaks connections by sending a forged TCP reset (RST) in the server's name. The device takes it for a real one and closes the connection. RST injection protection drops resets that do not look like the server's own. It is turned on per set, in the **RST Injection Protection** section of [Strategy > TCP > General](./general.md).
 
 | Field | What it does | Default |
 | --- | --- | --- |

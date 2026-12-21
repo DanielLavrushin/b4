@@ -22,9 +22,9 @@ The MTProto proxy is a Telegram proxy server on b4. Telegram connects to it with
 7. Enter a name for the person or device in **Name / comment**.
 8. Click **Save Changes**.
 
-![The MTProto Proxy card](/img/telegram/20260826233001.png)
+![The MTProto Proxy card](/img/telegram/20261222002100.png)
 
-![The secrets list](/img/telegram/20260826233002.png)
+![The secrets list](/img/telegram/20261222002200.png)
 
 A secret for each person lets access be withdrawn one person at a time: each entry has its own switch and its own link, and the log names the secret a connection used. Only fake-TLS secrets, hexadecimal and starting with `ee`, are accepted. A secret in another format, such as one copied from another proxy, is skipped, and the log shows `skipping invalid secret`.
 

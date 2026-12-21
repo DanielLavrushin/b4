@@ -25,9 +25,9 @@ The hostname needs a publicly trusted certificate on port 443, so the WEB proxy 
 7. Click **Save Changes**.
 8. On the **Secrets** card, click the share button of a secret, copy the link in the **WEB Proxy** row, and add it in Telegram Desktop.
 
-![The WEB proxy card](/img/telegram/20260826233004.png)
+![The WEB proxy card](/img/telegram/20261222002400.png)
 
-![The share dialog, with the direct and WEB links](/img/telegram/20260826233005.png)
+![The share dialog, with the direct and WEB links](/img/telegram/20261222002500.png)
 
 The link has the form `https://t.me/webproxy?server=<hostname>&secret=dd<32 hex characters>`. It carries another form of the secret than the list shows, so a link assembled by hand does not work, and the share dialog is the only source. The relay has no login of its own: anyone who holds the link can use the proxy.
 

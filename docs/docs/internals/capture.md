@@ -96,9 +96,9 @@ b4 sends a packet as two IP fragments in three cases:
 
 - a QUIC Initial in the [Fake & Fragment](../sets/udp.md#fake-settings) mode;
 - a TCP packet with the [IP Fragmentation](../sets/tcp/splitting.md) method;
-- a DNS query with [Fragment DNS Queries](../sets/routing.md) on.
+- a DNS query with [Fragment DNS Queries](../sets/routing.md#dns-redirect) on.
 
-Linux connection tracking joins the fragments again before they leave, in NFQUEUE and TUN mode alike. It is active when a firewall rule needs it, as NAT and b4's own capture rules do. The [`NOTRACK` rule](#tun-forwarded) of TUN mode applies only after the fragments are joined. The kernel may then split the joined packet itself, which changes what the settings do:
+Linux connection tracking puts the fragments back together, in NFQUEUE and TUN mode alike. It is active when a firewall rule needs it, as NAT and b4's own capture rules do. The [`NOTRACK` rule](#tun-forwarded) of TUN mode applies only after the fragments are joined. The kernel may then split the joined packet itself, which changes what the settings do:
 
 | Setting | With connection tracking |
 | --- | --- |

@@ -136,7 +136,7 @@ The devices that go through b4 are added to the `b4users` list:
 ## Step 8: NAT Masquerade
 
 1. Open the web interface at `http://192.168.210.10:7000`.
-2. Turn on **NAT Masquerade** under [Settings > Core > Firewall](../settings/core.md#nat-masquerade). The masquerade interface stays at its default, all interfaces.
+2. Turn on **Enable NAT Masquerade** under [Settings > Core > Firewall](../settings/core.md#nat-masquerade). The masquerade interface stays at its default, all interfaces.
 3. Select the container's interface **B4**, the veth from Step 2 with the address 192.168.210.10, in **Trusted DNS interfaces** under [Settings > Core > DNS](../settings/core.md#dns).
 
 Without masquerade, RouterOS sends the server's replies straight to the client, past the container. b4 then never gets the TLS ClientHello of a connection, and its strategies do not run. With masquerade, the connections leave the container from its address, 192.168.210.10, so rules after the container on RouterOS cannot tell the clients apart. The layout in [Keeping the clients' addresses](#without-masquerade) sends the replies back through the container and needs no masquerade.
@@ -296,7 +296,7 @@ The rules were tested on RouterOS 7.25.1, for IPv4.
 
 Everything b4 sends back to RouterOS leaves through the main route, whatever its set. A set's own [DSCP value](../sets/routing.md#dscp) marks its packets, and by it RouterOS sends that set's traffic through another route, such as a VPN. Routing into the container, above, needs nothing of the kind.
 
-The value is turned on with **Enable per-set DSCP** on the set's **DNS & Routing** tab, here `31`. `wg-vpn` stands for the VPN interface and `via_vpn` for its routing table:
+The value is turned on with **Enable per-set DSCP** under **DNS & Routing > Traffic Routing** in the set, here `31`. `wg-vpn` stands for the VPN interface and `via_vpn` for its routing table:
 
 ```routeros
 /routing table add disabled=no fib name=via_vpn

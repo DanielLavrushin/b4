@@ -18,12 +18,12 @@ Two switches at the top choose what the tab shows:
 
 ## Reading the drawing {#drawing}
 
-b4 applies the set's settings, unsaved changes included, to a sample connection and draws the first packets that would leave the router. Nothing is sent. Each row is one packet, and the rows follow the order of sending.
+b4 applies the set's settings, unsaved changes included, to a sample connection and draws the first packets that would leave the router. Nothing is sent. Each row is one packet, or several identical ones with a count such as `×6`. The rows follow the order of sending.
 
 | Part | What it shows |
 | --- | --- |
 | Time on the left | When the packet leaves, counted from the first packet of its stage. A line such as `+32.0 ms` between two rows is a pause. |
-| **ClientHello** or **QUIC Initial**, the top row | The original packet with its fields, the site name and the points where b4 cuts it. |
+| First row under **ClientHello** or **QUIC Initial** | The original packet with its fields, the site name and the points where b4 cuts it. |
 | Filled block | Real data, at its place in the original packet. |
 | Dashed outline | A fake packet. |
 | Hatched block | Fake bytes that overlap real data, see [Sequence Overlap](./tcp/splitting.md#sequence-overlap). |
@@ -33,24 +33,24 @@ When the set leaves the packets alone, for example because its traffic goes thro
 
 | Control | What it does |
 | --- | --- |
-| **Host name** | The site for the sample connection. An empty field takes the first domain of the set. A note tells when the set does not handle the site. |
-| **IP address already known** | Shown for a set that matches by domain and changes the SYN, the first packet of a TCP connection. A SYN carries no site name, so b4 recognizes the site only by an IP address it already knows. With the switch off, the SYN goes out as is. |
-| **Sample** | Shown on **UDP** for a set with a **Port Filter** or a [set for calls](./udp.md#protocol-selection). It chooses the datagram to draw: **Game datagram**, **STUN request** or **Discord call**. |
+| **Host name** | The site for the sample connection. An empty field takes the first domain under **Manual Domains**, or `www.example.com` if there is none. A note tells when the set does not handle the site. |
+| **IP address already known** | Shown for a set that matches by domain and changes the SYN, the first packet of a TCP connection. A SYN carries no site name, so b4 recognises the site only by an IP address it already knows. With the switch off, the SYN goes out as is. |
+| **Game datagram** / **STUN request** / **Discord call** | Shown on **UDP** for a set with a **Port Filter**, a [set for calls](./udp.md#protocol-selection) included. The buttons choose the datagram to draw. |
 | **Draw again** | Draws another sample, with new random lengths, positions and delays. |
 
 ![The drawing of a QUIC connection with fake packets and two fragments](/img/strategy/20261222001700.png)
 
 ## Changing settings from the drawing {#panels}
 
-A click on a packet opens a panel with the settings behind it. A cut point and the site name in the top row open their settings the same way, and so does the colored text in a note. **+** next to a stage adds something the set does not use yet, such as a fake SYN. **All settings** in the panel leads to the same place in the form.
+A click on a packet opens a panel with the settings behind it. So does a click on a split point of a TCP connection, or on the name **ClientHello** or **QUIC Initial** next to the original packet. The coloured text in a note leads to the setting it is about. **+** next to a stage adds something the set does not use yet, such as a fake SYN. **All settings** in the panel leads to the same place in the form.
 
 The drawing follows every change at once. The router uses the new settings after **Save Changes**.
 
 ![The drawing with the settings of a fake ClientHello open](/img/strategy/20261222001600.png)
 
-The drawing has no packet for these settings, and they are only under **All settings**:
+These settings have no packet in the drawing and are found under **All settings**:
 
-- on **General**: **Empty line before HTTP method**, **IP Block Detection**, **RST Injection Protection** and **MSS Clamping**;
+- on **General**: **Port Filter**, **Empty line before HTTP method**, **IP Block Detection**, **RST Injection Protection** and **MSS Clamping**;
 - on **Faking**: **Incoming Response Bypass**.
 
 ## Limits of the drawing {#limits}

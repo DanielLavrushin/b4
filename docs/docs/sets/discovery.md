@@ -6,11 +6,11 @@ description: The pages Discovery tests for a set, the last search for it, and th
 
 The **Discovery** tab of the set editor holds the pages [Discovery](../discovery.md) tests for the set, the last search for it, and the switch that puts the set under the [watchdog](../watchdog.md). [Keeping sets working](../guides/keep-working.md) walks through it.
 
-A set that routes its traffic to a proxy or an interface applies no bypass strategy, so the tab is read-only for it.
+The tab is read-only for a set with **Enable Routing** on: Discovery and the watchdog do not work with such sets.
 
 ## Discovery addresses
 
-**Address** adds a page that Discovery fetches when it searches a strategy for the set. The watchdog checks the same pages.
+**Address** adds a page that Discovery fetches when it looks for a strategy for the set. The watchdog checks the same pages.
 
 | Rule | Effect |
 | --- | --- |
@@ -54,7 +54,7 @@ Discovery addresses describe the local network and stay on the router. A set sha
 | The set is enabled | The switch stays on, and the set is not checked until it is enabled. |
 | The set has Discovery addresses | The switch stays on, and nothing is checked until an address is added. |
 | The set routes no traffic | The switch turns off when the set is saved. |
-| The set is not limited to specific devices by an include list or to source IP addresses | The switch turns off when the set is saved. The router's own check carries no device MAC and no client address and never matches such a set. |
+| The set is not limited to included source devices or source IP addresses | The switch turns off when the set is saved. The router's own check carries no device MAC and no client address and never matches such a set. |
 | The set targets domains or GeoSite categories | The switch stays on, but the set is not checked. A set of only IP addresses, GeoIP categories or ASNs cannot be checked by name. |
 
 While one of them does not hold, a switch that is off cannot be turned on. A caption under the switch names the condition that fails. Under the [TUN engine](../discovery.md#tun), a caption also notes a set with its own DSCP value: the watchdog checks such a set but cannot heal it.

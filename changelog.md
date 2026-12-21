@@ -13,7 +13,7 @@ All notable changes to b4 are recorded in this file.
 ### Changed
 
 - The **TCP** and **UDP** tabs of the set editor are merged into **Strategy**, which opens with the drawing and keeps the settings of both under **All settings**.
-- **Reverse Fragment Order** in a set's TCP settings no longer orders the fragments of QUIC and DNS queries, on which it acted the other way round. Existing sets keep the order they had.
+- **Reverse Fragment Order** in a set's TCP settings no longer orders the fragments of QUIC packets and DNS queries, where it acted the other way round. Existing sets keep the order they had.
 
 ### Fixed
 

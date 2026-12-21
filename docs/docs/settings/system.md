@@ -10,7 +10,7 @@ The **System** tab holds the settings of the service itself, on the sub-tabs **S
 
 The sub-tab has two cards, **Service** and **Logging**.
 
-![The Service sub-tab with the Service and Logging cards](/img/system/20261003230500.png)
+![The Service sub-tab with the Service and Logging cards](/img/system/20261222003500.png)
 
 ### Restart Service {#restart}
 
@@ -30,7 +30,7 @@ b4 restarts through its service manager, such as systemd or an init script, when
 | **Paths** | The b4 binary, the configuration file, the data directory, the error log and the geodata files |
 | **Geodata** | The GeoSite and GeoIP databases and the ASN cache |
 | **Engine** | NFQUEUE or TUN, the start error when the engine failed, and with TUN its device and capture |
-| **Firewall** | The firewall backend, the routing sets installed, **Flow Offloading**, how often b4 restored its rules, and the rules of b4 |
+| **Firewall** | The firewall backend, the routing sets installed, **Flow Offloading**, **Bridge netfilter**, how often b4 restored its rules, and the rules of b4 |
 | **Network** | The interfaces with their state and addresses |
 | **Kernel Modules**, **Kernel Capabilities** | Whether the modules b4 uses are present, and the packages that provide a missing one |
 | **Firewall Tools (at least one needed)**, **Required Tools**, **Optional Tools** | Which commands b4 found, with their versions |
@@ -68,7 +68,7 @@ The **Logging** card sets how much b4 logs and where the log goes.
 
 The sub-tab configures the server of the web interface, which also carries the API and the [MCP server](./mcp.md). [Securing the web interface](./security.md) shows how to set up the login, HTTPS and access from the internet.
 
-![The Web Server sub-tab](/img/system/20261003230600.png)
+![The Web Server sub-tab](/img/system/20261222003600.png)
 
 | Field | What it does | Default |
 | --- | --- | --- |
@@ -91,7 +91,7 @@ The login applies only while both fields are set. Without a TLS certificate, the
 
 The sub-tab saves, restores and resets the configuration.
 
-![The Backup sub-tab with its four cards](/img/system/20261003230700.png)
+![The Backup sub-tab with its four cards](/img/system/20261222003700.png)
 
 ### Download Backup {#download-backup}
 

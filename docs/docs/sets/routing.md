@@ -45,7 +45,13 @@ The sub-tab sends the set's traffic through a network interface or a SOCKS5 prox
 | **Source Interfaces** | Limits the set to traffic that arrives on the selected interfaces, such as the LAN bridge. See [Which interface is which](../guides/interfaces.md). | None, every interface |
 | **Resolved IP TTL (seconds)** | How long an address learned for the set's domains stays in the set. IP targets stay as long as the set lists them. Under **Advanced: learned addresses**. | `3600` |
 
-Routing matches destination addresses: the set's IP, CIDR, GeoIP and ASN targets, the [collected IPs](./targets.md#collected-ips) while **Use collected IPs** is on, and the addresses b4 learns for its domains unless **Domain-only matching** is on. The match happens on the first packet of a connection, before the domain is known, so the set routes the connections to these addresses even when a set without routing has the domain, higher in the list or not. A set higher in the list with [IP priority](./targets.md#ip-addresses) on can keep its addresses out of what this set learns. A set with no domain, IP, GeoIP or ASN target and with **Use collected IPs** off routes nothing, and the tab warns about it. Block routing on a set that [handles only calls](./udp.md#protocol-selection) is an exception: it blocks the calls the set takes. A set in **Upstream SOCKS5 proxy** mode is another: it can route [UDP by port](#udp-by-port). A third is a set in **Network interface** or **Upstream SOCKS5 proxy** mode that is another set's [escalation](./escalation.md) backup: it routes the sites escalated to it, unless it has a port filter or **Domain-only matching** on. [Source Devices](./targets.md#source-devices) only limit whose traffic the set takes: routing everything a device sends also needs **Match any IP address** under **Targets > IP Addresses**.
+Routing matches destination addresses: the set's IP, CIDR, GeoIP and ASN targets, the [collected IPs](./targets.md#collected-ips) while **Use collected IPs** is on, and the addresses b4 learns for its domains unless **Domain-only matching** is on. The match happens on the first packet of a connection, before the domain is known, so the set routes the connections to these addresses even when a set without routing has the domain, higher in the list or not. A set higher in the list with [IP priority](./targets.md#ip-addresses) on can keep its addresses out of what this set learns. A set with no domain, IP, GeoIP or ASN target and with **Use collected IPs** off routes nothing, and the tab warns about it. There are three exceptions:
+
+- A set in **Block (blackhole)** mode that [handles only calls](./udp.md#protocol-selection) blocks the calls it takes.
+- A set in **Upstream SOCKS5 proxy** mode can route [UDP by port](#udp-by-port).
+- A set in **Network interface** or **Upstream SOCKS5 proxy** mode that is another set's [escalation](./escalation.md) backup routes the sites escalated to it, unless it has a port filter or **Domain-only matching** on.
+
+[Source Devices](./targets.md#source-devices) only limit whose traffic the set takes: routing everything a device sends also needs **Match any IP address** under **Targets > IP Addresses**.
 
 ### Network interface {#output-interface}
 
@@ -154,7 +160,7 @@ The **DSCP** block at the bottom of **Traffic Routing** writes the set's own DSC
 | **Enable per-set DSCP** | Writes the set's value. Turned on with the value at `0`, it fills in the first of `7`, `31`, `6` and `25` that no other set and no **Set DSCP** uses. | Off |
 | **DSCP value** | 0-63. `0` clears the field. | `0` |
 
-The value replaces the value of **Set DSCP** under [Settings > Core > Firewall](../settings/core.md#dscp) in those packets, whether **Set DSCP** is on or off, and the interface list there limits it too. The value stays on this router: a [shared set](./sharing.md) never carries it. Under the [TUN engine](../discovery.md#tun), Discovery and the watchdog's heals cannot test a set with its own value.
+In those packets, the value takes the place of the **Set DSCP** value from [Settings > Core > Firewall](../settings/core.md#dscp). The interface list there limits it too, even while **Set DSCP** is off. A [shared set](./sharing.md) does not include the value. Under the [TUN engine](../discovery.md#tun), Discovery and the watchdog's heals cannot test a set with its own value.
 
 ### Choosing the value {#dscp-values}
 

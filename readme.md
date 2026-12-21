@@ -163,7 +163,7 @@ On top of the split: fake ClientHello injection, TCP desync, window manipulation
 
 Matched UDP and QUIC is either fragmented and faked like TCP, dropped, or rejected with an ICMP unreachable so the browser falls back to TCP straight away. QUIC Initial packets are decrypted to read the SNI. STUN and Discord voice packets are left alone by default.
 
-Docs: [Splitting](https://docs.b4core.app/docs/sets/tcp/splitting) · [Faking](https://docs.b4core.app/docs/sets/tcp/faking) · [RST Protection](https://docs.b4core.app/docs/sets/tcp/rst-protection) · [UDP](https://docs.b4core.app/docs/sets/udp)
+Docs: [Strategy](https://docs.b4core.app/docs/sets/strategy) · [Splitting](https://docs.b4core.app/docs/sets/tcp/splitting) · [Faking](https://docs.b4core.app/docs/sets/tcp/faking) · [RST Protection](https://docs.b4core.app/docs/sets/tcp/rst-protection) · [UDP](https://docs.b4core.app/docs/sets/udp)
 
 ## DNS
 

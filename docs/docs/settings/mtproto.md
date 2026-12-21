@@ -12,7 +12,7 @@ The **Secrets** and **Telegram Desktop WEB proxy** cards appear while the MTProt
 
 The card turns on [Telegram over WebSocket](../telegram/websocket-bridge.md) for the whole network, with no set involved.
 
-![The Telegram over WebSocket card](/img/telegram/20260925200001.png)
+![The Telegram over WebSocket card](/img/telegram/20261222002600.png)
 
 | Field                              | What it does                                                                                                                                                                          | Default |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
@@ -48,6 +48,8 @@ The [MTProto proxy](../telegram/mtproto-proxy.md) that Telegram connects to with
 | **Port**                 | The port Telegram connects to.                                                                                                                                                                         | `3128`                   |
 | **Expose to internet**   | Adds a firewall rule that accepts connections to the port from any address, over IPv4 and IPv6. Off adds no rule and blocks nothing. See [Access from the internet](./security.md#expose-to-internet). | Off                      |
 | **Fake SNI Domain**      | The domain the proxy's TLS handshake presents, and the site that a connection failing the secret check is passed to. New secrets are generated for it.                                                 | `storage.googleapis.com` |
+| **Public address** | The host name or IP address written into the connection links, for a proxy behind a reverse proxy or a port forward, or one reached by a DDNS name. Empty: the link dialog detects the address. | Empty |
+| **Public port** | The port written into the connection links, such as `443` when a reverse proxy passes it on to the listener. Empty: the value of **Port**. | Empty |
 
 ### Advanced
 
@@ -92,7 +94,7 @@ How b4 reaches Telegram's data centres, for the MTProto proxy and Telegram over 
 | Field                        | What it does                                                                                                                                                                                                                                                                                                                | Default                    |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
 | **Transport mode**           | How the MTProto proxy reaches Telegram: **Direct TCP**, **Auto (WebSocket → TCP)** or **WebSocket only**. Telegram over WebSocket always uses Auto.                                                                                                                                                                         | **Auto (WebSocket → TCP)** |
-| **DC Relay**                 | `host:port` of a VPS that forwards to the data centres, shown for **Direct TCP** and **Auto (WebSocket → TCP)**. The **?** button shows the `socat` commands. Not used by Telegram over WebSocket. See [DC Relay](../telegram/dc-relay.md).                                                                                 | Empty                      |
+| **DC Relay**                 | `host:port` of a VPS that forwards to the data centres, shown for **Direct TCP** and **Auto (WebSocket → TCP)**, while Telegram over WebSocket is in use, and whenever it has a value. The **?** button shows the `socat` commands. Telegram over WebSocket tries it after its WebSocket routes. See [DC Relay](../telegram/dc-relay.md).                                                                                 | Empty                      |
 | **Telegram set**             | The set that carries b4's own connections to Telegram: a set without routing applies its strategy, a set routed through an interface or a proxy carries them on that route. **Create a Telegram set** adds a set with no targets and routing off, and selects it. See [Telegram set](../telegram/upstream.md#telegram-set). | **No set**                 |
 | **Cloudflare Worker domain** | One or more `*.workers.dev` names, separated by commas. See [Cloudflare Worker relay](../telegram/cloudflare-worker.md).                                                                                                                                                                                                    | Empty                      |
 | **Custom WebSocket domain**  | A domain that relays WebSocket traffic to Telegram. b4 adds `kws1.`, `kws2.` and so on for each data centre.                                                                                                                                                                                                                | Empty                      |

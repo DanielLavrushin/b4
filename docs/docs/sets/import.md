@@ -103,7 +103,7 @@ These do not carry over:
 
 ## Checking the result
 
-The new sets appear at the top of the **Sets** page. A set imported from another tool has not been tested on this network: the provider, the route and the blocking differ between the source machine and this one. A [Discovery](../discovery.md) run on the imported domains confirms whether the strategy works here, and finds a better one when it does not.
+The new sets appear at the top of the **Sets** page. A set imported from another tool has not been tested on this network: the provider, the route and the blocking differ between the source machine and this one. A [Discovery](../discovery.md) run on the imported domains shows whether the strategy works here, and can look for another one when it does not.
 
 ## Importing through an AI assistant
 

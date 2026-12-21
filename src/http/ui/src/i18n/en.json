@@ -945,7 +945,7 @@
       "generateTitle": "Generate Payload",
       "generateDescription": "Build a TLS ClientHello with the domain as its server name",
       "domain": "Domain",
-      "domainHelp": "The domain the payload names. Use the result in Faking > My own Payload File.",
+      "domainHelp": "The domain the payload names. Use the result under Strategy > TCP > Faking > My own Payload File.",
       "generating": "Generating...",
       "refreshList": "Refresh list",
       "clearAll": "Delete all payloads",
@@ -2151,7 +2151,7 @@
         "ibdCollectOwnInfo": "Collects an address after two connections to it in a row connect over TCP but get no answer to the ClientHello, within the retest interval of the IP Block Detection settings. The second counts only if it opens after the first one's Detection Timeout has run out, so connections opened together count once. A connection the server answers starts the count over.\n\nThe addresses go to this set's Reuse WSSIZE connection only, never to sets with Use collected IPs. Once it is ready, the connections still waiting on the address are reset so that the retries go through it. Candidates are not verified bypasses.",
         "ibdCollectTimeoutHelper": "How long a connection may stay silent after its ClientHello before it counts as silent.",
         "ibdCollectTimeoutInfo": "Counts for an established TCP connection. Two silent connections in a row collect the address.",
-        "ibdCollectClosingFakes": "This set's desync fakes close the connection's conntrack entry before the Detection Timeout, so a silent server cannot be told from a closed connection and the set collects nothing. On the {{tab}} tab, set {{mode}} to {{off}} or {{ack}} and turn off {{post}}.",
+        "ibdCollectClosingFakes": "This set's desync fakes close the connection's conntrack entry before the Detection Timeout, so a silent server cannot be told from a closed connection and the set collects nothing. On the {{tab}} sub-tab, set {{mode}} to {{off}} or {{ack}} and turn off {{post}}.",
         "portFilterInfo": "b4 always captures port 443. A list limits the set to the ports listed, so a list without 443 takes the set off HTTPS.",
         "httpMethodEolInfo": "b4 also trims two characters from the User-Agent value, so the request keeps its length. A server ignores the empty line, while inspection that expects the method first stops finding the Host header. Needs a User-Agent header. Suits nginx origins.",
         "wssizeInfo": "The server then sends the start of its reply in small pieces. Works only on connections the set takes on their first packet: by an IP, GeoIP or ASN target, by an address b4 already learned for one of its domains, or by port alone.",
@@ -2462,7 +2462,7 @@
         "strategyMd5sumNote": "The fake carries a TCP MD5 option. A server that does not check the option takes the fake as data.",
         "strategyTimestampNote": "The fake's TCP timestamp is too old. Without TCP timestamps, as from Windows by default, it goes out as with TCP Check.",
         "timestampDecreaseInfo": "Default: 600000.\n\nOn a connection without TCP timestamps, as from Windows by default or to a server that refuses them, the fake goes out with a wrong TCP checksum and a wrong acknowledgment number instead, and the log shows a warning.",
-        "ttlInfo": "The right TTL depends on how many hops away the DPI is. Discovery finds it, and for manual tuning 3 is a starting point.\n\nThe fake ClientHello takes this TTL only with the TTL strategy or with Apply Fake TTL on. SYN MD5 Signature, OOB, UDP fakes, the Combo decoy, Overlap Length and Post-ClientHello RST use it too, also with Fake SNI Packets off.",
+        "ttlInfo": "The right TTL depends on how many hops away the DPI is. Discovery finds it, and for manual tuning 3 is a starting point.\n\nThe fake ClientHello takes this TTL only with the TTL strategy or with Apply Fake TTL on. SYN MD5 Signature, OOB, UDP fakes, the Combo decoy, the fakes with the bytes of Overlap Pattern and Post-ClientHello RST use it too, also with Fake SNI Packets off.",
         "ttlUnused": "Not used now: the fake takes this TTL with the TTL strategy or with Apply Fake TTL on.",
         "applyTtlInfo": "Without it, Fake TTL applies to the fake only when the strategy is TTL.",
         "md5OnFakeInfo": "DPI still reads the fake. A server whose TCP stack checks the option discards the fake. A server that does not check it takes the fake as data unless the fake strategy stops it."
@@ -2523,7 +2523,7 @@
         "randomHint": "Random values will be picked from this list.",
         "addValue": "Add Value (0-65535)",
         "emptyValues": "No values in the list: the defaults 0, 1460, 8192 and 65535 are used.",
-        "modeInfo": "Sends fake ACK packets with changed TCP window sizes before the real packet. The fakes use a low TTL, so they expire before reaching the server, and are meant to confuse DPI on the way.\n\nThe window of the connection's own packets is a separate option: Real TCP window (wssize) on the General tab."
+        "modeInfo": "Sends fake ACK packets with changed TCP window sizes before the real packet. The fakes use a low TTL, so they expire before reaching the server, and are meant to confuse DPI on the way.\n\nThe window of the connection's own packets is a separate option: Real TCP window (wssize) on the General sub-tab."
       },
       "incoming": {
         "title": "Incoming Response Bypass",

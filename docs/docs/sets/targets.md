@@ -8,7 +8,7 @@ The **Targets** tab decides which traffic the set applies to. It has three sub-t
 
 [Adding sites to a set](../guides/add-sites.md) shows the ways to fill this tab, including from the Traffic page and the dashboard. [How sets match traffic](../internals/matching.md) describes how b4 chooses between sets that target the same site.
 
-![The Domains sub-tab with a GeoSite category](/img/targets/20261222000200.png)
+![The Domains sub-tab with two domains and a GeoSite category](/img/targets/20261222000200.png)
 
 ## Domains {#domains}
 
@@ -101,5 +101,5 @@ A device that has left the network for good is removed from this set by clearing
 Devices found in the router's ARP table are matched by their MAC address. A device added by hand has no MAC address on the network, so it is matched by the IP address entered for it. Such a device needs a fixed or reserved address, and it cannot be matched when a router between it and b4 replaces its source address. Without a working ARP table, the tab says so, and filtering by source device does not work.
 
 :::warning Sources do not select traffic on their own
-Source devices and source addresses decide whose traffic the set applies to, not which traffic. A routing set whose only targets are sources routes nothing. To route everything from a device or a network, **Match any IP address** is turned on in the **IP Addresses** sub-tab. A set in **Upstream SOCKS5 proxy** mode can also route their [UDP by port](./routing.md#udp-by-port). A set in **Network interface** or **Upstream SOCKS5 proxy** mode that is another set's [escalation](./escalation.md) backup also routes their sites escalated to it, unless it has a port filter or **Domain-only matching** on. A routing set limited to source addresses, or to source devices by an include list, leaves the router's own traffic alone.
+Source devices and source addresses decide whose traffic the set applies to, not which traffic. A routing set whose only targets are sources routes nothing. To route everything from a device or a network, **Match any IP address** is turned on in the **IP Addresses** sub-tab. A set in **Upstream SOCKS5 proxy** mode can also route their [UDP by port](./routing.md#udp-by-port). A set in **Network interface** or **Upstream SOCKS5 proxy** mode that is another set's [escalation](./escalation.md) backup also routes their sites escalated to it, unless it has a port filter or **Domain-only matching** on. A routing set limited to source addresses, or to selected devices with **All devices except selected** off, leaves the router's own traffic alone.
 :::

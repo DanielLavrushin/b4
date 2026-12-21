@@ -55,7 +55,7 @@ The list appears only when something needs action, errors first. The link on eac
 | **Web server TLS is not usable, serving plain HTTP instead** | The certificate or key under **Settings > System > Web Server** cannot be used, so the web interface runs over plain HTTP. The second line shows the error. |
 | **Some set targets could not be loaded** | The second line shows the error, and the link opens **Sets**. |
 | **b4 was updated on disk; restart to run it** | **Restart** runs the new version. |
-| **b4 skipped the bypass for N packets**, **b4's packet queue overflowed** | b4 could not keep up with the traffic for a moment, and some connections got no bypass. |
+| **b4 skipped the bypass for N packets**, **b4 could not send N crafted packets**, **b4's packet queue overflowed** | b4 could not keep up with the traffic for a moment, and some connections got no bypass. |
 | **The router's connection table is N% full** | The router is close to its limit of open connections, and new connections may fail. The limit belongs to the router, not to b4. |
 | **b4 holds N OS threads** | b4 uses far more threads than normal and may stop. A restart clears the state. For a [bug report](https://github.com/DanielLavrushin/b4/issues), `goroutines.txt` in the log directory holds the details when file logging is on. |
 | **IPv6 traffic skips all sets** | The router has IPv6, but b4 handles only IPv4, so connections over IPv6 skip the sets. **Enable IPv6 Support** under **Settings > Core > Packet Engine** brings IPv6 into the sets. In TUN mode the message reads **TUN mode applies no strategies to IPv6 traffic**. |
@@ -109,6 +109,10 @@ The warning **TCP port filters cover the source ports of client connections** me
 ![Top addresses](/img/dashboard/20261009120040.png)
 
 Badges show the sets that matched. **+** marks a name or an address that no set matched, and adds the domain, or the address, its network or its ASN, to a set. Both lists count from the last [reset](#reset-counters).
+
+## Devices {#devices}
+
+The devices with the most connections since the last [reset](#reset-counters). Each row shows the device's name and address, the domains it connects to most, its connection count and the time since the latest one. A click on the name opens the device's traffic.
 
 ## Active Escalations {#active-escalations}
 
@@ -165,4 +169,4 @@ Shown while the [MTProto proxy](telegram/mtproto-proxy.md) or [Telegram over Web
 
 ![Reset counters](/img/dashboard/20261003220130.png)
 
-It clears **Top domains**, **Top addresses**, the **Blocked** counts, the count of resets dropped by RST protection and the escalation count. It keeps the **Activity** history, **Recent changes**, the uptime, the Telegram figures, the banned addresses, the collected IPs and the hosts escalated right now. **Clear** on [Active Escalations](#active-escalations) sends those back.
+It clears **Top domains**, **Top addresses**, **Devices**, the **Blocked** counts, the count of resets dropped by RST protection and the escalation count. It keeps the **Activity** history, **Recent changes**, the uptime, the Telegram figures, the banned addresses, the collected IPs and the hosts escalated right now. **Clear** on [Active Escalations](#active-escalations) sends those back.

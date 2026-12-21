@@ -20,7 +20,7 @@ No set and no GeoIP or GeoSite file is needed. The bridge has not been verified 
 2. On the **Telegram over WebSocket** card, turn on **Enable Telegram over WebSocket**. The card shows **Save to apply**.
 3. Click **Save Changes**. The switch takes effect without a restart.
 
-![The Telegram over WebSocket card](/img/telegram/20260925200001.png)
+![The Telegram over WebSocket card](/img/telegram/20261222002600.png)
 
 The bridge then covers every device behind b4 and the router itself. [Device filtering](../settings/core.md#device-filtering) applies: with an allow list, the selected devices and the router are bridged; with a deny list, the selected devices keep the normal path. A set bridges only some devices or interfaces instead, see [below](#limiting-the-bridge-to-some-devices-or-interfaces).
 
@@ -46,7 +46,7 @@ The routing mode **Telegram over WebSocket (built-in)** feeds the same bridge fr
 
 1. Open **Sets** and create a set.
 2. On the **Targets** tab, add the `telegram` GeoIP category. The GeoIP database has to be configured, otherwise the set is rejected on save.
-3. On the **DNS & Routing** tab, turn on **Enable Routing** and set **Routing mode** to **Telegram over WebSocket (built-in)**.
+3. On the **DNS & Routing** tab, open **Traffic Routing**, turn on **Enable Routing** and set **Routing mode** to **Telegram over WebSocket (built-in)**.
 4. Select **Source Interfaces** on the same tab, or [source devices](../sets/targets.md#source-devices) on the **Targets** tab. With both empty, the set covers every device.
 5. Click **Create Set**.
 
@@ -58,7 +58,7 @@ Connections such a set carries appear on the Traffic page under the set's own na
 
 ## How it works
 
-The bridge takes TCP connections to Telegram's address ranges into its listener on port 13443, reads the MTProto session and relays it through the [Telegram upstream](./upstream.md). For bridged sessions the transport mode is always **Auto (WebSocket → TCP)**, and the [DC Relay](./dc-relay.md) is not used.
+The bridge takes TCP connections to Telegram's address ranges into its listener on port 13443, reads the MTProto session and relays it through the [Telegram upstream](./upstream.md). For bridged sessions the transport mode is always **Auto (WebSocket → TCP)**, and a [DC Relay](./dc-relay.md) is tried after the WebSocket routes.
 
 ### Address list
 

@@ -28,6 +28,7 @@ The **Advanced** section holds the connection details.
 | Field | What it does | Default |
 | --- | --- | --- |
 | **Endpoint** | The address of the provider's API, filled in for each provider. Another value points to another server, such as a self-hosted one. With a saved **API key**, the model list of another server loads only after the settings are saved. | Per provider |
+| **Route through a set** | The [proxy set](../sets/routing.md#upstream-socks5-proxy) that carries the assistant's requests to the provider. The set needs no targets. Without a set, or while the chosen one is disabled, the requests go out like the router's other connections. An **Endpoint** on the router or in the local network is reached directly. | **No set** |
 | **Max tokens** | The longest answer, in tokens. | `4096` |
 | **Temperature** | From 0 to 2. Lower values give more predictable answers. | `0.2` |
 | **Timeout (s)** | How long one request may take. | `120` |

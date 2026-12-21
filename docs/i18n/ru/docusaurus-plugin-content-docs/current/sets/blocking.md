@@ -4,7 +4,7 @@ title: Блокировка рекламы и сайтов
 description: Блокировка рекламы, трекеров или любого сайта для всех устройств в сети с помощью сета блокировки.
 ---
 
-Сет блокировки останавливает совпавший трафик, а не направляет его куда-либо. Он блокирует домены рекламы и трекеров, нежелательные сайты или адреса для каждого устройства в сети и для самого роутера, и ему не нужны ни интерфейс, ни прокси.
+Сет блокировки не пропускает совпавший трафик: домены рекламы и трекеров, нежелательные сайты или адреса. Он действует на все устройства в сети и на сам роутер, и ему не нужны ни интерфейс, ни прокси.
 
 ## Требования
 
@@ -27,7 +27,11 @@ description: Блокировка рекламы, трекеров или люб
 
 ### Готовый блокировщик рекламы
 
-Сет с большим списком доменов рекламы и трекеров и категорией `category-ads-all`, уже в режиме блокировки. Чтобы его использовать, создайте сет, откройте вкладку **Импорт/Экспорт**, вставьте JSON ниже, нажмите **Импорт** и сохраните сет. Для категории нужна база GeoSite.
+JSON ниже - это сет в режиме блокировки с большим списком доменов рекламы и трекеров и категорией `category-ads-all`. Для категории нужна база GeoSite.
+
+1. Создайте сет и откройте вкладку **Импорт/Экспорт**.
+2. Вставьте JSON и нажмите **Импорт**.
+3. Сохраните сет.
 
 ```json
 {"b4_version":"1.65.0","name":"adblock","fragmentation":{"strategy":"none"},"faking":{"sni":false},"targets":{"sni_domains":["ad.mail.ru","advertronic.io","vu.okcdn.ru","adkernel.com","adfox.ru","nr-data.net","rubiconproject.com","adition.com","mc.yandex.com","log.strm.yandex.ru","analytics.yahoo.com","criteo.com","taboola.com","ad4m.at","1rx.io","hbx.media.net","media.net","adform.net","analyticsengine.s3.amazonaws.com","analytics.s3.amazonaws.com","ad.doubleclick.net","analytics.google.com","api.bugsnag.com","app.bugsnag.com","browser.sentry-cdn.com","app.getsentry.com","ads-api.twitter.com","log.byteoversea.com","log.fc.yahoo.com","adtech.yahooinc.com","appmetrica.yandex.ru","metrika.yandex.ru","fingerprintjs.com","px.srvcs.tumblr.com","device-metrics-us.amazon.com","cdn.cookielaw.org","consent.cookiebot.com","sdk.privacy-center.org","cdn.privacy-mgmt.com","api.impact.com","cdn.dynamicyield.com","widget.intercom.io","bnc.lt","bingads.microsoft.com","ads.microsoft.com","snap.licdn.com","ct.pinterest.com","geolocation.onetrust.com","consent.trustarc.com","app.usercentrics.eu","advertising-api-eu.amazon.com","fls-na.amazon.com","advertising.yandex.ru","ironsource.mobi","is.com","pangleglobal.com","posthog.com","o0.ingest.sentry.io","lr-ingest.com","mineralt.io","pixel.quora.com","qevents.quora.com","ads.vk.com","advertising.apple.com","ads.huawei.com","ngfts.lge.com","xp.apple.com","cmp.osano.com","consentcdn.cookiebot.com","zenaps.com","clientstream.launchdarkly.com","match.adsrvr.org","smartyads.com","adcolony.com","mouseflow.com","edge.fullstory.com","stats.wp.com","adsrvr.org","c.bing.com","app-measurement.com","cdn.segment.com","quantcast.com","rudderstack.com","snowplowanalytics.com","adjust.com","singular.net","wzrkt.com","ads.pinterest.com","ads.x.com","ads-sg.tiktok.com","tracking.rus.miui.com","cookiebot.com"],"ip":["5.255.255.77/32"],"geosite_categories":["category-ads-all"]},"enabled":true,"routing":{"enabled":true,"mode":"block"}}
@@ -45,7 +49,7 @@ description: Блокировка рекламы, трекеров или люб
 b4 блокирует сайт тремя способами:
 
 1. **DNS.** На запрос заблокированного домена приходит ответ, что имя не существует (NXDOMAIN), а с **Отбросить (молча)** - никакого ответа. Это действует на каждое устройство, чей DNS идёт через роутер.
-2. **Имя сервера.** Устройство, у которого адрес уже есть - из шифрованного DNS или кэша, - всё равно останавливается: b4 читает имя сервера в рукопожатии TLS или QUIC и обрывает соединение.
+2. **Имя сервера.** Если у устройства уже есть адрес (из шифрованного DNS или кэша), сайт всё равно блокируется: b4 читает имя сервера в рукопожатии TLS или QUIC и обрывает соединение.
 3. **Адрес.** IP-адреса, диапазоны CIDR, категории GeoIP и ASN блокируются в файрволе.
 
 Первые два способа работают по имени, поэтому другие сайты на тех же серверах, что и заблокированный хост, продолжают работать. Блокировка по адресу на общем CDN блокирует все сайты за этим адресом.
@@ -71,7 +75,7 @@ b4 блокирует сайт тремя способами:
 
 **Устройство всё равно открывает заблокированный сайт.** Возможно, у устройства свой шифрованный DNS (защищённый DNS в браузере, частный DNS в Android) или адрес из кэша. b4 всё равно останавливает его по имени сервера, но не по IPv6, пока поддержка IPv6 выключена, см. [IPv6](#ipv6). Помогает выключить шифрованный DNS на устройстве или включить поддержку IPv6 в b4. По QUIC блокировка действует на всё соединение, только пока строка **Блокировка QUIC действует на всё соединение** в разделе **Возможности ядра** окна [Информация о системе](../settings/system.md#system-info) показывает **доступно**. Если там **недоступно**, строка называет, чего не хватает роутеру.
 
-**Устройство с собственным VPN не блокируется.** Трафик внутри туннеля, которого роутер не видит, b4 недоступен.
+**Устройство с собственным VPN не блокируется.** Трафик внутри такого туннеля роутер не видит, и b4 не может его заблокировать.
 
 **Категория GeoSite ничего не блокирует.** База GeoSite не загружена или в ней нет этой категории.
 

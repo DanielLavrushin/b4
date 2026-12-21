@@ -6,7 +6,7 @@ description: The tabs of the Settings page, and how changes are saved and applie
 
 The **Settings** page holds the configuration of b4 itself. Sets have their own page and editor.
 
-![The settings header with the tabs and the sub-tabs of Core](/img/settings/20261003230000.png)
+![The settings header with the tabs and the sub-tabs of Core](/img/settings/20261222003200.png)
 
 | Tab | What it holds |
 | --- | --- |
