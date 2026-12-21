@@ -1,0 +1,61 @@
+---
+title: Strategy
+description: The Strategy tab of the set editor, with a drawing of the packets the set sends and all its TCP and UDP settings.
+---
+
+The **Strategy** tab holds the set's DPI bypass: how b4 splits the first packets of a connection, which fake packets it adds and when each of them leaves. [Discovery](../discovery.md) finds a strategy and writes it into a set. The strategy it suggests is the first one to try, and it can be viewed and tuned on this tab.
+
+Two switches at the top choose what the tab shows:
+
+| Switch | What it shows |
+| --- | --- |
+| **TCP** / **UDP** | The strategy for TCP connections, such as HTTPS, or for UDP, which carries QUIC, games and calls. |
+| **Drawing** / **All settings** | The first packets of a connection as a drawing, or every setting as a form. |
+
+[TCP](./tcp/index.md) and [UDP](./udp.md) describe the settings one by one. A path such as **Strategy > TCP > Splitting** means the **Splitting** sub-tab, which is there while **TCP** and **All settings** are chosen.
+
+![The Strategy tab with the drawing of a TCP connection](/img/strategy/20261222000500.png)
+
+## Reading the drawing {#drawing}
+
+b4 applies the set's settings, unsaved changes included, to a sample connection and draws the first packets that would leave the router. Nothing is sent. Each row is one packet, and the rows follow the order of sending.
+
+| Part | What it shows |
+| --- | --- |
+| Time on the left | When the packet leaves, counted from the first packet of its stage. A line such as `+32.0 ms` between two rows is a pause. |
+| **ClientHello** or **QUIC Initial**, the top row | The original packet with its fields, the site name and the points where b4 cuts it. |
+| Filled block | Real data, at its place in the original packet. |
+| Dashed outline | A fake packet. |
+| Hatched block | Fake bytes that overlap real data, see [Sequence Overlap](./tcp/splitting.md#sequence-overlap). |
+| **Server receives** | The pieces that make up the packet on the server, with their numbers in the order of sending. Fake packets are not included. |
+
+When the set leaves the packets alone, for example because its traffic goes through a proxy, a note gives the reason.
+
+| Control | What it does |
+| --- | --- |
+| **Host name** | The site for the sample connection. An empty field takes the first domain of the set. A note tells when the set does not handle the site. |
+| **IP address already known** | Shown for a set that matches by domain and changes the SYN, the first packet of a TCP connection. A SYN carries no site name, so b4 recognizes the site only by an IP address it already knows. With the switch off, the SYN goes out as is. |
+| **Sample** | Shown on **UDP** for a set with a **Port Filter** or a [set for calls](./udp.md#protocol-selection). It chooses the datagram to draw: **Game datagram**, **STUN request** or **Discord call**. |
+| **Draw again** | Draws another sample, with new random lengths, positions and delays. |
+
+![The drawing of a QUIC connection with fake packets and two fragments](/img/strategy/20261222001700.png)
+
+## Changing settings from the drawing {#panels}
+
+A click on a packet opens a panel with the settings behind it. A cut point and the site name in the top row open their settings the same way, and so does the colored text in a note. **+** next to a stage adds something the set does not use yet, such as a fake SYN. **All settings** in the panel leads to the same place in the form.
+
+The drawing follows every change at once. The router uses the new settings after **Save Changes**.
+
+![The drawing with the settings of a fake ClientHello open](/img/strategy/20261222001600.png)
+
+The drawing has no packet for these settings, and they are only under **All settings**:
+
+- on **General**: **Empty line before HTTP method**, **IP Block Detection**, **RST Injection Protection** and **MSS Clamping**;
+- on **Faking**: **Incoming Response Bypass**.
+
+## Limits of the drawing {#limits}
+
+- The sample ClientHello fits into one packet. A browser's ClientHello can be longer and take two.
+- Replies from the server and later packets of the connection are not drawn.
+- On a router with NAT, Linux puts IP fragments back together, and they can leave the router in another form. See [IP fragments and connection tracking](../internals/capture.md#ip-fragments).
+- The drawing does not show whether a site opens. [Discovery](../discovery.md) tests that.

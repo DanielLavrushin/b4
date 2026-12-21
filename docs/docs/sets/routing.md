@@ -14,7 +14,7 @@ The **DNS & Routing** tab of the set editor decides which resolver answers the s
 
 ## DNS Redirect {#dns-redirect}
 
-The sub-tab sends the DNS queries for the set's domains to the set's own resolvers. Other domains keep the resolver the device uses.
+The sub-tab sends the DNS queries for the set's domains to the set's own resolvers. Other domains keep the resolver the device uses. **Fail closed when no resolver is reachable**, **Fragment DNS Queries** and **Fragment Order** are under **Advanced**.
 
 ![The DNS Redirect sub-tab with two DoH resolvers and one plain DNS resolver](/img/dns/20261218151430.png)
 
@@ -30,22 +30,22 @@ The sub-tab sends the DNS queries for the set's domains to the set's own resolve
 | **Remove ECH keys from DNS answers** | Browsers then send an ordinary ClientHello. See [Removing ECH keys](../dns.md#removing-ech-keys). | Off |
 | **Domain and addresses** | Pinned addresses in hosts file order: `157.240.0.174 www.instagram.com`. A pin applies only to names the set targets, also with the redirect off. | Empty |
 
-On a router with NAT, **Fragment Order** has no effect: Linux joins the fragments of a query again before they leave the router. It then sends the query whole or splits it again, possibly at another point, with the start first. See [IP fragments and connection tracking](../internals/capture.md#ip-fragments).
+On a router with NAT, **Fragment Order** has no effect: Linux puts the fragments of a query back together, then sends the query whole or splits it again by its own rules, with the start first. See [IP fragments and connection tracking](../internals/capture.md#ip-fragments).
 
 ## Traffic Routing {#traffic-routing}
 
 The sub-tab sends the set's traffic through a network interface or a SOCKS5 proxy, relays it to Telegram, or blocks it.
 
-![The Traffic Routing sub-tab with routing on](/img/routing/20260418235517.png)
+![The Traffic Routing sub-tab with routing on](/img/routing/20261222001400.png)
 
 | Field | What it does | Default |
 | --- | --- | --- |
 | **Enable Routing** | Turns routing on for the set. | Off |
 | **Routing mode** | **Network interface**, **Upstream SOCKS5 proxy**, **Telegram over WebSocket (built-in)** or **Block (blackhole)**, described below. | **Network interface** |
 | **Source Interfaces** | Limits the set to traffic that arrives on the selected interfaces, such as the LAN bridge. See [Which interface is which](../guides/interfaces.md). | None, every interface |
-| **Resolved IP TTL (seconds)** | How long an address learned for the set's domains stays in the set. IP targets stay as long as the set lists them. | `3600` |
+| **Resolved IP TTL (seconds)** | How long an address learned for the set's domains stays in the set. IP targets stay as long as the set lists them. Under **Advanced: learned addresses**. | `3600` |
 
-Routing matches destination addresses: the set's IP, CIDR, GeoIP and ASN targets, the [collected IPs](./targets.md#collected-ips) while **Use collected IPs** is on, and the addresses b4 learns for its domains unless **Domain-only matching** is on. The match happens on the first packet of a connection, before the domain is known, so the set routes the connections to these addresses even when a set without routing has the domain, higher in the list or not. A set higher in the list with [IP priority](./targets.md#ip-addresses) on can keep its addresses out of what this set learns. A set with no domain, IP, GeoIP or ASN target and with **Use collected IPs** off routes nothing, and the tab warns about it. Block routing on a set that [handles only calls](./udp.md#protocol-selection) is an exception: it blocks the calls the set takes. A set in **Upstream SOCKS5 proxy** mode is another: it can route [UDP by port](#udp-by-port). A third is a set in **Network interface** or **Upstream SOCKS5 proxy** mode that is another set's [escalation](./escalation.md) backup: it routes the sites escalated to it, unless it has a port filter or **Domain-only matching** on. [Source Devices](./targets.md#source-devices) only limit whose traffic the set takes: routing everything a device sends also needs **Match any IP address** under **Targets > Bypass IPs**.
+Routing matches destination addresses: the set's IP, CIDR, GeoIP and ASN targets, the [collected IPs](./targets.md#collected-ips) while **Use collected IPs** is on, and the addresses b4 learns for its domains unless **Domain-only matching** is on. The match happens on the first packet of a connection, before the domain is known, so the set routes the connections to these addresses even when a set without routing has the domain, higher in the list or not. A set higher in the list with [IP priority](./targets.md#ip-addresses) on can keep its addresses out of what this set learns. A set with no domain, IP, GeoIP or ASN target and with **Use collected IPs** off routes nothing, and the tab warns about it. Block routing on a set that [handles only calls](./udp.md#protocol-selection) is an exception: it blocks the calls the set takes. A set in **Upstream SOCKS5 proxy** mode is another: it can route [UDP by port](#udp-by-port). A third is a set in **Network interface** or **Upstream SOCKS5 proxy** mode that is another set's [escalation](./escalation.md) backup: it routes the sites escalated to it, unless it has a port filter or **Domain-only matching** on. [Source Devices](./targets.md#source-devices) only limit whose traffic the set takes: routing everything a device sends also needs **Match any IP address** under **Targets > IP Addresses**.
 
 ### Network interface {#output-interface}
 
@@ -53,7 +53,7 @@ The set's traffic leaves through the selected interface, such as a WireGuard or 
 
 | Field | What it does | Default |
 | --- | --- | --- |
-| **Output Interface** | The interface the set's traffic leaves by. One that is down or missing is marked **unavailable**, and the set's routing stops until it is back. | None |
+| **Output Interface** | The interface the set's traffic leaves by. A missing one is marked **unavailable**, and one that is down is marked **down**. The set's routing stops until the interface is back. | None |
 | **Egress IP (optional)** | Rewrites the source address of the set's traffic. b4 adds the address to the output interface itself. The device upstream then routes by that source. | Empty |
 | **Gateway (optional)** | The device on the output interface's network that receives the set's traffic, such as a VPN gateway or another router. Empty uses the gateway b4 finds for the interface in the router's routing tables, or a plain route through it. | Empty |
 | **Router's own traffic** | Whether the router's own connections to the set's addresses use the output interface too. See [below](#routers-own-traffic). | **Automatic** |
@@ -61,7 +61,7 @@ The set's traffic leaves through the selected interface, such as a WireGuard or 
 
 Traffic that arrives on the output interface itself does not follow the set. With an IPv4 address in **Gateway (optional)** on an Ethernet port, bridge, VLAN, Wi-Fi or TAP interface, IPv4 devices on that network follow the set too, apart from the gateway itself. b4 ignores a gateway that is outside the interface's network or is one of the router's own addresses, and logs the reason. When the field is empty and b4 finds no gateway for an Ethernet port, bridge, VLAN, Wi-Fi or TAP interface, the plain route reaches only the devices on that network. b4 logs a warning that names the set. The field then needs the address of the device that forwards the set's traffic, such as the uplink's router or a VPN gateway. See [Gateway](../internals/routing.md#gateway) and [Sites through a VPN on another device](../guides/vpn.md#another-device).
 
-When the output interface is a tunnel that is up, such as WireGuard or a TUN or TAP device, b4 leaves the set's packets alone: the strategy tabs have no effect, and the set's TCP connections end with `[routed->wg0]` on the **Logs** page. A connection that the router sends out by another interface, such as one from a device in a KeeneticOS internet access policy, ends with `reroute->` and that interface's name instead, or `tunnel->` when the interface is a tunnel. A set routed to a plain interface, such as a second uplink, keeps its bypass strategy.
+When the output interface is a tunnel that is up, such as WireGuard or a TUN or TAP device, b4 leaves the set's packets alone: the **Strategy** tab has no effect, and the set's TCP connections end with `[routed->wg0]` on the **Logs** page. A connection that the router sends out by another interface, such as one from a device in a KeeneticOS internet access policy, ends with `reroute->` and that interface's name instead, or `tunnel->` when the interface is a tunnel. A set routed to a plain interface, such as a second uplink, keeps its bypass strategy.
 
 #### Router's own traffic
 
@@ -91,7 +91,7 @@ b4 takes over the set's TCP connections and opens each one again through a SOCKS
 | **Upstream SOCKS5 port** | The proxy's port, commonly `1080`. | `0` |
 | **Username (optional)**, **Password (optional)** | For a proxy that requires authentication. | Empty |
 | **Send domain name to upstream** | Sends the proxy the host name instead of the address when b4 can tie a name to the connection. Names pinned in the set always go as addresses. TCP only. | On |
-| **Route UDP through upstream** | Sends the set's UDP through the proxy too. Off, or with **Block QUIC (force TCP)** on the [UDP](./udp.md#blocking-quic) tab, b4 refuses the set's QUIC, and browsers fall back to TCP. A set without targets needs it to route [UDP by port](#udp-by-port). | Off |
+| **Route UDP through upstream** | Sends the set's UDP through the proxy too. Off, or with **Block QUIC (force TCP)** on under [Strategy > UDP](./udp.md#blocking-quic), b4 refuses the set's QUIC, and browsers fall back to TCP. A set without targets needs it to route [UDP by port](#udp-by-port). | Off |
 | **Fall back to direct on upstream failure** | Connects directly while the proxy cannot be reached. | Off |
 
 #### UDP by port {#udp-by-port}
@@ -99,8 +99,8 @@ b4 takes over the set's TCP connections and opens each one again through a SOCKS
 A set in this mode with no domain, IP, GeoSite, GeoIP or ASN target can send UDP through the proxy by destination port alone, whatever the address. It suits games, calls and other applications whose servers have no fixed addresses. The set routes by port when all of this holds:
 
 - **Route UDP through upstream** is on.
-- **Port Filter** on the [UDP](./udp.md#what-udp-traffic-to-match) tab lists the ports.
-- **Calls** on that tab is not set to **Handle only calls**.
+- **Port Filter** under [Strategy > UDP](./udp.md#what-udp-traffic-to-match) lists the ports.
+- **Calls** there is not set to **Handle only calls**.
 - **Source Interfaces** names an interface, such as the LAN bridge, or the set has included [source devices](./targets.md#source-devices) or [source IP addresses](./targets.md#source-ips).
 
 The tab then names the ports the set routes. Without a source interface, an included source device or a source IP address, b4 installs no rule, and a warning on the tab says what to select. A rule that matched by port alone would also take replies and connections that come in from the internet.
@@ -113,7 +113,7 @@ The tab then names the ports the set routes. Without a source interface, an incl
 | The router's own UDP | Not taken |
 | IPv6 UDP to the listed ports while **Enable IPv6 Support** is off under [Settings > Core](../settings/core.md#protocols) | Leaves directly |
 
-The other settings of the **UDP** tab do not apply to such a set, and the tab hides them. [Routing UDP by port](../guides/proxy.md#udp-by-port) sets one up step by step.
+The other UDP settings do not apply to such a set and are hidden. [Routing UDP by port](../guides/proxy.md#udp-by-port) sets one up step by step.
 
 #### Requirements
 
@@ -202,4 +202,4 @@ See [How routing sets work](../internals/routing.md), [DSCP rules](../internals/
 
 ### When the rules cannot be installed {#install-failures}
 
-The **Routing Sets** row under **Firewall** in **System Info** shows how many routing sets are installed, and the error while installing fails. See [When the rules cannot be installed](../internals/routing.md#install-failures).
+The **Routing Sets** row under **Firewall** in **System Info** shows how many routing sets are installed. While installing fails, the rows below it show the error. See [When the rules cannot be installed](../internals/routing.md#install-failures).

@@ -17,7 +17,7 @@ Only the start of each connection is queued. **TCP Connection Packets Limit** an
 | Traffic | Hook | Interface compared by Capture Interfaces |
 | --- | --- | --- |
 | Forwarded by the router | `postrouting`, after the routing decision | The one the packet leaves by |
-| Forwarded, with **Device Filtering** on and devices from the ARP table selected | `forward`, matching the source MAC address | The one the packet leaves by |
+| Forwarded, with **Device Filtering** on and devices selected | `forward`, matching the source MAC address, or the source IP address of a device added by hand | The one the packet leaves by |
 | Opened by the router itself | `postrouting`; `output` with **Device Filtering** on and devices selected | The one the packet leaves by |
 | The reply direction, and DNS | `prerouting` | The one the packet arrives on |
 

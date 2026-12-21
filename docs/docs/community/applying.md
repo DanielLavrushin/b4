@@ -51,7 +51,7 @@ The local set stays linked to the published one, which allows reports and update
 
 Editing the strategy changes the badge to **Applied, edited** and disables **Works** and **Broken**. The set's card on the **Sets** page shows the share icon in their place. The strategy here means the TCP, UDP, fragmentation, fake packet, MSS clamp and DNS redirect settings.
 
-Targets, port filters, pins, the name, routing and device filters are not part of the strategy. A community set can be narrowed to a few domains or sent through a proxy and stays linked and unedited. **Calls** and **Which calls** on the UDP tab are part of the strategy, see [Sets for calls](../sets/udp.md#protocol-selection): changing either changes the badge to **Applied, edited**.
+Targets, port filters, pins, the name, routing and device filters are not part of the strategy. A community set can be narrowed to a few domains or sent through a proxy and stays linked and unedited. **Calls** and **Which calls** in the UDP settings are part of the strategy, see [Sets for calls](../sets/udp.md#protocol-selection): changing either changes the badge to **Applied, edited**.
 
 ## Updating and reapplying {#updating-and-reapplying}
 

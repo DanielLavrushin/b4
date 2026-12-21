@@ -22,7 +22,7 @@ type Feature = {
 
 function useFeatures(): Feature[] {
   const discovery = useScreenshot("/img/discovery/20260905160200.png");
-  const devices = useScreenshot("/img/targets/20261023183500.png");
+  const devices = useScreenshot("/img/targets/20261222000400.png");
   const watchdog = useScreenshot("/img/discovery/20261004190000.png");
   const routing = useScreenshot("/img/dashboard/20261003220040.png");
   const traffic = useScreenshot("/img/connections/20261130220001.png");
@@ -63,7 +63,7 @@ function useFeatures(): Feature[] {
       height: 733,
       alt: translate({
         id: "home.features.devices.alt",
-        message: "The Source Devices tab of a set: the devices the set applies to",
+        message: "The Sources sub-tab of a set: the devices the set applies to",
       }),
       position: "left top",
     },

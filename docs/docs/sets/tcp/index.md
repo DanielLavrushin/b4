@@ -1,10 +1,10 @@
 ---
 sidebar_position: 2
 title: TCP
-description: The TCP tab of the set editor and its three sub-tabs.
+description: The TCP settings of a set's strategy, on the General, Splitting and Faking sub-tabs.
 ---
 
-The **TCP** tab holds the set's DPI bypass strategy for TCP connections, such as HTTPS. It has three sub-tabs:
+With **TCP** and **All settings** chosen, the [Strategy](../strategy.md) tab shows the set's bypass settings for TCP connections, such as HTTPS. They are on three sub-tabs:
 
 | Sub-tab | What it holds |
 | --- | --- |

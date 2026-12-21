@@ -58,7 +58,7 @@ The limits of this approach:
 
 - The threshold, `40` here, has to stay above b4's packet limits. A higher limit in b4 puts connections on the fast path before b4 is done with them.
 - The rule reads conntrack accounting. When `sysctl net.netfilter.nf_conntrack_acct` returns `0`, the counter stays at zero and nothing is offloaded at all.
-- A set with **Enable Packet Duplication** on its **TCP** tab inspects the whole connection, so no threshold fits it.
+- A set with **Enable Packet Duplication** on inspects the whole connection, so no threshold fits it.
 - The file belongs to the `firewall4` package. A package upgrade or a sysupgrade overwrites it.
 
 **System Info** under **Settings > System > Service**, and the installer's diagnostics, show the threshold they find and compare it with b4's limits.

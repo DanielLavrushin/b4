@@ -44,7 +44,7 @@ When the packet engine fails to start, the web interface keeps working, but traf
 
 ### IP Block Detection {#ip-block-detection}
 
-IP block detection is turned on per set, on the **TCP > General** tab. This card holds its global settings.
+IP block detection is turned on per set, under **Strategy > TCP > General**. This card holds its global settings.
 
 | Field | What it does | Default |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ An offline device has a **Forget device** icon next to its name, and **Forget of
 
 ### Manual Devices {#manual-devices}
 
-Adds a device that the ARP table does not show, such as one behind another router, by **IP Address** and an optional **Name**. Such a device is matched by its IP address. It counts for routing sets, set source devices and its **MSS** value, but not for DPI bypass, which matches MAC addresses only.
+Adds a device that the ARP table does not show, such as one behind another router, by **IP Address** and an optional **Name**. Such a device is matched by its IP address. It counts for DPI bypass, routing sets, set source devices and its **MSS** value.
 
 ## Firewall {#firewall}
 
@@ -128,7 +128,7 @@ The clamp sets the TCP maximum segment size of every connection to port 443, the
 | **Enable Global MSS Clamping** | Turns the clamp on. | Off |
 | **MSS Size** | The segment size in bytes, from 10 to 1460. | `88` |
 
-A device's value in [Available Devices](#device-table) wins over this one, and a set's value, on its [TCP > General](../sets/tcp/general.md#mss-clamping) tab, wins over both.
+A device's value in [Available Devices](#device-table) wins over this one, and a set's value, under [Strategy > TCP > General](../sets/tcp/general.md#mss-clamping), wins over both.
 
 ### NAT Masquerade {#nat-masquerade}
 

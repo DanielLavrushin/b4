@@ -46,7 +46,7 @@ b4 blocks a site in three ways:
 
 1. **DNS.** A lookup of a blocked domain gets the answer that the name does not exist (NXDOMAIN), or no answer with **Drop (silent blackhole)**. This covers every device whose DNS goes through the router.
 2. **Server name.** A device that already has an address, from encrypted DNS or a cache, is still stopped: b4 reads the server name in the TLS or QUIC handshake and fails the connection.
-3. **Address.** IP addresses, CIDR ranges and GeoIP categories are blocked in the firewall.
+3. **Address.** IP addresses, CIDR ranges, GeoIP categories and ASNs are blocked in the firewall.
 
 The first two work by name, so other sites on the same servers as a blocked host keep working. Blocking by address on a shared CDN blocks every site behind that address.
 

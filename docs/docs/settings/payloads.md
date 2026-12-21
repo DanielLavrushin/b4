@@ -14,7 +14,7 @@ Some strategies send a fake packet ahead of the real one. The DPI inspects the f
 
 ## Payload types {#payload-types}
 
-The **Fake Payload Type** field of a set, under **TCP > Faking > Fake SNI Packets**, picks what the fake carries:
+The **Fake Payload Type** field of a set, under **Strategy > TCP > Faking > Fake SNI Packets**, picks what the fake carries:
 
 | Type | Contents |
 | --- | --- |
@@ -109,9 +109,9 @@ The UDP options **(auto: QUIC Initial)** and **(auto: STUN request)** build a ne
 
 ## Using a payload in a set {#using-in-sets}
 
-**TCP fakes.** On the set's **TCP** tab, **Faking** sub-tab, **Fake Payload Type** set to **My own Payload File** shows the **Generated Payload** list. It offers the TLS payloads from this tab whose file is present and not empty, sorted by name, each with a line on its origin, kind, size and the number of malformed fields. [Faking](../sets/tcp/faking.md#fake-payload) describes the list and its warnings.
+**TCP fakes.** Under **Strategy > TCP > Faking** of a set, **Fake Payload Type** set to **My own Payload File** shows the **Generated Payload** list. It offers the TLS payloads from this tab whose file is present and not empty, sorted by name, each with a line on its origin, kind, size and the number of malformed fields. [Faking](../sets/tcp/faking.md#fake-payload) describes the list and its warnings.
 
-**UDP fakes.** On the set's **UDP** tab, with **Action Mode** set to **Fake & Fragment**, **Fake Packet Payload** offers the payloads from this tab next to the built-in options, QUIC payloads first. A fake carries **Fake Packet Size** bytes of the payload: a longer one is cut, and a shorter one is padded with zeros. When the size is smaller than the payload, the tab says how many bytes go out and offers **Use the file size**. [UDP](../sets/udp.md#fake-settings) describes the options.
+**UDP fakes.** Under **Strategy > UDP** of a set, with **Action Mode** set to **Fake & Fragment**, **Fake Packet Payload** offers the payloads from this tab next to the built-in options, QUIC payloads first. A fake carries **Fake Packet Size** bytes of the payload: a longer one is cut, and a shorter one is padded with zeros. When the size is smaller than the payload, the editor says how many bytes go out and offers **Use the file size**. [UDP](../sets/udp.md#fake-settings) describes the options.
 
 ## Using a payload in Discovery {#using-in-discovery}
 

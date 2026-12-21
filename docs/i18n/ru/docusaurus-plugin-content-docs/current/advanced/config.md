@@ -155,7 +155,7 @@ b4 хранит конфигурацию в одном JSON-файле, по у�
 
 ### Звонки сета: `udp.filter_stun` и `udp.filter_l7` {#set-udp-filter-l7}
 
-Поле **Звонки** на вкладке UDP сета хранится в двух ключах, см. [Сеты для звонков](../sets/udp.md#protocol-selection).
+Поле **Звонки** в настройках UDP сета хранится в двух ключах, см. [Сеты для звонков](../sets/udp.md#protocol-selection).
 
 | Звонки | Как хранится |
 | --- | --- |
@@ -183,9 +183,9 @@ b4 хранит конфигурацию в одном JSON-файле, по у�
 
 ### Порядок фрагментов сета: `udp.fragment_order` и `dns.fragment_order` {#set-fragment-order}
 
-**Порядок фрагментов** хранится как `start_first` для **Начало первым** и `end_first` для **Конец первым**. В `udp.fragment_order` записан порядок с вкладки [UDP](../sets/udp.md#fake-settings) сета, в `dns.fragment_order` - с подвкладки [Перенаправление DNS](../sets/routing.md#dns-редирект). На роутере с NAT оба ни на что не влияют, см. [IP-фрагменты и отслеживание соединений](../internals/capture.md#ip-fragments).
+**Порядок фрагментов** хранится как `start_first` для **Начало первым** и `end_first` для **Конец первым**. В `udp.fragment_order` записан порядок из [настроек UDP](../sets/udp.md#fake-settings) сета, в `dns.fragment_order` - с подвкладки [Перенаправление DNS](../sets/routing.md#dns-редирект). На роутере с NAT оба ни на что не влияют, см. [IP-фрагменты и отслеживание соединений](../internals/capture.md#ip-fragments).
 
-Значение отсутствующего ключа зависит от `fragmentation.reverse_order`. Это **Обратный порядок фрагментов** на подвкладке [TCP > Разделение](../sets/tcp/splitting.md), по умолчанию `true`:
+Значение отсутствующего ключа зависит от `fragmentation.reverse_order`. Это **Обратный порядок фрагментов** на подвкладке [Стратегия > TCP > Разделение](../sets/tcp/splitting.md), по умолчанию `true`:
 
 | `fragmentation.reverse_order` | Нет `udp.fragment_order` | Нет `dns.fragment_order` |
 | --- | --- | --- |
@@ -293,7 +293,7 @@ b4 хранит конфигурацию в одном JSON-файле, по у�
 | Мониторинг | **Включить мониторинг** | `system.checker.watchdog.enabled` |
 | Мониторинг | **Интервал проверки** | `system.checker.watchdog.interval_sec` |
 | Мониторинг | **Интервал после ошибки** | `system.checker.watchdog.failure_interval` |
-| Мониторинг | **Перерыв между discovery** | `system.checker.watchdog.cooldown_sec` |
+| Мониторинг | **Перерыв между запусками Дискавери** | `system.checker.watchdog.cooldown_sec` |
 | Мониторинг | **Таймаут проверки** | `system.checker.watchdog.timeout_sec` |
 | Мониторинг | **Макс. попыток** | `system.checker.watchdog.max_retries` |
 | Мониторинг | **Старый список доменов** | `system.checker.watchdog.domains` |
@@ -361,20 +361,20 @@ API-ключ AI-помощника в этот файл не входит: b4 х
 | Цели | **Только по домену** | `targets.domain_only` |
 | Цели | **Приоритет IP** | `targets.ip_priority` |
 | Цели | **Исходные IP / сети** | `targets.source_ips` |
-| TCP > Основные | **Фильтр портов** | `tcp.dport_filter` |
-| TCP > Основные | **Изменять окно реальных TCP-пакетов** | `tcp.wssize.enabled` |
-| TCP > Основные | **Размер окна** | `tcp.wssize.window` |
-| TCP > Основные | **Опция Window Scale** | **Не изменять**: `tcp.wssize.scale` равно `0`, `tcp.wssize.strip_scale` равно `false`. **Уменьшить до значения**: `tcp.wssize.scale` больше `0`. **Удалить опцию**: `tcp.wssize.strip_scale` равно `true` |
-| TCP > Основные | **Масштаб окна (Window Scale)** | `tcp.wssize.scale` |
-| TCP > Основные | **Прекратить изменение окна** | `tcp.wssize.cutoff`: пустая строка - **После ClientHello**, `first_data` - **После первого пакета данных** |
-| TCP > Фейкинг | **Сгенерированный payload** | `faking.payload_file`, путь вида `captures/tls_youtube_com.bin` |
-| UDP | **Совпадение QUIC** | `udp.filter_quic` |
-| UDP | **Фильтр портов** | `udp.dport_filter` |
-| UDP | **Звонки** | `udp.filter_stun`, `true` для **Пропускать начало звонков** и `false` для **Обрабатывать как остальной UDP**. **Обрабатывать только звонки** - это непустой `udp.filter_l7`, см. [Звонки сета](#set-udp-filter-l7) |
-| UDP | **Какие звонки** | `udp.filter_l7`, `discord` и `stun` для **Приложение Discord и браузеры**, `discord` для **Приложение Discord**, `stun` для **Браузеры** |
-| UDP | **Режим действия** | `udp.mode` |
-| UDP | **Payload фейкового пакета** | `udp.fake_payload_file`, `@stun` для **(авто: STUN-запрос)** |
-| UDP | **Порядок фрагментов** | `udp.fragment_order`, см. [Порядок фрагментов сета](#set-fragment-order) |
+| Стратегия > TCP > Основные | **Фильтр портов** | `tcp.dport_filter` |
+| Стратегия > TCP > Основные | **Изменять окно реальных TCP-пакетов** | `tcp.wssize.enabled` |
+| Стратегия > TCP > Основные | **Размер окна** | `tcp.wssize.window` |
+| Стратегия > TCP > Основные | **Опция Window Scale** | **Не изменять**: `tcp.wssize.scale` равно `0`, `tcp.wssize.strip_scale` равно `false`. **Уменьшить до значения**: `tcp.wssize.scale` больше `0`. **Удалить опцию**: `tcp.wssize.strip_scale` равно `true` |
+| Стратегия > TCP > Основные | **Масштаб окна (Window Scale)** | `tcp.wssize.scale` |
+| Стратегия > TCP > Основные | **Прекратить изменение окна** | `tcp.wssize.cutoff`: пустая строка - **После ClientHello**, `first_data` - **После первого пакета данных** |
+| Стратегия > TCP > Фейкинг | **Сгенерированный payload** | `faking.payload_file`, путь вида `captures/tls_youtube_com.bin` |
+| Стратегия > UDP | **Совпадение QUIC** | `udp.filter_quic` |
+| Стратегия > UDP | **Фильтр портов** | `udp.dport_filter` |
+| Стратегия > UDP | **Звонки** | `udp.filter_stun`, `true` для **Пропускать начало звонков** и `false` для **Обрабатывать как остальной UDP**. **Обрабатывать только звонки** - это непустой `udp.filter_l7`, см. [Звонки сета](#set-udp-filter-l7) |
+| Стратегия > UDP | **Какие звонки** | `udp.filter_l7`, `discord` и `stun` для **Приложение Discord и браузеры**, `discord` для **Приложение Discord**, `stun` для **Браузеры** |
+| Стратегия > UDP | **Режим действия** | `udp.mode` |
+| Стратегия > UDP | **Payload фейкового пакета** | `udp.fake_payload_file`, `@stun` для **(авто: STUN-запрос)** |
+| Стратегия > UDP | **Порядок фрагментов** | `udp.fragment_order`, см. [Порядок фрагментов сета](#set-fragment-order) |
 | DNS & Маршрутизация | **Включить перенаправление DNS** | `dns.enabled` |
 | DNS & Маршрутизация | **Резолверы** | `dns.doh_url` или `dns.target_dns` для первого резолвера и `dns.upstreams` для остальных, см. [Резолверы сета](#set-dns-resolvers) |
 | DNS & Маршрутизация | **Фрагментировать DNS-запросы** | `dns.fragment_query` |

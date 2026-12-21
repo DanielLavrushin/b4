@@ -8,13 +8,13 @@ When a set keeps failing to open a site, escalation switches that site to a back
 
 A typical pair is a light set for most sites and a heavier one for the sites that need it. The backup does not have to be another bypass strategy: it can [route through a proxy or an interface](./routing.md), or carry a [pinned address or another DNS server](../dns.md) for the site.
 
-![The Escalation tab of a set](/img/escalation/escalation-en.png)
+![The Escalation tab of a set](/img/escalation/20261222001500.png)
 
 ## Switch to
 
 | Field | What it does | Default |
 | --- | --- | --- |
-| **Escalate to set** | The backup set. **None** turns escalation off. A disabled set is marked **disabled**: the link stays and sits idle until the set is enabled again. A [set that handles only calls](./udp.md#protocol-selection) is not offered. | **None** |
+| **Escalate to set** | The backup set. **None** turns escalation off. A disabled set is marked **disabled**: the link stays and sits idle until the set is enabled again. A [set that handles only calls](./udp.md#protocol-selection) is not offered, and neither is a set whose own escalation leads back to this one. | **None** |
 
 Sets can form a chain, A to B to C, of up to eight steps. b4 moves a site one step along it each time a set fails. A backup set limited to source devices or source IP addresses is used only for those clients, and other clients stay on the original set.
 
@@ -22,7 +22,7 @@ The tab suggests turning on [RST Injection Protection](./tcp/rst-protection.md) 
 
 ## Triggers
 
-Each trigger counts on its own. The first one to reach its limit switches the site over.
+The fields of this section and of [Tuning](#tuning) appear once a backup set is chosen. Each trigger counts on its own. The first one to reach its limit switches the site over.
 
 | Field | What it counts | Default |
 | --- | --- | --- |

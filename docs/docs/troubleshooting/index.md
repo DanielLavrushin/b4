@@ -63,7 +63,7 @@ While **Enable IPv6 Support** is off, b4 handles IPv4 only, and a connection ove
 
 ### 6. QUIC {#quic}
 
-YouTube, Google, Discord and other sites load over QUIC (HTTP/3), which runs over UDP. On the **Traffic** page, such connections show `UDP` next to the site's domain. b4 has only weak means against QUIC. **Block QUIC (force TCP)** on the set's [UDP](../sets/udp.md#blocking-quic) tab refuses QUIC, and the browser switches to TCP at once, where the set's strategy applies.
+YouTube, Google, Discord and other sites load over QUIC (HTTP/3), which runs over UDP. On the **Traffic** page, such connections show `UDP` next to the site's domain. b4 has only weak means against QUIC. **Block QUIC (force TCP)** under [Strategy > UDP](../sets/udp.md#blocking-quic) of the set refuses QUIC, and the browser switches to TCP at once, where the set's strategy applies.
 
 ### 7. The strategy still works {#strategy}
 

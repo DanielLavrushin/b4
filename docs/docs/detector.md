@@ -39,7 +39,7 @@ The verdict comes first, with the counts of sites blocked by the ISP, fixed by b
 
 ### Sites
 
-The table has a row per site, with the result **Direct**, the result **Through b4** and the **Outcome**:
+The table has a row per site, with the results **Direct** and **Through b4** and an explanation under **What happened**. In the copied report, each site gets one of these outcomes:
 
 | Outcome | Meaning |
 | --- | --- |

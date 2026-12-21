@@ -14,7 +14,7 @@ The **Integrations** tab connects b4 to outside services. **AI Assistant** lets 
 
 ## AI Assistant {#ai-assistant}
 
-The assistant explains settings inside the web interface. b4 sends the question to the chosen AI provider. While the assistant is on, an AI icon shows next to many fields, most of them in the set editor, and **Ask AI to explain this setting** opens the answer.
+The assistant explains settings inside the web interface. b4 sends the question to the chosen AI provider. While the assistant is on, the help of many fields, most of them in the set editor, has an **Ask AI** button. The info icon next to a field opens its help.
 
 | Field | What it does | Default |
 | --- | --- | --- |

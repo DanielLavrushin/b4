@@ -30,4 +30,4 @@ The buttons in the page header act on every tab at once:
 
 While a change is unsaved, **Modified** shows next to the **Configuration** title, and the tab with the change shows a dot.
 
-Most changes apply on save. Some fields on **Core** and **System**, such as **Ingestion mode** or the web server **Port**, apply only after b4 restarts. A sub-tab with such a change shows a restart icon with the tooltip **Applies after a restart**, and the header shows **Some changes require a B4 restart to take effect**. The message that confirms the save then offers **Restart Service**.
+Most changes apply on save. Some fields on **Core** and **System**, such as **Ingestion mode** or the web server **Port**, apply only after b4 restarts. A sub-tab with such a change shows a restart icon with the tooltip **Applies after a restart**, and the header shows **Some changes require a b4 restart to take effect**. The message that confirms the save then offers **Restart Service**.

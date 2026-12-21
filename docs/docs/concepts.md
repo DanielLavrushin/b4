@@ -16,7 +16,7 @@ Targets decide which traffic a set applies to: domains, IP addresses and ranges,
 
 ## Strategy {#strategy}
 
-A strategy is the set of packet changes a bypass set makes, such as splitting a request into pieces or sending fake packets ahead of it. It is configured on the set's **TCP** and **UDP** tabs (see [TCP](sets/tcp/index.md)). Discovery tests strategies and suggests the one that loaded the sites.
+A strategy is the set of packet changes a bypass set makes, such as splitting a request into pieces or sending fake packets ahead of it. It is configured on the set's [Strategy](sets/strategy.md) tab. Discovery tests strategies and suggests the one that loaded the sites.
 
 ## Set kinds {#set-kinds}
 

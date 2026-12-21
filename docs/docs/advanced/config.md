@@ -155,7 +155,7 @@ While `tcp.wssize.enabled` is `true`, a number outside its range is refused, and
 
 ### A set's calls: `udp.filter_stun` and `udp.filter_l7` {#set-udp-filter-l7}
 
-**Calls** on a set's UDP tab is stored in two keys, see [Sets for calls](../sets/udp.md#protocol-selection).
+**Calls** in a set's UDP settings is stored in two keys, see [Sets for calls](../sets/udp.md#protocol-selection).
 
 | Calls | Stored as |
 | --- | --- |
@@ -183,9 +183,9 @@ While `dns.enabled` is `true`, b4 also drops an entry that repeats the first res
 
 ### A set's fragment order: `udp.fragment_order` and `dns.fragment_order` {#set-fragment-order}
 
-**Fragment Order** is stored as `start_first` for **Start first** and `end_first` for **End first**. `udp.fragment_order` holds the one on a set's [UDP](../sets/udp.md#fake-settings) tab, `dns.fragment_order` the one on the [DNS Redirect](../sets/routing.md#dns-redirect) sub-tab. Neither has an effect on a router with NAT, see [IP fragments and connection tracking](../internals/capture.md#ip-fragments).
+**Fragment Order** is stored as `start_first` for **Start first** and `end_first` for **End first**. `udp.fragment_order` holds the one from a set's [UDP settings](../sets/udp.md#fake-settings), `dns.fragment_order` the one from the [DNS Redirect](../sets/routing.md#dns-redirect) sub-tab. Neither has an effect on a router with NAT, see [IP fragments and connection tracking](../internals/capture.md#ip-fragments).
 
-The value of a missing key depends on `fragmentation.reverse_order`, which is **Reverse Fragment Order** on the [TCP > Splitting](../sets/tcp/splitting.md) sub-tab and `true` by default:
+The value of a missing key depends on `fragmentation.reverse_order`, which is **Reverse Fragment Order** on the [Strategy > TCP > Splitting](../sets/tcp/splitting.md) sub-tab and `true` by default:
 
 | `fragmentation.reverse_order` | Missing `udp.fragment_order` | Missing `dns.fragment_order` |
 | --- | --- | --- |
@@ -361,20 +361,20 @@ The AI API key is not part of this file. b4 keeps it in `ai_secrets.json`.
 | Targets | **Domain-only matching** | `targets.domain_only` |
 | Targets | **IP priority** | `targets.ip_priority` |
 | Targets | **Source IPs / networks** | `targets.source_ips` |
-| TCP > General | **Port Filter** | `tcp.dport_filter` |
-| TCP > General | **Rewrite the real TCP window** | `tcp.wssize.enabled` |
-| TCP > General | **Window** | `tcp.wssize.window` |
-| TCP > General | **Window Scale option** | **Leave unchanged**: `tcp.wssize.scale` `0` and `tcp.wssize.strip_scale` `false`. **Lower to a value**: `tcp.wssize.scale` above `0`. **Remove the option**: `tcp.wssize.strip_scale` `true` |
-| TCP > General | **Window Scale** | `tcp.wssize.scale` |
-| TCP > General | **Stop rewriting** | `tcp.wssize.cutoff`, empty for **After the ClientHello** and `first_data` for **After the first data packet** |
-| TCP > Faking | **Generated Payload** | `faking.payload_file`, a path such as `captures/tls_youtube_com.bin` |
-| UDP | **QUIC Matching** | `udp.filter_quic` |
-| UDP | **Port Filter** | `udp.dport_filter` |
-| UDP | **Calls** | `udp.filter_stun`, `true` for **Pass call setup** and `false` for **Handle like other UDP**. **Handle only calls** is a non-empty `udp.filter_l7`, see [A set's calls](#set-udp-filter-l7) |
-| UDP | **Which calls** | `udp.filter_l7`, `discord` and `stun` for **Discord app and browsers**, `discord` for **Discord app**, `stun` for **Browsers** |
-| UDP | **Action Mode** | `udp.mode` |
-| UDP | **Fake Packet Payload** | `udp.fake_payload_file`, `@stun` for **(auto: STUN request)** |
-| UDP | **Fragment Order** | `udp.fragment_order`, see [A set's fragment order](#set-fragment-order) |
+| Strategy > TCP > General | **Port Filter** | `tcp.dport_filter` |
+| Strategy > TCP > General | **Rewrite the real TCP window** | `tcp.wssize.enabled` |
+| Strategy > TCP > General | **Window** | `tcp.wssize.window` |
+| Strategy > TCP > General | **Window Scale option** | **Leave unchanged**: `tcp.wssize.scale` `0` and `tcp.wssize.strip_scale` `false`. **Lower to a value**: `tcp.wssize.scale` above `0`. **Remove the option**: `tcp.wssize.strip_scale` `true` |
+| Strategy > TCP > General | **Window Scale** | `tcp.wssize.scale` |
+| Strategy > TCP > General | **Stop rewriting** | `tcp.wssize.cutoff`, empty for **After the ClientHello** and `first_data` for **After the first data packet** |
+| Strategy > TCP > Faking | **Generated Payload** | `faking.payload_file`, a path such as `captures/tls_youtube_com.bin` |
+| Strategy > UDP | **QUIC Matching** | `udp.filter_quic` |
+| Strategy > UDP | **Port Filter** | `udp.dport_filter` |
+| Strategy > UDP | **Calls** | `udp.filter_stun`, `true` for **Pass call setup** and `false` for **Handle like other UDP**. **Handle only calls** is a non-empty `udp.filter_l7`, see [A set's calls](#set-udp-filter-l7) |
+| Strategy > UDP | **Which calls** | `udp.filter_l7`, `discord` and `stun` for **Discord app and browsers**, `discord` for **Discord app**, `stun` for **Browsers** |
+| Strategy > UDP | **Action Mode** | `udp.mode` |
+| Strategy > UDP | **Fake Packet Payload** | `udp.fake_payload_file`, `@stun` for **(auto: STUN request)** |
+| Strategy > UDP | **Fragment Order** | `udp.fragment_order`, see [A set's fragment order](#set-fragment-order) |
 | DNS & Routing | **Enable DNS Redirect** | `dns.enabled` |
 | DNS & Routing | **Resolvers** | `dns.doh_url` or `dns.target_dns` for the first resolver and `dns.upstreams` for the others, see [A set's resolvers](#set-dns-resolvers) |
 | DNS & Routing | **Fragment DNS Queries** | `dns.fragment_query` |

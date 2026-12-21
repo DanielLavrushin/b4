@@ -1,7 +1,7 @@
 ---
 sidebar_position: 3
 title: Faking
-description: The Faking sub-tab of a set's TCP tab, with fake packets, desync, window and incoming manipulation, and ClientHello mutation.
+description: The Faking sub-tab of a set's TCP settings, with fake packets, desync, window and incoming manipulation, and ClientHello mutation.
 ---
 
 The **Faking** sub-tab sends fake packets that DPI reads and the server discards, and it can change the real ClientHello. [Discovery](../../discovery.md) picks the fake settings, the TTL included, for the strategies it finds, and manual changes are for tuning. Fake payloads are generated and uploaded under [Settings > Payloads](../../settings/payloads.md).
@@ -10,7 +10,7 @@ The **Faking** sub-tab sends fake packets that DPI reads and the server discards
 
 Fake ClientHello packets sent before the real one. DPI reads the fake, and the real ClientHello passes unnoticed.
 
-![The Fake SNI Packets panel with My own Payload File and a payload whose file is missing](/img/faking/20261121100300.png)
+![The Fake SNI Packets panel with My own Payload File and a payload whose file is missing](/img/faking/20261222001300.png)
 
 | Field | What it does | Default |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ Fake ClientHello packets sent before the real one. DPI reads the fake, and the r
 | **Generated from Domain** | A ClientHello generated for the domain entered in **Domain**. |
 | **Custom** | The text in **Custom Payload**, byte for byte. Listed only for a set that already has such text. |
 
-With **My own Payload File**, the **Generated Payload** list offers the TLS payloads from **Settings > Payloads** whose file is present and not empty, sorted by name. A line under each name gives its origin, kind and size, and the number of malformed fields when there are any. QUIC payloads belong to the [UDP](../udp.md) tab and are not listed.
+With **My own Payload File**, the **Generated Payload** list offers the TLS payloads from **Settings > Payloads** whose file is present and not empty, sorted by name. A line under each name gives its origin, kind and size, and the number of malformed fields when there are any. QUIC payloads are for [UDP](../udp.md) and are not listed.
 
 ![The open Generated Payload list, with a missing file at the top](/img/faking/20261121100400.png)
 
@@ -67,7 +67,7 @@ The **How the server rejects it** section decides why the server discards the fa
 | Strategy | Why the server discards the fake |
 | --- | --- |
 | **TTL** | The fake expires on the way and never reaches the server. |
-| **Random Sequence** | Its TCP sequence number is random. |
+| **Random Sequence** | Its sequence number is moved back by **Sequence Offset** plus the length of the real data. With an offset of `0` it is random. |
 | **Past Sequence** | Its sequence number is one the server has already processed. |
 | **TCP Check** | Its TCP checksum is wrong, and it acknowledges data the server never sent. |
 | **MD5 Sum** | It carries a TCP MD5 option. A server that does not check the option takes the fake as data. |
