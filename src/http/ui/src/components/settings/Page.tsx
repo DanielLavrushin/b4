@@ -13,6 +13,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, type BlockerFunction } from "react-router";
 import { Trans, useTranslation } from "react-i18next";
 import i18n, { setLanguage } from "../../i18n";
@@ -463,6 +464,7 @@ export function SettingsPage() {
   const invalidateHub = useHubInvalidate();
   const invalidateTelegramBridge = useTelegramBridgeInvalidate();
   const invalidateSystemAddresses = useSystemAddressesInvalidate();
+  const queryClient = useQueryClient();
 
   const saveConfig = async () => {
     if (!config || saveBlocked) return;
@@ -498,6 +500,7 @@ export function SettingsPage() {
         void invalidateHub();
         void invalidateTelegramBridge();
         void invalidateSystemAddresses();
+        void queryClient.invalidateQueries({ queryKey: ["system", "info"] });
       }
     }
   };
