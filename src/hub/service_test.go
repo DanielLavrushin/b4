@@ -394,14 +394,16 @@ func TestOnlyTheWideSearchFindsSubdomainsAndTitles(t *testing.T) {
 	f := hubtest.New(t)
 	subdomain := strategySet("Subdomain only", []string{"suggestqueries.google.com"}, nil, 7)
 	category := strategySet("Category", []string{"fonts.google.com"}, []string{"google"}, 8)
-	named := strategySet("My Google.com fix", []string{"fonts.google.com"}, nil, 10)
+	named := strategySet("My Google.com fix", []string{"example.org"}, nil, 10)
+	both := strategySet("Also Google.com", []string{"fonts.google.com"}, nil, 11)
 	exact := strategySet("Exact", []string{"mail.google.com", "google.com"}, nil, 9)
 	sub, _ := hubtest.CatalogueSet(t, "sub", 1, &subdomain, nil)
 	cat, _ := hubtest.CatalogueSet(t, "category", 1, &category, nil)
 	direct, _ := hubtest.CatalogueSet(t, "exact", 1, &exact, nil)
 	title, _ := hubtest.CatalogueSet(t, "title", 1, &named, nil)
+	titled, _ := hubtest.CatalogueSet(t, "titled", 1, &both, nil)
 	sub.Scores.Global = hubwire.Score{Score: 0.9, N: 5, Devices: 4}
-	f.Publish(t, &hubwire.Catalogue{Epoch: 1, Seq: 1, Sets: []hubwire.CatalogueSet{sub, title, cat, direct}, Groups: []hubwire.CatalogueGroup{
+	f.Publish(t, &hubwire.Catalogue{Epoch: 1, Seq: 1, Sets: []hubwire.CatalogueSet{sub, title, titled, cat, direct}, Groups: []hubwire.CatalogueGroup{
 		{ID: "g-sub", Version: 1, Title: "Trinity", Members: []hubwire.CatalogueGroupMember{{SetID: "sub"}}},
 	}}, time.Now().Add(time.Hour))
 	box := newTestBox(t, f, t.TempDir())
@@ -423,8 +425,8 @@ func TestOnlyTheWideSearchFindsSubdomainsAndTitles(t *testing.T) {
 	if got := found(box.svc.SearchWithGrouped("google.com", 0)); got != covering {
 		t.Errorf("the search Discovery uses must keep only the sets that cover the domain, got %s", got)
 	}
-	if got := found(box.svc.SearchWide("google.com", 0)); got != covering+" title::title:My Google.com fix sub:covers:domain:suggestqueries.google.com" {
-		t.Errorf("a set found by its title or only through a subdomain comes after the covering ones whatever its score, got %s", got)
+	if got := found(box.svc.SearchWide("google.com", 0)); got != covering+" title::title:My Google.com fix sub:covers:domain:suggestqueries.google.com titled:covers:domain:fonts.google.com" {
+		t.Errorf("a set found by its title or only through a subdomain comes after the covering ones whatever its score, and one that matches both ways names the subdomain, got %s", got)
 	}
 	if got := found(box.svc.Search("fix", 0)); got != "" {
 		t.Errorf("Search must not look at titles, got %s", got)
@@ -432,7 +434,7 @@ func TestOnlyTheWideSearchFindsSubdomainsAndTitles(t *testing.T) {
 	if got := found(box.svc.SearchWide("My GOOGLE", 0)); got != "title::title:My Google.com fix" {
 		t.Errorf("a title is matched in any case, got %s", got)
 	}
-	if got := found(box.svc.SearchWide("com", 0)); got != "title::title:My Google.com fix" {
+	if got := found(box.svc.SearchWide("com", 0)); got != "title::title:My Google.com fix titled::title:Also Google.com" {
 		t.Errorf("a text without a dot is a name, not the parent of every domain under it, got %s", got)
 	}
 	if got := box.svc.Groups("google.com"); len(got) != 0 {

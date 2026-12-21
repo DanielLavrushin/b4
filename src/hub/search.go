@@ -112,7 +112,7 @@ func matchSet(cs *hubwire.CatalogueSet, domain, baseName string, resolve Categor
 			return &Match{Entry: category, Relation: string(sni.RelationCovered), Via: MatchViaCategory}
 		}
 	}
-	if wide && titleHas(cs.Title, domain) {
+	if subdomain == nil && wide && titleHas(cs.Title, domain) {
 		return &Match{Entry: cs.Title, Via: MatchViaTitle}
 	}
 	return subdomain
