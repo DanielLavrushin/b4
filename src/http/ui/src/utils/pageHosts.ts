@@ -55,7 +55,7 @@ const TICKED_CONTEXTS = new Set<HostContext>([
   "css",
 ]);
 
-const COVERING = new Set(["exact", "covered", "regexp"]);
+export const COVERING = new Set(["exact", "covered", "regexp"]);
 
 const contextRank = (context?: HostContext): number => {
   const i = context ? CONTEXT_ORDER.indexOf(context) : -1;

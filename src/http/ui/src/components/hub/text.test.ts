@@ -37,7 +37,10 @@ void test("a report carries the searched domain only when the set covers it", ()
   assert.equal(coveredDomain(partial, "example.com"), undefined);
   assert.equal(coveredDomain(named, "example"), undefined);
   assert.equal(coveredDomain(byCategory, "youtube"), undefined);
+  assert.equal(coveredDomain(byCategory, "youtube.com fix"), undefined);
+  assert.equal(coveredDomain(byCategory, "x.com(twitter)"), undefined);
   assert.equal(coveredDomain(byCategory, "youtube.com"), "youtube.com");
+  assert.equal(coveredDomain(byCategory, "пример.рф"), "пример.рф");
   assert.equal(coveredDomain(setWith(), "example.com"), undefined);
 });
 

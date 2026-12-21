@@ -16,7 +16,7 @@ func hubGroupVoteEnv(t *testing.T) *hubEnv {
 	env := newHubEnv(t)
 	env.svc.SetNetwork("12389", "RU")
 	s1 := hubCatalogueMember(t, "s1", 3, "alice", "a.example")
-	s2 := hubCatalogueMember(t, "s2", 1, "alice", "b.example")
+	s2 := hubCatalogueMemberWith(t, "s2", 1, "alice", func(set *config.SetConfig) { set.Targets.GeoSiteCategories = []string{"video"} }, "b.example")
 	g := hubwire.CatalogueGroup{ID: "G", Version: 2, Title: "video", Author: "alice", Members: []hubwire.CatalogueGroupMember{{SetID: "s2"}, {SetID: "s1"}}}
 	env.publishCatalogue(t, 1, []hubwire.CatalogueSet{s1, s2}, []hubwire.CatalogueGroup{g})
 	return env
@@ -93,7 +93,7 @@ func TestHubGroupVoteLeavesOutASearchTheGroupDoesNotCover(t *testing.T) {
 	env := hubGroupVoteEnv(t)
 	hubApplyGroupOK(t, env, "G", nil)
 
-	for i, search := range []string{"video", "video.example"} {
+	for i, search := range []string{"video", "video.com fix", "other.example"} {
 		rec := postJSON(t, env.mux, "/api/hub/groups/G/vote", HubVoteRequest{Kind: hubwire.VoteWorks, Domain: search})
 		if rec.Code != http.StatusAccepted {
 			t.Fatalf("expected 202, got %d (%s)", rec.Code, rec.Body.String())

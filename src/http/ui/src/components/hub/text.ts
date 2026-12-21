@@ -10,9 +10,11 @@ import {
 } from "@models/hub";
 import { formatAsn } from "@models/asn";
 import { udpL7Label } from "@components/sets/udpL7";
+import { COVERING } from "../../utils/pageHosts";
 
 const PREVIEW_DOMAINS = 3;
 const AUTHOR_PREVIEW = 12;
+const HOST_NAME = /^[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+$/u;
 
 export function searchText(raw: string): string {
   return raw
@@ -117,9 +119,9 @@ export function matchText(t: TFunction, set: HubSet): string {
 }
 
 export function coveredDomain(set: HubSet, searched: string): string | undefined {
-  const covered =
-    set.match && set.match.via !== "title" && !coversOnlySubdomain(set);
-  return covered && searched.includes(".") ? searched : undefined;
+  return COVERING.has(set.match?.relation ?? "") && HOST_NAME.test(searched)
+    ? searched
+    : undefined;
 }
 
 export function defaultTestDomain(set: HubSet, searched: string): string {
