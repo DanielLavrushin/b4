@@ -50,12 +50,15 @@ The drawing updates with every change. The router uses the new settings after **
 
 These settings do not appear in the drawing. They are under **All settings**:
 
-- on **General**: **Port Filter**, **Empty line before HTTP method**, **IP Block Detection**, **RST Injection Protection** and **MSS Clamping**;
-- on **Faking**: **Incoming Response Bypass**.
+- on **General**: **Port Filter**, **Empty line before HTTP method**, **IP Block Detection**, **RST Injection Protection**, **MSS Clamping**, and **Segment 2 Delay** when the method is **Combo** or **Disabled**;
+- on **Faking**: **Incoming Response Bypass**;
+- on **UDP**: **Port Filter** and **Calls**, unless the set has a **Port Filter** or handles only calls.
 
 ## Limits of the drawing {#limits}
 
+- The sample connection uses IPv4.
 - The sample ClientHello fits into one packet. A browser's ClientHello can be longer and take two.
 - Replies from the server and later packets of the connection are not drawn.
 - On a router with NAT, Linux puts IP fragments back together, then sends the packet whole or splits it again by its own rules. See [IP fragments and connection tracking](../internals/capture.md#ip-fragments).
+- A set that is turned off is drawn as if it were on.
 - The drawing does not show whether a site opens. [Discovery](../discovery.md) tests that.
