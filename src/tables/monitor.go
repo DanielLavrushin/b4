@@ -320,10 +320,10 @@ func (m *Monitor) checkIPTablesRules(cfg *config.Config) bool {
 		ipt6 = backendIP6TablesLegacy
 	}
 	ipts := []string{}
-	if cfg.Queue.IPv4Enabled && hasBinary(ipt4) {
+	if cfg.Queue.IPv4Enabled && hasBinary(ipt4) && !refusedBinaries[ipt4] {
 		ipts = append(ipts, ipt4)
 	}
-	if cfg.Queue.IPv6Enabled && hasBinary(ipt6) {
+	if cfg.Queue.IPv6Enabled && hasBinary(ipt6) && !refusedBinaries[ipt6] {
 		ipts = append(ipts, ipt6)
 	}
 	if len(ipts) == 0 {

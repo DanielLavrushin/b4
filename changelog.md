@@ -30,6 +30,7 @@ All notable changes to b4 are recorded in this file.
 - **System Info** showed errors in a dark red that was hard to read, and marked NFQUEUE in TUN mode and a missing firewall tool as failures even though b4 did not need them.
 - On routers with iptables where `ip6tables` is missing or cannot take b4's rules, sites from the sets opened over IPv6 past every set although **Enable IPv6 Support** was on: **Force IPv4 for matched domains** had no effect, and the **Dashboard** showed no warning. ([#821](https://github.com/DanielLavrushin/b4/pull/821), thanks [@GuerinecheMI](https://github.com/GuerinecheMI); [#761](https://github.com/DanielLavrushin/b4/issues/761))
 - On some networks, sites on Cloudflare, Akamai and AWS hung over HTTP/3 in sets with the UDP action **Fake & Fragment**, the default, or **Coalesce QUIC Initial**, because the provider's filter cut the connection right after it opened. [#825](https://github.com/DanielLavrushin/b4/issues/825)
+- On routers with iptables where `ip6tables` cannot take b4's rules, the firewall monitor found them missing on every check, rebuilt the firewall rules each time and added to **Rules Restored by the Monitor**. ([#759](https://github.com/DanielLavrushin/b4/issues/759))
 
 ### Security
 

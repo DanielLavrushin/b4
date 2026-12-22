@@ -169,3 +169,58 @@ func TestAddRulesUnderSkipSetupPublishesNothing(t *testing.T) {
 		t.Errorf("b4 adds no rules under skip_setup, so the switches decide, got %q", got)
 	}
 }
+
+func TestTheMonitorLeavesOutABinaryTheApplyCouldNotUse(t *testing.T) {
+	const unsupported, lockHeld = "exit status 2", "Another app is currently holding the xtables lock"
+	for _, tc := range []struct {
+		name    string
+		bin     string
+		target  string
+		reason  string
+		present bool
+	}{
+		{"ip6tables without NFQUEUE", backendIP6Tables, "NFQUEUE", unsupported, true},
+		{"ip6tables without connbytes", backendIP6Tables, "connbytes", unsupported, true},
+		{"iptables without NFQUEUE", backendIPTables, "NFQUEUE", unsupported, true},
+		{"ip6tables while another program holds the lock", backendIP6Tables, "NFQUEUE", lockHeld, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			noteQueueRulesCleared()
+			t.Cleanup(noteQueueRulesCleared)
+			rig := newDirectionRig(t)
+			refusing := true
+			rig.refuse = func(args []string) bool {
+				return refusing && args[0] == tc.bin && slices.Contains(args, "B4_MODULE_TEST") && slices.Contains(args, tc.target)
+			}
+			refused := run
+			run = func(args ...string) (string, error) {
+				out, err := refused(args...)
+				if err != nil && rig.refuse(args) {
+					err = errors.New(tc.reason)
+				}
+				return out, err
+			}
+			cfg := directionConfig(backendIPTables)
+			if err := AddRules(cfg); err != nil {
+				t.Fatalf("AddRules: %v", err)
+			}
+
+			m := &Monitor{}
+			if got := m.checkRules(cfg); got != tc.present {
+				t.Fatalf("after the apply the monitor finds the rules in place: %v, want %v", got, tc.present)
+			}
+
+			refusing = false
+			if err := AddRules(cfg); err != nil {
+				t.Fatalf("AddRules: %v", err)
+			}
+			if !m.checkRules(cfg) {
+				t.Fatal("the monitor finds rules missing although both binaries took them")
+			}
+			rig.h.iptTable(tc.bin, "mangle").chain(iptChainName).rules = nil
+			if m.checkRules(cfg) {
+				t.Errorf("%s works again, so the monitor must notice that its queue rules are gone", tc.bin)
+			}
+		})
+	}
+}

@@ -76,9 +76,9 @@ func (im *IPTablesManager) checkConnbytesSupport(ipt string) error {
 		return nil
 	}
 
-	err := fmt.Errorf("xt_connbytes kernel module is not available for %s (%v) - install it with: modprobe xt_connbytes (or apt install xtables-addons-common / linux-modules-extra-$(uname -r))", ipt, probeErr)
+	err := fmt.Errorf("xt_connbytes kernel module is not available for %s (%w) - install it with: modprobe xt_connbytes (or apt install xtables-addons-common / linux-modules-extra-$(uname -r))", ipt, probeErr)
 	if kmodPresent("xt_connbytes") {
-		err = fmt.Errorf("%s rejected the connbytes match although the xt_connbytes kernel module is present (%v) - the iptables match library is missing (OpenWrt/Entware: opkg install iptables-mod-conntrack-extra) or another program kept rewriting the filter table while b4 was probing it", ipt, probeErr)
+		err = fmt.Errorf("%s rejected the connbytes match although the xt_connbytes kernel module is present (%w) - the iptables match library is missing (OpenWrt/Entware: opkg install iptables-mod-conntrack-extra) or another program kept rewriting the filter table while b4 was probing it", ipt, probeErr)
 	}
 	im.connbytesSupport[ipt] = err
 	return err
@@ -96,7 +96,7 @@ func (im *IPTablesManager) checkNFQueueSupport(ipt string) error {
 		return nil
 	}
 
-	err := fmt.Errorf("%s rejected the NFQUEUE target (%v), so b4 cannot intercept packets - the usual cause is a missing queue module: load it with 'modprobe nfnetlink_queue xt_NFQUEUE' (OpenWrt/Entware: opkg install kmod-nfnetlink-queue kmod-ipt-nfqueue iptables-mod-nfqueue; Debian/Ubuntu: apt install linux-modules-extra-$(uname -r)), or switch b4 to TUN mode (queue.mode = \"tun\"), which does not need NFQUEUE", ipt, probeErr)
+	err := fmt.Errorf("%s rejected the NFQUEUE target (%w), so b4 cannot intercept packets - the usual cause is a missing queue module: load it with 'modprobe nfnetlink_queue xt_NFQUEUE' (OpenWrt/Entware: opkg install kmod-nfnetlink-queue kmod-ipt-nfqueue iptables-mod-nfqueue; Debian/Ubuntu: apt install linux-modules-extra-$(uname -r)), or switch b4 to TUN mode (queue.mode = \"tun\"), which does not need NFQUEUE", ipt, probeErr)
 	im.nfqueueSupport[ipt] = err
 	return err
 }
@@ -651,6 +651,17 @@ func (manager *IPTablesManager) usableApplyBinaries() ([]string, error) {
 		return nil, lastErr
 	}
 	return usable, nil
+}
+
+var refusedBinaries map[string]bool
+
+func (manager *IPTablesManager) findRefusedBinaries() map[string]bool {
+	refused := map[string]bool{}
+	for _, bin := range manager.applyBinaries() {
+		err := errors.Join(manager.nfqueueSupport[bin], manager.connbytesSupport[bin])
+		refused[bin] = err != nil && !dscpIptProbeBusy(err)
+	}
+	return refused
 }
 
 func (manager *IPTablesManager) buildManifest() (Manifest, error) {
@@ -1386,6 +1397,7 @@ func (ipt *IPTablesManager) Apply() error {
 		}
 	}
 	noteQueueRulesApplied(m.DirectionExact, result == nil)
+	refusedBinaries = ipt.findRefusedBinaries()
 	if ipt.cfg.IPv6Uncaptured() {
 		config.NoteIPv6CaptureFailed()
 	}
