@@ -7,6 +7,7 @@ import { colors } from "@design";
 import { B4Advanced, B4FieldMessage, B4FormHeader } from "@b4.elements";
 import { useTranslation } from "react-i18next";
 import { SeqOverlapPatternFields } from "./SeqOverlapPatternFields";
+import { comboSegmentCount } from "./comboSegments";
 
 const TIMING_PATHS = [
   "fragmentation.combo.first_delay_ms",
@@ -75,6 +76,7 @@ export const ComboSettings = ({
   ].filter(Boolean);
   const noSplitPoints =
     !combo.first_byte_split && !combo.extension_split && !middleSni;
+  const segments = comboSegmentCount(combo, middleSni);
   const show = (part: ComboPart) => !parts || parts.includes(part);
   const timingFields = (
     <>
@@ -282,10 +284,16 @@ export const ComboSettings = ({
               sx={{ mt: 1, display: "block" }}
             >
               {enabledSplits.length > 0
-                ? t("sets.tcp.splitting.combo.activeSplits", {
-                    splits: enabledSplits.join(" → "),
-                    count: enabledSplits.length + 1,
-                  })
+                ? t(
+                    middleSni
+                      ? "sets.tcp.splitting.combo.activeSplitsSni"
+                      : "sets.tcp.splitting.combo.activeSplits",
+                    {
+                      splits: enabledSplits.join(" → "),
+                      segments,
+                      more: segments + 1,
+                    },
+                  )
                 : t("sets.tcp.splitting.combo.noSplits")}
             </Typography>
           </Box>
