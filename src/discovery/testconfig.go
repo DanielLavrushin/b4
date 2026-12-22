@@ -48,6 +48,7 @@ func (ds *DiscoverySuite) buildTestConfig(preset ConfigPreset) *config.Config {
 
 	config.ApplySetDefaultsKeepingFakeType(&testSet)
 	testSet.Fragmentation.FillSeqOverlapBytes()
+	testSet.ClampStrategy()
 	testSet.DSCP = ds.resultDSCP()
 
 	if testSet.TCP.Win.Mode == "" {
@@ -150,6 +151,7 @@ func (ds *DiscoverySuite) buildTestConfigMulti(preset ConfigPreset) *config.Conf
 
 	config.ApplySetDefaultsKeepingFakeType(&testSet)
 	testSet.Fragmentation.FillSeqOverlapBytes()
+	testSet.ClampStrategy()
 	testSet.DSCP = ds.resultDSCP()
 
 	if testSet.TCP.Win.Mode == "" {

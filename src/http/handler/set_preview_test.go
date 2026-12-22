@@ -3,11 +3,13 @@ package handler
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -1157,5 +1159,92 @@ func TestSetPreviewSendsTheUDPSampleToAPortOtherThanDNS(t *testing.T) {
 		if u.Port != c.port || (u.Port == 0 && u.Pass != c.pass) {
 			t.Errorf("filter %q, calls %v: port %d pass %q, want port %d", c.filter, c.calls, u.Port, u.Pass, c.port)
 		}
+	}
+}
+
+func TestSetPreviewDrawsCountsOutOfRangeTheWayASaveKeepsThem(t *testing.T) {
+	cfg := config.NewConfig()
+	api := &API{cfgPtr: testCfgPtr(&cfg)}
+	draw := func(change func(*config.SetConfig)) string {
+		t.Helper()
+		set := config.NewSetConfig()
+		set.Targets.IPs = []string{"203.0.113.0/24"}
+		change(&set)
+		raw, err := json.Marshal(set)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := json.Marshal(SetPreviewRequest{Set: raw, Host: "www.example.com", Seed: 7})
+		rec := httptest.NewRecorder()
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		api.handleSetPreview(rec, httptest.NewRequest(http.MethodPost, "/api/sets/preview", bytes.NewReader(body)))
+		runtime.ReadMemStats(&after)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+		if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 8 {
+			t.Errorf("one drawing allocated %d MB", mb)
+		}
+		var resp SetPreviewResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		var rows []string
+		for _, p := range resp.Hello {
+			rows = append(rows, fmt.Sprintf("%s %d+%d overlap %d", p.Step, p.Seq, p.Len, p.Overlap))
+		}
+		return strings.Join(rows, "\n")
+	}
+	overlap := func(length int) func(*config.SetConfig) {
+		return func(s *config.SetConfig) {
+			s.Fragmentation.SeqOverlapPattern, s.Fragmentation.SeqOverlapLength = []string{"0x16", "0x03", "0x03", "0x00", "0x00"}, length
+		}
+	}
+	grease := func(count int) func(*config.SetConfig) {
+		return func(s *config.SetConfig) {
+			s.Faking.SNIMutation.Mode, s.Faking.SNIMutation.GreaseCount = "grease", count
+		}
+	}
+	extensions := func(count int) func(*config.SetConfig) {
+		return func(s *config.SetConfig) {
+			s.Faking.SNIMutation.Mode, s.Faking.SNIMutation.FakeExtCount = "full", count
+		}
+	}
+	copies := func(count int) func(*config.SetConfig) {
+		return func(s *config.SetConfig) { s.TCP.Duplicate.Enabled, s.TCP.Duplicate.Count = true, count }
+	}
+	for _, c := range []struct {
+		name      string
+		out, kept func(*config.SetConfig)
+	}{
+		{"a huge overlap", overlap(88888888), overlap(config.MaxSeqOverlapLength)},
+		{"a negative overlap", overlap(-5), overlap(0)},
+		{"a huge GREASE count", grease(20000000), grease(1460 / 8)},
+		{"a negative GREASE count", grease(-1), grease(0)},
+		{"a huge extension count", extensions(20000000), extensions(1460 / 8)},
+		{"a negative extension count", extensions(-1), extensions(0)},
+		{"duplication without copies", copies(0), copies(1)},
+		{"too many copies", copies(5000), copies(config.MaxDuplicateCount)},
+	} {
+		if got, want := draw(c.out), draw(c.kept); got != want || got == "" {
+			t.Errorf("%s is drawn as\n%s\nwant\n%s", c.name, got, want)
+		}
+	}
+}
+
+func TestASetSavedOverRESTKeepsTheStrategyCountsInRange(t *testing.T) {
+	api, mux := asnAPI(t)
+	body := `{"name":"counts","enabled":true,"targets":{"sni_domains":["counts.example.org"]},"faking":{"sni_mutation":{"mode":"grease","grease_count":-1,"fake_ext_count":-1}},"fragmentation":{"seq_overlap_pattern":["0x16"],"seq_overlap_length":88888888}}`
+	if rec := serve(mux, http.MethodPost, "/api/sets", body); rec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/sets = %d %s", rec.Code, rec.Body.String())
+	}
+	sets := api.getCfg().Sets
+	if len(sets) != 1 {
+		t.Fatalf("the set was not stored: %d sets", len(sets))
+	}
+	mutation, overlap := sets[0].Faking.SNIMutation, sets[0].Fragmentation.SeqOverlapLength
+	if mutation.GreaseCount != 0 || mutation.FakeExtCount != 0 || overlap != config.MaxSeqOverlapLength {
+		t.Errorf("stored grease_count %d, fake_ext_count %d, seq_overlap_length %d, want 0, 0 and %d", mutation.GreaseCount, mutation.FakeExtCount, overlap, config.MaxSeqOverlapLength)
 	}
 }

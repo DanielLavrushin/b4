@@ -299,6 +299,12 @@ const (
 
 const MaxDisorderSplitPosition = 1460
 
+const MaxSeqOverlapLength = 1460
+
+const MaxDuplicateCount = 10
+
+const maxMutationExtensions = 1460 / 8
+
 const (
 	DefaultWSReuseMaxAgeSeconds = 300
 	MaxWSReuseMaxAgeSeconds     = 300

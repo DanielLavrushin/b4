@@ -3,6 +3,7 @@ package nfq
 import (
 	"fmt"
 	"net"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -876,6 +877,40 @@ func TestPreviewBoundsTheEngineLoops(t *testing.T) {
 	}
 	if !p.Truncated || len(p.Hello) != previewMaxPackets {
 		t.Errorf("%d packets, truncated=%v, want %d and truncated", len(p.Hello), p.Truncated, previewMaxPackets)
+	}
+}
+
+func TestTheEngineTakesTheStrategyCountsASaveKeeps(t *testing.T) {
+	hello := previewHello(t)
+	v6 := makeV6TCPPacket(hello, 1)
+	for _, count := range []int{-1, -88888888, 88888888} {
+		for _, mode := range []string{"grease", "full"} {
+			for _, strategy := range []string{"combo", "disorder"} {
+				set := previewAddressSet(func(s *config.SetConfig) {
+					s.Faking.SNIMutation.Mode, s.Faking.SNIMutation.GreaseCount, s.Faking.SNIMutation.FakeExtCount = mode, count, count
+					s.Fragmentation.Strategy, s.Fragmentation.SeqOverlapPattern, s.Fragmentation.SeqOverlapLength = strategy, []string{"0x16"}, count
+				})
+				cfg := config.NewConfig()
+				cfg.Sets = []*config.SetConfig{&set}
+				if err := cfg.Validate(); err != nil {
+					t.Fatal(err)
+				}
+				w := newTestWorker(t, &cfg)
+				w.clock = func(time.Duration) {}
+				sent := captureInjected(t, w)
+				var before, after runtime.MemStats
+				runtime.ReadMemStats(&before)
+				w.dropAndInjectTCP(&set, previewDataPacket(hello), previewDst, true)
+				w.dropAndInjectTCPv6(&set, v6, net.ParseIP("2001:db8::1"), true)
+				runtime.ReadMemStats(&after)
+				if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 8 {
+					t.Errorf("count %d, %s, %s: two connections allocated %d MB", count, mode, strategy, mb)
+				}
+				if len(sent()) == 0 {
+					t.Errorf("count %d, %s, %s: nothing was sent", count, mode, strategy)
+				}
+			}
+		}
 	}
 }
 

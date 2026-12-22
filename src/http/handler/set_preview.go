@@ -74,6 +74,7 @@ func (api *API) handleSetPreview(w http.ResponseWriter, r *http.Request) {
 	set.UDP.FilterL7 = config.NormalizeL7Filter(set.UDP.FilterL7)
 	previewTargets(&set)
 	set.Fragmentation.FillSeqOverlapBytes()
+	set.ClampStrategy()
 	payloads := config.Config{ConfigPath: cfg.ConfigPath, Sets: []*config.SetConfig{&set}}
 	payloads.LoadCapturePayloads()
 

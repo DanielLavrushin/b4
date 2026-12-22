@@ -506,7 +506,7 @@ func (c *Config) Validate() error {
 		}
 
 		set.Fragmentation.FillSeqOverlapBytes()
-		set.Fragmentation.Disorder.SplitPosition = min(max(set.Fragmentation.Disorder.SplitPosition, 0), MaxDisorderSplitPosition)
+		set.ClampStrategy()
 
 		if len(set.Targets.ASNs) > 0 {
 			if !normalizeSetASNs(v, setIdx, set) {
@@ -515,12 +515,6 @@ func (c *Config) Validate() error {
 		}
 
 		if set.TCP.Duplicate.Enabled {
-			if set.TCP.Duplicate.Count < 1 {
-				set.TCP.Duplicate.Count = 1
-			}
-			if set.TCP.Duplicate.Count > 10 {
-				set.TCP.Duplicate.Count = 10
-			}
 			if len(set.Targets.IPs) == 0 && len(set.Targets.GeoIpCategories) == 0 && len(set.Targets.ASNs) == 0 && !set.Targets.UseCollectedIPs {
 				log.Warnf("Set '%s' has duplication enabled but no IP targets configured", set.Name)
 			}
