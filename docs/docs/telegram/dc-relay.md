@@ -12,7 +12,7 @@ A DC Relay sends b4's direct connections to Telegram through a VPS. It is for b4
 - Five free ports on the VPS, one for each main data centre, open in its firewall.
 - For the MTProto proxy, **Transport mode** set to **Direct TCP** or **Auto (WebSocket → TCP)** on the **Telegram upstream (shared)** card. With **WebSocket only**, the proxy makes no direct connections and does not use the relay. Telegram over WebSocket uses the relay in every mode.
 
-The relay serves the [MTProto proxy](./mtproto-proxy.md) and [Telegram over WebSocket](./websocket-bridge.md), which tries it after its WebSocket routes.
+The relay serves the [MTProto proxy](./mtproto-proxy.md) and [Telegram over WebSocket](./websocket-bridge.md), which tries it after its WebSocket routes. When those routes fail and the relay answers, the relay goes first for up to two minutes.
 
 ## Setup
 
