@@ -341,7 +341,7 @@ func (api *API) previewOwnerProbe(set *config.SetConfig) *config.SetConfig {
 func (api *API) previewEscalatedSample(cfg *config.Config, set *config.SetConfig) (string, bool) {
 	for _, from := range previewEscalators(cfg, set) {
 		owners := api.previewOwners(cfg, set, from)
-		for _, entry := range from.Targets.SNIDomains {
+		for _, entry := range api.previewMatchDomains(from) {
 			if host, ok := previewPlainDomain(entry); ok && owners.takes(from, host) {
 				return host, true
 			}

@@ -865,6 +865,31 @@ func TestSetPreviewDrawsTheFirstDomainThePrimaryTakesAsTheSample(t *testing.T) {
 	}
 }
 
+func TestSetPreviewTakesTheSampleFromTheGeositeCategoriesOfThePrimary(t *testing.T) {
+	path, _ := existingGeosite(t)
+	for want, manual := range map[string][]string{
+		"youtube.com":     {"regexp:^x\\.org$"},
+		"googlevideo.com": {"googlevideo.com"},
+	} {
+		primary := config.NewSetConfig()
+		primary.Id, primary.Name, primary.Enabled = "primary", "Primary", true
+		primary.Targets.SNIDomains, primary.Targets.GeoSiteCategories, primary.Escalate.To = manual, []string{"youtube"}, "backup"
+		cfg := config.NewConfig()
+		cfg.Sets = []*config.SetConfig{&primary}
+		api := &API{cfgPtr: testCfgPtr(&cfg), geodataManager: geodat.NewGeodataManager(path, "")}
+		backup := config.NewSetConfig()
+		backup.Id, backup.Name, backup.Fragmentation.Strategy = "backup", "Backup", "combo"
+		backup.Routing.Enabled, backup.Routing.Mode = true, config.RoutingModeProxy
+		rec, resp := postSetPreviewHost(t, api, backup, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+		if resp.Domain != want || resp.HostMatch != nfq.HostMatchEscalated || resp.EscalatedFrom != "Primary" || !resp.Routed {
+			t.Errorf("domain %q, host_match %q, escalated_from %q, routed %v; want %s escalated from Primary and routed", resp.Domain, resp.HostMatch, resp.EscalatedFrom, resp.Routed, want)
+		}
+	}
+}
+
 func TestSetPreviewRoutesAConnectionEscalatedToARoutingSetWithoutTargets(t *testing.T) {
 	primary := config.NewSetConfig()
 	primary.Id, primary.Name, primary.Enabled = "primary", "Primary", true
