@@ -216,19 +216,19 @@ func (w *Worker) dropAndInjectQUIC(cfg *config.SetConfig, raw []byte, dst net.IP
 				if udpCfg.FakingStrategy == "checksum" {
 					corruptUDPChecksum(fake, int((fake[0]&0x0F)*4))
 				}
-				log.Tracef("Sending fake UDP packet %d/%d to %s", i+1, udpCfg.FakeSeqLength, dst.String())
+				w.tracef("Sending fake UDP packet %d/%d to %s", i+1, udpCfg.FakeSeqLength, dst.String())
 				if err := w.sock.SendIPv4(fake, dst); err != nil {
 					w.warnUDPFakeSend(cfg, len(fake), dst, err)
 				}
 				if seg2d > 0 {
-					time.Sleep(time.Duration(seg2d) * time.Millisecond)
+					w.sleep(time.Duration(seg2d) * time.Millisecond)
 				}
 			}
 		}
 	}
 
 	if !quic.LooksLikeQUIC(realPayload) {
-		log.Tracef("Packet does not look like QUIC for %s, sending whole packet", dst.String())
+		w.tracef("Packet does not look like QUIC for %s, sending whole packet", dst.String())
 		_ = w.sock.SendIPv4(raw, dst)
 		return
 	}
@@ -240,12 +240,13 @@ func (w *Worker) dropAndInjectQUIC(cfg *config.SetConfig, raw []byte, dst net.IP
 
 	frags, ok := sock.IPv4FragmentUDP(raw, splitPos)
 	if !ok {
-		log.Warnf("Failed to fragment QUIC packet for %s, sending whole packet", dst.String())
+		w.warnf("Failed to fragment QUIC packet for %s, sending whole packet", dst.String())
 		_ = w.sock.SendIPv4(raw, dst)
 		return
 	}
 
-	w.SendTwoSegmentsV4(frags[0], frags[1], dst, seg2d, cfg.Fragmentation.ReverseOrder)
+	first, second := sock.UDPFragmentsInOrder(frags, cfg.QUICFragmentsHeadFirst())
+	w.SendTwoSegmentsV4(first, second, dst, seg2d, false)
 }
 
 func (w *Worker) dropAndInjectTCP(cfg *config.SetConfig, raw []byte, dst net.IP, fakes bool) {
@@ -275,23 +276,30 @@ func (w *Worker) injectTCP(cfg *config.SetConfig, raw []byte, dst net.IP, fakes 
 	if cfg.Faking.SNIMutation.Mode != config.ConfigOff {
 		raw = w.MutateClientHello(cfg, raw, dst)
 	}
+	w.step(stepPayload, raw)
 
 	if cfg.TCP.Desync.Mode != config.ConfigOff {
+		w.step(stepDesync, nil)
 		w.ExecuteDesyncIPv4(cfg, raw, dst)
-		time.Sleep(time.Duration(config.ResolveSeg2Delay(cfg.TCP.Seg2Delay, cfg.TCP.Seg2DelayMax)) * time.Millisecond)
+		w.sleep(time.Duration(config.ResolveSeg2Delay(cfg.TCP.Seg2Delay, cfg.TCP.Seg2DelayMax)) * time.Millisecond)
 	}
 
 	if cfg.TCP.Win.Mode != config.ConfigOff {
+		w.step(stepWindow, nil)
 		w.ManipulateWindowIPv4(cfg, raw, dst)
 	}
 
 	if fakes && cfg.Faking.SNI && cfg.Faking.SNISeqLength > 0 {
+		w.step(stepFakeHello, nil)
 		w.sendFakeSNISequence(cfg, raw, dst)
 	}
 
 	strategy := config.ResolveStrategyPool(cfg.Fragmentation.StrategyPool, cfg.Fragmentation.Strategy)
+	if w.onStep != nil {
+		w.step(stepSplit+strategy, nil)
+	}
 
-	log.Tracef("Sending TCP packet with fragmentation strategy: %s", strategy)
+	w.tracef("Sending TCP packet with fragmentation strategy: %s", strategy)
 	switch strategy {
 	case "tcp":
 		w.sendTCPFragments(cfg, raw, dst)
@@ -318,7 +326,10 @@ func (w *Worker) injectTCP(cfg *config.SetConfig, raw []byte, dst net.IP, fakes 
 	}
 
 	if cfg.TCP.Desync.PostDesync {
-		return postDesyncLater(func() { w.sendPostDesyncRST(cfg, raw, ipHdrLen, dst) })
+		return w.postDesyncLater(func() {
+			w.step(stepPostDesync, nil)
+			w.sendPostDesyncRST(cfg, raw, ipHdrLen, dst)
+		})
 	}
 	return nil
 }
@@ -403,25 +414,25 @@ func (w *Worker) sendTCPFragments(cfg *config.SetConfig, packet []byte, dst net.
 		sock.FixTCPChecksum(seg3)
 
 		if cfg.Fragmentation.ReverseOrder {
-			log.Tracef("Sending TCP fragments in reverse order to %s: seg3=%d, seg2=%d, seg1=%d", dst.String(), seg3Len, seg2Len, seg1Len)
+			w.tracef("Sending TCP fragments in reverse order to %s: seg3=%d, seg2=%d, seg1=%d", dst.String(), seg3Len, seg2Len, seg1Len)
 			_ = w.sock.SendIPv4(seg2, dst)
 			if seg2d > 0 {
-				time.Sleep(time.Duration(seg2d) * time.Millisecond)
+				w.sleep(time.Duration(seg2d) * time.Millisecond)
 			}
 			_ = w.sock.SendIPv4(seg1, dst)
 			if seg2d > 0 {
-				time.Sleep(time.Duration(seg2d) * time.Millisecond)
+				w.sleep(time.Duration(seg2d) * time.Millisecond)
 			}
 			_ = w.sock.SendIPv4(seg3, dst)
 		} else {
-			log.Tracef("Sending TCP fragments to %s: seg1=%d, seg2=%d, seg3=%d", dst.String(), seg1Len, seg2Len, seg3Len)
+			w.tracef("Sending TCP fragments to %s: seg1=%d, seg2=%d, seg3=%d", dst.String(), seg1Len, seg2Len, seg3Len)
 			_ = w.sock.SendIPv4(seg1, dst)
 			if seg2d > 0 {
-				time.Sleep(time.Duration(seg2d) * time.Millisecond)
+				w.sleep(time.Duration(seg2d) * time.Millisecond)
 			}
 			_ = w.sock.SendIPv4(seg2, dst)
 			if seg2d > 0 {
-				time.Sleep(time.Duration(seg2d) * time.Millisecond)
+				w.sleep(time.Duration(seg2d) * time.Millisecond)
 			}
 			_ = w.sock.SendIPv4(seg3, dst)
 		}
@@ -464,7 +475,7 @@ func (w *Worker) sendIPFragments(cfg *config.SetConfig, packet []byte, dst net.I
 	payloadLen := len(packet) - payloadStart
 
 	if payloadLen <= 0 {
-		log.Tracef("No payload to fragment for %s, sending whole packet", dst.String())
+		w.tracef("No payload to fragment for %s, sending whole packet", dst.String())
 		_ = w.sock.SendIPv4(packet, dst)
 		return
 	}
@@ -485,7 +496,7 @@ func (w *Worker) sendIPFragments(cfg *config.SetConfig, packet []byte, dst net.I
 	}
 
 	if splitPos <= 0 || splitPos >= payloadLen {
-		log.Warnf("Invalid split position for %s: %d", dst.String(), splitPos)
+		w.warnf("Invalid split position for %s: %d", dst.String(), splitPos)
 		_ = w.sock.SendIPv4(packet, dst)
 		return
 	}
@@ -495,12 +506,18 @@ func (w *Worker) sendIPFragments(cfg *config.SetConfig, packet []byte, dst net.I
 
 	fragments, ok := sock.IPv4FragmentPacket(packet, adjustedSplit)
 	if !ok {
-		log.Warnf("Failed to fragment packet for %s, sending whole packet", dst.String())
+		w.warnf("Failed to fragment packet for %s, sending whole packet", dst.String())
 		_ = w.sock.SendIPv4(packet, dst)
 		return
 	}
 
 	w.SendTwoSegmentsV4(fragments[0], fragments[1], dst, seg2d, cfg.Fragmentation.ReverseOrder)
+}
+
+func (w *Worker) traceFakePayload(fk *config.FakingConfig) {
+	if n := len(fk.PayloadData); n > 0 {
+		w.tracef("Using fake SNI payload of %d bytes", n)
+	}
 }
 
 func (w *Worker) sendFakeSNISequence(cfg *config.SetConfig, original []byte, dst net.IP) {
@@ -509,6 +526,7 @@ func (w *Worker) sendFakeSNISequence(cfg *config.SetConfig, original []byte, dst
 		return
 	}
 
+	w.traceFakePayload(fk)
 	fake := sock.BuildFakeSNIPacketV4(original, cfg)
 	if fake == nil {
 		return
@@ -525,7 +543,7 @@ func (w *Worker) sendFakeSNISequence(cfg *config.SetConfig, original []byte, dst
 			if fk.Strategy == "md5sum" {
 				fake = trimFakePayload(fake, fakePayloadStart, over)
 			} else {
-				log.Tracef("Fake SNI to %s: the TCP MD5 option would make the fake longer than the full real segment, sending it without", dst.String())
+				w.tracef("Fake SNI to %s: the TCP MD5 option would make the fake longer than the full real segment, sending it without", dst.String())
 				md5 = false
 			}
 		}
@@ -533,11 +551,11 @@ func (w *Worker) sendFakeSNISequence(cfg *config.SetConfig, original []byte, dst
 	if md5 {
 		withMD5, ok := sock.AddTCPMD5Option(fake, false)
 		if !ok && fk.Strategy == "md5sum" {
-			log.Tracef("Fake SNI to %s: no room for the TCP MD5 option, MD5 Sum fake not sent", dst.String())
+			w.tracef("Fake SNI to %s: no room for the TCP MD5 option, MD5 Sum fake not sent", dst.String())
 			return
 		}
 		if !ok {
-			log.Tracef("Fake SNI to %s: no room for the TCP MD5 option, sending it without", dst.String())
+			w.tracef("Fake SNI to %s: no room for the TCP MD5 option, sending it without", dst.String())
 		}
 		fake = withMD5
 		if badsum {
@@ -549,7 +567,7 @@ func (w *Worker) sendFakeSNISequence(cfg *config.SetConfig, original []byte, dst
 	tcpHdrLen := int((fake[ipHdrLen+12] >> 4) * 4)
 
 	for i := 0; i < fk.SNISeqLength; i++ {
-		log.Tracef("Sending fake SNI packet %d/%d to %s", i+1, fk.SNISeqLength, dst.String())
+		w.tracef("Sending fake SNI packet %d/%d to %s", i+1, fk.SNISeqLength, dst.String())
 		if err := w.sock.SendIPv4(fake, dst); err != nil {
 			w.warnFakeSend(cfg, len(fake), dst, err)
 		}
@@ -621,7 +639,7 @@ func (w *Worker) warnFakeSend(cfg *config.SetConfig, size int, dst net.IP, err e
 			hint = "; the fake is larger than the interface MTU, although it is sized to the real segment"
 		}
 	}
-	log.Warnf("Fake ClientHello for set %q not sent (%d bytes to %s): %v%s", cfg.Name, size, dst.String(), err, hint)
+	w.warnf("Fake ClientHello for set %q not sent (%d bytes to %s): %v%s", cfg.Name, size, dst.String(), err, hint)
 }
 
 func (w *Worker) warnUDPFakeSend(cfg *config.SetConfig, size int, dst net.IP, err error) {
@@ -632,7 +650,7 @@ func (w *Worker) warnUDPFakeSend(cfg *config.SetConfig, size int, dst net.IP, er
 	if errors.Is(err, syscall.EMSGSIZE) {
 		hint = "; the fake is larger than the interface MTU, pick a smaller udp.fake_len"
 	}
-	log.Warnf("Fake UDP packet for set %q not sent (%d bytes to %s): %v%s", cfg.Name, size, dst.String(), err, hint)
+	w.warnf("Fake UDP packet for set %q not sent (%d bytes to %s): %v%s", cfg.Name, size, dst.String(), err, hint)
 }
 
 func (w *Worker) getMacByIp(ip string) string {

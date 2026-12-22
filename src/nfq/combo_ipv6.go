@@ -99,7 +99,7 @@ func (w *Worker) sendComboFragmentsV6(cfg *config.SetConfig, packet []byte, dst 
 					fakeSeg := BuildFakeOverlapSegmentV6(packet, pi, payloadLen, seqOffset, seqovlPattern, cfg.Faking.TTL)
 					if fakeSeg != nil {
 						_ = w.sock.SendIPv6(fakeSeg, dst)
-						time.Sleep(50 * time.Microsecond)
+						w.sleep(50 * time.Microsecond)
 					}
 				}
 			}
@@ -109,9 +109,9 @@ func (w *Worker) sendComboFragmentsV6(cfg *config.SetConfig, packet []byte, dst 
 
 		if i == 0 {
 			jitter := r.Intn(firstDelayMs/3 + 1)
-			time.Sleep(time.Duration(firstDelayMs+jitter) * time.Millisecond)
+			w.sleep(time.Duration(firstDelayMs+jitter) * time.Millisecond)
 		} else if i < len(segments)-1 {
-			time.Sleep(time.Duration(r.Intn(jitterMaxUs)) * time.Microsecond)
+			w.sleep(time.Duration(r.Intn(jitterMaxUs)) * time.Microsecond)
 		}
 	}
 }
@@ -151,10 +151,10 @@ func (w *Worker) sendDecoyPacketV6(cfg *config.SetConfig, packet []byte, pi Pack
 	seg2 := BuildSegmentV6(fakePacket, pi, fakeBlob[splitPos:], uint32(splitPos))
 
 	_ = w.sock.SendIPv6(seg1, dst)
-	time.Sleep(50 * time.Microsecond)
+	w.sleep(50 * time.Microsecond)
 	_ = w.sock.SendIPv6(seg2, dst)
 
 	if seg2d := config.ResolveSeg2Delay(cfg.TCP.Seg2Delay, cfg.TCP.Seg2DelayMax); seg2d > 0 {
-		time.Sleep(time.Duration(seg2d) * time.Millisecond)
+		w.sleep(time.Duration(seg2d) * time.Millisecond)
 	}
 }

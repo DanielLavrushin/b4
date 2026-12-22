@@ -272,11 +272,7 @@ func (c *wsSizeCache) stepLocked(key streamKey, tcp []byte, hlen int, selected *
 	}
 	if syn && (!exists || f.isn != isn || !f.syn) {
 		c.dropLocked(key)
-		if selected == nil || !selected.Enabled || !selected.TCP.WSSize.Rewrites() || selected.Routing.Enabled || selected.TCP.Duplicate.Enabled || selected.ReusesOwnCollected() {
-			return step
-		}
-		ws := selected.TCP.WSSize
-		if ws.Window < 0 || ws.Window > config.MaxWSSizeWindow || ws.Scale < 0 || ws.Scale > config.MaxWSSizeScale {
+		if !wsSizeApplies(selected) {
 			return step
 		}
 		if len(c.flows) >= wsSizeCapacity && now.Sub(c.swept) >= wsSizeSweepEvery {
@@ -356,6 +352,14 @@ func wsSizeScaleAt(tcp []byte, hlen int) int {
 		i += n
 	}
 	return 0
+}
+
+func wsSizeApplies(set *config.SetConfig) bool {
+	if set == nil || !set.Enabled || !set.TCP.WSSize.Rewrites() || set.Routing.Enabled || set.TCP.Duplicate.Enabled || set.ReusesOwnCollected() {
+		return false
+	}
+	ws := set.TCP.WSSize
+	return ws.Window >= 0 && ws.Window <= config.MaxWSSizeWindow && ws.Scale >= 0 && ws.Scale <= config.MaxWSSizeScale
 }
 
 func wsSizeApply(raw []byte, at, hlen int, ws config.WSSizeConfig) (wsSizeFields, wsSizeFields) {

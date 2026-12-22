@@ -303,13 +303,13 @@ func (w *Worker) askRedirectServers(ctx, life context.Context, set *config.SetCo
 			return w.resolveDoHRedirect(sctx, srv.DoHURL, srv.Mark, query)
 		}
 		return dns.ResolveUpstreamContext(life, query, srv.UDP, dns.ForwardOptions{
-			Sender:       w.lookupSender(),
-			Fragment:     set.DNS.FragmentQuery,
-			Seg2Delay:    delay,
-			ReverseOrder: set.Fragmentation.ReverseOrder,
-			Mark:         srv.Mark,
-			Timeout:      srv.Timeout,
-			Port:         srv.Port,
+			Sender:    w.lookupSender(),
+			Fragment:  set.DNS.FragmentQuery,
+			Seg2Delay: delay,
+			HeadFirst: set.DNSFragmentsHeadFirst(),
+			Mark:      srv.Mark,
+			Timeout:   srv.Timeout,
+			Port:      srv.Port,
 		})
 	})
 }

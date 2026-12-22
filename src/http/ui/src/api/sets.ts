@@ -3,6 +3,7 @@ import { B4SetConfig } from "@b4.sets";
 import { DSCPPath } from "@models/discovery";
 import { DomainReassignment, SetDomainMatch } from "@models/sets";
 import { SetGroupDocument } from "@models/setGroups";
+import { SetPreview, UdpSample } from "@models/setPreview";
 
 export type { SetDomainMatch } from "@models/sets";
 
@@ -49,6 +50,26 @@ export const setsApi = {
     apiPost<void>("/api/sets/batch-set-group", { ids, group }),
   importSetGroup: (doc: SetGroupDocument) =>
     apiPost<{ group?: string; sets: B4SetConfig[] }>("/api/sets/import", doc),
+  preview: (
+    set: B4SetConfig,
+    addressKnown: boolean,
+    host: string,
+    udpSample: UdpSample | null,
+    seed: number,
+    signal?: AbortSignal,
+  ) =>
+    apiFetch<SetPreview>("/api/sets/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        set,
+        address_known: addressKnown,
+        host,
+        seed,
+        ...(udpSample ? { udp_sample: udpSample } : {}),
+      }),
+      signal,
+    }),
   checkDomain: (domain: string) =>
     apiFetch<SetDomainMatch[]>(
       `/api/sets/check-domain?domain=${encodeURIComponent(domain)}`,

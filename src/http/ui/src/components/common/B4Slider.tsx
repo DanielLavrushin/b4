@@ -130,7 +130,10 @@ export const B4Slider = ({
                 onBlur={() => editor.commit()}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") editor.commit();
-                  else if (e.key === "Escape") editor.cancel();
+                  else if (e.key === "Escape") {
+                    e.preventDefault();
+                    editor.cancel();
+                  }
                 }}
                 onFocus={(e) => e.target.select()}
                 slotProps={{ htmlInput: { inputMode: "numeric", style: { width: `${Math.max(String(value).length, 2) + 1}ch`, padding: "4px 8px", textAlign: "center" } } }}

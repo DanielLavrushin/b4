@@ -73,7 +73,7 @@ curl -fsSL https://raw.githubusercontent.com/DanielLavrushin/b4/main/install.sh 
 | Конфигурация | `/opt/etc/b4/b4.json` |
 | Сервис | `/opt/etc/init.d/S99b4` |
 
-## Перезапись firewall {#firewall-rewrites}
+## Перестройка файрвола {#firewall-rewrites}
 
 KeeneticOS время от времени перестраивает свой файрвол и удаляет при этом правила b4. Установщик добавляет хук, по которому b4 восстанавливает их сразу после перестройки. Какие строки это оставляет в логе, описано на странице [Особенности платформ](../troubleshooting/platforms.md#keenetic-firewall-rewrites).
 

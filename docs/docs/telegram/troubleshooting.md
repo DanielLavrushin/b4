@@ -107,7 +107,7 @@ The bridge has not been verified with the TUN engine. **Relayed sessions** on th
 
 ### Sets use the Telegram over WebSocket routing mode
 
-The warning lists the sets in the **Telegram over WebSocket (built-in)** mode, disabled ones marked **off**. While the switch is on they add nothing, since the switch already sends Telegram from every device into the same bridge. Such a set, unless it is limited by an included source-device list, still keeps the bridge's connections to its targets out of DPI processing, see [DPI processing](./websocket-bridge.md#dpi-processing).
+The warning lists the sets in the **Telegram over WebSocket (built-in)** mode, disabled ones marked **off**. While the switch is on they add nothing, since the switch already sends Telegram from every device into the same bridge. Such a set, unless it is limited to selected source devices, still keeps the bridge's connections to its targets out of DPI processing, see [DPI processing](./websocket-bridge.md#dpi-processing).
 
 ## The counters under the bridge status
 
@@ -116,7 +116,7 @@ The line under the **Bridge status** box appears once a counter is above zero.
 | Counter | Counts | What to do |
 | --- | --- | --- |
 | **Passed on undecoded** | Connections that were not MTProto, such as HTTPS to Telegram's web hosts, and sessions b4 could not map to a data centre. They go on to the Cloudflare Worker, or directly, which with a Telegram set chosen means through that set. | Nothing: a growing count is not a fault in itself. |
-| **data center dial failures** | Sessions for which no route to Telegram connected. The log shows `bridge dial DC <n> failed`. | The causes under [Dialling fails](#dialling-fails), apart from the DC Relay, which the bridge does not use. |
+| **data center dial failures** | Sessions for which no route to Telegram connected. The log shows `bridge dial DC <n> failed`. | The causes under [Dialling fails](#dialling-fails). |
 | **closed without a handshake** | Connections that closed, or stayed silent for the whole **Bridge Handshake Wait (sec)**, before sending anything. | Nothing: Telegram opens connections before it needs them. A shorter wait produces more. |
 
 ## Some Telegram traffic does not go through the bridge

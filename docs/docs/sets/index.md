@@ -8,7 +8,7 @@ A set ties a list of targets, such as domains, addresses or networks, to what b4
 
 Guides that start here: [Unblocking a site](../guides/unblock.md), [Adding sites to a set](../guides/add-sites.md), [Blocking ads and sites](./blocking.md), [Importing sets](./import.md), [Sharing a set](./sharing.md) and [Publishing a set or a group](../community/publishing.md).
 
-![The Sets page with a set group, standalone sets and a community set](/img/index/20261128190000.png)
+![The Sets page with a set group, standalone sets and a community set](/img/index/20261222003800.png)
 
 ## Toolbar
 
@@ -17,9 +17,9 @@ Guides that start here: [Unblocking a site](../guides/unblock.md), [Adding sites
 | **Enable All** / **Disable All** | Turns every set on or off at once. |
 | **Search sets...** | Shows only the sets whose name, group, domains, GeoSite categories or ASNs contain the text. |
 | **Cards** / **Table** | Shows the list as cards or as a table, see [Table view](#table-view). The browser remembers the choice. |
-| **Select** | Selects several sets. **Group** puts the selected sets into a group, see [Groups](#groups). **Delete** removes the selected sets after a confirmation, and **Cancel** leaves the selection. |
+| **Select** | Selects several sets. **Select All** marks every set shown, and **Deselect All** clears the marks. **Group** puts the selected sets into a group, see [Groups](#groups). **Delete** removes the selected sets after a confirmation, and **Cancel** leaves the selection. |
 | **Import** | Adds sets from one field: a set, several sets, a group or a shared set from b4, or a zapret or byedpi command line, see [Importing sets](./import.md). |
-| **Create Set** | Opens the editor for a new set. The set starts with b4's defaults, or with the values under [Settings, Core, Other](../settings/core.md#new-sets). |
+| **Create Set** | Opens the editor for a new set. The set starts with b4's defaults, or with the values under [Settings > Core > Other](../settings/core.md#new-sets). |
 
 ## Set order
 
@@ -62,9 +62,9 @@ A click on a card opens the set in the editor.
 | Switch and number | The switch turns the set on or off. The number is the set's position in the list. |
 | Name and targets | The set's name and a summary of its targets. |
 | Route line | What the set does with the traffic it matches: **Default route** for a set that only applies a bypass strategy, the interface or `socks5` proxy it routes through, **Telegram bridge**, or `block` with the block action. |
-| Facet rail | The marks along the top of the card: **Target**, **Split**, **Fake**, **Route**, **DNS** and **Escalate**. A mark opens a summary of that part of the set, with a link to its tab in the editor. **Compare across sets** above the list opens the same part on every card at once. |
+| Marks | Along the top of the card: **Target**, **Split**, **Fake**, **Route**, **DNS** and **Escalate**. A mark opens a summary of that part of the set, with a link to its tab in the editor. **Compare across sets** above the list opens the same part on every card at once. |
 | Community slot | At the top right, next to the menu, with the Community Hub on. A set linked to a published set shows **Works** and **Broken** while its strategy is unedited. They tell the hub whether the set works on this network, see [Reports and complaints](../community/feedback.md). An unedited set of a community group leaves the slot empty. The group's header carries the rating while the group is unchanged and up to date. Other sets show the share icon, which opens **Share with other b4 users**. |
-| Badges | **escalates to** names the [backup set](./escalation.md), and **fallback for** names the sets that use this one as their backup. **N ASN unresolved** means an [ASN](./targets.md#asn) has no prefixes yet. **Watchdog** appears while **Keep this set working with the watchdog** is on for the set, and opens the [watchdog](../watchdog.md) page. **Telegram set** marks the [Telegram set](../telegram/upstream.md#telegram-set) and opens its settings; while that set does not apply, the badge names the reason instead. |
+| Badges | A badge with the name of another set opens that set. Its tooltip starts with **escalates to** for the [backup set](./escalation.md) and with **fallback for** when the other set uses this one as its backup. **N ASN unresolved** means an [ASN](./targets.md#asn) has no prefixes yet. **Watchdog** appears while **Keep this set working with the watchdog** is on for the set, and opens the [watchdog](../watchdog.md) page. **Telegram set** marks the [Telegram set](../telegram/upstream.md#telegram-set) and opens its settings; while that set does not apply, the badge names the reason instead. |
 
 The menu at the top right of a card holds:
 
@@ -99,7 +99,7 @@ The menu at the top right of a card holds:
 | **Route** | The interface or `socks5` proxy the set routes through, **Telegram bridge**, or `block` with the block action. A set that keeps the default route shows a dash, or **Default route** with `dns pin` for [pinned addresses](../dns.md#pinned-addresses) and `DSCP` with its value for a DSCP mark. A greyed `DSCP` value means b4 does not apply the mark, and the hover details give the reason. |
 | Community slot and menu | The same as on the [set card](#set-card). |
 
-A click on a **Target**, **Split**, **Fake** or **Route** cell opens that tab of the editor. On hover the cell shows the details of that part; a cell with a dash has none. The facet rail and **Compare across sets** belong to the cards.
+A click on a **Target**, **Split**, **Fake** or **Route** cell opens the matching tab of the editor. On hover the cell shows the details of that part; a cell with a dash has none. The table has neither the marks nor **Compare across sets**.
 
 A group's header stands above the group's first row, and the rows of the group have a coloured left edge. A row dragged between the rows of a group joins it, and a row dragged past the group's first or last row leaves it.
 
@@ -127,15 +127,14 @@ These are set again on the other router. A set for someone else is a [shared set
 
 ## Set editor
 
-The top bar holds the set's name. **Save Changes**, or **Create Set** for a new set, saves it, and so does the round button at the bottom right. **Back** and **Cancel** return to the list without saving.
+The top bar holds the set's name. **Save Changes**, or **Create Set** for a new set, saves it, and so does the round button at the bottom right. **Discard Changes** drops the unsaved changes after a confirmation and keeps the editor open. **Back** returns to the list, and asks first when there are unsaved changes.
 
-![The set editor on the Targets tab](/img/index/20260418234644.png)
+![The set editor on the Targets tab](/img/index/20261222000100.png)
 
 | Tab | What it holds |
 | --- | --- |
 | [Targets](./targets.md) | Which traffic the set applies to: domains, GeoSite categories, addresses, GeoIP categories, ASNs, source devices and source IP addresses. |
-| [TCP](./tcp/index.md) | The DPI bypass strategy for TCP, on the **General**, **Splitting** and **Faking** sub-tabs. |
-| [UDP](./udp.md) | Which QUIC and other UDP traffic the set matches, and what b4 does with it. |
+| [Strategy](./strategy.md) | The DPI bypass for [TCP](./tcp/index.md) and [UDP](./udp.md): a drawing of the packets the set sends, and all the settings behind it. |
 | [DNS & Routing](./routing.md) | The DNS redirect, routing through an interface or a proxy, blocking, and the set's DSCP value. |
 | [Escalation](./escalation.md) | A backup set for the sites this set keeps failing on. |
 | [Discovery](./discovery.md) | The addresses Discovery tests for the set, the last search for it, and the watchdog switch. |
@@ -143,7 +142,7 @@ The top bar holds the set's name. **Save Changes**, or **Create Set** for a new 
 
 ## Import/Export {#import-and-export}
 
-The tab shows the set as JSON under **Set Configuration JSON**, the same JSON as [Export](#export). **Copy JSON** copies it as one line. A JSON pasted into the field and loaded with **Import** replaces the content of the editor, and it takes effect after **Save Changes**. With the JSON of a set, the set keeps its group, its **IP priority** switch and its watchdog switch. The field takes a [shared set](./sharing.md) as well.
+The tab shows the set as JSON under **Set Configuration JSON**, the same JSON as [Export](#export). **Copy JSON** copies it as one line, and **Format JSON** lays it out with line breaks and indents. A JSON pasted into the field and loaded with **Import** replaces the content of the editor, and it takes effect after **Save Changes**. With the JSON of a set, the set keeps its group, its source IP addresses, its **IP priority** switch and its watchdog switch. The field takes a [shared set](./sharing.md) as well.
 
 A set can use a payload file that this router does not have. A warning after the import then names the file, and the fake packets use a built-in payload until it is uploaded under **Settings > Payloads**.
 

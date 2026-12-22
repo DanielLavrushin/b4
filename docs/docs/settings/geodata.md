@@ -6,7 +6,7 @@ description: Sources, downloads and updates of the GeoSite and GeoIP databases t
 
 The **Geodat Settings** tab downloads and updates the GeoSite and GeoIP databases. With them, a set can target a whole category of domains or addresses instead of single entries, see [Adding sites to a set](../guides/add-sites.md).
 
-![The Geodat Settings tab](/img/geodata/20261004000202.png)
+![The Geodat Settings tab](/img/geodata/20261222003300.png)
 
 ## GeoSite and GeoIP
 
@@ -91,7 +91,7 @@ Both fields are saved with **Save Changes** and apply without a restart. Backgro
 
 ## Using categories in sets {#using-in-sets}
 
-Once a database has a path, the set editor shows its categories on the **Targets** tab: **Bypass GeoSite Categories** on the **Bypass Domains** sub-tab and **Bypass GeoIP Categories** on the **Bypass IPs** sub-tab. Each selected category shows how many domains or address ranges it holds, and clicking a GeoSite category opens a preview of its first 100 domains. [Targets](../sets/targets.md) describes how sets match by category.
+Once a database has a path, the set editor shows its categories on the **Targets** tab: **GeoSite Categories** on the **Domains** sub-tab and **GeoIP Categories** on the **IP Addresses** sub-tab. Each selected category shows how many domains or address ranges it holds, and clicking a GeoSite category opens a preview of its first 100 domains. [Targets](../sets/targets.md) describes how sets match by category.
 
 ## Tools
 

@@ -19,7 +19,7 @@ b4 carries Telegram traffic in three ways. They are independent and can run at t
 | On the device                     | A proxy entry with a secret                           | Nothing                                                   | A proxy entry from a link                |
 | Devices covered                   | Any Telegram client, inside the network or outside it | Every device behind b4, and the router itself             | Telegram Desktop 7.1.1 and later         |
 | Needs the MTProto proxy on        | Yes                                                   | No                                                        | Yes                                      |
-| Needs a public hostname           | Only for devices outside the local network            | No                                                        | Yes, with a publicly trusted certificate |
+| Needs a public address           | Only for devices outside the local network            | No                                                        | Yes, a hostname with a publicly trusted certificate |
 | Needs TPROXY in the kernel        | No                                                    | Yes                                                       | No                                       |
 
 On the home network, Telegram over WebSocket needs nothing on the devices. A phone away from home needs the MTProto proxy. The WEB proxy suits b4 on a VPS with a hostname and a certificate of its own.

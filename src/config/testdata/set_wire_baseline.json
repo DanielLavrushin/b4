@@ -5,6 +5,7 @@
     "discovery.watchdog",
     "dns.doh_url",
     "dns.enabled",
+    "dns.fragment_order",
     "dns.fragment_query",
     "dns.pins",
     "dns.strict",
@@ -170,6 +171,7 @@
     "udp.filter_l7",
     "udp.filter_quic",
     "udp.filter_stun",
+    "udp.fragment_order",
     "udp.mode",
     "udp.seg2delay",
     "udp.seg2delay_max"
@@ -182,6 +184,7 @@
     "dns": {
       "doh_url": "",
       "enabled": false,
+      "fragment_order": "start_first",
       "fragment_query": false,
       "strict": false,
       "strip_aaaa": false,
@@ -383,6 +386,7 @@
       "faking_strategy": "none",
       "filter_quic": "sni",
       "filter_stun": true,
+      "fragment_order": "start_first",
       "mode": "fake",
       "seg2delay": 0,
       "seg2delay_max": 0

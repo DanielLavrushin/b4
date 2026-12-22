@@ -6,11 +6,15 @@ All notable changes to b4 are recorded in this file.
 
 ### Added
 
-- **Remove AAAA records for this set's domains**, under a set's **DNS Redirect**, keeps devices on IPv4 for those domains, also while **Enable IPv6 Support** is on. ([#805](https://github.com/DanielLavrushin/b4/pull/805), thanks [@dps123](https://github.com/dps123))
+- **Remove AAAA records for this set's domains**, under a set's **DNS Redirect**, keeps devices on IPv4 for those domains, even while **Enable IPv6 Support** is on. ([#805](https://github.com/DanielLavrushin/b4/pull/805), thanks [@dps123](https://github.com/dps123))
+- **Drawing**, on a set's new **Strategy** tab, shows the first packets of a TCP or UDP connection as the set sends them, unsaved changes included: the pieces b4 cuts them into, the fake packets and the timing. A click on a packet opens its settings.
+- **Fragment Order**, in a set's UDP settings and under its **DNS Redirect**, chooses which fragment of a QUIC Initial or a DNS query b4 sends first. It has no effect on a router with NAT, where Linux puts the fragments back together.
 - On ASUS routers where AiProtection, QoS or Parental Controls keep packets from reaching b4, such as the RT-BE92U with firmware 3006.102.10, the **Dashboard** says so and **System Info** names the module.
 
 ### Changed
 
+- The **TCP** and **UDP** tabs of the set editor are merged into **Strategy**, which opens with the drawing and keeps the settings of both under **All settings**.
+- **Reverse Fragment Order** in a set's TCP settings no longer sets the fragment order of QUIC packets and DNS queries, where it worked the wrong way round. Existing sets keep the order they had.
 - A login to the web interface survives a restart or an update of b4.
 - The search on the **Community** page also finds sets and groups by name, and sets that list only subdomains of the typed domain, such as `ads.example.com` for `example.com`. [#804](https://github.com/DanielLavrushin/b4/issues/804)
 - With the default **Fake Packet Payload**, the fakes before a QUIC packet are STUN requests instead of zeros. Fakes before other UDP still carry zeros.
@@ -18,6 +22,7 @@ All notable changes to b4 are recorded in this file.
 ### Fixed
 
 - A set exported with **Import/Export**, **Export set** or **Export group**, or saved with **Use for new sets**, lost **Remove ECH keys from DNS answers** while **Enable DNS Redirect** was off.
+- In a set with **SYN Fake Packets** or **SYN MD5 Signature** on, **Drop SACK Options** left the SACK option in the first packet of a connection.
 - On a kernel without ipset, such as RouterOS on 32-bit ARM, each routing set failed with its own error and retried, and the set editor offered routing modes and DSCP values that could not work.
 - On routers with iptables, after a short firewall error, such as a moment of low memory or a firewall restart while b4 checked for ipset support, the packets of a set with its own DSCP value could keep going out without it long after the error had passed. [#811](https://github.com/DanielLavrushin/b4/issues/811)
 - On a router whose kernel has no connmark module, a set routed through an interface sent only the first packet of each connection that way, and every packet after it by the ordinary uplink.
@@ -28,7 +33,7 @@ All notable changes to b4 are recorded in this file.
 
 ### Security
 
-- A specially made set could change the router's firewall rules once it was imported or applied.
+- A specially crafted set could change the router's firewall rules once it was imported or applied.
 - While the web interface had no login, a mirror of the community hub could change b4's settings.
 - While the web interface had no login, a mirror of the community hub or a site open in a browser on the same network could get the saved **AI Assistant** key. With a saved key, the model list of a new **Endpoint** loads only after the settings are saved.
 - Sessions signed in to the web interface stayed valid after the username or password was changed under **Settings, System, Web Server**.

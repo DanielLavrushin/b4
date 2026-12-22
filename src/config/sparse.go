@@ -63,7 +63,45 @@ func SparsifySetMap(setMap map[string]interface{}) (map[string]interface{}, erro
 	if err != nil {
 		return nil, err
 	}
-	return sparsifyMap(setMap, defSetMap), nil
+	return sparsifySet(setMap, defSetMap), nil
+}
+
+func sparsifySet(setMap, defSetMap map[string]interface{}) map[string]interface{} {
+	sparse := sparsifyMap(setMap, defSetMap)
+	frag, _ := setMap["fragmentation"].(map[string]interface{})
+	udp, _ := setMap["udp"].(map[string]interface{})
+	dns, _ := setMap["dns"].(map[string]interface{})
+	reverse := mapBool(frag, "reverse_order", DefaultSetConfig.Fragmentation.ReverseOrder)
+	mode, _ := udp["mode"].(string)
+	sparseFragmentOrder(sparse, "udp", udp, ImpliedFragmentOrder(NormalizeUDPMode(mode) == UDPModeFake, reverse))
+	sparseFragmentOrder(sparse, "dns", dns, ImpliedFragmentOrder(mapBool(dns, "fragment_query", DefaultSetConfig.DNS.FragmentQuery), reverse))
+	return sparse
+}
+
+func mapBool(m map[string]interface{}, key string, def bool) bool {
+	if v, ok := m[key].(bool); ok {
+		return v
+	}
+	return def
+}
+
+func sparseFragmentOrder(sparse map[string]interface{}, block string, full map[string]interface{}, implied string) {
+	order, _ := full["fragment_order"].(string)
+	sub, _ := sparse[block].(map[string]interface{})
+	if order == "" || order == implied {
+		if sub != nil {
+			delete(sub, "fragment_order")
+			if len(sub) == 0 {
+				delete(sparse, block)
+			}
+		}
+		return
+	}
+	if sub == nil {
+		sub = make(map[string]interface{})
+		sparse[block] = sub
+	}
+	sub["fragment_order"] = order
 }
 
 func SetToMap(set *SetConfig) (map[string]interface{}, error) {
@@ -111,7 +149,7 @@ func SparseMap(cfg *Config) (map[string]interface{}, error) {
 			sparseSets = append(sparseSets, rawSet)
 			continue
 		}
-		sparseSet := sparsifyMap(setMap, defSetMap)
+		sparseSet := sparsifySet(setMap, defSetMap)
 		sparseSet["id"] = setMap["id"]
 		sparseSet["name"] = setMap["name"]
 		if enabled, ok := setMap["enabled"]; ok {

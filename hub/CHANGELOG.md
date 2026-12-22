@@ -7,6 +7,7 @@ All notable changes to the b4hub community hub service are recorded in this file
 ### Added
 
 - Sets with the switch that removes AAAA records from DNS answers, which b4 1.95.4 can share, keep `dns.strip_aaaa` through the hub and are marked as needing b4 1.95.4. ([#805](https://github.com/DanielLavrushin/b4/pull/805), thanks [@dps123](https://github.com/dps123))
+- Sets with a separate QUIC or DNS query fragment order, which b4 1.95.4 can share, keep `udp.fragment_order` and `dns.fragment_order` through the hub and are marked as needing b4 1.95.4.
 
 ### Changed
 

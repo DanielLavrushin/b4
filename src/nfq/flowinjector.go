@@ -179,9 +179,9 @@ func (w *Worker) sendInOrder(connKey string, raw []byte, dst net.IP, ver uint8, 
 	}))
 }
 
-func postDesyncLater(send func()) func() {
+func (w *Worker) postDesyncLater(send func()) func() {
 	return func() {
-		time.Sleep(postDesyncDelay)
+		w.sleep(postDesyncDelay)
 		send()
 	}
 }

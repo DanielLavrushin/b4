@@ -117,7 +117,7 @@ The search starts when every known address of a site fails, or when the referenc
 
 An address that completes the handshake is one the block does not cover. The site is fetched through it, and the set pins the name to it, up to three addresses. An address that accepts the connection but not the handshake is filtered by name like any other. It becomes the probe target only when the site's own addresses refuse connections outright, and the strategies are searched on it.
 
-A set with pins, or one built for a site whose addresses were blocked, gets IP block detection on its TCP tab. A pinned address that stops answering is left out of DNS answers, and when all of them are gone the query goes to the resolver. A run for a set searches again once none of its pinned addresses accepts a connection.
+A set with pins, or one built for a site whose addresses were blocked, gets IP block detection in its TCP settings. A pinned address that stops answering is left out of DNS answers, and when all of them are gone the query goes to the resolver. A run for a set searches again once none of its pinned addresses accepts a connection.
 
 ## Gateway interception
 

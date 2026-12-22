@@ -44,7 +44,7 @@ flowchart TD
 
 UDP to port 53 is DNS and goes to b4's [DNS handling](../dns.md) instead. A set that routes [UDP by port](../sets/routing.md#udp-by-port) is never matched by its UDP ports here: the firewall hands that UDP to the set's proxy.
 
-b4 does not inspect TCP and UDP, apart from DNS, to private addresses: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, and IPv6 unique local (`fc00::/7`), link-local (`fe80::/10`) and loopback addresses. TCP to such an address is the exception when a set that applies to the device lists the address in its **Bypass IPs**, or a range inside these private ranges that holds it, and takes the port: b4 then handles the connection as usual. **Match any IP address** does not count as listing it. No set's strategy applies to any other such connection, and it does not show on the Traffic page. b4 does not learn its address from the server name either. Routing and the sets' own DSCP values still apply to these addresses and learn them from DNS answers. A connection from the internet to a server behind a port forward is one of these. A server on the local network with a public IPv4 or IPv6 address is not, and a set that matches its connections from the internet applies its strategy toward that server.
+b4 does not inspect TCP and UDP, apart from DNS, to private addresses: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, and IPv6 unique local (`fc00::/7`), link-local (`fe80::/10`) and loopback addresses. TCP to such an address is the exception when a set that applies to the device lists the address under **IP Addresses**, or a range inside these private ranges that holds it, and takes the port: b4 then handles the connection as usual. **Match any IP address** does not count as listing it. No set's strategy applies to any other such connection, and it does not show on the Traffic page. b4 does not learn its address from the server name either. Routing and the sets' own DSCP values still apply to these addresses and learn them from DNS answers. A connection from the internet to a server behind a port forward is one of these. A server on the local network with a public IPv4 or IPv6 address is not, and a set that matches its connections from the internet applies its strategy toward that server.
 
 ### A ClientHello in two packets {#split-hello}
 
@@ -92,7 +92,7 @@ A routing set for one service therefore keeps its traffic away from a routing se
 
 ## Learned addresses and DNS answers
 
-When a server name matches a set, b4 remembers the destination address with the name and the set. A connection to that address then takes the same set before its ClientHello arrives, and so does a connection that carries no server name. The entry lasts 10 minutes after its last use. b4 learns a private address this way only over TCP, to an address a set's **Bypass IPs** list as described above. From a connection that [IP priority](#ip-priority) holds, b4 learns nothing.
+When a server name matches a set, b4 remembers the destination address with the name and the set. A connection to that address then takes the same set before its ClientHello arrives, and so does a connection that carries no server name. The entry lasts 10 minutes after its last use. b4 learns a private address this way only over TCP, to an address a set lists under **IP Addresses** as described above. From a connection that [IP priority](#ip-priority) holds, b4 learns nothing.
 
 When a DNS answer for a set's domain passes through b4, it notes the answered addresses for the device that asked. For two minutes, a connection from that device to one of those addresses takes the set when no address target matches. When several sets list the domain, each address goes to the set that [Choosing between sets](#choosing-between-sets) picks for the IP version of that address.
 
@@ -100,7 +100,7 @@ A set with **Domain-only matching** on neither learns addresses nor uses DNS ans
 
 ## IP priority {#ip-priority}
 
-**IP priority** is a switch on the [Bypass IPs](../sets/targets.md#ip-addresses) sub-tab. It keeps a connection to one of the set's addresses with the set, even when a set lower in the list matches the connection by name. A match by name here is the server name in a ClientHello, the name in a QUIC Initial, or an address learned from an earlier connection's server name. The set's addresses are its IP addresses, GeoIP categories and ASN prefixes, and the collected IPs while **Use collected IPs** is on. The switch applies on save, without a restart. In this section, a set limited to [source IP addresses](#source-ip-eligibility) counts as limited to source devices.
+**IP priority** is a switch on the [IP Addresses](../sets/targets.md#ip-addresses) sub-tab. It keeps a connection to one of the set's addresses with the set, even when a set lower in the list matches the connection by name. A match by name here is the server name in a ClientHello, the name in a QUIC Initial, or an address learned from an earlier connection's server name. The set's addresses are its IP addresses, GeoIP categories and ASN prefixes, and the collected IPs while **Use collected IPs** is on. The switch applies on save, without a restart. In this section, a set limited to [source IP addresses](#source-ip-eligibility) counts as limited to source devices.
 
 ### When the set holds a connection
 
@@ -112,7 +112,7 @@ The set holds a connection when every condition below is met. Otherwise b4 match
 | Not through a catch-all | `0.0.0.0/0` and `::/0`, which **Match any IP address** adds, never count |
 | The set ranks above the set of the name | A set limited to source devices that include the sender ranks before every set without source devices, wherever it sits in the list. Among sets of the same kind, the one higher in the list ranks first. A set without source devices holds nothing against a set higher in the list, or against one limited to the sender's device |
 | No TLS version filter | On a set whose **TLS Version Filter** is not **Any**, the switch has no effect, and the sub-tab hides it. Over MCP, a write that combines the switch with `targets.tls` is saved, and the answer says the switch has no effect |
-| The filters fit | The port filter on the set's TCP or UDP tab takes the destination port, and its **IP Version Filter** fits the connection |
+| The filters fit | The set's port filter for TCP or UDP takes the destination port, and its **IP Version Filter** fits the connection |
 
 ### One verdict per connection
 
@@ -163,7 +163,7 @@ A copy moved above its source wins the address match with the switch off. The so
 
 ## What happens on a match
 
-For a TCP connection that a set takes, b4 holds the packet and sends a modified version instead, with the techniques the set's [TCP](../sets/tcp/index.md) tab turns on: SACK removal, ClientHello mutation, desync packets, window manipulation, fake packets and splitting. [Packet duplication](../sets/tcp/general.md#packet-duplication) replaces all of them for a connection the set takes before its ClientHello, by address, DNS answer, learned address or port. The [real TCP window rewrite](#wssize) starts earlier, at the SYN. For UDP, the set's [action mode](../sets/udp.md#how-to-handle-matched-traffic) decides. A set that routes through a proxy, or through a tunnel interface that is up, leaves the packets alone. So does a set with **Reuse WSSIZE connection** in effect for TCP to port 443, other than b4's own connections, while the set counts as diverted and its **IP Version Filter** allows the packet's address family; see [Reuse WSSIZE connection](../guides/marks.md#reuse-wssize-connection). A packet that no set takes passes unchanged.
+For a TCP connection that a set takes, b4 holds the packet and sends a modified version instead, with the techniques turned on in the set's [TCP settings](../sets/tcp/index.md): SACK removal, ClientHello mutation, desync packets, window manipulation, fake packets and splitting. [Packet duplication](../sets/tcp/general.md#packet-duplication) replaces all of them for a connection the set takes before its ClientHello, by address, DNS answer, learned address or port. The [real TCP window rewrite](#wssize) starts earlier, at the SYN. For UDP, the set's [action mode](../sets/udp.md#how-to-handle-matched-traffic) decides. A set that routes through a tunnel interface that is up leaves the packets alone, except that **Drop** and **Reject** for UDP still apply. A set that routes through a proxy leaves alone what the proxy carries. While its **Route UDP through upstream** is off, b4 refuses the set's QUIC, and the action mode decides for the rest of its UDP. b4 also leaves alone TCP to port 443, other than its own connections, for a set with **Reuse WSSIZE connection** in effect, while the set counts as diverted and its **IP Version Filter** allows the packet's address family; see [Reuse WSSIZE connection](../guides/marks.md#reuse-wssize-connection). A packet that no set takes passes unchanged.
 
 ## ASN targets {#asn-targets}
 
@@ -197,7 +197,7 @@ From there an ASN behaves like the same prefixes entered as IP addresses: the DP
 
 ### Size
 
-No size limit is enforced. A large network expands into thousands of prefixes. Each prefix is an element of the firewall sets that routing, packet duplication and the MSS clamp build, and an entry in b4's address matcher. On a small router this costs memory and load time. The **Networks (ASN)** panel on **Bypass IPs** warns above 2,000 prefixes or 16,777,216 IPv4 addresses.
+No size limit is enforced. A large network expands into thousands of prefixes. Each prefix is an element of the firewall sets that routing, packet duplication and the MSS clamp build, and an entry in b4's address matcher. On a small router this costs memory and load time. The **Networks (ASN)** panel on **IP Addresses** warns above 2,000 prefixes or 16,777,216 IPv4 addresses.
 
 ## Early window rewriting {#wssize}
 

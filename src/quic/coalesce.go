@@ -66,12 +66,17 @@ func initialFirstByte(version uint32) (byte, bool) {
 // Initial in the same datagram it takes the first-packet slot, while the peer discards
 // it and goes on to the packet behind it.
 func BuildDummyInitial(dcid, scid []byte, version uint32, packetNumber uint32, payloadLen int) ([]byte, bool) {
-	if len(dcid) == 0 || len(dcid) > maxCIDLen || len(scid) > maxCIDLen {
-		return nil, false
-	}
 	if payloadLen < 4 {
 		payloadLen = dummyPayloadLen
 	}
+	return SealInitial(dcid, scid, version, packetNumber, make([]byte, payloadLen))
+}
+
+func SealInitial(dcid, scid []byte, version uint32, packetNumber uint32, plain []byte) ([]byte, bool) {
+	if len(dcid) == 0 || len(dcid) > maxCIDLen || len(scid) > maxCIDLen || len(plain) < 4 {
+		return nil, false
+	}
+	payloadLen := len(plain)
 	first, ok := initialFirstByte(version)
 	if !ok {
 		return nil, false
@@ -101,7 +106,7 @@ func BuildDummyInitial(dcid, scid []byte, version uint32, packetNumber uint32, p
 		nonce[len(nonce)-pnLen+i] ^= hdr[pnOff+i]
 	}
 
-	pkt := aead.Seal(hdr, nonce, make([]byte, payloadLen), hdr)
+	pkt := aead.Seal(hdr, nonce, plain, hdr)
 	if pnOff+4+16 > len(pkt) {
 		return nil, false
 	}

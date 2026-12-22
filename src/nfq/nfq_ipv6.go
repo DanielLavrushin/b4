@@ -42,7 +42,7 @@ func (w *Worker) dropAndInjectQUICV6(cfg *config.SetConfig, raw []byte, dst net.
 					w.warnUDPFakeSend(cfg, len(fake), dst, err)
 				}
 				if seg2d > 0 {
-					time.Sleep(time.Duration(seg2d) * time.Millisecond)
+					w.sleep(time.Duration(seg2d) * time.Millisecond)
 				}
 			}
 		}
@@ -64,7 +64,8 @@ func (w *Worker) dropAndInjectQUICV6(cfg *config.SetConfig, raw []byte, dst net.
 		return
 	}
 
-	w.SendTwoSegmentsV6(frags[0], frags[1], dst, seg2d, cfg.Fragmentation.ReverseOrder)
+	first, second := sock.UDPFragmentsInOrder(frags, cfg.QUICFragmentsHeadFirst())
+	w.SendTwoSegmentsV6(first, second, dst, seg2d, false)
 }
 
 func (w *Worker) dropAndInjectTCPv6(cfg *config.SetConfig, raw []byte, dst net.IP, fakes bool) {
@@ -103,7 +104,7 @@ func (w *Worker) injectTCPv6(cfg *config.SetConfig, raw []byte, dst net.IP, fake
 
 	if cfg.TCP.Desync.Mode != config.ConfigOff {
 		w.ExecuteDesyncIPv6(cfg, raw, dst)
-		time.Sleep(time.Duration(config.ResolveSeg2Delay(cfg.TCP.Seg2Delay, cfg.TCP.Seg2DelayMax)) * time.Millisecond)
+		w.sleep(time.Duration(config.ResolveSeg2Delay(cfg.TCP.Seg2Delay, cfg.TCP.Seg2DelayMax)) * time.Millisecond)
 	}
 
 	if cfg.TCP.Win.Mode != config.ConfigOff {
@@ -142,7 +143,7 @@ func (w *Worker) injectTCPv6(cfg *config.SetConfig, raw []byte, dst net.IP, fake
 	}
 
 	if cfg.TCP.Desync.PostDesync {
-		return postDesyncLater(func() { w.sendPostDesyncRSTv6(cfg, raw, dst) })
+		return w.postDesyncLater(func() { w.sendPostDesyncRSTv6(cfg, raw, dst) })
 	}
 	return nil
 }
@@ -228,21 +229,21 @@ func (w *Worker) sendTCPSegmentsv6(cfg *config.SetConfig, packet []byte, dst net
 		if cfg.Fragmentation.ReverseOrder {
 			_ = w.sock.SendIPv6(seg2, dst)
 			if seg2d > 0 {
-				time.Sleep(time.Duration(seg2d) * time.Millisecond)
+				w.sleep(time.Duration(seg2d) * time.Millisecond)
 			}
 			_ = w.sock.SendIPv6(seg1, dst)
 			if seg2d > 0 {
-				time.Sleep(time.Duration(seg2d) * time.Millisecond)
+				w.sleep(time.Duration(seg2d) * time.Millisecond)
 			}
 			_ = w.sock.SendIPv6(seg3, dst)
 		} else {
 			_ = w.sock.SendIPv6(seg1, dst)
 			if seg2d > 0 {
-				time.Sleep(time.Duration(seg2d) * time.Millisecond)
+				w.sleep(time.Duration(seg2d) * time.Millisecond)
 			}
 			_ = w.sock.SendIPv6(seg2, dst)
 			if seg2d > 0 {
-				time.Sleep(time.Duration(seg2d) * time.Millisecond)
+				w.sleep(time.Duration(seg2d) * time.Millisecond)
 			}
 			_ = w.sock.SendIPv6(seg3, dst)
 		}
@@ -354,6 +355,7 @@ func (w *Worker) sendFakeSNISequencev6(cfg *config.SetConfig, original []byte, d
 		return
 	}
 
+	w.traceFakePayload(&faking)
 	fake := sock.BuildFakeSNIPacketV6(original, cfg)
 	if fake == nil {
 		return

@@ -104,6 +104,10 @@ export const B4Tabs = ({ sx, ...props }: TabsProps) => {
   );
 };
 
+export const ChangeDot = ({ color = colors.secondary }: { color?: string }) => (
+  <Box sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: color }} />
+);
+
 interface B4TabProps extends Omit<TabProps, "label" | "icon"> {
   icon?: React.ReactElement;
   label: string;
@@ -139,14 +143,7 @@ export const B4Tab = ({
       sx={{ fontSize: 14, color: colors.state.warning }}
     />
   ) : (
-    <Box
-      sx={{
-        width: 6,
-        height: 6,
-        borderRadius: "50%",
-        bgcolor: colors.secondary,
-      }}
-    />
+    <ChangeDot />
   );
   return (
     <Tab

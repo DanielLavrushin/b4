@@ -9,7 +9,7 @@ The [watchdog](../watchdog.md) checks a set's pages on a schedule. When they kee
 ## Requirements
 
 - A set that applies a bypass strategy. A set that routes its traffic to a proxy or an interface cannot be watched.
-- The set targets domains or GeoSite categories, and is not limited to specific devices by an include list or to source IP addresses.
+- The set targets domains or GeoSite categories, and is not limited to selected source devices or source IP addresses.
 - Up to five pages that represent the set and do not open without b4, such as the main page of each service it covers.
 
 ## Setup
@@ -42,6 +42,6 @@ When the watchdog writes a new strategy, the row shows it under **Last heal**, a
 | **Cannot verify** | No page can be checked: another set handles them, an escalation sends them elsewhere, or they are unusable. The set needs pages that it handles itself. |
 | **Cooldown** or **Gave up**, with the reason that the current strategy loads the addresses | Tested alone, the set's strategy loads the pages, yet the live check fails. Something outside the strategy is in the way: another set, DNS or IPv6. The **Traffic** page shows which set the connections get. |
 | **Gave up**, with the reason that the set is limited to IPv6 or has its own DSCP value | Under the [TUN engine](../discovery.md#tun) Discovery cannot test such a set. Heals run again once the set's **IP Version Filter** changes or its own DSCP value is turned off. |
-| **Gave up** | Three heals in a row failed, and the reason shows the last cause. A manual run with **Find a strategy** on the set's **Discovery** tab shows what works, and **Check now** on the **Watchdog** page resumes the heals. |
+| **Gave up** | Three heals in a row failed. The reason shown is for the last one. A manual run with **Find a strategy** on the set's **Discovery** tab shows what works, and **Check now** on the **Watchdog** page resumes the heals. |
 
 When no strategy helps any more, the sites need a [VPN](./vpn.md) or a [proxy](./proxy.md). A set routed that way, as the escalation backup, catches the sites that keep failing.

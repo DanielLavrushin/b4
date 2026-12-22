@@ -80,6 +80,7 @@ var Fields = map[string]Field{
 	"udp.conn_bytes_limit":  {Class: Crosses},
 	"udp.seg2delay":         {Class: Crosses},
 	"udp.seg2delay_max":     {Class: Crosses},
+	"udp.fragment_order":    {Class: Crosses, Since: "1.95.4"},
 
 	"fragmentation.strategy":            {Class: Crosses},
 	"fragmentation.reverse_order":       {Class: Crosses},
@@ -156,6 +157,7 @@ var Fields = map[string]Field{
 	"dns.doh_url":        {Class: Crosses},
 	"dns.upstreams":      {Class: Never},
 	"dns.fragment_query": {Class: Crosses},
+	"dns.fragment_order": {Class: Crosses, Since: "1.95.4"},
 	"dns.strict":         {Class: Crosses},
 	"dns.pins":           {Class: Crosses},
 	"dns.strip_ech":      {Class: Crosses, Since: "1.87.0"},

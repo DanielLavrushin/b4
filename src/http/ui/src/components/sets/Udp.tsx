@@ -70,6 +70,8 @@ const PORT_FILTER_DOCS: Record<"calls" | "routed" | "any", string> = {
   any: "sets/udp",
 };
 
+export type UdpPart = "fake" | "delay" | "order" | "mode" | "ports" | "calls" | "matching";
+
 interface UdpSettingsProps {
   config: B4SetConfig;
   callsSession: CallsSession;
@@ -78,6 +80,7 @@ interface UdpSettingsProps {
     field: string,
     value: string | boolean | number | string[] | undefined,
   ) => void;
+  parts?: readonly UdpPart[];
 }
 
 export const UdpSettings = ({
@@ -85,6 +88,7 @@ export const UdpSettings = ({
   callsSession,
   onCallsSessionChange,
   onChange,
+  parts,
 }: UdpSettingsProps) => {
   const { t } = useTranslation();
   const {
@@ -154,6 +158,19 @@ export const UdpSettings = ({
       value: "checksum",
       label: t("sets.udp.strategyChecksum"),
       note: t("sets.udp.strategyChecksumDesc"),
+    },
+  ];
+
+  const UDP_FRAGMENT_ORDERS = [
+    {
+      value: "start_first",
+      label: t("sets.udp.fragmentOrderStartFirst"),
+      note: t("sets.udp.fragmentOrderStartFirstDesc"),
+    },
+    {
+      value: "end_first",
+      label: t("sets.udp.fragmentOrderEndFirst"),
+      note: t("sets.udp.fragmentOrderEndFirstDesc"),
     },
   ];
 
@@ -427,10 +444,362 @@ export const UdpSettings = ({
   const seg2delayMax = config.udp.seg2delay_max || config.udp.seg2delay;
   const evasionCustomized =
     (config.udp.faking_strategy !== DEFAULT_UDP.faking_strategy ? 1 : 0) +
+    (!onlyCalls && config.udp.fragment_order !== DEFAULT_UDP.fragment_order ? 1 : 0) +
     (config.udp.seg2delay !== DEFAULT_UDP.seg2delay ||
     seg2delayMax !== (DEFAULT_UDP.seg2delay_max || DEFAULT_UDP.seg2delay)
       ? 1
       : 0);
+
+  const fakeFields = (
+    <>
+      <Grid size={{ xs: 12, md: 6 }}>
+        <B4Slider
+          label={t("sets.udp.fakeCount")}
+          value={config.udp.fake_seq_length}
+          path="udp.fake_seq_length"
+          onChange={(value) => onChange("udp.fake_seq_length", value)}
+          min={1}
+          max={20}
+          step={1}
+          helperText={t("sets.udp.fakeCountHelper")}
+          learnMore="sets/udp#fake-settings"
+          aiTopic="udp.fake_seq_length"
+        />
+      </Grid>
+
+      <Grid size={{ xs: 12, md: 6 }}>
+        <B4Slider
+          label={t("sets.udp.fakeSize")}
+          value={config.udp.fake_len}
+          path="udp.fake_len"
+          onChange={(value) => onChange("udp.fake_len", value)}
+          min={32}
+          max={UDP_FAKE_LEN_MAX}
+          step={8}
+          valueSuffix={t("core.units.bytes")}
+          helperText={t("sets.udp.fakeSizeHelper")}
+          learnMore="sets/udp#fake-settings"
+          aiTopic="udp.fake_len"
+        />
+      </Grid>
+
+      <Grid size={{ xs: 12, md: 6 }}>
+        <B4Select
+          value={udpPayloadFile}
+          path="udp.fake_payload_file"
+          options={[
+            {
+              value: "",
+              label: t("sets.udp.fakePayloadFileNone"),
+            },
+            {
+              value: UDP_FAKE_PAYLOAD_AUTO_QUIC,
+              label: t("sets.udp.fakePayloadFileAutoQuicOption"),
+            },
+            {
+              value: UDP_FAKE_PAYLOAD_AUTO_STUN,
+              label: t("sets.udp.fakePayloadFileAutoStunOption"),
+            },
+            {
+              value: UDP_FAKE_PAYLOAD_PRESET_1,
+              label: t("sets.udp.fakePayloadFilePreset1"),
+            },
+            {
+              value: UDP_FAKE_PAYLOAD_PRESET_2,
+              label: t("sets.udp.fakePayloadFilePreset2"),
+            },
+            ...(chosenUdpFileLabel
+              ? [{ value: udpPayloadFile, label: chosenUdpFileLabel }]
+              : []),
+            ...sortedCaptures.map((c) => ({
+              value:
+                c === chosenUdpCapture ||
+                samePayloadFile(c.filepath, udpPayloadFile)
+                  ? udpPayloadFile
+                  : c.filepath,
+              label: `[${c.protocol}] ${c.domain} (${bytesLabel(t, c.size)})`,
+            })),
+          ]}
+          onChange={(e) =>
+            onChange("udp.fake_payload_file", e.target.value)
+          }
+          helperText={t(
+            isAutoQuic
+              ? "sets.udp.fakePayloadFileAutoQuic"
+              : isAutoStun
+                ? "sets.udp.fakePayloadFileAutoStun"
+                : !listError &&
+                    udpPayloadFile === "" &&
+                    sortedCaptures.length === 0
+                  ? "sets.udp.fakePayloadFileEmpty"
+                  : "sets.udp.fakePayloadFileHelper",
+          )}
+          message={payloadMessage}
+          info={payloadInfo}
+          learnMore="settings/payloads#using-in-sets"
+          aiTopic="udp.fake_payload_file"
+        />
+        {truncatedPayloadSize !== undefined && (
+          <B4FieldMessage>
+            <Stack spacing={1} alignItems="flex-start">
+              <span>
+                {t("sets.udp.fakePayloadTruncated", {
+                  len: fakeLen,
+                  count: truncatedPayloadSize,
+                })}
+                {truncatedPayloadSize > UDP_FAKE_LEN_MAX &&
+                  ` ${t("sets.udp.fakePayloadOverOneFake", {
+                    max: UDP_FAKE_LEN_MAX,
+                  })}`}
+              </span>
+              {fakeLen < UDP_FAKE_LEN_MAX && (
+                <Button
+                  color="inherit"
+                  variant="outlined"
+                  size="small"
+                  onClick={() =>
+                    onChange(
+                      "udp.fake_len",
+                      Math.min(truncatedPayloadSize, UDP_FAKE_LEN_MAX),
+                    )
+                  }
+                >
+                  {truncatedPayloadSize > UDP_FAKE_LEN_MAX
+                    ? t("sets.udp.fakePayloadUseMax", {
+                        size: bytesLabel(t, UDP_FAKE_LEN_MAX),
+                      })
+                    : t("sets.udp.fakePayloadUseSize")}
+                </Button>
+              )}
+            </Stack>
+          </B4FieldMessage>
+        )}
+      </Grid>
+    </>
+  );
+  const strategyField = (
+    <Grid size={{ xs: 12, md: 6 }}>
+      <B4Select
+        label={t("sets.udp.evasionTechnique")}
+        value={config.udp.faking_strategy}
+        options={UDP_FAKING_STRATEGIES}
+        path="udp.faking_strategy"
+        onChange={(e) =>
+          onChange("udp.faking_strategy", e.target.value)
+        }
+        helperText={t(
+          config.udp.faking_strategy === "checksum"
+            ? "sets.udp.strategyChecksumDesc"
+            : config.udp.faking_strategy === "ttl"
+              ? "sets.udp.strategyTtlDesc"
+              : "sets.udp.strategyNoneDesc",
+        )}
+        learnMore="sets/udp#fake-settings"
+        aiTopic="udp.faking_strategy"
+      />
+    </Grid>
+  );
+  const delayField = (
+    <Grid size={{ xs: 12, md: 6 }}>
+      <B4RangeSlider
+        path="udp.seg2delay"
+        value={[config.udp.seg2delay, seg2delayMax]}
+        onChange={(value: [number, number]) => {
+          onChange("udp.seg2delay", value[0]);
+          onChange("udp.seg2delay_max", value[1]);
+        }}
+        min={0}
+        max={1000}
+        step={10}
+        valueSuffix={t("core.units.ms")}
+        helperText={t("sets.udp.seg2delayHelper")}
+        learnMore="sets/udp#fake-settings"
+        aiTopic="udp.seg2delay"
+      />
+    </Grid>
+  );
+  const fragmentOrderField = (
+    <Grid size={{ xs: 12, md: 6 }}>
+      <B4Select
+        value={config.udp.fragment_order}
+        options={UDP_FRAGMENT_ORDERS}
+        path="udp.fragment_order"
+        onChange={(e) => onChange("udp.fragment_order", e.target.value)}
+        helperText={t(
+          config.udp.fragment_order === "end_first"
+            ? "sets.udp.fragmentOrderEndFirstDesc"
+            : "sets.udp.fragmentOrderStartFirstDesc",
+        )}
+        info={t("sets.udp.fragmentOrderInfo")}
+        learnMore="sets/udp#fake-settings"
+        aiTopic="udp.fragment_order"
+      />
+    </Grid>
+  );
+
+  const portsField = (
+    <Grid size={{ xs: 12, md: 6 }}>
+      <B4TextField
+        label={t("sets.udp.portFilter")}
+        value={config.udp.dport_filter}
+        path="udp.dport_filter"
+        onChange={(e) => onChange("udp.dport_filter", e.target.value)}
+        placeholder={t("sets.udp.portFilterPlaceholder")}
+        helperText={t(
+          onlyCalls
+            ? "sets.udp.portFilterCallsHelper"
+            : portRouted
+              ? "sets.udp.portFilterRoutedHelper"
+              : "sets.udp.portFilterHelper",
+        )}
+        info={t(
+          onlyCalls
+            ? "sets.udp.portFilterCallsInfo"
+            : portRouted
+              ? "sets.udp.portFilterRoutedInfo"
+              : "sets.udp.portFilterInfo",
+        )}
+        learnMore={PORT_FILTER_DOCS[portFilterUse]}
+        aiTopic="udp.dport_filter"
+      />
+      {onlyCalls && !hasUdpPortFilter && (
+        <B4FieldMessage severity="error">
+          <Stack spacing={1} alignItems="flex-start">
+            <span>
+              <Trans i18nKey="sets.udp.filterL7PortsWarning" />
+            </span>
+            <Button
+              color="inherit"
+              variant="outlined"
+              size="small"
+              onClick={() => onChange("udp.dport_filter", DISCORD_CALL_PORTS)}
+            >
+              {t("sets.udp.callsUseDiscordPorts")}
+            </Button>
+          </Stack>
+        </B4FieldMessage>
+      )}
+    </Grid>
+  );
+
+  const callsField = (
+    <Grid size={{ xs: 12, md: 6 }}>
+      <B4Select
+        label={t("sets.udp.calls")}
+        value={calls}
+        options={UDP_CALLS}
+        onChange={(e) => changeCalls(String(e.target.value))}
+        helperText={t(
+          calls === "only"
+            ? "sets.udp.callsOnlyDesc"
+            : calls === "udp"
+              ? "sets.udp.callsAsUdpDesc"
+              : "sets.udp.callsPassDesc",
+        )}
+        message={
+          callsMessages.length > 0 ? <>{callsMessages}</> : undefined
+        }
+        info={t("sets.udp.callsInfo")}
+        learnMore="sets/udp#protocol-selection"
+        aiTopic="udp.filter_stun"
+      />
+    </Grid>
+  );
+
+  const whichField = (
+    <B4Select
+      label={t("sets.udp.callsWhich")}
+      value={whichValue}
+      options={UDP_CALLS_WHICH}
+      onChange={(e) => changeWhich(String(e.target.value))}
+      helperText={t(
+        whichValue === UDP_L7_DISCORD
+          ? "sets.udp.filterL7DiscordDesc"
+          : whichValue === UDP_L7_STUN
+            ? "sets.udp.filterL7StunDesc"
+            : whichValue === UNKNOWN_WHICH
+              ? "sets.udp.callsWhichUnknownDesc"
+              : "sets.udp.callsWhichAllDesc",
+      )}
+      learnMore="sets/udp#protocol-selection"
+      aiTopic="udp.filter_l7"
+    />
+  );
+
+  const modeField = (
+    <Grid size={{ xs: 12, md: 6 }}>
+      <B4Select
+        label={t("sets.udp.actionMode")}
+        value={config.udp.mode}
+        options={UDP_MODES}
+        path="udp.mode"
+        onChange={(e) => onChange("udp.mode", e.target.value)}
+        helperText={t(
+          config.udp.mode === "off"
+            ? "sets.udp.modeOffDesc"
+            : config.udp.mode === "drop"
+              ? "sets.udp.modeDropDesc"
+              : config.udp.mode === "reject"
+                ? "sets.udp.modeRejectDesc"
+                : config.udp.mode === "coalesce"
+                  ? "sets.udp.modeCoalesceDesc"
+                  : "sets.udp.modeFakeDesc",
+        )}
+        info={modeInfo[config.udp.mode] ?? modeInfo.fake}
+        learnMore="sets/udp"
+        aiTopic="udp.mode"
+      />
+    </Grid>
+  );
+
+  const matchingField = (
+    <Grid size={{ xs: 12, md: 6 }}>
+      <B4Select
+        label={t("sets.udp.quicFilter")}
+        value={config.udp.filter_quic}
+        options={UDP_QUIC_FILTERS}
+        path="udp.filter_quic"
+        onChange={(e) => onChange("udp.filter_quic", e.target.value)}
+        helperText={t(
+          config.udp.filter_quic === "all"
+            ? "sets.udp.quicAllDesc"
+            : "sets.udp.quicSniDesc",
+        )}
+        message={
+          showSniWarning ? (
+            <B4FieldMessage>
+              <Trans i18nKey="sets.udp.sniWarning" />
+            </B4FieldMessage>
+          ) : undefined
+        }
+        info={t("sets.udp.quicFilterInfo")}
+        learnMore="sets/udp"
+        aiTopic="udp.filter_quic"
+      />
+    </Grid>
+  );
+
+  if (parts)
+    return (
+      <>
+        {parts.includes("fake") && (
+          <>
+            {fakeFields}
+            {strategyField}
+          </>
+        )}
+        {parts.includes("delay") && delayField}
+        {parts.includes("order") && !onlyCalls && fragmentOrderField}
+        {parts.includes("mode") && !portRouted && modeField}
+        {parts.includes("matching") && !onlyCalls && !portRouted && matchingField}
+        {parts.includes("ports") && portsField}
+        {parts.includes("calls") && !portRouted && callsField}
+        {parts.includes("calls") && onlyCalls && (
+          <Grid size={{ xs: 12, md: 6 }}>{whichField}</Grid>
+        )}
+        {parts.includes("calls") && onlyCalls && !parts.includes("ports") && portsField}
+      </>
+    );
 
   return (
     <B4Section
@@ -468,75 +837,9 @@ export const UdpSettings = ({
 
         <B4FormHeader label={t("sets.udp.trafficHeader")} />
 
-        {!onlyCalls && !portRouted && (
-          <Grid size={{ xs: 12, md: 6 }}>
-            <B4Select
-              label={t("sets.udp.quicFilter")}
-              value={config.udp.filter_quic}
-              options={UDP_QUIC_FILTERS}
-              path="udp.filter_quic"
-              onChange={(e) => onChange("udp.filter_quic", e.target.value)}
-              helperText={t(
-                config.udp.filter_quic === "all"
-                  ? "sets.udp.quicAllDesc"
-                  : "sets.udp.quicSniDesc",
-              )}
-              message={
-                showSniWarning ? (
-                  <B4FieldMessage>
-                    <Trans i18nKey="sets.udp.sniWarning" />
-                  </B4FieldMessage>
-                ) : undefined
-              }
-              info={t("sets.udp.quicFilterInfo")}
-              learnMore="sets/udp"
-              aiTopic="udp.filter_quic"
-            />
-          </Grid>
-        )}
+        {!onlyCalls && !portRouted && matchingField}
 
-        <Grid size={{ xs: 12, md: 6 }}>
-          <B4TextField
-            label={t("sets.udp.portFilter")}
-            value={config.udp.dport_filter}
-            path="udp.dport_filter"
-            onChange={(e) => onChange("udp.dport_filter", e.target.value)}
-            placeholder={t("sets.udp.portFilterPlaceholder")}
-            helperText={t(
-              onlyCalls
-                ? "sets.udp.portFilterCallsHelper"
-                : portRouted
-                  ? "sets.udp.portFilterRoutedHelper"
-                  : "sets.udp.portFilterHelper",
-            )}
-            info={t(
-              onlyCalls
-                ? "sets.udp.portFilterCallsInfo"
-                : portRouted
-                  ? "sets.udp.portFilterRoutedInfo"
-                  : "sets.udp.portFilterInfo",
-            )}
-            learnMore={PORT_FILTER_DOCS[portFilterUse]}
-            aiTopic="udp.dport_filter"
-          />
-          {onlyCalls && !hasUdpPortFilter && (
-            <B4FieldMessage severity="error">
-              <Stack spacing={1} alignItems="flex-start">
-                <span>
-                  <Trans i18nKey="sets.udp.filterL7PortsWarning" />
-                </span>
-                <Button
-                  color="inherit"
-                  variant="outlined"
-                  size="small"
-                  onClick={() => onChange("udp.dport_filter", DISCORD_CALL_PORTS)}
-                >
-                  {t("sets.udp.callsUseDiscordPorts")}
-                </Button>
-              </Stack>
-            </B4FieldMessage>
-          )}
-        </Grid>
+        {portsField}
         {onlyCalls && (
           <Grid
             size={{ xs: 12, md: 6 }}
@@ -544,209 +847,25 @@ export const UdpSettings = ({
           />
         )}
 
-        {!portRouted && (
-          <Grid size={{ xs: 12, md: 6 }}>
-            <B4Select
-              label={t("sets.udp.calls")}
-              value={calls}
-              options={UDP_CALLS}
-              onChange={(e) => changeCalls(String(e.target.value))}
-              helperText={t(
-                calls === "only"
-                  ? "sets.udp.callsOnlyDesc"
-                  : calls === "udp"
-                    ? "sets.udp.callsAsUdpDesc"
-                    : "sets.udp.callsPassDesc",
-              )}
-              message={
-                callsMessages.length > 0 ? <>{callsMessages}</> : undefined
-              }
-              info={t("sets.udp.callsInfo")}
-              learnMore="sets/udp#protocol-selection"
-              aiTopic="udp.filter_stun"
-            />
-          </Grid>
-        )}
+        {!portRouted && callsField}
         <Grid
           size={{ xs: 12, md: 6 }}
           sx={{ display: { xs: onlyCalls ? "block" : "none", md: "block" } }}
         >
-          {onlyCalls && (
-            <B4Select
-              label={t("sets.udp.callsWhich")}
-              value={whichValue}
-              options={UDP_CALLS_WHICH}
-              onChange={(e) => changeWhich(String(e.target.value))}
-              helperText={t(
-                whichValue === UDP_L7_DISCORD
-                  ? "sets.udp.filterL7DiscordDesc"
-                  : whichValue === UDP_L7_STUN
-                    ? "sets.udp.filterL7StunDesc"
-                    : whichValue === UNKNOWN_WHICH
-                      ? "sets.udp.callsWhichUnknownDesc"
-                      : "sets.udp.callsWhichAllDesc",
-              )}
-              learnMore="sets/udp#protocol-selection"
-              aiTopic="udp.filter_l7"
-            />
-          )}
+          {onlyCalls && whichField}
         </Grid>
 
         {!portRouted && (
           <>
             <B4FormHeader label={t("sets.udp.actionHeader")} />
 
-            <Grid size={{ xs: 12, md: 6 }}>
-              <B4Select
-                label={t("sets.udp.actionMode")}
-                value={config.udp.mode}
-                options={UDP_MODES}
-                path="udp.mode"
-                onChange={(e) => onChange("udp.mode", e.target.value)}
-                helperText={t(
-                  config.udp.mode === "off"
-                    ? "sets.udp.modeOffDesc"
-                    : config.udp.mode === "drop"
-                      ? "sets.udp.modeDropDesc"
-                      : config.udp.mode === "reject"
-                        ? "sets.udp.modeRejectDesc"
-                        : config.udp.mode === "coalesce"
-                          ? "sets.udp.modeCoalesceDesc"
-                          : "sets.udp.modeFakeDesc",
-                )}
-                info={modeInfo[config.udp.mode] ?? modeInfo.fake}
-                learnMore="sets/udp"
-                aiTopic="udp.mode"
-              />
-            </Grid>
+            {modeField}
 
             {showFakeSettings && (
               <>
                 <B4FormHeader label={t("sets.udp.fakeHeader")} />
 
-                <Grid size={{ xs: 12, md: 6 }}>
-                  <B4Slider
-                    label={t("sets.udp.fakeCount")}
-                    value={config.udp.fake_seq_length}
-                    path="udp.fake_seq_length"
-                    onChange={(value) => onChange("udp.fake_seq_length", value)}
-                    min={1}
-                    max={20}
-                    step={1}
-                    helperText={t("sets.udp.fakeCountHelper")}
-                    learnMore="sets/udp#fake-settings"
-                    aiTopic="udp.fake_seq_length"
-                  />
-                </Grid>
-
-                <Grid size={{ xs: 12, md: 6 }}>
-                  <B4Slider
-                    label={t("sets.udp.fakeSize")}
-                    value={config.udp.fake_len}
-                    path="udp.fake_len"
-                    onChange={(value) => onChange("udp.fake_len", value)}
-                    min={32}
-                    max={UDP_FAKE_LEN_MAX}
-                    step={8}
-                    valueSuffix={t("core.units.bytes")}
-                    helperText={t("sets.udp.fakeSizeHelper")}
-                    learnMore="sets/udp#fake-settings"
-                    aiTopic="udp.fake_len"
-                  />
-                </Grid>
-
-                <Grid size={{ xs: 12, md: 6 }}>
-                  <B4Select
-                    value={udpPayloadFile}
-                    path="udp.fake_payload_file"
-                    options={[
-                      {
-                        value: "",
-                        label: t("sets.udp.fakePayloadFileNone"),
-                      },
-                      {
-                        value: UDP_FAKE_PAYLOAD_AUTO_QUIC,
-                        label: t("sets.udp.fakePayloadFileAutoQuicOption"),
-                      },
-                      {
-                        value: UDP_FAKE_PAYLOAD_AUTO_STUN,
-                        label: t("sets.udp.fakePayloadFileAutoStunOption"),
-                      },
-                      {
-                        value: UDP_FAKE_PAYLOAD_PRESET_1,
-                        label: t("sets.udp.fakePayloadFilePreset1"),
-                      },
-                      {
-                        value: UDP_FAKE_PAYLOAD_PRESET_2,
-                        label: t("sets.udp.fakePayloadFilePreset2"),
-                      },
-                      ...(chosenUdpFileLabel
-                        ? [{ value: udpPayloadFile, label: chosenUdpFileLabel }]
-                        : []),
-                      ...sortedCaptures.map((c) => ({
-                        value:
-                          c === chosenUdpCapture ||
-                          samePayloadFile(c.filepath, udpPayloadFile)
-                            ? udpPayloadFile
-                            : c.filepath,
-                        label: `[${c.protocol}] ${c.domain} (${bytesLabel(t, c.size)})`,
-                      })),
-                    ]}
-                    onChange={(e) =>
-                      onChange("udp.fake_payload_file", e.target.value)
-                    }
-                    helperText={t(
-                      isAutoQuic
-                        ? "sets.udp.fakePayloadFileAutoQuic"
-                        : isAutoStun
-                          ? "sets.udp.fakePayloadFileAutoStun"
-                          : !listError &&
-                              udpPayloadFile === "" &&
-                              sortedCaptures.length === 0
-                            ? "sets.udp.fakePayloadFileEmpty"
-                            : "sets.udp.fakePayloadFileHelper",
-                    )}
-                    message={payloadMessage}
-                    info={payloadInfo}
-                    learnMore="settings/payloads#using-in-sets"
-                    aiTopic="udp.fake_payload_file"
-                  />
-                  {truncatedPayloadSize !== undefined && (
-                    <B4FieldMessage>
-                      <Stack spacing={1} alignItems="flex-start">
-                        <span>
-                          {t("sets.udp.fakePayloadTruncated", {
-                            len: fakeLen,
-                            count: truncatedPayloadSize,
-                          })}
-                          {truncatedPayloadSize > UDP_FAKE_LEN_MAX &&
-                            ` ${t("sets.udp.fakePayloadOverOneFake", {
-                              max: UDP_FAKE_LEN_MAX,
-                            })}`}
-                        </span>
-                        {fakeLen < UDP_FAKE_LEN_MAX && (
-                          <Button
-                            color="inherit"
-                            variant="outlined"
-                            size="small"
-                            onClick={() =>
-                              onChange(
-                                "udp.fake_len",
-                                Math.min(truncatedPayloadSize, UDP_FAKE_LEN_MAX),
-                              )
-                            }
-                          >
-                            {truncatedPayloadSize > UDP_FAKE_LEN_MAX
-                              ? t("sets.udp.fakePayloadUseMax", {
-                                  size: bytesLabel(t, UDP_FAKE_LEN_MAX),
-                                })
-                              : t("sets.udp.fakePayloadUseSize")}
-                          </Button>
-                        )}
-                      </Stack>
-                    </B4FieldMessage>
-                  )}
-                </Grid>
+                {fakeFields}
 
                 <Grid size={{ xs: 12 }}>
                   <B4Advanced
@@ -754,48 +873,16 @@ export const UdpSettings = ({
                       "udp.faking_strategy",
                       "udp.seg2delay",
                       "udp.seg2delay_max",
+                      "udp.fragment_order",
                     ]}
                     customized={evasionCustomized}
                   >
                     <Grid container spacing={3}>
-                      <Grid size={{ xs: 12, md: 6 }}>
-                        <B4Select
-                          label={t("sets.udp.evasionTechnique")}
-                          value={config.udp.faking_strategy}
-                          options={UDP_FAKING_STRATEGIES}
-                          path="udp.faking_strategy"
-                          onChange={(e) =>
-                            onChange("udp.faking_strategy", e.target.value)
-                          }
-                          helperText={t(
-                            config.udp.faking_strategy === "checksum"
-                              ? "sets.udp.strategyChecksumDesc"
-                              : config.udp.faking_strategy === "ttl"
-                                ? "sets.udp.strategyTtlDesc"
-                                : "sets.udp.strategyNoneDesc",
-                          )}
-                          learnMore="sets/udp#fake-settings"
-                          aiTopic="udp.faking_strategy"
-                        />
-                      </Grid>
+                      {strategyField}
 
-                      <Grid size={{ xs: 12, md: 6 }}>
-                        <B4RangeSlider
-                          path="udp.seg2delay"
-                          value={[config.udp.seg2delay, seg2delayMax]}
-                          onChange={(value: [number, number]) => {
-                            onChange("udp.seg2delay", value[0]);
-                            onChange("udp.seg2delay_max", value[1]);
-                          }}
-                          min={0}
-                          max={1000}
-                          step={10}
-                          valueSuffix={t("core.units.ms")}
-                          helperText={t("sets.udp.seg2delayHelper")}
-                          learnMore="sets/udp#fake-settings"
-                          aiTopic="udp.seg2delay"
-                        />
-                      </Grid>
+                      {delayField}
+
+                      {!onlyCalls && fragmentOrderField}
                     </Grid>
                   </B4Advanced>
                 </Grid>

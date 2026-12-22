@@ -63,7 +63,149 @@ function wssizeScaleMode(ws: WSSizeConfig): "keep" | "lower" | "strip" {
   return ws.scale > 0 ? "lower" : "keep";
 }
 
-export const TcpGeneral = ({
+export const SegDelayField = ({
+  config,
+  onChange,
+}: Pick<TcpGeneralProps, "config" | "onChange">) => {
+  const { t } = useTranslation();
+  return (
+    <Grid size={{ xs: 12, md: 6 }}>
+      <B4RangeSlider
+        value={[
+          config.tcp.seg2delay,
+          config.tcp.seg2delay_max || config.tcp.seg2delay,
+        ]}
+        path="tcp.seg2delay"
+        onChange={(value: [number, number]) => {
+          onChange("tcp.seg2delay", value[0]);
+          onChange("tcp.seg2delay_max", value[1]);
+        }}
+        min={0}
+        max={1000}
+        step={10}
+        valueSuffix={t("core.units.ms")}
+        helperText={t("sets.tcp.general.seg2delayHelper")}
+        aiTopic="tcp.seg2delay"
+      />
+    </Grid>
+  );
+};
+
+export const DuplicateFields = ({
+  config,
+  onChange,
+}: Pick<TcpGeneralProps, "config" | "onChange">) => {
+  const { t } = useTranslation();
+  const dup = config.tcp.duplicate ?? { enabled: false, count: 3 };
+  return (
+    <>
+      <Grid size={{ xs: 12 }}>
+        <B4Switch
+          label={t("sets.tcp.general.dupEnable")}
+          description={t("sets.tcp.general.dupEnableDesc")}
+          message={
+            dup.enabled ? (
+              <B4FieldMessage>
+                {t("sets.tcp.general.dupExclusive")}
+              </B4FieldMessage>
+            ) : undefined
+          }
+          info={t("sets.tcp.general.dupInfo")}
+          learnMore="sets/tcp/general"
+          checked={dup.enabled}
+          path="tcp.duplicate.enabled"
+          onChange={(checked) => onChange("tcp.duplicate.enabled", checked)}
+          aiTopic="tcp.duplicate"
+          aiContext={{ count: dup.count }}
+        />
+      </Grid>
+      {dup.enabled && (
+        <Grid size={{ xs: 12, md: 6 }}>
+          <B4Slider
+            label={t("sets.tcp.general.dupCount")}
+            value={dup.count}
+            path="tcp.duplicate.count"
+            onChange={(value: number) => onChange("tcp.duplicate.count", value)}
+            min={1}
+            max={10}
+            step={1}
+            helperText={t("sets.tcp.general.dupCountHelper")}
+          />
+        </Grid>
+      )}
+    </>
+  );
+};
+
+export const DropSackField = ({
+  config,
+  onChange,
+}: Pick<TcpGeneralProps, "config" | "onChange">) => {
+  const { t } = useTranslation();
+  return (
+    <Grid size={{ xs: 12, md: 6 }}>
+      <B4Switch
+        description={t("sets.tcp.general.dropSackDesc")}
+        checked={config.tcp.drop_sack || false}
+        path="tcp.drop_sack"
+        onChange={(checked) => onChange("tcp.drop_sack", checked)}
+        aiTopic="tcp.drop_sack"
+      />
+    </Grid>
+  );
+};
+
+const hasDestinationTargets = (config: B4SetConfig) =>
+  declaresIpTargets(config.targets) ||
+  (config.targets?.sni_domains?.length ?? 0) > 0 ||
+  (config.targets?.geosite_categories?.length ?? 0) > 0;
+
+export const TcpPortFilterField = ({
+  config,
+  onChange,
+}: Pick<TcpGeneralProps, "config" | "onChange">) => {
+  const { t } = useTranslation();
+  const hasPortFilter = (config.tcp.dport_filter ?? "").trim() !== "";
+  const portFilterSkipsHttps =
+    hasDestinationTargets(config) &&
+    hasPortFilter &&
+    !portFilterCovers(config.tcp.dport_filter, 443);
+  const portFilterBlocksL7 =
+    hasPortFilter && (config.udp.filter_l7 ?? []).length > 0;
+
+  const portFilterMessages = [
+    portFilterSkipsHttps && (
+      <B4FieldMessage key="https">
+        {t("sets.tcp.general.portFilterNoHttps")}
+      </B4FieldMessage>
+    ),
+    portFilterBlocksL7 && (
+      <B4FieldMessage key="calls">
+        {t("sets.tcp.general.portFilterL7")}
+      </B4FieldMessage>
+    ),
+  ].filter(Boolean);
+
+  return (
+    <Grid size={{ xs: 12, md: 6 }}>
+      <B4TextField
+        label={t("sets.tcp.general.portFilter")}
+        value={config.tcp.dport_filter}
+        path="tcp.dport_filter"
+        onChange={(e) => onChange("tcp.dport_filter", e.target.value)}
+        placeholder={t("sets.tcp.general.portFilterPlaceholder")}
+        helperText={t("sets.tcp.general.portFilterHelper")}
+        message={
+          portFilterMessages.length > 0 ? <>{portFilterMessages}</> : undefined
+        }
+        info={t("sets.tcp.general.portFilterInfo")}
+        aiTopic="tcp.dport_filter"
+      />
+    </Grid>
+  );
+};
+
+export const WssizeFields = ({
   config,
   queueMode,
   skipSetup = false,
@@ -105,37 +247,7 @@ export const TcpGeneral = ({
     !tunEngine &&
     ws.window === 0 &&
     wsScaleMode === "keep";
-  const ibd = { ...IBD_FALLBACK, ...config.tcp.ip_block_detect };
-  const ibdDefaults = useMemo(
-    () => ({ ...IBD_FALLBACK, ...createDefaultSet(0).tcp.ip_block_detect }),
-    [],
-  );
-  const ibdCollects = ibd.action === "collect";
-  const ibdCustomized = [
-    !ibdCollects &&
-      ibd.syn_detect &&
-      ibd.syn_threshold !== ibdDefaults.syn_threshold,
-    !ibdCollects &&
-      ibd.retransmit_threshold !== ibdDefaults.retransmit_threshold,
-    ibd.timeout_ms !== ibdDefaults.timeout_ms,
-    !ibdCollects &&
-      ibd.heal_dns &&
-      ibd.heal_ttl_sec !== ibdDefaults.heal_ttl_sec,
-  ].filter(Boolean).length;
-  const desync = config.tcp.desync;
-  const collectFakesClose =
-    ibdCollects &&
-    (desync.post_desync || (desync.mode !== "off" && desync.mode !== "ack"));
-  const rstProt = {
-    enabled: false,
-    ttl_tolerance: 3,
-    ...config.tcp.rst_protection,
-  };
-  const mss: MSSClampConfig = config.mss_clamp ?? { enabled: false, size: 88 };
   const declaresIPs = declaresIpTargets(config.targets);
-  const hasIPScope = mssClampIpScope(config.targets);
-  const hasMACScope = (config.targets?.source_devices?.length ?? 0) > 0;
-  const mssScopeOk = hasIPScope || hasMACScope;
   const hasDomainTargets =
     (config.targets?.sni_domains?.length ?? 0) > 0 ||
     (config.targets?.geosite_categories?.length ?? 0) > 0;
@@ -155,27 +267,6 @@ export const TcpGeneral = ({
     !wsDomainOnly &&
     hasDomainTargets &&
     !declaresIPs;
-  const hasPortFilter = (config.tcp.dport_filter ?? "").trim() !== "";
-  const portFilterSkipsHttps =
-    hasDestinationTargets &&
-    hasPortFilter &&
-    !portFilterCovers(config.tcp.dport_filter, 443);
-  const portFilterBlocksL7 =
-    hasPortFilter && (config.udp.filter_l7 ?? []).length > 0;
-
-  const portFilterMessages = [
-    portFilterSkipsHttps && (
-      <B4FieldMessage key="https">
-        {t("sets.tcp.general.portFilterNoHttps")}
-      </B4FieldMessage>
-    ),
-    portFilterBlocksL7 && (
-      <B4FieldMessage key="calls">
-        {t("sets.tcp.general.portFilterL7")}
-      </B4FieldMessage>
-    ),
-  ].filter(Boolean);
-
   const wsMessages = [
     wsConflict && (
       <B4FieldMessage key="conflict">
@@ -223,6 +314,224 @@ export const TcpGeneral = ({
     );
   }
 
+  return (
+    <>
+      <Grid size={{ xs: 12 }}>
+        <B4Switch
+          label={t("sets.tcp.general.wssizeEnable")}
+          description={t("sets.tcp.general.wssizeEnableDesc")}
+          message={wsMessages.length > 0 ? <>{wsMessages}</> : undefined}
+          info={t(
+            reuse.enabled
+              ? "sets.tcp.general.wssizeReuseAlert"
+              : "sets.tcp.general.wssizeInfo",
+          )}
+          learnMore="sets/tcp/general#wssize"
+          credit={
+            <>
+              {t("sets.tcp.general.wssizeCredit")}{" "}
+              <Link
+                href="https://github.com/bol-van/zapret2"
+                target="_blank"
+                rel="noreferrer"
+                sx={{ display: "inline-flex", alignItems: "center", gap: 0.25 }}
+              >
+                zapret2
+                <OpenInNewIcon sx={{ fontSize: 12 }} />
+              </Link>
+            </>
+          }
+          checked={ws.enabled}
+          path="tcp.wssize.enabled"
+          onChange={(checked) => {
+            onChange("tcp.wssize.enabled", checked);
+            if (!checked) onChange("tcp.wssize_reuse.enabled", false);
+          }}
+          disabled={wsConflict && !ws.enabled}
+          aiTopic="tcp.wssize.enabled"
+          aiContext={{
+            window: ws.window,
+            scale: ws.scale,
+            strip_scale: ws.strip_scale ?? false,
+            cutoff: ws.cutoff ?? "",
+          }}
+        />
+      </Grid>
+      {ws.enabled && (
+        <>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <B4NumberField
+              label={t("sets.tcp.general.wssizeWindow")}
+              value={ws.window}
+              path="tcp.wssize.window"
+              onChange={(value) => onChange("tcp.wssize.window", value)}
+              min={0}
+              max={65535}
+              helperText={t("sets.tcp.general.wssizeWindowHelper")}
+              info={t("sets.tcp.general.wssizeWindowInfo")}
+              aiTopic="tcp.wssize.window"
+            />
+          </Grid>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <B4Select
+              label={t("sets.tcp.general.wssizeScaleMode")}
+              value={wsScaleMode}
+              path="tcp.wssize.strip_scale"
+              options={[
+                {
+                  value: "keep",
+                  label: t("sets.tcp.general.wssizeScaleKeep"),
+                  note: t("sets.tcp.general.wssizeScaleKeepNote"),
+                },
+                {
+                  value: "lower",
+                  label: t("sets.tcp.general.wssizeScaleLower"),
+                  note: t("sets.tcp.general.wssizeScaleLowerNote"),
+                },
+                {
+                  value: "strip",
+                  label: t("sets.tcp.general.wssizeScaleStrip"),
+                  note: t("sets.tcp.general.wssizeScaleStripNote"),
+                },
+              ]}
+              onChange={(e) => setWsScaleMode(String(e.target.value))}
+              helperText={t("sets.tcp.general.wssizeScaleModeHelper")}
+              changeLabel={t("sets.tcp.general.wssizeStripScale")}
+              learnMore="sets/tcp/general#wssize"
+              aiTopic="tcp.wssize.strip_scale"
+              aiContext={{
+                strip_scale: ws.strip_scale ?? false,
+                scale: ws.scale,
+                window: ws.window,
+              }}
+            />
+          </Grid>
+          {wsScaleMode === "lower" && (
+            <Grid size={{ xs: 12, md: 6 }}>
+              <B4Slider
+                label={t("sets.tcp.general.wssizeScale")}
+                value={ws.scale}
+                path="tcp.wssize.scale"
+                onChange={(value: number) =>
+                  onChange("tcp.wssize.scale", value)
+                }
+                min={1}
+                max={14}
+                step={1}
+                helperText={t("sets.tcp.general.wssizeScaleHelper")}
+                aiTopic="tcp.wssize.scale"
+              />
+            </Grid>
+          )}
+          {ws.window > 0 && (
+            <Grid size={{ xs: 12, md: 6 }}>
+              <B4Select
+                label={t("sets.tcp.general.wssizeCutoff")}
+                value={ws.cutoff ?? ""}
+                path="tcp.wssize.cutoff"
+                options={[
+                  {
+                    value: "",
+                    label: t("sets.tcp.general.wssizeCutoffHello"),
+                    note: t("sets.tcp.general.wssizeCutoffHelloNote"),
+                  },
+                  {
+                    value: "first_data",
+                    label: t("sets.tcp.general.wssizeCutoffFirst"),
+                    note: t("sets.tcp.general.wssizeCutoffFirstNote"),
+                  },
+                ]}
+                onChange={(e) =>
+                  onChange("tcp.wssize.cutoff", e.target.value)
+                }
+                info={t("sets.tcp.general.wssizeCutoffInfo")}
+                aiTopic="tcp.wssize.cutoff"
+              />
+            </Grid>
+          )}
+        </>
+      )}
+      {(ws.enabled || reuse.enabled) && (
+        <>
+          <Grid size={{ xs: 12 }}>
+            <B4Switch
+              label={t("sets.tcp.general.wssizeReuse")}
+              description={t("sets.tcp.general.wssizeReuseDesc")}
+              message={
+                reuseMessages.length > 0 ? <>{reuseMessages}</> : undefined
+              }
+              info={t("sets.tcp.general.wssizeReuseInfo")}
+              learnMore="sets/tcp/general#wssize"
+              checked={reuse.enabled}
+              path="tcp.wssize_reuse.enabled"
+              onChange={(checked) =>
+                onChange("tcp.wssize_reuse.enabled", checked)
+              }
+              aiTopic="tcp.wssize_reuse.enabled"
+            />
+          </Grid>
+          {reuse.enabled && (
+            <Grid size={{ xs: 12, md: 6 }}>
+              <B4NumberField
+                label={t("sets.tcp.general.wssizeReuseAge")}
+                helperText={t("sets.tcp.general.wssizeReuseAgeDesc")}
+                info={t("sets.tcp.general.wssizeReuseAgeInfo")}
+                value={reuse.max_age_seconds}
+                min={1}
+                max={300}
+                path="tcp.wssize_reuse.max_age_seconds"
+                onChange={(value) =>
+                  onChange("tcp.wssize_reuse.max_age_seconds", value)
+                }
+                aiTopic="tcp.wssize_reuse.max_age_seconds"
+              />
+            </Grid>
+          )}
+        </>
+      )}
+    </>
+  );
+};
+
+export const TcpGeneral = ({
+  config,
+  queueMode,
+  skipSetup = false,
+  queueMark,
+  onChange,
+}: TcpGeneralProps) => {
+  const { t } = useTranslation();
+  const ownCollected = reusesOwnCollected(config);
+  const ibd = { ...IBD_FALLBACK, ...config.tcp.ip_block_detect };
+  const ibdDefaults = useMemo(
+    () => ({ ...IBD_FALLBACK, ...createDefaultSet(0).tcp.ip_block_detect }),
+    [],
+  );
+  const ibdCollects = ibd.action === "collect";
+  const ibdCustomized = [
+    !ibdCollects &&
+      ibd.syn_detect &&
+      ibd.syn_threshold !== ibdDefaults.syn_threshold,
+    !ibdCollects &&
+      ibd.retransmit_threshold !== ibdDefaults.retransmit_threshold,
+    ibd.timeout_ms !== ibdDefaults.timeout_ms,
+    !ibdCollects &&
+      ibd.heal_dns &&
+      ibd.heal_ttl_sec !== ibdDefaults.heal_ttl_sec,
+  ].filter(Boolean).length;
+  const desync = config.tcp.desync;
+  const collectFakesClose =
+    ibdCollects &&
+    (desync.post_desync || (desync.mode !== "off" && desync.mode !== "ack"));
+  const rstProt = {
+    enabled: false,
+    ttl_tolerance: 3,
+    ...config.tcp.rst_protection,
+  };
+  const mss: MSSClampConfig = config.mss_clamp ?? { enabled: false, size: 88 };
+  const hasIPScope = mssClampIpScope(config.targets);
+  const hasMACScope = (config.targets?.source_devices?.length ?? 0) > 0;
+  const mssScopeOk = hasIPScope || hasMACScope;
   const mssMessage = !mssScopeOk ? (
     <B4FieldMessage>{t("sets.tcp.general.mssScopeRequired")}</B4FieldMessage>
   ) : mss.enabled ? (
@@ -237,51 +546,11 @@ export const TcpGeneral = ({
   return (
     <>
       <Grid container spacing={3} sx={{ mt: 1, mb: 3 }}>
-        <Grid size={{ xs: 12, md: 6 }}>
-          <B4RangeSlider
-            value={[
-              config.tcp.seg2delay,
-              config.tcp.seg2delay_max || config.tcp.seg2delay,
-            ]}
-            path="tcp.seg2delay"
-            onChange={(value: [number, number]) => {
-              onChange("tcp.seg2delay", value[0]);
-              onChange("tcp.seg2delay_max", value[1]);
-            }}
-            min={0}
-            max={1000}
-            step={10}
-            valueSuffix={t("core.units.ms")}
-            helperText={t("sets.tcp.general.seg2delayHelper")}
-            aiTopic="tcp.seg2delay"
-          />
-        </Grid>
+        <SegDelayField config={config} onChange={onChange} />
 
-        <Grid size={{ xs: 12, md: 6 }}>
-          <B4TextField
-            label={t("sets.tcp.general.portFilter")}
-            value={config.tcp.dport_filter}
-            path="tcp.dport_filter"
-            onChange={(e) => onChange("tcp.dport_filter", e.target.value)}
-            placeholder={t("sets.tcp.general.portFilterPlaceholder")}
-            helperText={t("sets.tcp.general.portFilterHelper")}
-            message={
-              portFilterMessages.length > 0 ? <>{portFilterMessages}</> : undefined
-            }
-            info={t("sets.tcp.general.portFilterInfo")}
-            aiTopic="tcp.dport_filter"
-          />
-        </Grid>
+        <TcpPortFilterField config={config} onChange={onChange} />
 
-        <Grid size={{ xs: 12, md: 6 }}>
-          <B4Switch
-            description={t("sets.tcp.general.dropSackDesc")}
-            checked={config.tcp.drop_sack || false}
-            path="tcp.drop_sack"
-            onChange={(checked) => onChange("tcp.drop_sack", checked)}
-            aiTopic="tcp.drop_sack"
-          />
-        </Grid>
+        <DropSackField config={config} onChange={onChange} />
 
         <Grid size={{ xs: 12, md: 6 }}>
           <B4Switch
@@ -298,219 +567,18 @@ export const TcpGeneral = ({
 
       <B4FormHeader label={t("sets.tcp.general.wssize")} />
       <Grid container spacing={3} mb={3} mt={2}>
-        <Grid size={{ xs: 12 }}>
-          <B4Switch
-            label={t("sets.tcp.general.wssizeEnable")}
-            description={t("sets.tcp.general.wssizeEnableDesc")}
-            message={wsMessages.length > 0 ? <>{wsMessages}</> : undefined}
-            info={t(
-              reuse.enabled
-                ? "sets.tcp.general.wssizeReuseAlert"
-                : "sets.tcp.general.wssizeInfo",
-            )}
-            learnMore="sets/tcp/general#wssize"
-            credit={
-              <>
-                {t("sets.tcp.general.wssizeCredit")}{" "}
-                <Link
-                  href="https://github.com/bol-van/zapret2"
-                  target="_blank"
-                  rel="noreferrer"
-                  sx={{ display: "inline-flex", alignItems: "center", gap: 0.25 }}
-                >
-                  zapret2
-                  <OpenInNewIcon sx={{ fontSize: 12 }} />
-                </Link>
-              </>
-            }
-            checked={ws.enabled}
-            path="tcp.wssize.enabled"
-            onChange={(checked) => {
-              onChange("tcp.wssize.enabled", checked);
-              if (!checked) onChange("tcp.wssize_reuse.enabled", false);
-            }}
-            disabled={wsConflict && !ws.enabled}
-            aiTopic="tcp.wssize.enabled"
-            aiContext={{
-              window: ws.window,
-              scale: ws.scale,
-              strip_scale: ws.strip_scale ?? false,
-              cutoff: ws.cutoff ?? "",
-            }}
-          />
-        </Grid>
-        {ws.enabled && (
-          <>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <B4NumberField
-                label={t("sets.tcp.general.wssizeWindow")}
-                value={ws.window}
-                path="tcp.wssize.window"
-                onChange={(value) => onChange("tcp.wssize.window", value)}
-                min={0}
-                max={65535}
-                helperText={t("sets.tcp.general.wssizeWindowHelper")}
-                info={t("sets.tcp.general.wssizeWindowInfo")}
-                aiTopic="tcp.wssize.window"
-              />
-            </Grid>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <B4Select
-                label={t("sets.tcp.general.wssizeScaleMode")}
-                value={wsScaleMode}
-                path="tcp.wssize.strip_scale"
-                options={[
-                  {
-                    value: "keep",
-                    label: t("sets.tcp.general.wssizeScaleKeep"),
-                    note: t("sets.tcp.general.wssizeScaleKeepNote"),
-                  },
-                  {
-                    value: "lower",
-                    label: t("sets.tcp.general.wssizeScaleLower"),
-                    note: t("sets.tcp.general.wssizeScaleLowerNote"),
-                  },
-                  {
-                    value: "strip",
-                    label: t("sets.tcp.general.wssizeScaleStrip"),
-                    note: t("sets.tcp.general.wssizeScaleStripNote"),
-                  },
-                ]}
-                onChange={(e) => setWsScaleMode(String(e.target.value))}
-                helperText={t("sets.tcp.general.wssizeScaleModeHelper")}
-                changeLabel={t("sets.tcp.general.wssizeStripScale")}
-                learnMore="sets/tcp/general#wssize"
-                aiTopic="tcp.wssize.strip_scale"
-                aiContext={{
-                  strip_scale: ws.strip_scale ?? false,
-                  scale: ws.scale,
-                  window: ws.window,
-                }}
-              />
-            </Grid>
-            {wsScaleMode === "lower" && (
-              <Grid size={{ xs: 12, md: 6 }}>
-                <B4Slider
-                  label={t("sets.tcp.general.wssizeScale")}
-                  value={ws.scale}
-                  path="tcp.wssize.scale"
-                  onChange={(value: number) =>
-                    onChange("tcp.wssize.scale", value)
-                  }
-                  min={1}
-                  max={14}
-                  step={1}
-                  helperText={t("sets.tcp.general.wssizeScaleHelper")}
-                  aiTopic="tcp.wssize.scale"
-                />
-              </Grid>
-            )}
-            {ws.window > 0 && (
-              <Grid size={{ xs: 12, md: 6 }}>
-                <B4Select
-                  label={t("sets.tcp.general.wssizeCutoff")}
-                  value={ws.cutoff ?? ""}
-                  path="tcp.wssize.cutoff"
-                  options={[
-                    {
-                      value: "",
-                      label: t("sets.tcp.general.wssizeCutoffHello"),
-                      note: t("sets.tcp.general.wssizeCutoffHelloNote"),
-                    },
-                    {
-                      value: "first_data",
-                      label: t("sets.tcp.general.wssizeCutoffFirst"),
-                      note: t("sets.tcp.general.wssizeCutoffFirstNote"),
-                    },
-                  ]}
-                  onChange={(e) =>
-                    onChange("tcp.wssize.cutoff", e.target.value)
-                  }
-                  info={t("sets.tcp.general.wssizeCutoffInfo")}
-                  aiTopic="tcp.wssize.cutoff"
-                />
-              </Grid>
-            )}
-          </>
-        )}
-        {(ws.enabled || reuse.enabled) && (
-          <>
-            <Grid size={{ xs: 12 }}>
-              <B4Switch
-                label={t("sets.tcp.general.wssizeReuse")}
-                description={t("sets.tcp.general.wssizeReuseDesc")}
-                message={
-                  reuseMessages.length > 0 ? <>{reuseMessages}</> : undefined
-                }
-                info={t("sets.tcp.general.wssizeReuseInfo")}
-                learnMore="sets/tcp/general#wssize"
-                checked={reuse.enabled}
-                path="tcp.wssize_reuse.enabled"
-                onChange={(checked) =>
-                  onChange("tcp.wssize_reuse.enabled", checked)
-                }
-                aiTopic="tcp.wssize_reuse.enabled"
-              />
-            </Grid>
-            {reuse.enabled && (
-              <Grid size={{ xs: 12, md: 6 }}>
-                <B4NumberField
-                  label={t("sets.tcp.general.wssizeReuseAge")}
-                  helperText={t("sets.tcp.general.wssizeReuseAgeDesc")}
-                  info={t("sets.tcp.general.wssizeReuseAgeInfo")}
-                  value={reuse.max_age_seconds}
-                  min={1}
-                  max={300}
-                  path="tcp.wssize_reuse.max_age_seconds"
-                  onChange={(value) =>
-                    onChange("tcp.wssize_reuse.max_age_seconds", value)
-                  }
-                  aiTopic="tcp.wssize_reuse.max_age_seconds"
-                />
-              </Grid>
-            )}
-          </>
-        )}
+        <WssizeFields
+          config={config}
+          queueMode={queueMode}
+          skipSetup={skipSetup}
+          queueMark={queueMark}
+          onChange={onChange}
+        />
       </Grid>
 
       <B4FormHeader label={t("sets.tcp.general.packetDuplication")} />
       <Grid container spacing={3} mb={3} mt={2}>
-        <Grid size={{ xs: 12 }}>
-          <B4Switch
-            label={t("sets.tcp.general.dupEnable")}
-            description={t("sets.tcp.general.dupEnableDesc")}
-            message={
-              dup.enabled ? (
-                <B4FieldMessage>
-                  {t("sets.tcp.general.dupExclusive")}
-                </B4FieldMessage>
-              ) : undefined
-            }
-            info={t("sets.tcp.general.dupInfo")}
-            learnMore="sets/tcp/general"
-            checked={dup.enabled}
-            path="tcp.duplicate.enabled"
-            onChange={(checked) => onChange("tcp.duplicate.enabled", checked)}
-            aiTopic="tcp.duplicate"
-            aiContext={{ count: dup.count }}
-          />
-        </Grid>
-        {dup.enabled && (
-          <Grid size={{ xs: 12, md: 6 }}>
-            <B4Slider
-              label={t("sets.tcp.general.dupCount")}
-              value={dup.count}
-              path="tcp.duplicate.count"
-              onChange={(value: number) =>
-                onChange("tcp.duplicate.count", value)
-              }
-              min={1}
-              max={10}
-              step={1}
-              helperText={t("sets.tcp.general.dupCountHelper")}
-            />
-          </Grid>
-        )}
+        <DuplicateFields config={config} onChange={onChange} />
       </Grid>
 
       <B4FormHeader label={t("sets.tcp.general.ipBlockDetect")} />

@@ -99,6 +99,10 @@ func hubStateOf(cfg *config.Config, set *config.SetConfig) string {
 	if strings.EqualFold(fp, set.Hub.Hash) {
 		return HubStateUnmodified
 	}
+	fp, err = hubwire.FingerprintWithoutImpliedOrders(set, cfg.ReadCapturePayload)
+	if err == nil && strings.EqualFold(fp, set.Hub.Hash) {
+		return HubStateUnmodified
+	}
 	return HubStateModified
 }
 

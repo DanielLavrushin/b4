@@ -6,7 +6,7 @@ description: Choosing how b4 reaches Telegram's data centres, for the MTProto pr
 
 The **Telegram upstream (shared)** card decides how b4 itself reaches Telegram's data centres. The [MTProto proxy](./mtproto-proxy.md) and [Telegram over WebSocket](./websocket-bridge.md) both use it, so it applies even while the proxy server is off. The defaults are **Auto (WebSocket → TCP)** with **CF proxy fallback** on.
 
-![The Telegram upstream card](/img/telegram/20260826233003.png)
+![The Telegram upstream card](/img/telegram/20261222002300.png)
 
 ## Requirements
 
@@ -27,7 +27,7 @@ The **Telegram upstream (shared)** card decides how b4 itself reaches Telegram's
 | **Auto (WebSocket → TCP)** | Tries the WebSocket routes first, then direct TCP. |
 | **WebSocket only** | Uses the WebSocket routes only, with no direct TCP and no DC Relay. |
 
-Telegram over WebSocket always uses **Auto (WebSocket → TCP)** and never the DC Relay, whatever the card says.
+Telegram over WebSocket always uses **Auto (WebSocket → TCP)**, whatever mode the card shows. A DC Relay comes after its WebSocket routes.
 
 ## Checking the result
 
@@ -122,7 +122,7 @@ Fronting does not help when the network blocks the edge's address outright, or w
 
 For each data centre, b4 builds a list of routes and tries them in this order:
 
-1. Direct TCP, first, when the mode is **Direct TCP**, or **Auto (WebSocket → TCP)** with a DC Relay set.
+1. Direct TCP, first, when the mode is **Direct TCP**, or **Auto (WebSocket → TCP)** with a DC Relay set. For Telegram over WebSocket it comes last.
 2. Telegram's own WebSocket edge, which serves data centres 2 and 4 only.
 3. The custom WebSocket domain.
 4. The CF proxy pool, while **CF proxy fallback** is on.

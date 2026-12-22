@@ -328,12 +328,12 @@ func (c *Config) Validate() error {
 
 	for setIdx, set := range c.Sets {
 		set.Group = NormalizeSetGroup(set.Group)
-		set.defaultEmptyModes()
-		ws := &set.TCP.WSSize
-		ws.Cutoff = NormalizeWSSizeCutoff(ws.Cutoff)
-		if ws.StripScale {
-			ws.Scale = 0
+		fakeLen := set.UDP.FakeLen
+		set.NormalizeStrategy()
+		if set.UDP.FakeLen != fakeLen {
+			log.Warnf("Set '%s' sends a generated STUN fake payload: fake length %d adjusted to %d", set.Name, fakeLen, set.UDP.FakeLen)
 		}
+		ws := &set.TCP.WSSize
 		if ws.Enabled {
 			if ws.Window < 0 || ws.Window > MaxWSSizeWindow {
 				v.addf(fmt.Sprintf("sets[%d].tcp.wssize.window", setIdx), "out_of_range",
@@ -505,9 +505,6 @@ func (c *Config) Validate() error {
 			return v.result()
 		}
 
-		set.Fragmentation.FillSeqOverlapBytes()
-		set.Fragmentation.Disorder.SplitPosition = min(max(set.Fragmentation.Disorder.SplitPosition, 0), MaxDisorderSplitPosition)
-
 		if len(set.Targets.ASNs) > 0 {
 			if !normalizeSetASNs(v, setIdx, set) {
 				return v.result()
@@ -515,12 +512,6 @@ func (c *Config) Validate() error {
 		}
 
 		if set.TCP.Duplicate.Enabled {
-			if set.TCP.Duplicate.Count < 1 {
-				set.TCP.Duplicate.Count = 1
-			}
-			if set.TCP.Duplicate.Count > 10 {
-				set.TCP.Duplicate.Count = 10
-			}
 			if len(set.Targets.IPs) == 0 && len(set.Targets.GeoIpCategories) == 0 && len(set.Targets.ASNs) == 0 && !set.Targets.UseCollectedIPs {
 				log.Warnf("Set '%s' has duplication enabled but no IP targets configured", set.Name)
 			}
@@ -537,8 +528,6 @@ func (c *Config) Validate() error {
 		if set.UDP.ConnBytesLimit > c.Queue.UDPConnBytesLimit {
 			set.UDP.ConnBytesLimit = c.Queue.UDPConnBytesLimit
 		}
-		set.UDP.FilterQUIC = NormalizeQUICFilter(set.UDP.FilterQUIC)
-		set.UDP.Mode = NormalizeUDPMode(set.UDP.Mode)
 
 		if len(set.Targets.GeoSiteCategories) > 0 && c.System.Geo.GeoSitePath == "" {
 			v.add(fmt.Sprintf("sets[%d].targets.geosite_categories", setIdx), "geosite_path_missing", "geosite path must be configured to use geosite categories", nil)
@@ -732,12 +721,6 @@ func (c *Config) Validate() error {
 		set.UDP.DPortFilter = utils.ValidatePorts(set.UDP.DPortFilter)
 		set.TCP.DPortFilter = utils.ValidatePorts(set.TCP.DPortFilter)
 
-		if set.UDP.FakePayloadFile == FakePayloadAutoSTUN {
-			if size := NormalizeSTUNFakeLen(set.UDP.FakeLen); size != set.UDP.FakeLen {
-				log.Warnf("Set '%s' sends a generated STUN fake payload: fake length %d adjusted to %d", set.Name, set.UDP.FakeLen, size)
-				set.UDP.FakeLen = size
-			}
-		}
 		switch {
 		case set.UDP.FakeLen < 0:
 			v.addf(fmt.Sprintf("sets[%d].udp.fake_len", setIdx), "out_of_range",
@@ -749,7 +732,6 @@ func (c *Config) Validate() error {
 			set.UDP.FakeLen = MaxUDPFakeLen
 		}
 
-		set.UDP.FilterL7 = NormalizeL7Filter(set.UDP.FilterL7)
 		if len(set.UDP.FilterL7) > 0 {
 			if set.UDP.DPortFilter == "" {
 				v.add(fmt.Sprintf("sets[%d].udp.dport_filter", setIdx), "required", "a set that selects UDP protocols must list the UDP ports it applies to", nil)

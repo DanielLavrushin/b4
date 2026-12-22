@@ -10,6 +10,14 @@ import (
 
 // ValidatePorts takes a string of ports and port ranges (comma separated) and returns a validated string.
 func ValidatePorts(ports string) string {
+	return normalizePorts(ports, log.Warnf)
+}
+
+func NormalizePorts(ports string) string {
+	return normalizePorts(ports, func(string, ...interface{}) {})
+}
+
+func normalizePorts(ports string, warn func(string, ...interface{})) string {
 	if ports == "" {
 		return ""
 	}
@@ -24,7 +32,7 @@ func ValidatePorts(ports string) string {
 		if strings.Contains(portRange, "-") {
 			bounds := strings.Split(portRange, "-")
 			if len(bounds) != 2 {
-				log.Warnf("Invalid port range: %s", portRange)
+				warn("Invalid port range: %s", portRange)
 				continue
 			}
 
@@ -35,12 +43,12 @@ func ValidatePorts(ports string) string {
 			endPort, err2 := strconv.Atoi(end)
 
 			if err1 != nil || err2 != nil || startPort < 1 || startPort > 65535 || endPort < 1 || endPort > 65535 {
-				log.Warnf("Invalid port range: %s", portRange)
+				warn("Invalid port range: %s", portRange)
 				continue
 			}
 
 			if startPort >= endPort {
-				log.Warnf("Invalid port range (start >= end): %s", portRange)
+				warn("Invalid port range (start >= end): %s", portRange)
 				continue
 			}
 
@@ -50,7 +58,7 @@ func ValidatePorts(ports string) string {
 
 			portNum, err := strconv.Atoi(port)
 			if err != nil || portNum < 1 || portNum > 65535 {
-				log.Warnf("Invalid port: %s", port)
+				warn("Invalid port: %s", port)
 				continue
 			}
 

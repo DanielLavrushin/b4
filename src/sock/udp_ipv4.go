@@ -147,3 +147,10 @@ func IPv4FragmentUDP(orig []byte, split int) ([][]byte, bool) {
 	FixIPv4Checksum(ip2[:20])
 	return [][]byte{ip2, ip1}, true
 }
+
+func UDPFragmentsInOrder(frags [][]byte, headFirst bool) (first, second []byte) {
+	if headFirst {
+		return frags[1], frags[0]
+	}
+	return frags[0], frags[1]
+}

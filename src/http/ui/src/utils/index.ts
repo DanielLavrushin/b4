@@ -15,6 +15,7 @@ export * from "./pins";
 export * from "./dscp";
 export * from "./setExport";
 export * from "./setImport";
+export * from "./fragmentOrder";
 export * from "./payloadRefs";
 export * from "./setByPath";
 export * from "./ports";

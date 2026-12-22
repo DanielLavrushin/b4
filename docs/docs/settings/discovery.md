@@ -6,7 +6,7 @@ description: The timings and the trusted DNS server of Discovery runs, and the w
 
 The **Discovery** tab of **Settings** has two cards. **Testing Configuration** holds the timings and the trusted DNS server of [Discovery](../discovery.md) runs. **Watchdog** turns the [watchdog](../watchdog.md) on and holds its timings.
 
-![The Discovery tab](/img/discovery/20261004190000.png)
+![The Discovery tab](/img/discovery/20261222003400.png)
 
 **Save Changes** in the page header saves the tab, see [Saving and restarting](./index.md#saving). No change here needs a restart. A change applies from the next Discovery run, not to one in progress.
 

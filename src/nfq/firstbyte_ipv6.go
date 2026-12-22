@@ -31,7 +31,7 @@ func (w *Worker) sendFirstByteDesyncV6(cfg *config.SetConfig, packet []byte, dst
 	}
 
 	jitter := int(pi.Seq0 % uint32(delay/3+1))
-	time.Sleep(time.Duration(delay+jitter) * time.Millisecond)
+	w.sleep(time.Duration(delay+jitter) * time.Millisecond)
 
 	_ = w.sock.SendIPv6(seg2, dst)
 }

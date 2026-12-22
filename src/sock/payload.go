@@ -176,9 +176,7 @@ func GetPayload(faking *config.FakingConfig) []byte {
 	}
 
 	if len(faking.PayloadData) > 0 {
-		out := cloneBytes(faking.PayloadData)
-		log.Tracef("Using fake SNI payload of %d bytes", len(out))
-		return out
+		return cloneBytes(faking.PayloadData)
 	}
 
 	switch faking.SNIType {
