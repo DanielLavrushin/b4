@@ -765,6 +765,13 @@ func TestSetPreviewHoldsTheDrawOfASeed(t *testing.T) {
 func TestSetPreviewEscalatesAHostThePrimaryTakesForSomeDevice(t *testing.T) {
 	listsYouTube := func(s *config.SetConfig) { s.Targets.SNIDomains = []string{"youtube.com"} }
 	scoped := func(s *config.SetConfig) { s.Targets.SourceDevices = []string{"aa:bb:cc:dd:ee:ff"} }
+	devices := func(exclude bool, macs ...string) func(*config.SetConfig) {
+		return func(s *config.SetConfig) { s.Targets.SourceDevices, s.Targets.SourceDevicesExclude = macs, exclude }
+	}
+	addresses := func(entry string) func(*config.SetConfig) {
+		return func(s *config.SetConfig) { s.Targets.SourceIPs = []string{entry} }
+	}
+	pair := []string{"primary", "backup"}
 	cases := []struct {
 		name                   string
 		order                  []string
@@ -798,6 +805,14 @@ func TestSetPreviewEscalatesAHostThePrimaryTakesForSomeDevice(t *testing.T) {
 			listsYouTube(s)
 			scoped(s)
 		}},
+		{name: "the two sets are limited to different devices", order: pair, primary: scoped, backup: devices(false, "11:22:33:44:55:66")},
+		{name: "the two sets are limited to devices and share one", order: pair, primary: scoped, backup: devices(false, "11:22:33:44:55:66", "AA:BB:CC:DD:EE:FF"), escalated: true},
+		{name: "the backup leaves out the only device of the primary", order: pair, primary: scoped, backup: devices(true, "aa:bb:cc:dd:ee:ff")},
+		{name: "the primary leaves out the only device of the backup", order: pair, primary: devices(true, "aa:bb:cc:dd:ee:ff"), backup: scoped},
+		{name: "each set leaves out another device", order: pair, primary: devices(true, "aa:bb:cc:dd:ee:ff"), backup: devices(true, "11:22:33:44:55:66"), escalated: true},
+		{name: "only the backup is limited to a device", order: pair, backup: scoped, escalated: true},
+		{name: "the source addresses of the two sets do not meet", order: pair, primary: addresses("192.168.1.10-192.168.1.20"), backup: addresses("192.168.1.64/26")},
+		{name: "the source addresses of the two sets meet", order: pair, primary: addresses("192.168.1.10-192.168.1.20"), backup: addresses("192.168.1.16/28"), escalated: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

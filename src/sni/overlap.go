@@ -2,6 +2,7 @@ package sni
 
 import (
 	"net/netip"
+	"slices"
 
 	"github.com/daniellavrushin/b4/config"
 )
@@ -24,7 +25,7 @@ func FindDomainOverlaps(sets []*config.SetConfig) []DomainOverlap {
 			continue
 		}
 		scoped := set.HasSourceIPs()
-		onDevices := len(set.Targets.SourceDevices) > 0 && !set.Targets.SourceDevicesExclude
+		onDevices := listsDevices(set)
 		var mine []netip.Prefix
 		if scoped {
 			mine = sourcePrefixes(set)
@@ -65,6 +66,20 @@ func FindDomainOverlaps(sets []*config.SetConfig) []DomainOverlap {
 		}
 	}
 	return overlaps
+}
+
+func SourcesOverlap(a, b *config.SetConfig) bool {
+	if a.HasSourceIPs() && b.HasSourceIPs() && !prefixesOverlap(sourcePrefixes(a), sourcePrefixes(b)) {
+		return false
+	}
+	if !listsDevices(a) {
+		a, b = b, a
+	}
+	return !listsDevices(a) || slices.ContainsFunc(a.Targets.SourceDevices, func(mac string) bool { return setMatchesSource(b, mac) })
+}
+
+func listsDevices(set *config.SetConfig) bool {
+	return len(set.Targets.SourceDevices) > 0 && !set.Targets.SourceDevicesExclude
 }
 
 func sourcePrefixes(set *config.SetConfig) []netip.Prefix {
