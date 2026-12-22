@@ -17,7 +17,7 @@ All notable changes to b4 are recorded in this file.
 - **Reverse Fragment Order** in a set's TCP settings no longer sets the fragment order of QUIC packets and DNS queries, where it worked the wrong way round. Existing sets keep the order they had.
 - A login to the web interface survives a restart or an update of b4.
 - The search on the **Community** page also finds sets and groups by name, and sets that list only subdomains of the typed domain, such as `ads.example.com` for `example.com`. [#804](https://github.com/DanielLavrushin/b4/issues/804)
-- With the default **Fake Packet Payload**, the fakes before a QUIC packet are STUN requests instead of zeros. Fakes before other UDP still carry zeros.
+- With the default **Fake Packet Payload**, the fakes before a QUIC packet are STUN requests instead of zeros. [#825](https://github.com/DanielLavrushin/b4/issues/825)
 
 ### Fixed
 
