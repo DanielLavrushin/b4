@@ -4,6 +4,8 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+## [1.96.0] - 2026-12-22
+
 ### Added
 
 - **Remove AAAA records for this set's domains**, under a set's **DNS Redirect**, keeps devices on IPv4 for those domains, even while **Enable IPv6 Support** is on. ([#805](https://github.com/DanielLavrushin/b4/pull/805), thanks [@dps123](https://github.com/dps123))
