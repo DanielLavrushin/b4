@@ -925,6 +925,72 @@ func TestSetPreviewRoutesAConnectionEscalatedToARoutingSetWithoutTargets(t *test
 	}
 }
 
+func TestSetPreviewFollowsAnEscalationChainFromTheSetThatTakesTheHost(t *testing.T) {
+	const host = "video.example.org"
+	routes := func(s *config.SetConfig) { s.Routing.Enabled, s.Routing.Mode = true, config.RoutingModeProxy }
+	device := func(mac string) func(*config.SetConfig) {
+		return func(s *config.SetConfig) { s.Targets.SourceDevices = []string{mac} }
+	}
+	const phone, tv = "aa:bb:cc:dd:ee:ff", "11:22:33:44:55:66"
+	for _, c := range []struct {
+		name      string
+		sets      int
+		mods      map[int]func(*config.SetConfig)
+		tcp, quic bool
+	}{
+		{"three sets", 3, nil, true, true},
+		{"four sets", 4, nil, true, true},
+		{"as many steps as the engine takes", nfq.MaxEscalationHops + 1, nil, true, true},
+		{"one step more than the engine takes", nfq.MaxEscalationHops + 2, nil, false, false},
+		{"a turned-off step", 3, map[int]func(*config.SetConfig){1: func(s *config.SetConfig) { s.Enabled = false }}, false, false},
+		{"a step that blocks", 3, map[int]func(*config.SetConfig){1: func(s *config.SetConfig) { s.Routing.Enabled, s.Routing.Mode = true, config.RoutingModeBlock }}, false, false},
+		{"a step that routes", 3, map[int]func(*config.SetConfig){1: routes}, true, true},
+		{"a step for another device than the first set", 4, map[int]func(*config.SetConfig){0: device(phone), 2: device(tv)}, false, false},
+		{"two steps for different devices", 4, map[int]func(*config.SetConfig){1: device(phone), 2: device(tv)}, false, false},
+		{"every step for one device", 3, map[int]func(*config.SetConfig){0: device(phone), 1: device(phone), 2: device(phone)}, true, true},
+		{"a step with Port Filters", 3, map[int]func(*config.SetConfig){1: func(s *config.SetConfig) { s.TCP.DPortFilter, s.UDP.DPortFilter = "8443", "8443" }}, true, true},
+		{"the first set with a UDP Port Filter", 3, map[int]func(*config.SetConfig){0: func(s *config.SetConfig) { s.UDP.DPortFilter = "8443" }}, true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var sets []previewSet
+			for i := range c.sets {
+				sets = append(sets, previewSet{fmt.Sprintf("Step%d", i), host, func(s *config.SetConfig) {
+					if i > 0 {
+						s.Targets.SNIDomains = nil
+					}
+					if s.Escalate.To = fmt.Sprintf("step%d", i+1); i == c.sets-1 {
+						s.Escalate.To = ""
+						routes(s)
+					}
+					if mod := c.mods[i]; mod != nil {
+						mod(s)
+					}
+				}})
+			}
+			cfg := previewConfigOf(false, sets...)
+			api := &API{cfgPtr: testCfgPtr(cfg)}
+			want := func(on bool, value string) string {
+				if on {
+					return value
+				}
+				return ""
+			}
+			for _, typed := range []string{"", host} {
+				rec, resp := postSetPreviewHost(t, api, *cfg.Sets[c.sets-1], typed)
+				if rec.Code != http.StatusOK {
+					t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+				}
+				if resp.HostMatch != want(c.tcp, nfq.HostMatchEscalated) || resp.QUICHostMatch != want(c.quic, nfq.HostMatchEscalated) || resp.EscalatedFrom != want(c.tcp, "Step0") || resp.Routed != c.tcp {
+					t.Errorf("host %q: host_match %q, quic_host_match %q, escalated_from %q, routed %v; want TCP escalated %v and QUIC %v from Step0", typed, resp.HostMatch, resp.QUICHostMatch, resp.EscalatedFrom, resp.Routed, c.tcp, c.quic)
+				}
+				if c.tcp && (resp.TakenBy != "" || resp.QUICTakenBy != "") {
+					t.Errorf("host %q: taken_by %q, quic_taken_by %q for a host this set gets by escalation", typed, resp.TakenBy, resp.QUICTakenBy)
+				}
+			}
+		})
+	}
+}
+
 func TestSetPreviewReadsThePortFiltersTheWaySavingWritesThem(t *testing.T) {
 	cfg := config.NewConfig()
 	api := &API{cfgPtr: testCfgPtr(&cfg)}
