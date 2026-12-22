@@ -86,8 +86,19 @@ func TestAChosenFakePayloadAheadOfQUICIsKept(t *testing.T) {
 
 func TestACoalescedHelloFollowsSTUNDecoys(t *testing.T) {
 	initial := buildQUICInitialWithSNI(t, []byte{1, 2, 3, 4, 5, 6, 7, 8}, "www.blocked.example")
-	for _, ver := range []byte{IPv4, IPv6} {
-		t.Run(fmt.Sprintf("v%d", ver), func(t *testing.T) {
+	destinationOptions := []byte{17, 0, 1, 4, 0, 0, 0, 0}
+	for _, c := range []struct {
+		name      string
+		raw       []byte
+		l3, ttlAt int
+	}{
+		{"v4", makeV4UDPPacket(initial, quicClient, quicServer, 51000, 443), IPv4HeaderMinLen, 8},
+		{"v6", makeV6UDPPacketWithExt(initial, 51000, 443, 0, nil), IPv6HeaderLen, 7},
+		{"v6 with an extension header", makeV6UDPPacketWithExt(initial, 51000, 443, 60, destinationOptions), IPv6HeaderLen, 7},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			raw, l3, ttlAt := c.raw, c.l3, c.ttlAt
+			ports := raw[len(raw)-len(initial)-UDPHeaderLen:][:4]
 			set := newDomainOnlyQUICSet(config.UDPModeCoalesce)
 			set.Faking.TTL = 6
 			set.UDP.FakePayloadFile = config.FakePayloadPreset1
@@ -96,10 +107,6 @@ func TestACoalescedHelloFollowsSTUNDecoys(t *testing.T) {
 			cfg.Queue.IPv6Enabled = true
 			w := newTestWorker(t, &cfg)
 			sent := captureInjected(t, w)
-			raw, l3, ttlAt := makeV4UDPPacket(initial, quicClient, quicServer, 51000, 443), IPv4HeaderMinLen, 8
-			if ver == IPv6 {
-				raw, l3, ttlAt = makeV6UDPPacketWithExt(initial, 51000, 443, 0, nil), IPv6HeaderLen, 7
-			}
 			if v := w.ProcessPacket(raw); v != engine.VerdictDrop {
 				t.Fatalf("the ClientHello datagram must be coalesced, got %v", v)
 			}
@@ -111,7 +118,7 @@ func TestACoalescedHelloFollowsSTUNDecoys(t *testing.T) {
 				if !stun.IsSTUNMessage(p[l3+UDPHeaderLen:]) {
 					t.Errorf("decoy %d is no STUN message: DPI that cannot read the padding packet cuts a flow it cannot name", i)
 				}
-				if p[ttlAt] != 6 || !bytes.Equal(p[l3:l3+4], raw[l3:l3+4]) {
+				if p[ttlAt] != 6 || !bytes.Equal(p[l3:l3+4], ports) {
 					t.Errorf("decoy %d has TTL %d and ports % x, want the set's fake TTL and the ports of the connection", i, p[ttlAt], p[l3:l3+4])
 				}
 			}
