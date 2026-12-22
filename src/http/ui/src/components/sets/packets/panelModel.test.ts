@@ -166,7 +166,7 @@ void test("a keyboard or screen reader press of a button counts as keyboard, a m
 });
 
 type AddConfig = Pick<B4SetConfig, "tcp" | "faking" | "fragmentation" | "udp">;
-type AddView = Pick<SetPreview, "strategy" | "syn_matched" | "port_filter" | "quic"> & { blocking?: boolean };
+type AddView = Pick<SetPreview, "strategy" | "syn_matched" | "port_filter" | "quic" | "hello"> & { blocking?: boolean };
 
 const factory = () => ({
   tcp: {
@@ -178,7 +178,14 @@ const factory = () => ({
     wssize_reuse: { enabled: false },
   },
   faking: { sni: true, tcp_md5: false },
-  fragmentation: { strategy: "combo", strategy_pool: [] as string[], seq_overlap_pattern: [] as string[], combo: { decoy_enabled: false } },
+  fragmentation: {
+    strategy: "combo",
+    strategy_pool: [] as string[],
+    seq_overlap_pattern: [] as string[],
+    seq_overlap_length: 0,
+    combo: { decoy_enabled: false, shuffle_mode: "full", fake_per_segment: false },
+    disorder: { shuffle_mode: "full", fake_per_segment: false },
+  },
   udp: { mode: "fake" },
 });
 
@@ -192,12 +199,13 @@ const offered = (
     blocking?: boolean;
     quic?: { match: string; route?: string };
     udp?: { match: string; route?: string; pass?: string };
+    hello?: PreviewPacket[];
   } = {},
 ) => {
   const c = factory();
   change(c);
   const config: AddConfig = c as unknown as AddConfig;
-  const seen: AddView = { strategy: "combo", syn_matched: true, quic: { match: "domain" }, ...view } as unknown as AddView;
+  const seen: AddView = { strategy: "combo", syn_matched: true, quic: { match: "domain" }, hello: null, ...view } as unknown as AddView;
   return addItems(stage, seen, config);
 };
 const names = (...a: Parameters<typeof offered>) => offered(...a).map((i) => String(i.to));
@@ -252,6 +260,29 @@ void test("the MD5 SYN is offered only with the fake SYN or a split method", () 
 void test("decoys and overlapping fakes follow the method that is drawn", () => {
   assert.deepEqual(names("hello", undefined, { strategy: "disorder" }), ["desync", "window", "shadow", "post_desync", "duplicate"]);
   assert.deepEqual(names("hello", undefined, { strategy: "tcp" }), ["desync", "window", "post_desync", "duplicate"]);
+});
+
+void test("an overlapping fake is not offered when the piece sent first is always too short for it", () => {
+  const sent = (...lens: number[]) => ({ hello: lens.map((len) => ({ ...pkt("segment"), len })) });
+  const middle = (c: ReturnType<typeof factory>) => (c.fragmentation.combo.shuffle_mode = "middle");
+  const has = (change: Parameters<typeof offered>[1], view?: Parameters<typeof offered>[2]) =>
+    names("hello", change, view).includes("shadow");
+  assert.equal(has(middle, sent(1, 90, 200)), false);
+  assert.equal(has(middle, sent(4, 90)), false);
+  assert.equal(has(middle, sent(5, 90)), true);
+  assert.equal(has(middle, sent(200, 1)), true);
+  assert.equal(has(undefined, sent(1, 90, 200)), true);
+  assert.equal(has((c) => (middle(c), (c.fragmentation.combo.fake_per_segment = true)), sent(1, 90)), true);
+  assert.equal(has((c) => (middle(c), (c.fragmentation.seq_overlap_length = 4)), sent(1, 90)), true);
+  assert.equal(has((c) => (middle(c), (c.fragmentation.seq_overlap_length = 3)), sent(1, 90)), false);
+  const disorder = (...lens: number[]) => ({ ...sent(...lens), strategy: "disorder" });
+  const inOrder = (c: ReturnType<typeof factory>) => (c.fragmentation.disorder.shuffle_mode = "none");
+  assert.equal(has(inOrder, disorder(1, 90)), false);
+  assert.equal(has((c) => (inOrder(c), (c.fragmentation.seq_overlap_length = 4)), disorder(1, 90)), false);
+  assert.equal(has(inOrder, disorder(5, 90)), true);
+  assert.equal(has((c) => (inOrder(c), (c.fragmentation.disorder.fake_per_segment = true)), disorder(1, 90)), true);
+  assert.equal(has(middle, disorder(1, 90)), true);
+  assert.equal(has(middle), true);
 });
 
 void test("duplication or a port filter leaves nothing to add over TCP, and QUIC keeps its own item", () => {

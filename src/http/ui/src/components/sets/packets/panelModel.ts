@@ -220,7 +220,9 @@ export type AddStage = "handshake" | "hello" | RowStage;
 
 export type AddItem = { to: PanelTarget; path: string; value: boolean | string | string[]; note?: string };
 
-type AddView = Pick<SetPreview, "strategy" | "syn_matched" | "port_filter" | "quic" | "udp"> & { blocking?: boolean };
+type AddView = Pick<SetPreview, "strategy" | "syn_matched" | "port_filter" | "quic" | "udp" | "hello"> & {
+  blocking?: boolean;
+};
 
 const QUIC_TAKEN = ["domain", "address", "port"];
 
@@ -358,6 +360,21 @@ export function noteLink(key: string, view: GateView): NoteLink | null {
 
 type AddConfig = Pick<B4SetConfig, "tcp" | "faking" | "fragmentation" | "udp">;
 
+const OVERLAP_PATTERN = ["0x16", "0x03", "0x03", "0x00", "0x00"];
+
+const overlapFakeNeverFits = (
+  view: AddView,
+  { combo, disorder, seq_overlap_length }: AddConfig["fragmentation"],
+) => {
+  const first = view.hello?.find((p) => p.step === "segment");
+  if (!first) return false;
+  return view.strategy === "combo"
+    ? combo.shuffle_mode === "middle" &&
+        !combo.fake_per_segment &&
+        first.len + seq_overlap_length < OVERLAP_PATTERN.length
+    : disorder.shuffle_mode === "none" && !disorder.fake_per_segment && first.len < OVERLAP_PATTERN.length;
+};
+
 export function addItems(stage: AddStage, view: AddView, config: AddConfig): AddItem[] {
   if (stage === "quic")
     return config.udp.mode === "off" && quicTaken(view)
@@ -382,10 +399,12 @@ export function addItems(stage: AddStage, view: AddView, config: AddConfig): Add
           [!faking.sni, "fake_hello", "faking.sni", true],
           [view.strategy === "combo" && !frag.combo.decoy_enabled, "decoy", "fragmentation.combo.decoy_enabled", true],
           [
-            (view.strategy === "combo" || view.strategy === "disorder") && !frag.seq_overlap_pattern?.length,
+            (view.strategy === "combo" || view.strategy === "disorder") &&
+              !frag.seq_overlap_pattern?.length &&
+              !overlapFakeNeverFits(view, frag),
             "shadow",
             "fragmentation.seq_overlap_pattern",
-            ["0x16", "0x03", "0x03", "0x00", "0x00"],
+            OVERLAP_PATTERN,
           ],
           [!tcp.desync.post_desync, "post_desync", "tcp.desync.post_desync", true],
           [

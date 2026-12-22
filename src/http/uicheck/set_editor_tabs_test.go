@@ -1,6 +1,7 @@
 package uicheck
 
 import (
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -144,5 +145,50 @@ func TestTextsOutsideTheStrategyTabSayWhereItsSettingsAre(t *testing.T) {
 			}
 		}
 		walk("", loadLocale(t, locale))
+	}
+}
+
+func TestHintsLeadToTheViewThatHasTheSetting(t *testing.T) {
+	paths := map[string]map[string]string{
+		"en.json": {"tcp": "Strategy > TCP > General", "udp": "Strategy > UDP"},
+		"ru.json": {"tcp": "«Стратегия > TCP > Основные»", "udp": "«Стратегия > UDP»"},
+	}
+	hints := map[string]string{
+		"sets.escalation.escalateNeedsRstProtection":  "tcp",
+		"sets.importExport.warnings.udp_l7_tcp_ports": "tcp",
+		"sets.editor.telegramSetPortFilter":           "tcp",
+		"errors.udp_l7_tcp_ports":                     "tcp",
+		"sets.routing.noDestinationPortHint":          "udp",
+		"errors.udp_l7_ports":                         "udp",
+		"errors.udp_l7_targets":                       "udp",
+		"sets.routing.udpInfo":                        "udp",
+		"sets.convert.reason.l7FilterNeedsPorts":      "udp",
+	}
+	for _, locale := range locales {
+		doc := loadLocale(t, locale)
+		for key, view := range hints {
+			var v any = doc
+			for _, part := range strings.Split(key, ".") {
+				v, _ = v.(map[string]any)[part]
+			}
+			text, _ := v.(string)
+			if !strings.Contains(text, paths[locale][view]) {
+				t.Errorf("%s %s does not say %s: %q", locale, key, paths[locale][view], text)
+			}
+		}
+	}
+}
+
+func TestRussianTextsTellSubTabsFromTabs(t *testing.T) {
+	sets, err := json.Marshal(loadLocale(t, "ru.json")["sets"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	subTab := `вкладк\p{L}+ «(?:Основные|Разделение|Фейкинг|\{\{tab\}\})»`
+	for _, m := range regexp.MustCompile(`(?:^|[^д])`+subTab).FindAllString(string(sets), -1) {
+		t.Errorf("%q calls a sub-tab a tab", m)
+	}
+	if n := len(regexp.MustCompile(`под`+subTab).FindAllString(string(sets), -1)); n < 8 {
+		t.Errorf("found %d texts with a sub-tab, so the scan no longer reads them", n)
 	}
 }
