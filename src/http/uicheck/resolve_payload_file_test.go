@@ -121,12 +121,12 @@ func TestPayloadPickersAskTheServerBeforeCallingAFileMissing(t *testing.T) {
 	}
 
 	requireKeysInBothLocales(t, []string{"sets.udp.fakePayloadFileIsEmpty", "sets.udp.fakePayloadFileIsEmptyHelper"})
-	zeros := map[string]*regexp.Regexp{"en.json": regexp.MustCompile(`(?i)\bzero`), "ru.json": regexp.MustCompile(`нул`)}
+	standIn := map[string]string{"en.json": "the default payload", "ru.json": "payload по умолчанию"}
 	for _, locale := range locales {
 		doc := loadLocale(t, locale)
 		for k, text := range textForms(doc, "sets.udp.fakePayloadFileIsEmptyHelper") {
-			if !zeros[locale].MatchString(text) || !strings.Contains(text, "{{file}}") {
-				t.Errorf("%s %s does not name the empty file and say the UDP fakes carry zeros: %q", locale, k, text)
+			if !strings.Contains(text, standIn[locale]) || !strings.Contains(text, "{{file}}") {
+				t.Errorf("%s %s does not name the empty file and say the UDP fakes carry the default payload: %q", locale, k, text)
 			}
 		}
 	}

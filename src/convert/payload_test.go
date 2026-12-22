@@ -181,7 +181,7 @@ func TestZapret_AnAllZeroQUICHexPayloadGivenFirstStaysTheFake(t *testing.T) {
 	if u := res.Sets[0].UDP; u.FakePayloadFile != "" || len(u.FakePayloadData) > 0 {
 		t.Fatalf("file %q, %d bytes: the first hex payload is all zeros and must be the fake", u.FakePayloadFile, len(u.FakePayloadData))
 	}
-	if n := noteFor(t, res, "--dpi-desync-fake-quic=0x00000000"); n.Status != StatusMapped || n.Reason != "fakeZeroPayload" {
+	if n := noteFor(t, res, "--dpi-desync-fake-quic=0x00000000"); n.Status != StatusApproximated || n.Reason != "fakeZeroQUICAsSTUN" {
 		t.Fatalf("the payload in use: got %+v", n)
 	}
 	if n := noteFor(t, res, "--dpi-desync-fake-quic=0x0d0a"); n.Status != StatusApproximated || n.Reason != "fakeHexPayloadOverridden" {

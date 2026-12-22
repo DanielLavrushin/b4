@@ -55,7 +55,7 @@ A set for calls has three requirements. When it breaks one, b4 refuses to save i
 
 While **Handle only calls** is chosen, the tab hides **Blocking QUIC** and **QUIC Matching**. With **Action Mode** on **Drop** or **Reject**, or with **Block (blackhole)** routing on the [DNS & Routing](./routing.md) tab, the set blocks the packet that opens each call, and a warning says so. The **IP Version Filter** on the [Targets](./targets.md) tab limits such a set as well.
 
-Choosing **Handle only calls** changes **Fake Packet Payload** from **(zero fill)** or **(auto: QUIC Initial)** to **(auto: STUN request)**, and any other payload stays. On some networks zero-filled fakes cut Discord calls short. Leaving **Handle only calls** in the same edit restores the previous payload. When a set without targets leaves **Handle only calls** and keeps its UDP **Port Filter**, it acts on all UDP on those ports, and a hint on the tab says so. A set that routes [UDP by port](./routing.md#udp-by-port) sends that UDP through the proxy instead. [Discord voice calls](../guides/discord-voice.md) sets up such a set step by step.
+Choosing **Handle only calls** changes **Fake Packet Payload** from **(default: STUN for QUIC, else zeros)** or **(auto: QUIC Initial)** to **(auto: STUN request)**, and any other payload stays. On some networks zero-filled fakes cut Discord calls short. Leaving **Handle only calls** in the same edit restores the previous payload. When a set without targets leaves **Handle only calls** and keeps its UDP **Port Filter**, it acts on all UDP on those ports, and a hint on the tab says so. A set that routes [UDP by port](./routing.md#udp-by-port) sends that UDP through the proxy instead. [Discord voice calls](../guides/discord-voice.md) sets up such a set step by step.
 
 ## How to Handle Matched Traffic
 
@@ -69,7 +69,7 @@ Choosing **Handle only calls** changes **Fake Packet Payload** from **(zero fill
 | **Fake & Fragment** | Decoy packets go before the real one, and the Initial packet is fragmented. Weak against QUIC. |
 | **Drop** | The packet is dropped without an answer, and for QUIC so is the rest of its connection. The client falls back to TCP once it stops waiting, usually after several seconds. |
 | **Reject** | The packet is dropped, and for QUIC so is the rest of its connection. An ICMP port unreachable goes back to the client, which switches to TCP at once. The recommended way to refuse QUIC. |
-| **Coalesce QUIC Initial** | Sends the handshake packet that carries the server name behind a padding packet in the same datagram. Inspection that reads only the first packet of a datagram no longer sees the name. The rest of the connection goes out untouched, and the handshake itself is unchanged. |
+| **Coalesce QUIC Initial** | Sends the handshake packet that carries the server name behind a padding packet in the same datagram. Inspection that reads only the first packet of a datagram no longer sees the name. Three fake STUN requests go out ahead of it, at the set's **Fake TTL** from [TCP > Faking](./tcp/faking.md): without them, on some networks sites on Cloudflare and other CDNs hang over HTTP/3. The rest of the connection goes out untouched, and the handshake itself is unchanged. |
 
 When the set blocks its traffic on the [DNS & Routing](./routing.md) tab, the block action applies instead of the action mode. In a set with IP block detection and **Cache Blocked IPs** on, QUIC to a [banned address](./tcp/general.md#banned-addresses) is refused whatever the action mode.
 
@@ -85,7 +85,7 @@ Shown in **Fake & Fragment** mode.
 | --- | --- | --- |
 | **Fake Packet Count** | How many fakes go before the real packet, 1 to 20. | `6` |
 | **Fake Packet Size** | The payload size of each fake, 32 to 1472 bytes. Over IPv6 a fake carries at most 1452 bytes. | `64` |
-| **Fake Packet Payload** | What the fakes carry: **(zero fill)**, **(auto: QUIC Initial)** for a fresh random QUIC Initial in each fake, **(auto: STUN request)** for a fresh STUN request in each fake, **QUIC preset 1**, **QUIC preset 2**, or a payload from [Settings > Payloads](../settings/payloads.md). Presets and payload files are cut or padded with zeros to **Fake Packet Size**, **(auto: STUN request)** is padded with random bytes, and 1200 bytes suits **(auto: QUIC Initial)**. | **(zero fill)** |
+| **Fake Packet Payload** | What the fakes carry: **(default: STUN for QUIC, else zeros)** for a fresh STUN request before a QUIC packet and zeros before other UDP, **(auto: QUIC Initial)** for a fresh random QUIC Initial in each fake, **(auto: STUN request)** for a fresh STUN request in each fake, **QUIC preset 1**, **QUIC preset 2**, or a payload from [Settings > Payloads](../settings/payloads.md). Presets and payload files are cut or padded with zeros to **Fake Packet Size**, **(auto: STUN request)** is padded with random bytes, and 1200 bytes suits **(auto: QUIC Initial)**. | **(default: STUN for QUIC, else zeros)** |
 | **Evasion Technique** | How the fakes are made unusable to the server. UDP fakes always use the set's **Fake TTL** from [TCP > Faking](./tcp/faking.md): **None** sends them without extra corruption, **TTL** is the same as **None**, **Checksum** also breaks the UDP checksum. | **None** |
 | **Segment 2 Delay** | Delay between the fakes and the real packet, 0 to 1000 ms. A range makes each connection pick a random value. | `0` |
 
@@ -93,4 +93,4 @@ When **Fake Packet Payload** is **QUIC preset 1**, **QUIC preset 2** or a payloa
 
 ![The UDP tab in Fake & Fragment mode, with a note that only 64 of 1200 bytes go out](/img/udp/20261121100500.png)
 
-A payload file the set names that is gone from the router stays selected, with (file missing) after its name, and an empty one with (file empty); the fakes carry zeros until another payload is picked. A file that is on the router but not in the payload list gets (not in the list), and the fakes carry it.
+A payload file the set names that is gone from the router stays selected, with (file missing) after its name, and an empty one with (file empty); the fakes carry the default payload until another one is picked. A file that is on the router but not in the payload list gets (not in the list), and the fakes carry it.

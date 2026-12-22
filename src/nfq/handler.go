@@ -1606,6 +1606,7 @@ func (w *Worker) handleUDPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 			return 0
 		}
 		log.Tracef("Coalescing QUIC Initial to %s behind a %d byte padding packet", pkt.dstStr, len(coalesced)-len(payload))
+		w.sendCoalesceDecoys(set, pkt.raw, pkt.dst)
 		if pkt.ver == IPv4 {
 			_ = w.sock.SendIPv4(out, pkt.dst)
 		} else {

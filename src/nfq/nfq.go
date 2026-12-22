@@ -201,10 +201,17 @@ func (w *Worker) dropAndInjectQUIC(cfg *config.SetConfig, raw []byte, dst net.IP
 	if udpCfg.Mode != "fake" {
 		return
 	}
+
+	ipHdrLen := int((raw[0] & 0x0F) * 4)
+	var realPayload []byte
+	if len(raw) >= ipHdrLen+8 {
+		realPayload = raw[ipHdrLen+8:]
+	}
+
 	if udpCfg.FakeSeqLength > 0 {
 		for i := 0; i < udpCfg.FakeSeqLength; i++ {
-			payload := udpFakePayload(udpCfg, min(udpCfg.FakeLen, config.MaxUDPFakeLen))
-			fake, ok := sock.BuildFakeUDPFromOriginalV4(raw, udpCfg.FakeLen, cfg.Faking.TTL, payload)
+			payload, fakeLen := udpFakePayload(udpCfg, min(udpCfg.FakeLen, config.MaxUDPFakeLen), realPayload)
+			fake, ok := sock.BuildFakeUDPFromOriginalV4(raw, fakeLen, cfg.Faking.TTL, payload)
 			if ok {
 				if udpCfg.FakingStrategy == "checksum" {
 					corruptUDPChecksum(fake, int((fake[0]&0x0F)*4))
@@ -220,11 +227,6 @@ func (w *Worker) dropAndInjectQUIC(cfg *config.SetConfig, raw []byte, dst net.IP
 		}
 	}
 
-	ipHdrLen := int((raw[0] & 0x0F) * 4)
-	var realPayload []byte
-	if len(raw) >= ipHdrLen+8 {
-		realPayload = raw[ipHdrLen+8:]
-	}
 	if !quic.LooksLikeQUIC(realPayload) {
 		log.Tracef("Packet does not look like QUIC for %s, sending whole packet", dst.String())
 		_ = w.sock.SendIPv4(raw, dst)

@@ -536,9 +536,10 @@ func TestUDPTwinCoalesceFirstDatagramProtectsFollowUp(t *testing.T) {
 			wantVerdicts(t, q.list(), dropOf(1), dropOf(2))
 
 			got := sent()
-			if len(got) != 2 {
-				t.Fatalf("sent packets = %d, want 2 (coalesced datagram 1 + re-injected datagram 2)", len(got))
+			if len(got) != coalesceDecoys+2 {
+				t.Fatalf("sent packets = %d, want the decoys, coalesced datagram 1 and re-injected datagram 2", len(got))
 			}
+			got = got[coalesceDecoys:]
 			if len(got[0]) <= 28+len(hello) {
 				t.Fatalf("first sent packet len = %d, want coalesced (> %d)", len(got[0]), 28+len(hello))
 			}
