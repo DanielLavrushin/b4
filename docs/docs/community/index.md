@@ -42,7 +42,7 @@ Reports count per strategy, not per set. Two sets with the same strategy share o
 | --- | --- |
 | Sync | A request for the catalogue. The hub sees the router's public address and b4 version, and answers with the network it sees the router on: ASN, country and ISP. |
 | Applying a set marked **needs payload**, or testing it in [Discovery](../discovery.md) | A request for the payload file by its hash, which can point to the set. The hub or mirror sees the router's public address and b4 version. |
-| **Works** or **Broken** | The set and version, or the group and version with the version of each of its sets, the kind of report, the domain the list was filtered by, if any, the router's ASN and country, its capture engine and b4 version. |
+| **Works** or **Broken** | The set and version, or the group and version with the version of each of its sets, the kind of report, the domain the list was filtered by, if the set or the group covers it, the router's ASN and country, its capture engine and b4 version. |
 | Complaint | The set and version, and the reason typed in. |
 | Publication | The [shared set](../sets/sharing.md) with its description, or for a [group](./publishing.md#groups) its sets with the group's title and description, the router's ASN and country, its capture engine and b4 version. |
 
@@ -63,13 +63,15 @@ The line at the top of the page shows the catalogue date, the number of sets, th
 
 ## Search
 
-The **Domain** field narrows the list to the sets that cover a domain. A pasted URL is reduced to its host name. A set covers a domain through a domain entry, a `regexp:` entry or a geosite category, and the card names the entry it matched through.
+The **Domain or name** field narrows the list to the sets that match a domain or a part of a set's name. A pasted URL is reduced to its host name, and `*` or `%` at either end is dropped.
+
+A set covers a domain through a domain entry, a `regexp:` entry or a geosite category, and the card names the entry it matched through. A set that lists only a subdomain of the typed domain is found too, and its card shows **covers its subdomain** with that entry.
 
 Categories are looked up in the geosite database of this router. A category named after the domain, such as `youtube` for `www.youtube.com`, matches without a database.
 
-The closest match comes first: an exact domain, then a parent domain, a `regexp:` entry, a category. Among equal matches, the order is the nearest network with reports, the higher score, the more reports, then the newer update. With the field empty, the whole catalogue is listed, best rated first.
+The closest match comes first: an exact domain, then a parent domain, a `regexp:` entry, a category, the name of the set, a subdomain of the typed domain. Among equal matches, the order is the nearest network with reports, the higher score, the more reports, then the newer update. With the field empty, the whole catalogue is listed, best rated first.
 
-Groups are listed above the sets, each as one [group card](#group-card). A group is listed when any of its sets covers the domain.
+Groups are listed above the sets, each as one [group card](#group-card). A group is listed when any of its sets covers the domain, or when its own name or the name of one of its sets contains the typed text.
 
 ## Set card
 

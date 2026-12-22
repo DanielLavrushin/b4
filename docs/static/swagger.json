@@ -123,7 +123,7 @@
             }
         },
         "/ai/models": {
-            "get": {
+            "post": {
                 "security": [
                     {
                         "BearerAuth": []
@@ -160,6 +160,15 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The endpoint is not the saved one and the provider has a saved key",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -576,7 +585,7 @@
                 "summary": "Login with credentials",
                 "parameters": [
                     {
-                        "description": "Login credentials (username, password)",
+                        "description": "Login credentials (username, password) and an optional remember flag (bool) that keeps the session for 30 days instead of 24 hours",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -3389,7 +3398,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Without a domain lists every active set in the catalogue, ranked; with one, only the sets that cover it. groups lists the catalogue's set groups the same way, a group covering the domain when any member does; a member set whose author is the group's author is left out of sets while its group is listed, and total counts sets after that.",
+                "description": "Without a domain lists every active set in the catalogue, ranked; with one, only the sets that cover it, and with wide also the sets whose title contains the text (via title in match) and the sets that list only subdomains of the domain (relation covers in match), in that order after the covering ones. groups lists the catalogue's set groups, with a domain only those with a member that covers it, and with wide also those whose title or a member's title contains the text; a member set whose author is the group's author is left out of sets while its group is listed, and total counts sets after that.",
                 "produces": [
                     "application/json"
                 ],
@@ -3400,8 +3409,14 @@
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Domain to look up",
+                        "description": "Domain to look up, with wide also a part of a title",
                         "name": "domain",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Also match titles, and sets that cover only subdomains of the domain",
+                        "name": "wide",
                         "in": "query"
                     },
                     {
@@ -6416,6 +6431,9 @@
                 "strict": {
                     "type": "boolean"
                 },
+                "strip_aaaa": {
+                    "type": "boolean"
+                },
                 "strip_ech": {
                     "type": "boolean"
                 },
@@ -9233,6 +9251,15 @@
                 "last_rules_restore": {
                     "type": "string"
                 },
+                "nfqueue_instances": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "nfqueue_taken_by": {
+                    "type": "string"
+                },
                 "nfqueue_works": {
                     "type": "boolean"
                 },
@@ -9404,6 +9431,9 @@
                 },
                 "installed": {
                     "type": "integer"
+                },
+                "ipset_unusable": {
+                    "type": "string"
                 },
                 "last_attempt": {
                     "type": "string"
@@ -11119,10 +11149,16 @@
                 "companion_seen": {
                     "type": "boolean"
                 },
+                "dscp_ipset_unusable": {
+                    "type": "boolean"
+                },
                 "engine_failure": {
                     "$ref": "#/definitions/metrics.EngineFailure"
                 },
                 "host_has_global_ipv6": {
+                    "type": "boolean"
+                },
+                "ipset_unusable": {
                     "type": "boolean"
                 },
                 "ipv6_bypasses_sets": {
@@ -11798,6 +11834,9 @@
                 },
                 "conntrack": {
                     "$ref": "#/definitions/metrics.Conntrack"
+                },
+                "nfqueue_taken_by": {
+                    "type": "string"
                 },
                 "overload": {
                     "$ref": "#/definitions/metrics.Overload"

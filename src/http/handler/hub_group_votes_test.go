@@ -16,7 +16,7 @@ func hubGroupVoteEnv(t *testing.T) *hubEnv {
 	env := newHubEnv(t)
 	env.svc.SetNetwork("12389", "RU")
 	s1 := hubCatalogueMember(t, "s1", 3, "alice", "a.example")
-	s2 := hubCatalogueMember(t, "s2", 1, "alice", "b.example")
+	s2 := hubCatalogueMemberWith(t, "s2", 1, "alice", func(set *config.SetConfig) { set.Targets.GeoSiteCategories = []string{"video"} }, "b.example")
 	g := hubwire.CatalogueGroup{ID: "G", Version: 2, Title: "video", Author: "alice", Members: []hubwire.CatalogueGroupMember{{SetID: "s2"}, {SetID: "s1"}}}
 	env.publishCatalogue(t, 1, []hubwire.CatalogueSet{s1, s2}, []hubwire.CatalogueGroup{g})
 	return env
@@ -89,11 +89,26 @@ func TestHubGroupVoteNeedsTheListedVersionUnmodified(t *testing.T) {
 	}
 }
 
+func TestHubGroupVoteLeavesOutASearchTheGroupDoesNotCover(t *testing.T) {
+	env := hubGroupVoteEnv(t)
+	hubApplyGroupOK(t, env, "G", nil)
+
+	for i, search := range []string{"video", "video.com fix", "other.example"} {
+		rec := postJSON(t, env.mux, "/api/hub/groups/G/vote", HubVoteRequest{Kind: hubwire.VoteWorks, Domain: search})
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("expected 202, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		if bodies := hubGroupVoteRecords(env); len(bodies) != i+1 || bodies[i].Domain != "" {
+			t.Errorf("%q is no domain the group covers, so the vote must not carry it, got %+v", search, bodies)
+		}
+	}
+}
+
 func TestHubGroupVoteSignsTheGroupAndItsMembersInOrder(t *testing.T) {
 	env := hubGroupVoteEnv(t)
 	hubApplyGroupOK(t, env, "G", nil)
 
-	rec := postJSON(t, env.mux, "/api/hub/groups/G/vote", HubVoteRequest{Kind: " Works ", Domain: " Video.Example.COM. "})
+	rec := postJSON(t, env.mux, "/api/hub/groups/G/vote", HubVoteRequest{Kind: " Works ", Domain: " Video.A.EXAMPLE. "})
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d (%s)", rec.Code, rec.Body.String())
 	}
@@ -108,7 +123,7 @@ func TestHubGroupVoteSignsTheGroupAndItsMembersInOrder(t *testing.T) {
 		Version:     2,
 		Members:     []hubwire.GroupVoteMember{{SetID: "s2", Version: 1}, {SetID: "s1", Version: 3}},
 		Kind:        hubwire.VoteWorks,
-		Domain:      "video.example.com",
+		Domain:      "video.a.example",
 		ASNHint:     "12389",
 		CountryHint: "RU",
 		Engine:      env.api.getCfg().Queue.Mode,

@@ -29,6 +29,7 @@ interface SetDscpProps {
   availableIfaces: string[];
   ifaceDetails?: IfaceDetails;
   encapsulatedIfaces: string[];
+  noIPSet: boolean;
   onChange: (field: string, value: number | boolean) => void;
 }
 
@@ -38,13 +39,14 @@ export const SetDscp = ({
   availableIfaces,
   ifaceDetails,
   encapsulatedIfaces,
+  noIPSet,
   onChange,
 }: SetDscpProps) => {
   const { t } = useTranslation();
   const ifaceLabel = useIfaceLabel(ifaceDetails);
   const dscp = config.dscp ?? { enabled: false, value: 0 };
   const refusal = dscpRefusal(config, env.deviceFilter);
-  const blocked = env.skipSetup || refusal !== null;
+  const blocked = env.skipSetup || noIPSet || refusal !== null;
   const applies = dscp.enabled && !blocked;
   const global = env.global;
   const globalOn = !!global?.enabled;
@@ -80,6 +82,11 @@ export const SetDscp = ({
     env.skipSetup && (
       <B4FieldMessage key="skip" severity={offSeverity}>
         {t("sets.routing.dscpOffSkip")}
+      </B4FieldMessage>
+    ),
+    !env.skipSetup && !refusal && noIPSet && (
+      <B4FieldMessage key="ipset" severity={offSeverity}>
+        {t("sets.routing.dscpOffIpset")}
       </B4FieldMessage>
     ),
     refusal && (

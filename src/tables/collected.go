@@ -128,7 +128,7 @@ func routeProbeCollectedConnmark(be routeBackend, sets map[string]*config.SetCon
 		if !set.Targets.UseCollectedIPs || config.RoutingIsBlock(set.Routing.Mode) {
 			continue
 		}
-		missing := routeCollectedConnmarkMissing(ipt.legacy)
+		missing, _ := routeCollectedConnmarkMissing(ipt.legacy)
 		if len(missing) == 0 {
 			return
 		}
@@ -139,17 +139,17 @@ func routeProbeCollectedConnmark(be routeBackend, sets map[string]*config.SetCon
 	}
 }
 
-func routeCollectedConnmarkMissing(legacy bool) []string {
+func routeCollectedConnmarkMissing(legacy bool) ([]string, bool) {
 	routeCollectedConnmarkMu.Lock()
 	defer routeCollectedConnmarkMu.Unlock()
 	if missing, ok := routeCollectedConnmarkProbed[legacy]; ok {
-		return missing
+		return missing, true
 	}
 	missing, probed := connmarkMissingIpt(legacy)
 	if probed {
 		routeCollectedConnmarkProbed[legacy] = missing
 	}
-	return missing
+	return missing, probed
 }
 
 func routeCollectedConnmarkUsable(legacy bool) bool {
@@ -353,6 +353,9 @@ func CollectedTargetsReady(cfg *config.Config) error {
 	for _, set := range cfg.RoutingSets() {
 		if !set.Enabled || !set.Routing.Enabled || !set.Targets.UseCollectedIPs || len(set.Targets.CollectedIPs) == 0 {
 			continue
+		}
+		if routeSyncOutcome.ipsetGap != "" {
+			return fmt.Errorf("consumer %q: %s", set.Name, routeSyncOutcome.ipsetGap)
 		}
 		st, ok := routeRuleCache[set.Id]
 		if !ok || routeEngine == nil {

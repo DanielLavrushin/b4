@@ -242,6 +242,7 @@ type Attention struct {
 	BinaryReplaced bool                `json:"binary_replaced"`
 	Overload       Overload            `json:"overload"`
 	Conntrack      *Conntrack          `json:"conntrack,omitempty"`
+	NFQueueTakenBy string              `json:"nfqueue_taken_by,omitempty"`
 }
 
 type FlowKey struct {

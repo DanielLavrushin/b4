@@ -19,6 +19,9 @@ traffic takes another path. Prove a change with packet counters, never with rule
 - Backend choice is `detectFirewallBackend`: it probes nft by creating a table and prefers
   `iptables-legacy` when `iptables --version` says nf_tables. Never branch on whether an `nft`
   binary exists: routers ship one without kernel support.
+- The TUN engine picks its iptables binary itself (`iptablesBinary`, `src/tun/route.go`): plain
+  `iptables`, or `iptables-legacy` where the plain one cannot reach the kernel's firewall. A
+  command in `src/tun` gets that choice only through `run`.
 
 ## Placing rules
 

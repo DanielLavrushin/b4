@@ -81,6 +81,7 @@ export interface DiagRouting {
   installed: number;
   backend?: string;
   missing_tool?: string;
+  ipset_unusable?: string;
   error?: string;
   set_errors?: DiagRoutingError[];
   failing_since?: string;
@@ -91,6 +92,8 @@ export interface DiagRouting {
 interface DiagFirewall {
   backend: string;
   nfqueue_works: boolean;
+  nfqueue_taken_by?: string;
+  nfqueue_instances?: string[];
   flow_offload: string;
   flow_offload_guard?: number;
   flow_offload_safe: boolean;
@@ -174,6 +177,7 @@ interface DiagPaths {
 export interface SystemInfoDialogProps {
   open: boolean;
   onClose: () => void;
+  engine?: string;
 }
 
 export interface Diagnostics {

@@ -73,7 +73,7 @@ An application without an equivalent of `inputs` keeps the token in the file as 
 
 While a token is set, it is the only credential the MCP endpoint accepts, and no other part of b4 accepts it. It keeps working when b4 restarts. **Regenerate** replaces it, and the application then needs the new one.
 
-Without a token, the endpoint accepts the login token of the web interface instead. That token expires after a day without use and is discarded on every restart, so an application set up with it soon loses access.
+Without a token, the endpoint accepts the login token of the web interface instead. That token also keeps working when b4 restarts, but it expires after a day without use and ends when the username or password changes. An application set up with it then loses access.
 
 :::warning The token on an untrusted network
 The token travels in a header of every request. Over plain HTTP anyone on the network path can read it and reuse it, so without [HTTPS](./security.md#https) the port belongs on a trusted network only. With no MCP token and no username and password under **Settings > System > Web Server**, anyone who reaches the port can use the server: read b4's status, configuration and diagnostics, and make changes and run probes when those are allowed.

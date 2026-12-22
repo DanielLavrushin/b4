@@ -4,7 +4,7 @@ title: Finding a community set
 description: Searching the Community catalogue for a site and judging a set or a group of sets by its score.
 ---
 
-The search on the **Community** page finds the sets that cover a domain, and the score shows how they do on networks near this one.
+The search on the **Community** page finds sets by domain or by name, and the score shows how they do on networks near this one.
 
 ## Requirements
 
@@ -14,7 +14,7 @@ The search on the **Community** page finds the sets that cover a domain, and the
 ## Steps
 
 1. Open **Community**.
-2. Type the domain, or paste a URL, into **Domain**.
+2. Type a domain or a part of a set's name, or paste a URL, into **Domain or name**.
 3. Compare the groups and sets in the list. [Groups](#groups) come first, then the sets, with the closest match with reports from the nearest network at the top.
 4. Click **Details** on a set to see all its targets and the full strategy.
 5. Click **Apply** on the set chosen, or **Apply group** on a group, see [Applying a community set](./applying.md).
@@ -37,7 +37,7 @@ The score describes other networks. DPI differs between regions of one ISP and c
 
 ## Groups {#groups}
 
-A group of sets published as a whole shows as one [group card](./index.md#group-card), above the set cards. The search lists a group when any of its sets covers the domain, and the line above the list counts the groups separately, such as **1 group covers youtube.com**.
+A group of sets published as a whole shows as one [group card](./index.md#group-card), above the set cards. The search lists a group when any of its sets covers the domain or when a name in the group matches. The line above the list counts the groups separately, such as **1 group for youtube.com**.
 
 The score of a group counts reports on the group as a whole, picked from the nearest network with enough reports, as for a set. Under the percentage, the card shows only the number of reports. Reports on a group do not change the scores of its sets. A new version of the group that keeps the strategies of its sets, their order and their escalation settings keeps the score. How a group is rated is described under [Rating a group](./feedback.md#groups).
 
@@ -47,7 +47,7 @@ A set published only as part of a group is listed only on its group's card, and 
 
 | What happens | Cause and next step |
 | --- | --- |
-| **No published set covers ...** | Nobody has published a set for this domain yet. [Discovery](../discovery.md) searches for a strategy on this connection. |
+| **No published sets for ...** | No published set matches this domain or name. For a domain, [Discovery](../discovery.md) searches for a strategy on this connection. |
 | **Community** is missing from the menu | The Community Hub is off, see [Switching it on](./index.md#switching-it-on). |
 | A warning takes the place of the list | See the messages under [Status line](./index.md#status-line). |
 | A link opens **Set details** with a note that the set is not in the catalogue | The set is still waiting for a moderator, or the catalogue has not synced since it was approved. **Sync now** fetches the newest catalogue. |

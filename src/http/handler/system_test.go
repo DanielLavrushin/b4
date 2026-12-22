@@ -88,6 +88,42 @@ func TestHandleSystemInfo(t *testing.T) {
 		}
 	})
 
+	t.Run("says why IPv6 bypasses the sets", func(t *testing.T) {
+		t.Cleanup(config.ClearCapturedFamilies)
+		for _, tc := range []struct {
+			enabled, captured bool
+			want              string
+		}{
+			{false, false, config.IPv6BypassOff},
+			{true, false, config.IPv6BypassUncaptured},
+			{true, true, ""},
+		} {
+			want := tc.want
+			if !config.HostHasGlobalIPv6() {
+				want = ""
+			}
+			config.SetCapturedFamilies(true, tc.captured)
+			if tc.enabled && !tc.captured {
+				config.NoteIPv6CaptureFailed()
+			}
+			ipv6Cfg := config.NewConfig()
+			ipv6Cfg.Queue.IPv6Enabled = tc.enabled
+			ipv6API := &API{cfgPtr: testCfgPtr(&ipv6Cfg)}
+			rec := httptest.NewRecorder()
+			ipv6API.handleSystemInfo(rec, httptest.NewRequest(http.MethodGet, "/api/system/info", nil))
+			var info SystemInfoResponse
+			if err := json.NewDecoder(rec.Body).Decode(&info); err != nil {
+				t.Fatal(err)
+			}
+			if info.IPv6BypassCause != want || info.IPv6BypassesSets != (want != "") {
+				t.Errorf("enabled %v, captured %v: cause = %q, bypasses = %v, want cause %q", tc.enabled, tc.captured, info.IPv6BypassCause, info.IPv6BypassesSets, want)
+			}
+			if uncaptured := tc.enabled && !tc.captured; info.IPv6Uncaptured != uncaptured {
+				t.Errorf("enabled %v, captured %v, global IPv6 %v: uncaptured = %v, want %v", tc.enabled, tc.captured, info.HostHasGlobalIPv6, info.IPv6Uncaptured, uncaptured)
+			}
+		}
+	})
+
 	t.Run("says whether b4 Companion has connected", func(t *testing.T) {
 		t.Cleanup(func() { CompanionSeen.Store(false) })
 		for _, seen := range []bool{false, true} {

@@ -53,6 +53,17 @@ Routing matches destination addresses: the set's IP, CIDR, GeoIP and ASN targets
 
 [Source Devices](./targets.md#source-devices) only limit whose traffic the set takes: routing everything a device sends also needs **Match any IP address** under **Targets > IP Addresses**.
 
+### On a kernel without ipset {#no-ipset}
+
+With iptables, routing needs ipset support in the kernel, in every mode. Routing through nftables does not use ipset. On a kernel without it, such as RouterOS on 32-bit ARM routers, no set with routing on installs its rules. b4 finds this out when such a set first fails to install. While a set with routing on stays turned on:
+
+- the tab shows **Firewall rules not installed: this kernel has no ipset support.** under **Enable Routing**;
+- **Routing mode** marks **Network interface** and **Telegram over WebSocket (built-in)** with **Needs ipset support in the kernel**. Of the two, only the set's current mode can be selected;
+- **Enable per-set DSCP** in the [DSCP](#dscp) block cannot be turned on;
+- **System Info** shows **No ipset in the kernel** under **Firewall**. See [A kernel without ipset](../internals/routing.md#no-ipset).
+
+On RouterOS, [Routing sets route nothing](../troubleshooting/platforms.md#mikrotik-no-ipset) describes what still works and how to route sites there.
+
 ### Network interface {#output-interface}
 
 The set's traffic leaves through the selected interface, such as a WireGuard or OpenVPN tunnel or a second uplink.
@@ -183,6 +194,8 @@ The block names the reason, and the switch cannot be turned on while it holds. N
 - for any set while [Device Filtering](../settings/core.md#device-filtering) is on with a device selected;
 - for a set with no IP, GeoIP or ASN target and **Use collected IPs** off, when it also has no domain or has **Domain-only matching** on;
 - while **Skip IPTables/NFTables Setup** is on.
+
+With iptables, no value is written either where ipsets do not work, such as on a kernel without [ipset support](#no-ipset). The block names this reason after a set with a value is saved.
 
 Through a tunnel such as WireGuard, the router in front of b4 sees only the tunnel's packets, which usually do not carry the value.
 

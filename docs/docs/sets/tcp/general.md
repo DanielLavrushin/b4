@@ -214,4 +214,6 @@ The MSS is set on the first packet of a connection, before the server name is kn
 
 A set whose IP, GeoIP and ASN targets resolve to no addresses yet installs no clamp until they do. For a device added by hand, the clamp works only while the device keeps the same IP address.
 
+With iptables, a clamp to addresses, as in the first and last rows, needs [ipset support in the kernel](../routing.md#no-ipset). Without it, b4 skips that clamp and logs a warning.
+
 `88` is the value suggested for smart TVs on YouTube. Every segment then carries at most 88 bytes, so large downloads are slow, and when a connection works but crawls, a larger value is the next step. The [per-device MSS](../../settings/core.md#device-table) clamps the HTTPS connections of one device without a set. A per-set MSS overrides the [per-device and global MSS](../../settings/core.md#global-mss-clamping) for the connections it covers.

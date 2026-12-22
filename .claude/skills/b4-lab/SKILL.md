@@ -1,6 +1,7 @@
 ---
 name: b4-lab
-description: Test a b4 change on another kernel or userland in a QEMU guest from toolkit/labs - which rung a question belongs on (namespace tests, a lab guest, a test box), starting a guest, running the netns tests there against main (lab test, lab ab), running the real binary, reading the results, adding a guest, and what a lab cannot prove. Use when a change adds, deletes or reorders ip rules, routes or firewall rules and has to hold on old kernels or an old iptables, when asked for a smoke test without a real router, when a report names a kernel or an iptables version the development machine does not have, when a question is about b4 in a MikroTik RouterOS container (the routeros guest: RouterOS CHR with the community b4 container), when a question is about b4's TUN engine on a router without NFQUEUE or with a vendor userland such as the Xiaomi BE7000 (the be7000 guests: that firmware's root filesystem on an arm64 5.4 kernel), and before saying that a kernel-version case cannot be tested.
+description: >-
+  Test a b4 change on another kernel or userland in a QEMU guest from toolkit/labs - which rung a question belongs on (namespace tests, a lab guest, a test box), starting a guest, running the netns tests there against main (lab test, lab ab), running the real binary, reading the results, adding a guest, and what a lab cannot prove. Use when a change adds, deletes or reorders ip rules, routes or firewall rules and has to hold on old kernels or an old iptables, when asked for a smoke test without a real router, when a report names a kernel or an iptables version the development machine does not have, when a question is about b4 in a MikroTik RouterOS container (the routeros guest: RouterOS CHR with the community b4 container; routeros-arm32 for a 32-bit ARM MikroTik, whose kernel has no ipset, nftables, NFQUEUE or TPROXY), when a question is about b4's TUN engine on a router without NFQUEUE or with a vendor userland such as the Xiaomi BE7000 (the be7000 guests: that firmware's root filesystem on an arm64 5.4 kernel), and before saying that a kernel-version case cannot be tested.
 argument-hint: "<guest> [test pattern]"
 ---
 
@@ -30,6 +31,8 @@ another.
 | `routeros` | 5.6.3, RouterOS 7.25.1 CHR | The MikroTik community b4 container, iptables 1.8.13 legacy, iproute2 | Every new netns starts with `local` at 200; no `dummy`, `macvlan`, `vlan`, `gre` links; no iptables `socket` match or `TPROXY` target; no `/proc/net/nf_conntrack` |
 | `be7000` | 5.4 arm64 (emulated) | Xiaomi BE7000 stock firmware 1.1.16 root filesystem as a chroot: iptables 1.6.2 legacy, BusyBox 1.25.1, iproute2 5.11, musl | Only the firmware's netfilter modules, so no `xt_NFQUEUE`, `xt_hashlimit`, `ip6table_raw`; the vendor MARK target (`--set-mark-return`, 16-byte rules) through a matching `xt_mark`; no `/proc/net/nf_conntrack` in the guest kernel, unlike the router |
 | `be7000-noconnbytes` | as `be7000` | as `be7000` | No `xt_connbytes`, so the TUN engine takes the whole default route |
+| `routeros-arm32` | 5.4 arm64 (emulated) | The community MikroTik container for `linux/arm/v7` as a chroot: iptables 1.8.13 legacy, ipset 7.24, 32-bit ARM programs | Only RouterOS 7.25.3 ARM's netfilter modules: no `ip_set`, `xt_set`, `TPROXY`, `socket`, `nf_tables`, NFQUEUE, NFLOG, so `ipset create` fails with `Kernel error received: Invalid argument` and no routing set installs |
+| `routeros-arm32-full` | as `routeros-arm32` | as `routeros-arm32` | Every module kept: the control |
 
 On `debian8` and `debian9`, `ip rule del fwmark V lookup T` without a mask deletes a rule stored as `V/<mask>`,
 `nft` is not installed (tests of the nftables backend skip or fail), and `iptables-legacy` is
@@ -94,6 +97,20 @@ Run b4 with `scripts/b4-netns.sh --root /xiaomi`, built with `GOARCH=arm64`.
   whole default route.
 - It cannot show Qualcomm's other kernel patches, the NSS/ECM offload or Xiaomi's own services
   and their firewall reloads. A result that depends on those needs a real box.
+
+## The RouterOS ARM32 guest
+
+For a question about b4 on a 32-bit ARM MikroTik (the community container's `linux/arm/v7`
+build), where RouterOS ships no `ip_set`, `xt_set`, `nf_tables`, NFQUEUE or NFLOG and, on every
+architecture, no iptables `TPROXY` or `socket` match (`toolkit/labs/README.md`, "The RouterOS
+ARM32 guest"). MikroTik has no 32-bit ARM CHR, so this is a stand-in: the `be7000` guest's
+arm64 kernel with RouterOS ARM's module list, and the image's root filesystem at `/mikrotik`.
+
+- Run a scenario on `routeros-arm32` and on `routeros-arm32-full`; only the difference is a result.
+- `lab test` and `lab ab` build 32-bit ARM test binaries (`GUEST_TEST_GOARCH=arm`) and run them
+  in the chroot. Build b4 with `GOARCH=arm GOARM=7` and run it with
+  `scripts/b4-netns.sh --root /mikrotik --uplink`.
+- It cannot show MikroTik's kernel patches; the `routeros` guest shows those on x86.
 
 ## Run the real binary
 

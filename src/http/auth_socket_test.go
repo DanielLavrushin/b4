@@ -18,18 +18,23 @@ import (
 
 type socketRig struct {
 	srv      *httptest.Server
+	cfg      *atomic.Pointer[config.Config]
 	returned chan string
+}
+
+func sessionCfg() *config.Config {
+	cfg := config.NewConfig()
+	cfg.System.WebServer.Username = "admin"
+	cfg.System.WebServer.Password = "hashed"
+	return &cfg
 }
 
 func newSocketRig(t *testing.T, useTLS bool) *socketRig {
 	t.Helper()
-	cfg := config.NewConfig()
-	cfg.System.WebServer.Username = "admin"
-	cfg.System.WebServer.Password = "hashed"
 	cfgPtr := &atomic.Pointer[config.Config]{}
-	cfgPtr.Store(&cfg)
+	cfgPtr.Store(sessionCfg())
 
-	rig := &socketRig{returned: make(chan string, 8)}
+	rig := &socketRig{cfg: cfgPtr, returned: make(chan string, 8)}
 	mux := http.NewServeMux()
 	registerAuthEndpoints(mux, cfgPtr)
 	mux.HandleFunc("/api/ws/connections", ws.HandleConnectionsWebSocket)
@@ -90,7 +95,7 @@ func (rig *socketRig) signOut(t *testing.T, token string) {
 
 func newSessionToken(t *testing.T) string {
 	t.Helper()
-	token, err := issueToken()
+	token, err := issueToken(sessionCfg(), false)
 	if err != nil {
 		t.Fatalf("issue token: %v", err)
 	}
@@ -165,23 +170,24 @@ func TestAnOpenSocketKeepsItsSessionAlive(t *testing.T) {
 	token := newSessionToken(t)
 	conn := rig.open(t, token)
 
+	h := hashToken(token)
 	expire := func() {
 		activeTokensMu.Lock()
-		activeTokens[token] = time.Now().Add(-time.Minute)
+		activeTokens[h].Expires = time.Now().Add(-time.Minute)
 		activeTokensMu.Unlock()
 	}
 
 	expire()
-	if !validateToken(token) {
+	if !validateToken(sessionCfg(), token) {
 		t.Fatalf("a session with an open socket is in use and must not expire")
 	}
 
 	expire()
-	if _, err := issueToken(); err != nil {
+	if _, err := issueToken(sessionCfg(), false); err != nil {
 		t.Fatalf("issue token: %v", err)
 	}
 	activeTokensMu.Lock()
-	_, kept := activeTokens[token]
+	_, kept := activeTokens[h]
 	activeTokensMu.Unlock()
 	if !kept {
 		t.Fatalf("the sweep of expired tokens dropped a session with an open socket")
@@ -195,9 +201,13 @@ func TestAnOpenSocketKeepsItsSessionAlive(t *testing.T) {
 		t.Fatalf("the handler did not return after the client closed the socket")
 	}
 	activeTokensMu.Lock()
-	expiry := activeTokens[token]
-	tracked := len(tokenSockets[token])
+	session := activeTokens[h]
+	tracked := len(tokenSockets[h])
 	activeTokensMu.Unlock()
+	if session == nil {
+		t.Fatalf("closing the last socket dropped the session")
+	}
+	expiry := session.Expires
 	if tracked != 0 {
 		t.Fatalf("a closed socket is still tracked")
 	}
@@ -206,7 +216,7 @@ func TestAnOpenSocketKeepsItsSessionAlive(t *testing.T) {
 	}
 
 	expire()
-	if validateToken(token) {
+	if validateToken(sessionCfg(), token) {
 		t.Fatalf("an idle session without sockets must expire")
 	}
 }

@@ -76,8 +76,12 @@ export interface SystemInfo {
   is_docker: boolean;
   host_has_global_ipv6?: boolean;
   ipv6_bypasses_sets?: boolean;
+  ipv6_bypass_cause?: "off" | "uncaptured";
+  ipv6_uncaptured?: boolean;
   engine_failure?: EngineFailure;
   companion_seen?: boolean;
+  ipset_unusable?: boolean;
+  dscp_ipset_unusable?: boolean;
 }
 
 export type AddressScope = "public" | "private" | "cgnat" | "ula" | "other";

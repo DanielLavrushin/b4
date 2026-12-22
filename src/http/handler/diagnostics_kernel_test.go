@@ -24,9 +24,26 @@ var defaultTUNRules = diagTUNRules{device: "b4tun0"}
 
 func TestTUNFirewallBackendNamesTheIptablesThatHoldItsRules(t *testing.T) {
 	for name, groups := range map[string][]DiagRuleGroup{"ports": tunPortCaptureGroups, "default": tunDefaultCaptureGroups} {
-		if got := tunFirewallBackend("none", true, defaultTUNRules, groups); got != "iptables" {
+		if got := tunFirewallBackend("none", "iptables", true, defaultTUNRules, groups); got != "iptables" {
 			t.Errorf("TUN with %s capture and its rules in iptables: backend = %q, want iptables", name, got)
 		}
+	}
+}
+
+func TestTUNFirewallBackendNamesTheIptablesTheEngineUses(t *testing.T) {
+	if got := tunDumpBackend("none", true, "iptables-legacy"); got != "iptables-legacy" {
+		t.Errorf("TUN with no b4 chain found: rules dumped with %q, want iptables-legacy", got)
+	}
+	for _, c := range []struct {
+		backend string
+		tun     bool
+	}{{"iptables", true}, {"nftables", true}, {"none", false}} {
+		if got := tunDumpBackend(c.backend, c.tun, "iptables-legacy"); got != c.backend {
+			t.Errorf("backend %q, TUN %v: rules dumped with %q, want %q", c.backend, c.tun, got, c.backend)
+		}
+	}
+	if got := tunFirewallBackend("none", "iptables-legacy", true, defaultTUNRules, tunPortCaptureGroups); got != "iptables-legacy" {
+		t.Errorf("TUN rules found with iptables-legacy: backend = %q, want iptables-legacy", got)
 	}
 }
 
@@ -44,7 +61,7 @@ func TestTUNFirewallBackendLeavesOtherAnswersAlone(t *testing.T) {
 		{"NFQUEUE engine without a B4 chain", "none", false, tunDefaultCaptureGroups, "none"},
 	}
 	for _, c := range cases {
-		if got := tunFirewallBackend(c.backend, c.tun, defaultTUNRules, c.groups); got != c.want {
+		if got := tunFirewallBackend(c.backend, "iptables", c.tun, defaultTUNRules, c.groups); got != c.want {
 			t.Errorf("%s: backend = %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -74,7 +91,7 @@ func TestTUNFirewallBackendCountsOnlyTheTUNEnginesOwnRules(t *testing.T) {
 		{"skip_setup with b4's port capture chain", diagTUNRules{device: "b4tun0", skipSetup: true}, tunPortCaptureGroups, "iptables"},
 	}
 	for _, c := range cases {
-		if got := tunFirewallBackend("none", true, c.rules, c.groups); got != c.want {
+		if got := tunFirewallBackend("none", "iptables", true, c.rules, c.groups); got != c.want {
 			t.Errorf("%s: backend = %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -120,7 +137,7 @@ func TestTUNFirewallBackendIgnoresRulesOnAnInterfaceTheEngineRefused(t *testing.
 		}
 	}
 	groups := []DiagRuleGroup{{Title: "iptables nat (b4)", Rules: firmware}}
-	if got := tunFirewallBackend("none", true, rules, groups); got != "none" {
+	if got := tunFirewallBackend("none", "iptables", true, rules, groups); got != "none" {
 		t.Errorf("backend = %q, want none: the TUN engine never started on ppp0", got)
 	}
 }
@@ -133,7 +150,7 @@ func TestTUNFirewallBackendUsesTheSkipSetupTheEngineStartedWith(t *testing.T) {
 	cfg := config.NewConfig()
 	cfg.System.Tables.SkipSetup = true
 	rules := diagTUNRulesOf(&cfg, &DiagTUN{Running: true, DeviceName: "b4tun0"})
-	if got := tunFirewallBackend("none", true, rules, defaultCapture); got != "iptables" {
+	if got := tunFirewallBackend("none", "iptables", true, rules, defaultCapture); got != "iptables" {
 		t.Errorf("engine started without skip_setup, which was switched on since, restart pending: backend = %q, want iptables", got)
 	}
 }

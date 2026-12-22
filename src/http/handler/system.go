@@ -159,8 +159,12 @@ type SystemInfoResponse struct {
 	SystemInfo
 	HostHasGlobalIPv6 bool                   `json:"host_has_global_ipv6"`
 	IPv6BypassesSets  bool                   `json:"ipv6_bypasses_sets"`
+	IPv6BypassCause   string                 `json:"ipv6_bypass_cause,omitempty"`
+	IPv6Uncaptured    bool                   `json:"ipv6_uncaptured,omitempty"`
 	EngineFailure     *metrics.EngineFailure `json:"engine_failure,omitempty"`
 	CompanionSeen     bool                   `json:"companion_seen,omitempty"`
+	IPSetUnusable     bool                   `json:"ipset_unusable,omitempty"`
+	DSCPIPSetUnusable bool                   `json:"dscp_ipset_unusable,omitempty"`
 }
 
 // @Summary Get system information
@@ -180,7 +184,7 @@ func (api *API) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
 	canRestart := (serviceManager != "standalone" && !isDocker) || selfRestartFunc != nil
 
 	cfg := api.getCfg()
-	hostIPv6 := config.HostHasGlobalIPv6()
+	ipv6BypassCause := config.IPv6BypassCause(cfg)
 
 	info := SystemInfoResponse{
 		SystemInfo: SystemInfo{
@@ -190,10 +194,14 @@ func (api *API) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
 			CanRestart:     canRestart,
 			IsDocker:       isDocker,
 		},
-		HostHasGlobalIPv6: hostIPv6,
-		IPv6BypassesSets:  hostIPv6 && cfg != nil && !cfg.Queue.IPv6Enabled,
+		HostHasGlobalIPv6: config.HostHasGlobalIPv6(),
+		IPv6BypassesSets:  ipv6BypassCause != "",
+		IPv6BypassCause:   ipv6BypassCause,
+		IPv6Uncaptured:    cfg != nil && cfg.IPv6Uncaptured(),
 		EngineFailure:     GetMetricsCollector().GetEngineFailure(),
 		CompanionSeen:     CompanionSeen.Load(),
+		IPSetUnusable:     routingStatus().IPSetUnusable != "",
+		DSCPIPSetUnusable: dscpValuesUnwritable(cfg, 3*time.Second),
 	}
 
 	setJsonHeader(w)

@@ -10,9 +10,20 @@ import {
 } from "@models/hub";
 import { formatAsn } from "@models/asn";
 import { udpL7Label } from "@components/sets/udpL7";
+import { COVERING } from "../../utils/pageHosts";
 
 const PREVIEW_DOMAINS = 3;
 const AUTHOR_PREVIEW = 12;
+const HOST_NAME = /^[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+$/u;
+
+export function searchText(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/^([^\s/:]+\.[^\s/:]+)[/:].*$/, "$1")
+    .replace(/^[*%.]+|[*%.]+$/g, "");
+}
 
 export function reportsText(t: TFunction, display: HubDisplayed): string {
   const count = Math.round(display.n);
@@ -94,17 +105,32 @@ export function warningText(
   });
 }
 
+function coversOnlySubdomain(set: HubSet): boolean {
+  return set.match?.relation === "covers";
+}
+
 export function matchText(t: TFunction, set: HubSet): string {
-  if (!set.match) return "";
+  if (!set.match || set.match.via === "title") return "";
+  if (coversOnlySubdomain(set))
+    return t("hub.card.match.subdomain", { entry: set.match.entry });
   return set.match.via === "category"
     ? t("hub.card.match.category", { entry: set.match.entry })
     : t("hub.card.match.domain", { entry: set.match.entry });
 }
 
+export function coveredDomain(set: HubSet, searched: string): string | undefined {
+  return COVERING.has(set.match?.relation ?? "") && HOST_NAME.test(searched)
+    ? searched
+    : undefined;
+}
+
 export function defaultTestDomain(set: HubSet, searched: string): string {
-  if (searched) return searched;
-  const first = set.targets.domains?.[0] ?? "";
-  return first.replace(/^\*\./, "");
+  const covered = coveredDomain(set, searched);
+  if (covered) return covered;
+  const own = coversOnlySubdomain(set)
+    ? set.match?.entry
+    : set.targets.domains?.[0];
+  return (own ?? "").replace(/^\*\./, "");
 }
 
 export function formatDate(value: string): string {

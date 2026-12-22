@@ -179,6 +179,12 @@ Each is fine alone. Several in one paragraph mark it.
   прокси».
 - **A fact doing what a person does.** «Ошибка подчёркивает...», «Результат демонстрирует...».
   A fact underlines nothing; the consequence is stated directly.
+- **«Называет» for the English "names".** A log, card, warning, button, ClientHello or page
+  names nothing in Russian, in any form of the verb: «Лог называет сет», «предупреждение
+  называет причину», «в строке назван сет», «Дискавери мог назвать стратегию». Say where the reader finds it: «в логе указан сет», «в предупреждении указана
+  причина», «перечисляет сеты» for a list, «в ClientHello указан домен». A different verb
+  for every case, not «указывает» everywhere. «Называется» ("is called"), «называть X Y-ом»
+  ("call X Y") and a person who names something stay.
 - **A copula in place of the verb.** «является», «представляет собой», «выступает», «служит».
   «"{{value}}" не является IP-адресом» becomes «"{{value}}" не IP-адрес».
 - **English capitals carried into a label.** «Обнаружение Блокировки по IP» is

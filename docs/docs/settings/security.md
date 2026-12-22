@@ -17,7 +17,7 @@ By default the web interface opens without a password for anyone who reaches its
 2. Under **Authentication**, fill in **Username** and **Password**.
 3. Click **Save Changes**.
 
-The web interface asks for the login from then on. The login applies only while both fields are filled. A session lasts until b4 restarts or until it goes unused for 24 hours. A new password does not end the sessions already open, a restart does. After 5 failed logins within 15 minutes, logins from that address are refused for 5 minutes. The fields are described under [Web Server](./system.md#web-server).
+The web interface asks for the login from then on. The login applies only while both fields are filled. A session ends after 24 hours without use. A restart or an update of b4 keeps it open. Changing the username or the password ends every session, the one that saved the change included. Sessions from before the login was turned off do not come back when it is turned on again. The web interface then shows **Session expired** right after **Save Changes**, and a sign-in with the new password continues from the same place. The [b4 Companion](../guides/companion.md) browser extension asks for a longer session, which ends after 30 days without use. After 5 failed logins within 15 minutes, logins from that address are refused for 5 minutes. The fields are described under [Web Server](./system.md#web-server).
 
 ## Turning on HTTPS {#https}
 

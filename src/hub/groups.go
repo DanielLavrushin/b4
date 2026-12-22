@@ -1,6 +1,8 @@
 package hub
 
 import (
+	"slices"
+
 	"github.com/daniellavrushin/b4/hubwire"
 	"github.com/daniellavrushin/b4/sni"
 )
@@ -35,6 +37,14 @@ func groupResolves(g *hubwire.CatalogueGroup, byID map[string]*hubwire.Catalogue
 }
 
 func (s *Service) Groups(domain string) []*hubwire.CatalogueGroup {
+	return s.searchGroups(domain, false)
+}
+
+func (s *Service) GroupsWide(domain string) []*hubwire.CatalogueGroup {
+	return s.searchGroups(domain, true)
+}
+
+func (s *Service) searchGroups(domain string, byTitle bool) []*hubwire.CatalogueGroup {
 	domain = sni.NormalizeDomain(domain)
 	s.mu.RLock()
 	groups, byID := s.groups, s.byID
@@ -46,11 +56,11 @@ func (s *Service) Groups(domain string) []*hubwire.CatalogueGroup {
 	resolve := s.categoryMatcher()
 	var out []*hubwire.CatalogueGroup
 	for _, g := range groups {
-		for _, m := range g.Members {
-			if matchSet(byID[m.SetID], domain, baseName, resolve) != nil {
-				out = append(out, g)
-				break
-			}
+		if byTitle && titleHas(g.Title, domain) || slices.ContainsFunc(g.Members, func(m hubwire.CatalogueGroupMember) bool {
+			cs := byID[m.SetID]
+			return byTitle && titleHas(cs.Title, domain) || matchSet(cs, domain, baseName, resolve, false) != nil
+		}) {
+			out = append(out, g)
 		}
 	}
 	return out

@@ -369,3 +369,10 @@ Based on research from:
 
 This project is provided for educational purposes. Users are responsible for compliance with applicable laws and regulations.
 The authors are not responsible for misuse of this software.
+
+## Contributors
+
+<a href="https://github.com/DanielLavrushin/b4/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=DanielLavrushin/b4" />
+</a>
+

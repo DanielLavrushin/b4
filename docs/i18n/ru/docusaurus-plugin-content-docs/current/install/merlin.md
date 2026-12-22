@@ -9,6 +9,8 @@ description: Установка b4 на роутер ASUS с Asuswrt-Merlin.
 - Роутер ASUS с прошивкой Asuswrt-Merlin.
 - Entware на USB-накопителе.
 
+На некоторых моделях, например на RT-BE92U с прошивкой 3006.102.10, AiProtection, QoS и часть функций Родительского контроля не пропускают пакеты к b4. Переключатели перечислены на странице [Особенности платформ](../troubleshooting/platforms.md#asus-packet-queue).
+
 ## Установка Entware
 
 1. Подключите USB-накопитель к роутеру.

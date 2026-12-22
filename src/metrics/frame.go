@@ -47,6 +47,7 @@ func (m *MetricsCollector) buildFrame(sent *SentRevs) Frame {
 	}
 	fr.Process = m.processInfo(st)
 	fr.Attention.BinaryReplaced = st.binaryReplaced
+	fr.Attention.NFQueueTakenBy = st.nfqueueTakenBy
 	if st.conntrackOK {
 		ct := st.conntrack
 		fr.Attention.Conntrack = &ct

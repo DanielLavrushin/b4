@@ -44,6 +44,7 @@ export interface WatchdogView {
 export interface SystemView {
   hostHasIPv6: boolean;
   ipv6BypassesSets: boolean;
+  ipv6Uncaptured: boolean;
 }
 
 export interface ThreadView {
@@ -74,8 +75,10 @@ export interface AttentionInput {
 }
 
 export const IPV6_DISMISS = "ipv6";
+export const IPV6_UNCAPTURED_DISMISS = "ipv6-uncaptured";
 export const CONNTRACK_WARN_SHARE = 0.9;
 export const QUIET_AFTER_MS = 15 * 60_000;
+export const NFQUEUE_TAKEN_AFTER_MS = 2 * 60_000;
 const ENGINE_SETTINGS = "/settings/general/engine";
 
 export const START_FAILURE_LINK: Partial<Record<EventCode, string>> = {
@@ -155,15 +158,21 @@ function watchdogItems(input: AttentionInput, items: AttentionItem[]): void {
 
 function ipv6Item(input: AttentionInput, items: AttentionItem[]): void {
   const { t, system, mode, dismissed } = input;
-  if (!system || dismissed.has(IPV6_DISMISS)) return;
+  if (!system) return;
   const tun = mode === "tun" && system.hostHasIPv6;
   if (!tun && !system.ipv6BypassesSets) return;
+  const uncaptured = !tun && system.ipv6Uncaptured;
+  const dismiss = uncaptured ? IPV6_UNCAPTURED_DISMISS : IPV6_DISMISS;
+  if (dismissed.has(dismiss)) return;
+  let text = "dashboard.attention.ipv6";
+  if (tun) text = "dashboard.attention.ipv6Tun";
+  else if (uncaptured) text = "dashboard.attention.ipv6Uncaptured";
   items.push({
     key: "ipv6",
     level: "warning",
-    text: t(tun ? "dashboard.attention.ipv6Tun" : "dashboard.attention.ipv6"),
+    text: t(text),
     action: linkAction(t, ENGINE_SETTINGS, "settings"),
-    dismiss: IPV6_DISMISS,
+    dismiss,
   });
 }
 
@@ -328,6 +337,21 @@ function conntrackItem(input: AttentionInput, items: AttentionItem[]): void {
   });
 }
 
+function nfqueueTakenItem(input: AttentionInput, items: AttentionItem[]): boolean {
+  const { t, quiet, now, attention } = input;
+  if (!attention?.nfqueue_taken_by || !quiet || !(quiet.since > 0)) return false;
+  if (!(now - quiet.since >= NFQUEUE_TAKEN_AFTER_MS)) return false;
+  items.push({
+    key: "nfqueue-taken",
+    level: "error",
+    text: t("dashboard.attention.nfqueueTaken"),
+    detail: t("dashboard.attention.nfqueueTakenDetail"),
+    detailIsText: true,
+    time: quiet.since,
+  });
+  return true;
+}
+
 function quietItem(input: AttentionInput, items: AttentionItem[]): void {
   const { t, quiet, now } = input;
   if (!quiet || !(quiet.since > 0)) return;
@@ -363,12 +387,13 @@ function threadItem(input: AttentionInput, items: AttentionItem[]): void {
 export function buildAttentionItems(input: AttentionInput): AttentionItem[] {
   const { t } = input;
   const items: AttentionItem[] = [];
+  const queueTaken = nfqueueTakenItem(input, items);
   for (const upstream of input.attention?.upstreams ?? []) {
     if (upstream.failures > 0) items.push(upstreamItem(input, upstream));
   }
   bridgeItems(input, items);
   watchdogItems(input, items);
-  quietItem(input, items);
+  if (!queueTaken) quietItem(input, items);
   startFailureItems(input, items);
   if (input.attention?.binary_replaced) {
     items.push({

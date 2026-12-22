@@ -35,9 +35,12 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go -C hub build \
     -ldflags "-s -w -X main.Version=${VERSION} -X main.Source=${B4_SOURCE}" \
     -o /b4hub ./cmd/b4hub
 
-FROM alpine:3.23.3
+FROM alpine:3.23
 
-RUN apk add --no-cache ca-certificates tzdata \
+ARG VERSION=dev
+
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates tzdata \
     && addgroup -S -g 7100 b4hub \
     && adduser -S -D -H -u 7100 -G b4hub -h /var/lib/b4hub b4hub \
     && install -d -o b4hub -g b4hub -m 0750 /var/lib/b4hub

@@ -138,6 +138,7 @@ export const ServiceSettings = ({ config, onChange }: ServiceCardProps) => {
       <SystemInfoDialog
         open={showSysInfoDialog}
         onClose={() => setShowSysInfoDialog(false)}
+        engine={config.system.tables.engine}
       />
     </B4Section>
   );

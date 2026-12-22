@@ -12,11 +12,11 @@ While a username and a password are set under **Settings > System > Web Server**
 
 | Step | Request |
 | --- | --- |
-| Log in | `POST /api/auth/login` with `{"username": "...", "password": "..."}` returns `{"token": "..."}` |
+| Log in | `POST /api/auth/login` with `{"username": "...", "password": "..."}` returns `{"token": "..."}`. With `"remember": true` added to the body, the token lasts 30 days without use instead of 24 hours |
 | Use the token | An `Authorization: Bearer <token>` header on every request. WebSocket connections under `/api/ws/` can pass it as the `token` query parameter instead |
 | Log out | `POST /api/auth/logout` revokes the token |
 
-A login token stays valid while it is used at least once every 24 hours, and is discarded when b4 restarts. After repeated failed logins from one address, b4 answers `429` for a while. The MCP endpoint has a token of its own, see [MCP server](#mcp-server).
+A login token stays valid while it is used at least once every 24 hours, or every 30 days with `remember`. Tokens stay valid across restarts and updates of b4. Changing the username or the password revokes every token, the one that saved the change included. b4 1.95.3 and earlier ignore `remember` and discard every token when they restart. After repeated failed logins from one address, b4 answers `429` for a while. The MCP endpoint has a token of its own, see [MCP server](#mcp-server).
 
 ## Endpoints the documentation refers to {#endpoints}
 

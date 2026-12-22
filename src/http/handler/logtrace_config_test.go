@@ -748,12 +748,12 @@ func TestADroppedLoginIsGuardedBeforeTheChangeIsTold(t *testing.T) {
 		c.System.WebServer.Password = "$2a$12$hash"
 	})
 	var order []string
-	prevDropped, prevSync := loginDroppedFunc, routingSyncFunc
+	prevChanged, prevSync := loginChangedFunc, routingSyncFunc
 	t.Cleanup(func() {
-		loginDroppedFunc, routingSyncFunc = prevDropped, prevSync
+		loginChangedFunc, routingSyncFunc = prevChanged, prevSync
 		recordedConfig.Store(nil)
 	})
-	loginDroppedFunc = func() { order = append(order, "login") }
+	loginChangedFunc = func(*config.Config) { order = append(order, "login") }
 	routingSyncFunc = func(*config.Config) { order = append(order, "routing") }
 	recordedConfig.Store(&traceConfigLog{load: func() *config.Config {
 		order = append(order, "note")

@@ -101,7 +101,7 @@ func TestAuthMiddlewareLeavesASwitchedOffMCPToTheGate(t *testing.T) {
 		reached = true
 		w.WriteHeader(http.StatusNotFound)
 	}))
-	token, err := issueToken()
+	token, err := issueToken(cfgPtr.Load(), false)
 	if err != nil {
 		t.Fatalf("token: %v", err)
 	}
@@ -152,7 +152,7 @@ func TestAuthMiddlewareAcceptsASessionTokenWithAnySchemeSpelling(t *testing.T) {
 	h := authMiddleware(cfgPtr, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
-	token, err := issueToken()
+	token, err := issueToken(cfgPtr.Load(), false)
 	if err != nil {
 		t.Fatalf("token: %v", err)
 	}

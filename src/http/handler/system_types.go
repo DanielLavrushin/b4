@@ -154,6 +154,8 @@ type DiagTUN struct {
 type DiagFirewall struct {
 	Backend                string          `json:"backend"`
 	NFQueueWorks           bool            `json:"nfqueue_works"`
+	NFQueueTakenBy         string          `json:"nfqueue_taken_by,omitempty"`
+	NFQueueInstances       []string        `json:"nfqueue_instances,omitempty"`
 	FlowOffload            string          `json:"flow_offload"`
 	FlowOffloadGuard       int             `json:"flow_offload_guard,omitempty"`
 	FlowOffloadSafe        bool            `json:"flow_offload_safe"`
@@ -194,15 +196,16 @@ type DiagDNSQueryCopy struct {
 }
 
 type DiagRouting struct {
-	Sets         int                `json:"sets"`
-	Installed    int                `json:"installed"`
-	Backend      string             `json:"backend,omitempty"`
-	MissingTool  string             `json:"missing_tool,omitempty"`
-	Error        string             `json:"error,omitempty"`
-	SetErrors    []DiagRoutingError `json:"set_errors,omitempty"`
-	FailingSince string             `json:"failing_since,omitempty"`
-	LastAttempt  string             `json:"last_attempt,omitempty"`
-	NextRetry    string             `json:"next_retry,omitempty"`
+	Sets          int                `json:"sets"`
+	Installed     int                `json:"installed"`
+	Backend       string             `json:"backend,omitempty"`
+	MissingTool   string             `json:"missing_tool,omitempty"`
+	IPSetUnusable string             `json:"ipset_unusable,omitempty"`
+	Error         string             `json:"error,omitempty"`
+	SetErrors     []DiagRoutingError `json:"set_errors,omitempty"`
+	FailingSince  string             `json:"failing_since,omitempty"`
+	LastAttempt   string             `json:"last_attempt,omitempty"`
+	NextRetry     string             `json:"next_retry,omitempty"`
 }
 
 type DiagRoutingError struct {

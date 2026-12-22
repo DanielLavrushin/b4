@@ -8,15 +8,16 @@ On MikroTik RouterOS 7, b4 runs as a container. RouterOS sends the traffic of ch
 
 ## Requirements
 
-- RouterOS 7.21.1 or newer, on ARM64 or AMD64.
+- RouterOS 7.21.1 or newer, on ARM64, AMD64 or 32-bit ARM.
 - External storage (flash, SSD or HDD) formatted as Ext4. The router's internal memory is not enough for containers.
+
+On 32-bit ARM, the RouterOS kernel has no NFQUEUE, ipset or nftables. b4 runs there with the TUN engine, see [The dashboard reports that the NFQUEUE engine did not start](../troubleshooting/platforms.md#mikrotik-nfqueue). Its sets cannot route traffic, see [Routing sets route nothing](../troubleshooting/platforms.md#mikrotik-no-ipset).
 
 ## Community image
 
 Besides the official `lavrushin/b4` image, the community image [wiktorbgu/b4-mikrotik](https://hub.docker.com/r/wiktorbgu/b4-mikrotik) is built for RouterOS and follows b4 releases with the same version tags. Compared with the official image:
 
 - b4 runs as an OpenRC service, so it restarts without stopping the container;
-- the firewall backend, nftables or iptables-legacy with ipset, is picked from the kernel modules RouterOS exposes;
 - the priorities of the `main` and `default` routing rules are fixed, which RouterOS 7.22 passes into containers in a form that breaks policy routing;
 - a companion container, [wiktorbgu/dnsproxy-mikrotik](https://hub.docker.com/r/wiktorbgu/dnsproxy-mikrotik), forwards DNS over DoH.
 
@@ -294,7 +295,7 @@ The rules were tested on RouterOS 7.25.1, for IPv4.
 
 ## Routing a set's traffic by its DSCP value {#routing-by-dscp}
 
-Everything b4 sends back to RouterOS leaves through the main route, whatever its set. A set's own [DSCP value](../sets/routing.md#dscp) marks its packets, and by it RouterOS sends that set's traffic through another route, such as a VPN. Routing into the container, above, needs nothing of the kind.
+Everything b4 sends back to RouterOS leaves through the main route, whatever its set. A set's own [DSCP value](../sets/routing.md#dscp) marks its packets, and by it RouterOS sends that set's traffic through another route, such as a VPN. Routing into the container, above, needs nothing of the kind. On 32-bit ARM, b4 does not write a set's own value, see [Routing sets route nothing](../troubleshooting/platforms.md#mikrotik-no-ipset).
 
 The value, here `31`, is turned on with **Enable per-set DSCP** under **DNS & Routing > Traffic Routing** in the set. `wg-vpn` stands for the VPN interface and `via_vpn` for its routing table:
 

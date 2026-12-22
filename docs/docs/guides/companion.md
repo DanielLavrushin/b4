@@ -8,7 +8,7 @@ b4 Companion is a browser extension for b4. It lists the sites whose requests fa
 ## Requirements
 
 - A device on the network b4 serves, where b4's web interface opens.
-- A b4 version later than 1.94.1. Version 1.94.1 and earlier accept changes from the extension only while the [web login](../settings/security.md#authentication) is on.
+- A b4 version later than 1.94.1.
 - One of these browsers:
   - Google Chrome or another Chromium-based browser, with the extension from the [Chrome Web Store](https://chromewebstore.google.com/detail/kjbongobknnnepbmahpllnaikijlmplb);
   - Firefox, with the extension from [addons.mozilla.org](https://addons.mozilla.org/firefox/addon/b4companion/).
@@ -21,26 +21,43 @@ b4 Companion is a browser extension for b4. It lists the sites whose requests fa
 
 The settings page then reads **Connected to b4** with b4's version. An https address of a reverse proxy in front of b4 works the same way. The gear button in the extension's window opens the settings page again.
 
+With a b4 version later than 1.95.3, the login ends after 30 days without use, and restarts and updates of b4 keep it.
+
 While no address is saved and the open tab shows b4's web interface, the extension's window offers that address, such as **b4 found at 192.168.1.1:7000.** **Use** saves it, and the window asks for the username and password when the web login is on.
 
-The extension keeps the address and a login token, never the password. The [privacy policy](../advanced/companion-privacy.md) lists what it stores and what it sends to b4.
+The extension keeps the address of each saved b4 and its login token, never the password. The [privacy policy](../advanced/companion-privacy.md) lists what it stores and what it sends to b4.
+
+## Using several b4s {#several-b4s}
+
+The extension can keep several b4s. The top of the settings page, from **b4 address** to **Log out**, always acts on the active one.
+
+1. Once a b4 is connected, click **Add b4** on the settings page.
+2. Enter a **Name**, which is optional, and the **b4 address**, then click **Add**. The new b4 becomes the active one, and the top of the page asks for its login when its web login is on.
+
+With two or more saved, the settings page lists them under **Saved b4**, with **Rename** and **Remove**. A click on a row makes that b4 active. A b4 without a name is labelled by its host and port, such as `192.168.1.1:7000`. **Add**, **Save** and **Connect** stay disabled while a label would repeat another saved b4's, and the line under the field names that label.
+
+In the extension's window, with two or more saved, the active b4's label at the top opens a menu with the saved b4s and **Open in b4**. Picking another b4 loads the window from that one.
+
+![The top of the b4 Companion window with the menu of saved b4s open: Home with a check mark, Office, and Open in b4](/img/companion/20261218150100.png)
+
+Each b4 keeps its own login. Switching to another b4 clears the blocked hosts the extension learned and the set picked last under **Add to**.
 
 ## Finding the sites that fail
 
 The extension follows the requests of every tab. The number on its icon counts the sites of the open page whose requests failed, and its window lists them with the failed hosts under each site. b4's own address and local addresses are left out.
 
-![b4 Companion listing three sites with failed requests, the open page's site under This site and a line of blocked hosts, above the Add to field and the Add and Discovery buttons](/img/companion/20261207180000.png)
+![b4 Companion listing three sites with failed requests, the open page's site under This site with No set covers it, and a line of blocked hosts, above the Add to field and the Add and Discovery buttons](/img/companion/20261218150000.png)
 
 - The red label is the browser's error, such as **Connection reset**, **Timed out** or **Name not resolved**.
 - **No answer yet** marks a site whose requests got no answer for 10 seconds. The browser can wait minutes before it reports a timeout.
 - **1 of 3 requests failed** appears when part of the requests to the site loaded. The count covers the requests to every host of the site, while the hosts listed under the site are only those that failed or have no answer yet.
 - The line under the site names the set that covers it, or reads **No set covers it**.
 - **Set "Video" handles it for selected devices only** marks a set limited to [some devices](./devices.md#applying-one-set-to-some-devices) or [source addresses](../sets/targets.md#source-ips). The device with the browser may not be among them.
-- **Set "Video" handles it by address** appears when no set lists the site by name. It names the set that handled the site's latest connection through its [IP addresses](../sets/targets.md#ip-addresses).
+- **Set "Video" handles it by address** names the set that handled the site's latest connection through its [IP addresses](../sets/targets.md#ip-addresses). It appears when no set handles the site by name, and for a site another set lists when the set with the address has [IP priority](../internals/matching.md#ip-priority) on. The line may be missing until the site's next connection, such as a reload of the page.
 - **Set "VPN" routes it** marks a site whose set sends its traffic through [an interface or a proxy](../sets/routing.md#traffic-routing).
 - **IP and AS** lists the addresses b4 saw for the site's hosts, with their network (AS) and address range. The city and country appear when b4 has an [IPinfo token](../settings/integrations.md#ipinfo).
 
-**This site** lists the site of the open page when none of its requests failed. It can be added to a set or sent to Discovery as well.
+**This site** lists the site of the open page when none of its requests failed. Its line names the set that covers the site, if any, as plain text. Ticked, the site can be added to a set or sent to Discovery with the buttons at the bottom, like any other site.
 
 Only the sites the page needs are worth ticking. A failed ad or statistics host does not stop a page from loading. **Hide** takes such a site off the list and off the number on the icon, on every page, and **Hidden sites** on the settings page brings it back.
 
@@ -57,11 +74,11 @@ A site that a set already handles can be ticked too. The field then reads **Move
 
 ## Turning on a set
 
-A site can be listed in a set that is turned off. The line under it then reads **Listed in set "News", which is turned off**. **Turn on** on that line turns the set on in b4, for all of its sites. A set that blocks its sites has no **Turn on**.
+A site can be listed in a set that is turned off. The line under it then reads **Listed in set "News", which is turned off**. For a site with failed requests, **Turn on** on that line turns the set on in b4, for all of its sites. A set that blocks its sites has no **Turn on**. When another set handles the site by address, the line names that set instead and has no **Turn on**.
 
 ## Applying a community set
 
-When no set covers a site and b4's community catalogue has a set or a group of sets for it, the line under the site offers it with **Apply**, see [Applying community sets from b4 Companion](./companion-community.md).
+When no set covers a site with failed requests and b4's community catalogue has a set or a group of sets for it, the line under the site offers it with **Apply**, see [Applying community sets from b4 Companion](./companion-community.md).
 
 ## Running Discovery
 
@@ -89,13 +106,13 @@ The extension's window closes on a click outside it. **Keep open**, the button n
 
 | Message | Cause and fix |
 | --- | --- |
-| **b4 does not answer at this address.** | The address is wrong, or the device is outside the network b4 serves. The address is the one b4's web interface opens at. **Retry** asks b4 again. |
+| **b4 does not answer at this address.** | The address is wrong, or the device is outside the network b4 serves. The address is the one b4's web interface opens at. **Retry** asks b4 again. With several saved b4s, another one can be picked in the [menu of saved b4s](#several-b4s) at the top. |
 | **This b4 version does not accept changes from the extension. Update b4.** | b4 1.94.1 or earlier with the web login off. Updating b4, or [setting a login](../settings/security.md#authentication), fixes it. |
-| **Log in to b4 in the settings.** | The web login was turned on, or its password changed. **Log in** on the settings page connects again. |
+| **Log in to b4 in the settings.** | The web login was turned on, or the login was not used for 30 days. With a b4 version later than 1.95.3, a change of the username or password also ends the login. With b4 1.95.3 and earlier, a day without use or a restart ends it. An extension window opened afterwards shows its login form instead of this message. **Log in** there or on the settings page connects again. When another saved b4 at the same address is active, picking the right one in the [menu of saved b4s](#several-b4s) connects without a login. |
 | **The extension did not see this page load.** | The page was open before the extension was installed, updated or turned on, or the site showed a copy it keeps in the browser. **Reload** on that line loads the page from the network. |
 | **The extension's access to sites is limited.** | The browser's settings for the extension limit it to chosen sites or to a click on its icon. It sees a page's requests only with access to all sites. |
 | **The NFQUEUE engine did not start.** or **The TUN engine did not start.** | b4's packet engine is not running, and no set is applied, see [When the engine does not start](../settings/core.md#when-the-engine-does-not-start). |
-| **IPv6 traffic skips all sets.** | The router has IPv6 while **Enable IPv6 Support** is off in b4. A site that also answers over IPv6 is then reached past its set, see [IPv4 / IPv6](../settings/core.md#protocols). |
+| **IPv6 traffic skips all sets.** | The router has IPv6, but in b4 **Enable IPv6 Support** is off or the firewall rules in place do not cover IPv6. A site that also answers over IPv6 is then reached past its set, see [IPv4 / IPv6](../settings/core.md#protocols). |
 | **This strategy belongs to a community set group and is applied only with the whole group.** | The hub offers the set only inside a group, which b4's **Community** page applies, see [Applying a group](../community/applying.md#groups). |
 
 When the site still fails after its set exists, the checks under [Unblocking a site](./unblock.md#when-it-does-not-work) apply.

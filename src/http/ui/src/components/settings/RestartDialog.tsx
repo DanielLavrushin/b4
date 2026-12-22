@@ -173,7 +173,7 @@ export const RestartDialog = ({ open, onClose }: RestartDialogProps) => {
                 justifyContent: "center",
               }}
             >
-              <CheckIcon sx={{ fontSize: 64, color: colors.secondary }} />
+              <CheckIcon sx={{ fontSize: 64, color: colors.state.success }} />
             </Box>
             <Box sx={{ textAlign: "center" }}>
               <Typography
@@ -202,7 +202,7 @@ export const RestartDialog = ({ open, onClose }: RestartDialogProps) => {
                 justifyContent: "center",
               }}
             >
-              <ErrorIcon sx={{ fontSize: 64, color: colors.quaternary }} />
+              <ErrorIcon sx={{ fontSize: 64, color: colors.state.error }} />
             </Box>
             <Box sx={{ textAlign: "center", width: "100%" }}>
               <Typography

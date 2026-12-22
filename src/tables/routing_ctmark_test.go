@@ -1,9 +1,11 @@
 package tables
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,6 +69,152 @@ func TestTheFallbackIsOnlyEmittedWhenTheMarkIsNotHeld(t *testing.T) {
 	routeAddMarkFallbackRules(be, "b4r_test_pre", false, "b4r_test_v4", 0x5179, []string{"br0", "br1"})
 	if got := len(be.chainOps["b4r_test_pre"]); got != 2 {
 		t.Fatalf("want one fallback per source interface, got %d in %v", got, be.chainOps["b4r_test_pre"])
+	}
+}
+
+func TestTheFallbackIsEmittedWhereIptablesCannotHoldTheConnectionMark(t *testing.T) {
+	familyResetGlobals(t)
+	routeForgetCTMarkVerdict()
+	t.Cleanup(routeForgetCTMarkVerdict)
+	stubBinaries(t, backendIPTables, backendIPTablesLegacy)
+	origRun := run
+	t.Cleanup(func() { run = origRun })
+
+	connmarkRule := func(args []string) bool {
+		return slices.Contains(args, "connmark") || slices.Contains(args, "CONNMARK")
+	}
+	for _, c := range []struct {
+		name   string
+		answer func(args []string) (string, error)
+		want   int
+		why    string
+	}{
+		{"connmark refused", func(args []string) (string, error) {
+			if connmarkRule(args) {
+				return "iptables v1.8.11 (legacy): Couldn't load match `connmark':No such file or directory", errors.New("exit status 2")
+			}
+			return "", nil
+		}, 1, "without the connmark match the CONNMARK save and restore never install, so the verdict that the connection keeps its mark is never checked and only the first packet of each connection is routed"},
+		{"connmark works", func(args []string) (string, error) { return "", nil }, 0,
+			"a router that keeps the connection mark carries the routing decision on the connection"},
+		{"probe chain removed by another program", func(args []string) (string, error) {
+			if connmarkRule(args) || slices.Contains(args, "-S") {
+				return "iptables: No chain/target/match by that name.", errors.New("exit status 1")
+			}
+			return "", nil
+		}, 0, "a probe chain another program removed says nothing about the kernel, and the verdict is kept for the life of the process"},
+		{"xtables lock held", func(args []string) (string, error) {
+			if connmarkRule(args) {
+				return "Another app is currently holding the xtables lock. Stopped waiting after 5s.", errors.New("exit status 4")
+			}
+			return "", nil
+		}, 0, "a busy firewall says nothing about the kernel, and the verdict is kept for the life of the process"},
+		{"out of memory", func(args []string) (string, error) {
+			if connmarkRule(args) {
+				return "iptables: Memory allocation problem.", errors.New("exit status 1")
+			}
+			return "", nil
+		}, 0, "a moment of low memory says nothing about the kernel, and the verdict is kept for the life of the process"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			routeForgetCollectedConnmark()
+			run = refuseDeletes(func(args ...string) (string, error) { return c.answer(args) })
+			cmds := stickyIptRules(t, func(be *routeIptBackend) {
+				be.legacy = true
+				routeAddMarkFallbackRules(be, "b4r_test_pre", false, "b4r_test_v4", 0x5179, nil)
+			})
+			if got := countLinesWith(cmds, "--ctdir ORIGINAL -j MARK"); got != c.want {
+				t.Fatalf("got %d fallback rules, want %d: %s:\n%s", got, c.want, c.why, strings.Join(cmds, "\n"))
+			}
+			if !routeCTMarkIsHeld() {
+				t.Fatal("the fallback must not flip the stored verdict, which the monitor compares on every tick")
+			}
+		})
+	}
+}
+
+func TestASetWaitsForAConclusiveConnmarkProbeBeforeItInstalls(t *testing.T) {
+	familyResetGlobals(t)
+	gwIsolate(t)
+	routeForgetCTMarkVerdict()
+	t.Cleanup(routeForgetCTMarkVerdict)
+	fw := stubRevertFirewall(t)
+	stubBinaries(t, "ip", backendIPTables, backendIP6Tables, "ipset")
+	cfg := familyTestConfig(true, false)
+	set := gwTestSet("probe", "lo", "")
+	cfg.Sets = []*config.SetConfig{set}
+	st := gwResolvedState(cfg, set)
+	be := &routeIptBackend{}
+
+	busy := true
+	modelled := run
+	run = func(args ...string) (string, error) {
+		if slices.Contains(args, "B4_CONNMARK_PROBE") && (slices.Contains(args, "connmark") || slices.Contains(args, "CONNMARK")) {
+			if busy {
+				return "Another app is currently holding the xtables lock. Stopped waiting after 5s.", errors.New("exit status 4")
+			}
+			return "iptables v1.8.11 (legacy): Couldn't load match `connmark':No such file or directory", errors.New("exit status 2")
+		}
+		return modelled(args...)
+	}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		if err := routeEnsureRule(be, cfg, set, st, nil); err == nil {
+			t.Fatalf("attempt %d: the set installed while the firewall had not answered whether it holds the connection mark; "+
+				"nothing rebuilds an installed set when the probe later answers, so on a kernel without connmark it would route only the first packet of each connection", attempt)
+		}
+		for i, rules := range fw.setChains(be, st) {
+			if len(rules) != 0 {
+				t.Fatalf("attempt %d left %d rules in chain %d of a set that waits for the probe:\n%s", attempt, len(rules), i, strings.Join(rules, "\n"))
+			}
+		}
+	}
+
+	busy = false
+	if err := routeEnsureRule(be, cfg, set, st, nil); err != nil {
+		t.Fatalf("the retry after the firewall answered failed: %v", err)
+	}
+	if got := countLinesWith(fw.chainRules(be, st.chainPre, true), "--ctdir ORIGINAL -j MARK"); got == 0 {
+		t.Fatalf("the retry installed the set without the per-packet mark on a firewall that refused the connmark match:\n%s",
+			strings.Join(fw.chainRules(be, st.chainPre, true), "\n"))
+	}
+}
+
+func TestAConnmarkProbeThatRanOutOfMemoryIsAskedAgainOnceMemoryIsBack(t *testing.T) {
+	familyResetGlobals(t)
+	gwIsolate(t)
+	routeForgetCTMarkVerdict()
+	t.Cleanup(routeForgetCTMarkVerdict)
+	fw := stubRevertFirewall(t)
+	stubBinaries(t, "ip", backendIPTables, backendIP6Tables, "ipset")
+	cfg := familyTestConfig(true, false)
+	set := gwTestSet("probe", "lo", "")
+	cfg.Sets = []*config.SetConfig{set}
+	st := gwResolvedState(cfg, set)
+	be := &routeIptBackend{}
+
+	short := true
+	modelled := run
+	run = func(args ...string) (string, error) {
+		if short && slices.Contains(args, "B4_CONNMARK_PROBE") && (slices.Contains(args, "connmark") || slices.Contains(args, "CONNMARK")) {
+			return "iptables: Memory allocation problem.", errors.New("exit status 1")
+		}
+		return modelled(args...)
+	}
+
+	if err := routeEnsureRule(be, cfg, set, st, nil); err == nil {
+		t.Fatal("the set installed on a connmark probe that ran out of memory, which answers nothing about the kernel")
+	}
+	short = false
+	if err := routeEnsureRule(be, cfg, set, st, nil); err != nil {
+		t.Fatalf("the retry once memory was back failed: %v", err)
+	}
+	if got := countLinesWith(fw.chainRules(be, st.chainPre, true), "--ctdir ORIGINAL -j MARK"); got != 0 {
+		t.Fatalf("a moment of low memory left the per-packet fallback on a firewall that holds the connection mark:\n%s",
+			strings.Join(fw.chainRules(be, st.chainPre, true), "\n"))
+	}
+	if !routeCollectedConnmarkUsable(be.legacy) {
+		t.Fatal("a moment of low memory left the collected-IP guards off for the life of the process")
 	}
 }
 
