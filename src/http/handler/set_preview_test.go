@@ -1248,6 +1248,67 @@ func TestSetPreviewDrawsCountsOutOfRangeTheWayASaveKeepsThem(t *testing.T) {
 	}
 }
 
+func TestSetPreviewDrawsADraftTheWayItsSavedFormIsDrawn(t *testing.T) {
+	cfg := config.NewConfig()
+	api := &API{cfgPtr: testCfgPtr(&cfg)}
+	draw := func(t *testing.T, set config.SetConfig) (string, SetPreviewResponse) {
+		t.Helper()
+		raw, err := json.Marshal(set)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := json.Marshal(SetPreviewRequest{Set: raw, Host: "www.example.com", UDPSample: nfq.UDPSampleGame, Seed: 7})
+		rec := httptest.NewRecorder()
+		api.handleSetPreview(rec, httptest.NewRequest(http.MethodPost, "/api/sets/preview", bytes.NewReader(body)))
+		var resp SetPreviewResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); rec.Code != http.StatusOK || err != nil {
+			t.Fatalf("status %d, decode %v", rec.Code, err)
+		}
+		return rec.Body.String(), resp
+	}
+	stun := func(size int) func(*config.SetConfig) {
+		return func(s *config.SetConfig) {
+			s.UDP.FakePayloadFile, s.UDP.FakeLen = config.FakePayloadAutoSTUN, size
+		}
+	}
+	for _, c := range []struct {
+		name   string
+		change func(*config.SetConfig)
+	}{
+		{"a STUN fake of 101 bytes", stun(101)},
+		{"a STUN fake of 22 bytes", stun(22)},
+		{"no segmentation strategy", func(s *config.SetConfig) { s.Fragmentation.Strategy = "" }},
+		{"no desync mode", func(s *config.SetConfig) { s.TCP.Desync.Mode = "" }},
+		{"no window mode", func(s *config.SetConfig) { s.TCP.Win.Mode = "" }},
+		{"no UDP action", func(s *config.SetConfig) { s.UDP.Mode = "" }},
+		{"an unknown UDP action", func(s *config.SetConfig) { s.UDP.Mode = "bogus" }},
+		{"a window scale that is stripped", func(s *config.SetConfig) {
+			s.TCP.WSSize.Enabled, s.TCP.WSSize.StripScale, s.TCP.WSSize.Scale = true, true, 5000
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			draft := config.NewSetConfig()
+			draft.Id, draft.Name, draft.Enabled, draft.Targets.IPs = "draft", "draft", true, []string{"203.0.113.0/24"}
+			draft.UDP.DPortFilter = "3478"
+			c.change(&draft)
+			saved := draft
+			kept := config.NewConfig()
+			kept.Sets = []*config.SetConfig{&saved}
+			if err := kept.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := draw(t, draft)
+			want, resp := draw(t, saved)
+			if len(resp.Hello) == 0 || resp.UDP == nil || len(resp.UDP.Packets) == 0 || !resp.UDP.Packets[0].Fake {
+				t.Fatalf("the saved set draws %d TCP packets and UDP %+v, want a fake datagram", len(resp.Hello), resp.UDP)
+			}
+			if got != want {
+				t.Errorf("draft\n%s\nsaved\n%s", got, want)
+			}
+		})
+	}
+}
+
 func TestSetPreviewOfANewSetLeavesTheLogAlone(t *testing.T) {
 	buf := &syncBuffer{}
 	previous := log.Level(log.CurLevel.Load())

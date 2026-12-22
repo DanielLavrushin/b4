@@ -71,10 +71,8 @@ func (api *API) handleSetPreview(w http.ResponseWriter, r *http.Request) {
 	api.initializeSetDefaults(&set)
 	cfg := api.getCfg()
 	set.TCP.DPortFilter, set.UDP.DPortFilter = utils.NormalizePorts(set.TCP.DPortFilter), utils.NormalizePorts(set.UDP.DPortFilter)
-	set.UDP.FilterL7 = config.NormalizeL7Filter(set.UDP.FilterL7)
 	previewTargets(&set)
-	set.Fragmentation.FillSeqOverlapBytes()
-	set.ClampStrategy()
+	set.NormalizeStrategy()
 	payloads := config.Config{ConfigPath: cfg.ConfigPath, Sets: []*config.SetConfig{&set}}
 	payloads.LoadCapturePayloads()
 
