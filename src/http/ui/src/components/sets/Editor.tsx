@@ -464,6 +464,7 @@ export const SetEditorPage = ({
                       (portFilterCovers(set.tcp?.dport_filter, 443) || portFilterCovers(set.udp?.dport_filter, 443)),
                   )
                   .flatMap((set) => set.targets?.sni_domains ?? [])}
+                usedWithoutTargets={escalationTarget || telegramState?.problem === null}
                 queueMode={config.queue.mode}
                 skipSetup={config.system.tables.skip_setup}
                 queueMark={config.queue.mark}

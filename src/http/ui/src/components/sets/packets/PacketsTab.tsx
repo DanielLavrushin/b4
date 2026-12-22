@@ -64,6 +64,7 @@ import {
   cutPoints,
   linearScale,
   nameBytes,
+  noTcpNote,
   quicNotes,
   readableScale,
   routingBlocks,
@@ -89,6 +90,7 @@ const hostFilter = createFilterOptions<string>({ limit: 50 });
 interface PacketsTabProps {
   config: B4SetConfig;
   escalationDomains?: string[];
+  usedWithoutTargets?: boolean;
   queueMode?: string;
   skipSetup?: boolean;
   queueMark?: number;
@@ -244,6 +246,7 @@ function focusBack(
 export const PacketsTab = ({
   config,
   escalationDomains,
+  usedWithoutTargets,
   queueMode,
   skipSetup,
   queueMark,
@@ -478,11 +481,14 @@ export const PacketsTab = ({
   const blocks = blocksLookups(config, shownMatch);
   const taken = verdicts ? takenNote(verdicts, protocol) : undefined;
   const elsewhere = !!taken && !taken.drawn;
+  const noTcp = protocol === "tcp" ? noTcpNote(config, usedWithoutTargets) : undefined;
+  const callsOnly = noTcp === "tcpCalls";
   const outsideTls = protocol === "tcp" && !elsewhere && !!verdicts?.outside_tls_filter;
   const drawn =
     view &&
     !elsewhere &&
     !outsideTls &&
+    !callsOnly &&
     (!shownMatch ||
       shownMatch === "address" ||
       shownMatch === "learned" ||
@@ -599,7 +605,8 @@ export const PacketsTab = ({
                 </B4Alert>
               )}
               {!preview && !error && <CircularProgress size={20} />}
-              {taken && view && <NoteLines notes={[taken.note]} view={view} onLink={follow} />}
+              {taken && view && !callsOnly && <NoteLines notes={[taken.note]} view={view} onLink={follow} />}
+              {noTcp && view && (callsOnly || !taken) && <NoteLines notes={[[noTcp]]} view={view} onLink={follow} />}
               {!taken && shownMatch && shownMatch !== "invalid" && preview && (
                 <Lines
                   lines={[

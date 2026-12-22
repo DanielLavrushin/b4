@@ -452,6 +452,8 @@ void test("a note links to the setting it explains", () => {
   assert.deepEqual(link("synNever"), { tab: "targets", sub: "domains" });
   assert.deepEqual(link("tcpBlockPort", { blocking: true }), { tab: "targets", sub: "domains" });
   assert.deepEqual(link("quicNone"), { tab: "targets", sub: "domains" });
+  assert.deepEqual(link("tcpNone"), { tab: "targets", sub: "domains" });
+  assert.deepEqual(link("tcpCalls"), { to: "udp_calls" });
 });
 
 void test("a note whose panel would change nothing in the drawing links nowhere", () => {

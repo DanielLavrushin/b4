@@ -1,8 +1,7 @@
 import type { PreviewPacket, PreviewQuic, PreviewStep, PreviewUdp, SetPreview } from "@models/setPreview";
 import type { B4SetConfig } from "@models/config";
-import { declaresIpTargets } from "../../../utils/targets";
 import { normalizeUdpL7 } from "../udpL7";
-import { realBytes, routingBlocks } from "./previewModel";
+import { listsNoTargets, realBytes, routingBlocks } from "./previewModel";
 
 export type PanelSection =
   | "fakeSni"
@@ -62,9 +61,6 @@ type PanelConfig = Pick<B4SetConfig, "tcp" | "fragmentation" | "routing" | "targ
   quicEscalated?: boolean;
   udp?: Pick<B4SetConfig["udp"], "filter_l7">;
 };
-
-const matchesByPortOnly = ({ targets }: Pick<B4SetConfig, "targets">) =>
-  !targets?.sni_domains?.length && !targets?.geosite_categories?.length && !declaresIpTargets(targets);
 
 const methodOf = (config: PanelConfig) =>
   [config.fragmentation.strategy, ...(config.fragmentation.strategy_pool ?? [])].join(",");
@@ -136,7 +132,7 @@ export function panelSections(
       return ["method", "mutation"];
     case "quic_map":
       if (config.quicEscalated) return ["udpMode"];
-      return matchesByPortOnly(config) ? ["udpMode", "udpMatching", "udpPorts"] : ["udpMode", "udpMatching"];
+      return listsNoTargets(config) ? ["udpMode", "udpMatching", "udpPorts"] : ["udpMode", "udpMatching"];
     case "udp_map": {
       const calls: PanelSection[] = normalizeUdpL7(config.udp?.filter_l7).length
         ? ["udpCalls"]
@@ -323,6 +319,7 @@ const NOTE_PANEL: Record<string, PanelTarget> = {
   quicDrop: "quic_map",
   quicReject: "quic_map",
   tcpPortFilter: "tcp_ports",
+  tcpCalls: "udp_calls",
   quicPortFilter: "udp_ports",
   quicCalls: "udp_calls",
   quicBlockPort: "udp_matching",
@@ -347,6 +344,7 @@ const NOTE_TAB: Record<string, { tab: EditorTab; sub: string }> = {
   udpRefused: TRAFFIC,
   synNever: DOMAINS,
   tcpBlockPort: DOMAINS,
+  tcpNone: DOMAINS,
   quicNone: DOMAINS,
   udpBlockPort: DOMAINS,
   udpDomainOnly: DOMAINS,

@@ -3028,6 +3028,8 @@
         "quicNone": "The set has no domains, IP addresses or UDP ports, so it leaves QUIC alone.",
         "quicBlockPort": "While QUIC Matching is By SNI, Block (blackhole) does not block QUIC by port. The QUIC Initial goes out as is.",
         "tcpBlockPort": "The set has no domains or IP addresses, so Block (blackhole) does not block TCP.",
+        "tcpNone": "The set has no domains, IP addresses or TCP ports, so it takes no TCP connections by itself. The drawing shows what its packet settings do.",
+        "tcpCalls": "The set handles only calls and leaves TCP alone.",
         "quicOff": "Action Mode is Off: the QUIC Initial goes out as is.",
         "quicDrop": "Action Mode is Drop: the QUIC Initial is dropped. The client switches to TCP once it gives up waiting for a reply.",
         "quicReject": "Action Mode is Reject: the QUIC Initial is dropped, b4 answers with ICMP port unreachable, and the client switches to TCP at once.",

@@ -6,6 +6,8 @@ import {
   UDP_FAKE_PAYLOAD_PRESET_2,
   type B4SetConfig,
 } from "@models/config";
+import { declaresIpTargets } from "../../../utils/targets";
+import { normalizeUdpL7 } from "../udpL7";
 
 const QUIC_ROUTE_NOTE = { blocked: "blocked", routed: "routed", refused: "quicRefused" } as const;
 
@@ -26,6 +28,18 @@ export type Note = [key: string, values?: Record<string, string | number | undef
 
 export const routingBlocks = (set: Pick<B4SetConfig, "routing">) =>
   !!set.routing?.enabled && set.routing.mode === "block";
+
+export const listsNoTargets = ({ targets }: Pick<B4SetConfig, "targets">) =>
+  !targets?.sni_domains?.length && !targets?.geosite_categories?.length && !declaresIpTargets(targets);
+
+export function noTcpNote(
+  set: Pick<B4SetConfig, "routing" | "targets" | "tcp" | "udp">,
+  usedWithoutTargets = false,
+): "tcpCalls" | "tcpNone" | undefined {
+  if (!listsNoTargets(set) || set.tcp.dport_filter?.trim() || usedWithoutTargets) return undefined;
+  if (normalizeUdpL7(set.udp.filter_l7).length) return "tcpCalls";
+  return routingBlocks(set) ? undefined : "tcpNone";
+}
 
 export const wssizeRewrites = (set: Pick<B4SetConfig, "tcp" | "routing">) =>
   !!set.tcp.wssize?.enabled && !set.routing?.enabled && !set.tcp.duplicate?.enabled;

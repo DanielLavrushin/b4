@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PreviewPacket, PreviewQuic, PreviewUdp, SetPreview } from "../../../models/setPreview";
 import type { B4SetConfig } from "../../../models/config";
-import { beforeStream, blocksLookups, clearLabels, cutPoints, formatDuration, linearScale, mapBlocks, nameBytes, packetGroups, packetSpan, pieceLetters, quicNote, quicNotes, readableScale, realBytes, serverView, takenNote, tcpNotes, timelineGaps, udpNote, udpNotes, udpPayloadCut, udpPayloadKey, wssizeRewrites } from "./previewModel";
+import { beforeStream, blocksLookups, clearLabels, cutPoints, formatDuration, linearScale, mapBlocks, nameBytes, noTcpNote, packetGroups, packetSpan, pieceLetters, quicNote, quicNotes, readableScale, realBytes, serverView, takenNote, tcpNotes, timelineGaps, udpNote, udpNotes, udpPayloadCut, udpPayloadKey, wssizeRewrites } from "./previewModel";
 
 const pkt = (over: Partial<PreviewPacket>): PreviewPacket => ({
   at_us: 0,
@@ -604,6 +604,23 @@ void test("the TCP notes say why the connection looks the way it does", () => {
     ],
   ];
   for (const [name, p, wssize, blocks, want] of cases) assert.deepEqual(tcpNotes(p, wssize, blocks), want, name);
+});
+
+void test("a set that takes no TCP connections by itself says so", () => {
+  type NoTcpSet = Parameters<typeof noTcpNote>[0];
+  const set = (targets: object = {}, more: { tcp?: object; udp?: object; routing?: object } = {}) =>
+    ({ targets, tcp: {}, udp: {}, ...more }) as unknown as NoTcpSet;
+  const calls = { udp: { filter_l7: ["stun"], dport_filter: "50000-50100" } };
+  assert.equal(noTcpNote(set()), "tcpNone");
+  assert.equal(noTcpNote(set({}, { udp: { dport_filter: "443" } })), "tcpNone");
+  assert.equal(noTcpNote(set({ source_devices: ["AA:BB:CC:DD:EE:FF"], source_ips: ["192.168.1.0/24"] })), "tcpNone");
+  assert.equal(noTcpNote(set({}, calls)), "tcpCalls");
+  assert.equal(noTcpNote(set(), true), undefined);
+  assert.equal(noTcpNote(set({}, calls), true), undefined);
+  assert.equal(noTcpNote(set({}, { tcp: { dport_filter: "443" } })), undefined);
+  assert.equal(noTcpNote(set({}, { routing: { enabled: true, mode: "block" } })), undefined);
+  for (const targets of [{ sni_domains: ["youtube.com"] }, { geosite_categories: ["youtube"] }, { ip: ["1.1.1.1"] }, { use_collected_ips: true }])
+    assert.equal(noTcpNote(set(targets)), undefined, JSON.stringify(targets));
 });
 
 void test("drawn IP fragments carry a note about NAT, TCP segments do not", () => {
