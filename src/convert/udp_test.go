@@ -27,7 +27,7 @@ func TestZapret_AProfileThatFakesTCPAndUDPKeepsItsUDPFakePayload(t *testing.T) {
 			StatusApproximated, "fakeUnknownUDPApproximated", config.FakePayloadAutoQUIC, nil},
 		{"--dpi-desync-fake-quic=0x0d0a0bfc", StatusMapped, "fakeDataMapped", "", []byte{0x0d, 0x0a, 0x0b, 0xfc}},
 		{"--dpi-desync-fake-unknown-udp=0x0d0a0bfc", StatusMapped, "fakeDataMapped", "", []byte{0x0d, 0x0a, 0x0b, 0xfc}},
-		{"--dpi-desync-fake-quic=0x00000000", StatusMapped, "fakeZeroPayload", "", nil},
+		{"--dpi-desync-fake-quic=0x00000000", StatusApproximated, "fakeZeroQUICAsSTUN", "", nil},
 		{"--dpi-desync-fake-unknown-udp=0x00000000", StatusMapped, "fakeZeroPayload", "", nil},
 	}
 	for _, b := range bases {

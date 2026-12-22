@@ -130,12 +130,15 @@ const UDP_PAYLOAD_NAME = new Map([
   [UDP_FAKE_PAYLOAD_PRESET_2, "sets.udp.fakePayloadFilePreset2"],
 ]);
 
-export const udpPayloadKey = (file: string | undefined, loaded: number) =>
-  UDP_PAYLOAD_NAME.get(file ?? "") ?? (loaded ? undefined : "sets.udp.fakePayloadFileNone");
+export const udpPayloadKey = (file: string | undefined, loaded: number, mode?: string) =>
+  mode === "coalesce"
+    ? "sets.udp.fakePayloadFileAutoStunOption"
+    : (UDP_PAYLOAD_NAME.get(file ?? "") ?? (loaded ? undefined : "sets.udp.fakePayloadFileNone"));
 
 export function udpPayloadCut(
-  stage: Pick<PreviewQuic, "packets" | "fake_payload_len">,
+  stage: Pick<PreviewQuic, "packets" | "fake_payload_len"> & { mode?: string },
 ): { len: number; count: number } | undefined {
+  if (stage.mode === "coalesce") return undefined;
   const sent = stage.packets?.find((p) => p.step === "udp_fake")?.len;
   const from = stage.fake_payload_len ?? 0;
   return sent !== undefined && from > sent ? { len: sent, count: from } : undefined;

@@ -24,10 +24,16 @@ func (w *Worker) dropAndInjectQUICV6(cfg *config.SetConfig, raw []byte, dst net.
 		return
 	}
 
+	ipv6HdrLen := 40
+	var realPayload []byte
+	if len(raw) >= ipv6HdrLen+8 {
+		realPayload = raw[ipv6HdrLen+8:]
+	}
+
 	if cfg.UDP.FakeSeqLength > 0 {
 		for i := 0; i < cfg.UDP.FakeSeqLength; i++ {
-			payload := udpFakePayload(&cfg.UDP, min(cfg.UDP.FakeLen, maxUDPFakeLenV6))
-			fake, ok := sock.BuildFakeUDPFromOriginalV6(raw, cfg.UDP.FakeLen, cfg.Faking.TTL, payload)
+			payload, fakeLen := udpFakePayload(&cfg.UDP, min(cfg.UDP.FakeLen, maxUDPFakeLenV6), realPayload)
+			fake, ok := sock.BuildFakeUDPFromOriginalV6(raw, fakeLen, cfg.Faking.TTL, payload)
 			if ok {
 				if cfg.UDP.FakingStrategy == "checksum" {
 					corruptUDPChecksum(fake, IPv6HeaderLen)
@@ -42,11 +48,6 @@ func (w *Worker) dropAndInjectQUICV6(cfg *config.SetConfig, raw []byte, dst net.
 		}
 	}
 
-	ipv6HdrLen := 40
-	var realPayload []byte
-	if len(raw) >= ipv6HdrLen+8 {
-		realPayload = raw[ipv6HdrLen+8:]
-	}
 	if !quic.LooksLikeQUIC(realPayload) {
 		_ = w.sock.SendIPv6(raw, dst)
 		return

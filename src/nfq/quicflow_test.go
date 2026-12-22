@@ -324,7 +324,7 @@ func TestAnEscalationToACoalescingSetCoalescesOnALearnedAddress(t *testing.T) {
 			}
 			continue
 		}
-		if v != engine.VerdictDrop || len(got) != 1 || len(got[0]) <= 28+len(hello) {
+		if v != engine.VerdictDrop || len(got) != coalesceDecoys+1 || len(got[coalesceDecoys]) <= 28+len(hello) {
 			t.Errorf("after escalation to a coalescing set, a ClientHello datagram to the learned address must go out coalesced, got %v and %d packets", v, len(got))
 		}
 	}
@@ -492,8 +492,8 @@ func TestCoalesceGivesUpOnAHelloTheServerKeepsIgnoring(t *testing.T) {
 		if v := sendQUIC(w, hello, 50901); v != engine.VerdictDrop {
 			t.Fatalf("attempt %d must be coalesced, got %v", attempt, v)
 		}
-		if got := sent(); len(got) != 1 {
-			t.Fatalf("attempt %d sent %d packets, want the coalesced datagram", attempt, len(got))
+		if got := sent(); len(got) != coalesceDecoys+1 {
+			t.Fatalf("attempt %d sent %d packets, want the decoys and the coalesced datagram", attempt, len(got))
 		}
 	}
 	for _, attempt := range []int{maxCoalescedHellos + 1, maxCoalescedHellos + 2} {

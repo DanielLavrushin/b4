@@ -71,7 +71,7 @@ A warning on a card names a problem with the payload:
 
 | Warning | What it means |
 | --- | --- |
-| File missing | The file is gone from the router. Sets that use the payload send **Preset: Google (classic)** over TCP and zeros over UDP until another payload is picked |
+| File missing | The file is gone from the router. Sets that use the payload send **Preset: Google (classic)** over TCP and the default [**Fake Packet Payload**](../sets/udp.md#fake-settings) over UDP until another payload is picked |
 | File empty | The same as a missing file |
 | Larger than one packet | Over TCP, a set with **Match Fake Size** off does not send this fake on a 1500-byte link. Over UDP, only the start of the file goes out |
 | Not recognized | The file is not a TLS ClientHello, QUIC Initial, STUN or DTLS message. It is sent as is |
@@ -89,7 +89,7 @@ The buttons on a card are icons, and the names below are their tooltips:
 
 A card whose file is missing has no **View/Copy hex** and no **Download .bin**. Two more icons sit next to **Generate**: **Refresh list** reloads the list, and **Delete all payloads** deletes every payload in this section after a confirmation that names the sets using them. The built-in payloads stay.
 
-Deleting, replacing and regenerating reach the sets that use the payload at once. After a delete, those sets send **Preset: Google (classic)** over TCP and zeros over UDP. After a replace or **Regenerate**, they send the new bytes. When b4 cannot reload those sets, a message says so.
+Deleting, replacing and regenerating reach the sets that use the payload at once. After a delete, those sets send **Preset: Google (classic)** over TCP and the default **Fake Packet Payload** over UDP. After a replace or **Regenerate**, they send the new bytes. When b4 cannot reload those sets, a message says so.
 
 ## Built In {#built-in}
 

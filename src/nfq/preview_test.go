@@ -1174,11 +1174,11 @@ func TestPreviewQUICNamesTheCauseOfEachPacket(t *testing.T) {
 	}
 
 	q := run(func(s *config.SetConfig) { s.UDP.Mode = config.UDPModeCoalesce })
-	if got := steps(q); !slices.Equal(got, []string{"coalesced/false"}) {
+	if got := steps(q); !slices.Equal(got, append(slices.Repeat([]string{"udp_fake/true"}, coalesceDecoys), "coalesced/false")) {
 		t.Fatalf("coalesce: steps %v", got)
 	}
-	if q.Layout[0].Name != "padding_packet" || q.Layout[0].End+previewQUICSize != q.Len || q.Packets[0].Len != q.Len {
-		t.Errorf("coalesce: layout starts %+v, len %d, packet %d, want the padding packet ahead of the %d byte Initial", q.Layout[0], q.Len, q.Packets[0].Len, previewQUICSize)
+	if q.Layout[0].Name != "padding_packet" || q.Layout[0].End+previewQUICSize != q.Len || q.Packets[coalesceDecoys].Len != q.Len {
+		t.Errorf("coalesce: layout starts %+v, len %d, packet %d, want the padding packet ahead of the %d byte Initial", q.Layout[0], q.Len, q.Packets[coalesceDecoys].Len, previewQUICSize)
 	}
 	if name := fieldAt(q.Layout, q.SNIStart); name != "server_name" {
 		t.Errorf("coalesce: SNI start %d falls in %q, want server_name", q.SNIStart, name)

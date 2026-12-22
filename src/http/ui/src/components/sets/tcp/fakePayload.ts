@@ -25,7 +25,8 @@ export const fakeTtlActive = (config: B4SetConfig) =>
   !!config.fragmentation.combo?.decoy_enabled ||
   (config.fragmentation.seq_overlap_pattern?.length ?? 0) > 0 ||
   !!config.tcp.desync.post_desync ||
-  config.udp.mode === "fake";
+  config.udp.mode === "fake" ||
+  config.udp.mode === "coalesce";
 
 const tlsModReachesTheFile = (config: B4SetConfig, facts: PayloadFacts) =>
   facts.tls_mod !== false || config.faking.fake_len_mode === "match";

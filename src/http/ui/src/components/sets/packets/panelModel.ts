@@ -250,7 +250,7 @@ export function rowTarget(step: PreviewStep, view: GateView): PanelTarget | null
   const to: PanelTarget =
     step === "hello"
       ? "hello_map"
-      : step === "initial" || step === "coalesced"
+      : step === "initial" || step === "coalesced" || (step === "udp_fake" && view.quic?.mode === "coalesce")
         ? "quic_map"
         : step === "datagram"
           ? "udp_map"

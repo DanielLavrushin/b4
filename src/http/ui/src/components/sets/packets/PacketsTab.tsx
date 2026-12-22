@@ -442,8 +442,8 @@ export const PacketsTab = ({
           : String(payloadType),
   });
   const udpFile = config.udp.fake_payload_file ?? "";
-  const udpCaption = (stage: Pick<PreviewQuic, "packets" | "fake_payload_len">) => {
-    const key = udpPayloadKey(udpFile, stage.fake_payload_len ?? 0);
+  const udpCaption = (stage: Pick<PreviewQuic, "packets" | "fake_payload_len" | "mode">) => {
+    const key = udpPayloadKey(udpFile, stage.fake_payload_len ?? 0, stage.mode);
     const name = key ? t(key) : payloadFileName(udpFile);
     const cut = udpPayloadCut(stage);
     return cut

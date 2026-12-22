@@ -452,7 +452,13 @@ void test("the QUIC fakes' payload is named after the setting's choice, a file b
   assert.equal(udpPayloadKey("captures/quic_google.bin", 1200), undefined);
 });
 
-void test("a payload file that did not load is named zero fill, which is what the fakes carry", () => {
+void test("the decoys of a coalesced Initial are STUN requests whatever payload the set names", () => {
+  assert.equal(udpPayloadKey("@preset:quic1", 1200, "coalesce"), "sets.udp.fakePayloadFileAutoStunOption");
+  const packets = [pkt({ step: "udp_fake", fake: true, len: 64 }), pkt({ step: "coalesced", len: 1290 })];
+  assert.equal(udpPayloadCut({ mode: "coalesce", packets, fake_payload_len: 1200 }), undefined);
+});
+
+void test("a payload file that did not load is named like the default, which is what the fakes carry", () => {
   assert.equal(udpPayloadKey("captures/missing.bin", 0), "sets.udp.fakePayloadFileNone");
   assert.equal(udpPayloadKey("../etc/passwd", 0), "sets.udp.fakePayloadFileNone");
   assert.equal(udpPayloadKey("@preset:quic1", 0), "sets.udp.fakePayloadFilePreset1");

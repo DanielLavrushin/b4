@@ -17,6 +17,7 @@ All notable changes to b4 are recorded in this file.
 - **Reverse Fragment Order** in a set's TCP settings no longer sets the fragment order of QUIC packets and DNS queries, where it worked the wrong way round. Existing sets keep the order they had.
 - A login to the web interface survives a restart or an update of b4.
 - The search on the **Community** page also finds sets and groups by name, and sets that list only subdomains of the typed domain, such as `ads.example.com` for `example.com`. [#804](https://github.com/DanielLavrushin/b4/issues/804)
+- With the default **Fake Packet Payload**, the fakes before a QUIC packet are STUN requests instead of zeros. [#825](https://github.com/DanielLavrushin/b4/issues/825)
 
 ### Fixed
 
@@ -28,6 +29,7 @@ All notable changes to b4 are recorded in this file.
 - On 32-bit ARM MikroTik routers, b4 in the official container image processed no traffic in the **TUN interface** ingestion mode, although the engine showed as running. The fix comes with the new image: an update from the web interface does not include it.
 - **System Info** showed errors in a dark red that was hard to read, and marked NFQUEUE in TUN mode and a missing firewall tool as failures even though b4 did not need them.
 - On routers with iptables where `ip6tables` is missing or cannot take b4's rules, sites from the sets opened over IPv6 past every set although **Enable IPv6 Support** was on: **Force IPv4 for matched domains** had no effect, and the **Dashboard** showed no warning. ([#821](https://github.com/DanielLavrushin/b4/pull/821), thanks [@GuerinecheMI](https://github.com/GuerinecheMI); [#761](https://github.com/DanielLavrushin/b4/issues/761))
+- On some networks, sites on Cloudflare, Akamai and AWS hung over HTTP/3 in sets with the UDP action **Fake & Fragment**, the default, or **Coalesce QUIC Initial**, because the provider's filter cut the connection right after it opened. [#825](https://github.com/DanielLavrushin/b4/issues/825)
 
 ### Security
 

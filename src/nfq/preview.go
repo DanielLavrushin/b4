@@ -562,6 +562,7 @@ func (w *Worker) previewQUIC(set *config.SetConfig, rec *previewRecorder, hello 
 		}
 		q.Len, q.SNIStart, q.SNIEnd = len(coalesced), q.SNIStart+shift, q.SNIEnd+shift
 		rec.real = coalesced
+		w.sendCoalesceDecoys(set, raw, previewDst)
 		rec.record(out)
 		if len(rec.out) > 0 {
 			rec.out[len(rec.out)-1].Step = stepCoalesced

@@ -466,11 +466,12 @@ func emitUDPPayload(set *config.SetConfig, tool string, prof *Profile, ti tokenI
 	}
 	if prof.UDP.ZeroRef {
 		set.UDP.FakePayloadFile = ""
-		for _, key := range keys {
-			ti.each(prof.Index, key, func(tok Token) {
-				notes.set(tok, StatusMapped, "fakeZeroPayload", "udp.fake_payload_file=")
-			})
-		}
+		ti.each(prof.Index, keys[0], func(tok Token) {
+			notes.set(tok, StatusApproximated, "fakeZeroQUICAsSTUN", "udp.fake_payload_file=")
+		})
+		ti.each(prof.Index, keys[1], func(tok Token) {
+			notes.set(tok, StatusMapped, "fakeZeroPayload", "udp.fake_payload_file=")
+		})
 	}
 	if len(prof.UDP.QUICData) > 0 {
 		set.UDP.FakePayloadFile = pendingPayloadFile(tool)

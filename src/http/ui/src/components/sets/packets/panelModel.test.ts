@@ -395,6 +395,10 @@ void test("rows open the panel of what they draw only where its settings change 
   assert.equal(rowTarget("initial", view({ quic: { match: "domain", route: "routed" } as SetPreview["quic"] })), null);
   assert.equal(rowTarget("segment", view()), "segment");
   assert.equal(rowTarget("udp_fake", view()), "udp_fake");
+  assert.equal(
+    rowTarget("udp_fake", view({ quic: { match: "domain", mode: "coalesce" } as SetPreview["quic"] })),
+    "quic_map",
+  );
 });
 
 void test("a row or cut is clickable only when its panel has settings", () => {

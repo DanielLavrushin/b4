@@ -57,7 +57,7 @@ func TestSetEditorKeepsAMissingPayloadFileSelectedAndMarked(t *testing.T) {
 	}
 	requireKeysInBothLocales(t, all)
 
-	zeros := map[string]*regexp.Regexp{"en.json": regexp.MustCompile(`(?i)\bzero`), "ru.json": regexp.MustCompile(`нул`)}
+	standIn := map[string]string{"en.json": "the default payload", "ru.json": "payload по умолчанию"}
 	for _, locale := range locales {
 		doc := loadLocale(t, locale)
 		google := textForms(doc, "sets.faking.fakeSni.payloadGoogle")["payloadGoogle"]
@@ -70,8 +70,8 @@ func TestSetEditorKeepsAMissingPayloadFileSelectedAndMarked(t *testing.T) {
 			}
 		}
 		for k, text := range textForms(doc, "sets.udp.fakePayloadFileMissingHelper") {
-			if !zeros[locale].MatchString(text) {
-				t.Errorf("%s %s does not say the UDP fakes carry zeros instead: %q", locale, k, text)
+			if !strings.Contains(text, standIn[locale]) {
+				t.Errorf("%s %s does not say the UDP fakes carry the default payload instead: %q", locale, k, text)
 			}
 			if !strings.Contains(text, "{{file}}") {
 				t.Errorf("%s %s does not name the missing file: %q", locale, k, text)
