@@ -33,6 +33,11 @@ equal to its default (`MarshalSparse`, `src/config/sparse.go`). `GET /api/config
 - **Changing an existing default changes every config that never set the value**, including
   configs whose owner picked the old default on purpose: the sparse file never stored it.
   That is a Changed changelog bullet, not a silent tweak.
+- **`udp.fragment_order` and `dns.fragment_order` are a deliberate exception.** A missing key
+  there means the order that Reverse Fragment Order gave the fragments before the two settings
+  existed, not the default (`src/config/fragment_order.go`, `sparse.go`). In the UI,
+  `withImpliedFragmentOrders` (`src/http/ui/src/utils/fragmentOrder.ts`) has to run before a
+  sparse set is merged onto the defaults. A new field does not copy this.
 
 Per set or global: per-set strategy and routing options go on `SetConfig`; everything else
 under `Config.System` or `Config.Queue`, all in `src/config/types.go`.

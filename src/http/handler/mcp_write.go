@@ -82,6 +82,8 @@ var mcpEnums = map[string][]string{
 	},
 	mcpSetPathPrefix + ".faking.fake_len_mode": {"", "match"},
 	mcpSetPathPrefix + ".udp.faking_strategy":  {"none", "checksum"},
+	mcpSetPathPrefix + ".udp.fragment_order":   {config.FragmentOrderStartFirst, config.FragmentOrderEndFirst},
+	mcpSetPathPrefix + ".dns.fragment_order":   {config.FragmentOrderStartFirst, config.FragmentOrderEndFirst},
 	mcpSetPathPrefix + ".routing.mode": {
 		config.RoutingModeInterface, config.RoutingModeProxy, config.RoutingModeMTProtoWS, config.RoutingModeBlock,
 	},
@@ -110,7 +112,7 @@ type mcpRange struct {
 var mcpRanges = map[string]mcpRange{
 	mcpSetPathPrefix + ".tcp.seg2delay":                                 {Min: 0, Max: 1000},
 	mcpSetPathPrefix + ".tcp.seg2delay_max":                             {Min: 0, Max: 1000},
-	mcpSetPathPrefix + ".tcp.duplicate.count":                           {Min: 1, Max: 10},
+	mcpSetPathPrefix + ".tcp.duplicate.count":                           {Min: 1, Max: config.MaxDuplicateCount},
 	mcpSetPathPrefix + ".tcp.desync.count":                              {Min: 1, Max: 20},
 	mcpSetPathPrefix + ".tcp.incoming.fake_count":                       {Min: 1, Max: 10},
 	mcpSetPathPrefix + ".tcp.wssize.window":                             {Min: 0, Max: config.MaxWSSizeWindow},
@@ -133,7 +135,7 @@ var mcpRanges = map[string]mcpRange{
 	mcpSetPathPrefix + ".fragmentation.disorder.fake_per_seg_count":     {Min: 1, Max: 11},
 	mcpSetPathPrefix + ".fragmentation.disorder.fake_per_seg_count_max": {Min: 1, Max: 11, ZeroFixed: true},
 	mcpSetPathPrefix + ".fragmentation.disorder.split_position":         {Min: 0, Max: config.MaxDisorderSplitPosition},
-	mcpSetPathPrefix + ".fragmentation.seq_overlap_length":              {Min: 0, Max: 1460},
+	mcpSetPathPrefix + ".fragmentation.seq_overlap_length":              {Min: 0, Max: config.MaxSeqOverlapLength},
 }
 
 func (r mcpRange) String() string {

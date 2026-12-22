@@ -66,6 +66,11 @@ const (
 )
 
 const (
+	FragmentOrderStartFirst = "start_first"
+	FragmentOrderEndFirst   = "end_first"
+)
+
+const (
 	UDPL7Discord = "discord"
 	UDPL7STUN    = "stun"
 )
@@ -294,6 +299,12 @@ const (
 
 const MaxDisorderSplitPosition = 1460
 
+const MaxSeqOverlapLength = 1460
+
+const MaxDuplicateCount = 10
+
+const maxMutationExtensions = 1460 / 8
+
 const (
 	DefaultWSReuseMaxAgeSeconds = 300
 	MaxWSReuseMaxAgeSeconds     = 300
@@ -495,6 +506,7 @@ type UDPConfig struct {
 	ConnBytesLimit  int      `json:"conn_bytes_limit"`
 	Seg2Delay       int      `json:"seg2delay"`
 	Seg2DelayMax    int      `json:"seg2delay_max"`
+	FragmentOrder   string   `json:"fragment_order"`
 }
 
 type FragmentationConfig struct {
@@ -925,6 +937,7 @@ type DNSConfig struct {
 	DoHURL        string              `json:"doh_url"`
 	Upstreams     []string            `json:"upstreams,omitempty"`
 	FragmentQuery bool                `json:"fragment_query"`
+	FragmentOrder string              `json:"fragment_order"`
 	Strict        bool                `json:"strict"`
 	Pins          map[string][]string `json:"pins,omitempty"`
 	StripECH      bool                `json:"strip_ech"`

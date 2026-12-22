@@ -39,16 +39,18 @@ The verdict comes first, with the counts of sites blocked by the ISP, fixed by b
 
 ### Sites
 
-The table has a row per site, with the result **Direct**, the result **Through b4** and the **Outcome**:
+The table has a row per site, with the results **Direct** and **Through b4** and an explanation under **What happened**. In the copied report, each site gets one of these outcomes:
 
 | Outcome | Meaning |
 | --- | --- |
 | **Works** | Loads both ways. |
 | **Fixed by b4** | Blocked directly, loads through b4. The row names the set. |
-| **Still blocked** | Blocked both ways. The row says whether no set targets the site, the set is disabled, or the set does not help. |
+| **Still blocked** | Blocked both ways. **What happened** gives the reason: no set targets the site, the set is disabled, or the set does not help. |
 | **Broken by b4** | Loads directly but not through b4. The matching set does harm. |
 | **Site-side error** | The site itself answered with an error, both ways. |
 | **No address from the resolver** | The resolver of b4's host gives no address for the site, while DoH does and the site loads at it. |
+| **Blocked** | Blocked directly. Only in a check with **Fetch mode** on **direct only**. |
+| **Error** | The fetch failed in another way, which does not count as a block. |
 
 The direct result says how a site is blocked:
 
@@ -80,6 +82,7 @@ The table has a row per resolver, with the resolvers of b4's host first. Latency
 | **Substituted** | A stub or reserved address where encrypted resolvers give a real one. |
 | **No answer** | Ordinary names resolve, while blocked names time out or return an error. |
 | **Filters** | NXDOMAIN or an empty answer for blocked names, without a forged address. |
+| **Differs** | Ordinary addresses, neither stubs nor the ones encrypted resolvers give. |
 
 **Port 53 answered by** is the network that answered a query sent to the resolver. A network that is neither the provider's own nor a known public resolver marks the row as **hijacked**. **copy DoH URL** copies a working DoH server, for a set's DNS redirect. **Add to a set's resolvers** adds the server to the end of the chosen set's **Resolvers**. In a set with the redirect off, the server comes first and the redirect is turned on.
 

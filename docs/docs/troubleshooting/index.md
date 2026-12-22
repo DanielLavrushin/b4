@@ -51,7 +51,7 @@ Chrome tries HTTPS first for an address typed without `https://`. It falls back 
 
 ### 4. DNS {#dns}
 
-b4 sees the DNS queries that devices send to port 53. A device with encrypted DNS, such as secure DNS in the browser or Android Private DNS, bypasses b4. The DNS options of the sets then do not apply to it: another resolver, pinned addresses, the [IPv4 fallback](../dns.md#the-ipv4-fallback). Turning encrypted DNS off on the device fixes it, see [What b4 sees](../dns.md#what-b4-intercepts). The sets' DNS options do not apply either to a device b4 does not serve, such as one on an interface left out while others are selected in **Trusted DNS interfaces**, see [Which clients b4 serves](../internals/dns.md#which-clients-b4-serves).
+b4 sees the DNS queries that devices send to port 53. A device with encrypted DNS, such as secure DNS in the browser or Android Private DNS, bypasses b4. The DNS options of the sets then do not apply to it: another resolver, pinned addresses, the [IPv4 fallback](../dns.md#the-ipv4-fallback). Turning encrypted DNS off on the device fixes it, see [What b4 sees](../dns.md#what-b4-intercepts). The sets' DNS options also do not apply to a device b4 does not serve, such as one whose interface is not among those selected in **Trusted DNS interfaces**, see [Which clients b4 serves](../internals/dns.md#which-clients-b4-serves).
 
 `flags:dns` in the filter of the **Traffic** page shows the lookups of the sets' domains and what b4 did with each, see [Checking the result](../dns.md#reading-the-result). A device whose lookups never show there uses encrypted DNS, or b4 does not serve it.
 
@@ -63,7 +63,7 @@ While **Enable IPv6 Support** is off, b4 handles IPv4 only, and a connection ove
 
 ### 6. QUIC {#quic}
 
-YouTube, Google, Discord and other sites load over QUIC (HTTP/3), which runs over UDP. On the **Traffic** page, such connections show `UDP` next to the site's domain. b4 has only weak means against QUIC. **Block QUIC (force TCP)** on the set's [UDP](../sets/udp.md#blocking-quic) tab refuses QUIC, and the browser switches to TCP at once, where the set's strategy applies.
+YouTube, Google, Discord and other sites load over QUIC (HTTP/3), which runs over UDP. On the **Traffic** page, such connections show `UDP` next to the site's domain. b4 has only weak means against QUIC. **Block QUIC (force TCP)** under [Strategy > UDP](../sets/udp.md#blocking-quic) of the set refuses QUIC, and the browser switches to TCP at once, where the set's strategy applies.
 
 ### 7. The strategy still works {#strategy}
 

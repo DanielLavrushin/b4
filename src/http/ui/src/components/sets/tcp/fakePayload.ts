@@ -15,6 +15,18 @@ export const sendsSynOrDecoyFake = (config: B4SetConfig) =>
 export const sendsFake = (config: B4SetConfig) =>
   config.faking.sni || sendsSynOrDecoyFake(config);
 
+export const fakeTtlActive = (config: B4SetConfig) =>
+  (config.faking.sni &&
+    (config.faking.strategy === "ttl" || !!config.faking.apply_ttl)) ||
+  !!config.faking.tcp_md5 ||
+  (!!config.tcp.syn_fake && !config.tcp.syn_ttl) ||
+  config.fragmentation.strategy === "oob" ||
+  !!config.fragmentation.strategy_pool?.includes("oob") ||
+  !!config.fragmentation.combo?.decoy_enabled ||
+  (config.fragmentation.seq_overlap_pattern?.length ?? 0) > 0 ||
+  !!config.tcp.desync.post_desync ||
+  config.udp.mode === "fake";
+
 const tlsModReachesTheFile = (config: B4SetConfig, facts: PayloadFacts) =>
   facts.tls_mod !== false || config.faking.fake_len_mode === "match";
 

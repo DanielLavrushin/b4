@@ -6,6 +6,7 @@ func (s *SetConfig) AdoptStrategy(from *SetConfig) {
 	if s == nil || from == nil {
 		return
 	}
+	followsUDP, followsDNS := s.FragmentOrdersFollowReverseOrder()
 
 	tcp := from.TCP
 	tcp.WSSizeReuse = s.TCP.WSSizeReuse
@@ -44,4 +45,5 @@ func (s *SetConfig) AdoptStrategy(from *SetConfig) {
 	}
 	s.DNS.StripECH = stripECH
 	s.DNS.StripAAAA = stripAAAA
+	s.setImpliedFragmentOrders(followsUDP, followsDNS && !from.DNS.Enabled)
 }

@@ -186,6 +186,7 @@ export const SeqOverlapPatternFields = ({
           path="fragmentation.seq_overlap_length"
           onChange={(n) => onLengthChange(n)}
           min={0}
+          max={1460}
           placeholder="0"
           helperText={t("sets.tcp.splitting.disorder.seqOverlapLengthHelper")}
           message={lengthNotes.length > 0 ? <>{lengthNotes}</> : undefined}

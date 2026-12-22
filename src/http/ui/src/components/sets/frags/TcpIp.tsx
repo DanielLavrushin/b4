@@ -9,13 +9,20 @@ import { useTranslation } from "react-i18next";
 interface TcpIpSettingsProps {
   config: B4SetConfig;
   onChange: (field: string, value: string | boolean | number) => void;
+  bare?: boolean;
+  strategy?: string;
 }
 
-export const TcpIpSettings = ({ config, onChange }: TcpIpSettingsProps) => {
+export const TcpIpSettings = ({
+  config,
+  onChange,
+  bare = false,
+  strategy = config.fragmentation.strategy,
+}: TcpIpSettingsProps) => {
   const { t } = useTranslation();
   const middleSni = config.fragmentation.middle_sni;
   const fixedPosition = config.fragmentation.sni_position;
-  const isIp = config.fragmentation.strategy === "ip";
+  const isIp = strategy === "ip";
   const bothSet = middleSni && fixedPosition > 0;
   const fixedCutShown = fixedPosition > 0 && !(isIp && middleSni);
 
@@ -31,7 +38,9 @@ export const TcpIpSettings = ({ config, onChange }: TcpIpSettingsProps) => {
 
   return (
     <>
-      <B4FormHeader label={t("sets.tcp.splitting.tcpIp.whereToSplit")} />
+      {!bare && (
+        <B4FormHeader label={t("sets.tcp.splitting.tcpIp.whereToSplit")} />
+      )}
 
       <Grid size={{ xs: 12 }}>
         <B4Switch
@@ -47,103 +56,105 @@ export const TcpIpSettings = ({ config, onChange }: TcpIpSettingsProps) => {
         />
       </Grid>
 
-      <Grid size={{ xs: 12 }}>
-        <Box
-          sx={{
-            p: 2,
-            bgcolor: colors.background.paper,
-            borderRadius: 1,
-            border: `1px solid ${colors.border.default}`,
-          }}
-        >
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            component="div"
-            sx={{ mb: 1 }}
-          >
-            {t("sets.tcp.splitting.tcpIp.packetStructViz")}
-          </Typography>
+      {!bare && (
+        <Grid size={{ xs: 12 }}>
           <Box
             sx={{
-              display: "flex",
-              gap: 0.5,
-              fontFamily: "monospace",
-              fontSize: "0.75rem",
+              p: 2,
+              bgcolor: colors.background.paper,
+              borderRadius: 1,
+              border: `1px solid ${colors.border.default}`,
             }}
           >
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              component="div"
+              sx={{ mb: 1 }}
+            >
+              {t("sets.tcp.splitting.tcpIp.packetStructViz")}
+            </Typography>
             <Box
               sx={{
-                p: 1,
-                bgcolor: colors.accent.primary,
-                borderRadius: 0.5,
-                textAlign: "center",
-                minWidth: 60,
+                display: "flex",
+                gap: 0.5,
+                fontFamily: "monospace",
+                fontSize: "0.75rem",
               }}
             >
-              TLS Header
+              <Box
+                sx={{
+                  p: 1,
+                  bgcolor: colors.accent.primary,
+                  borderRadius: 0.5,
+                  textAlign: "center",
+                  minWidth: 60,
+                }}
+              >
+                TLS Header
+              </Box>
+              <Box
+                sx={{
+                  p: 1,
+                  bgcolor: colors.accent.secondary,
+                  borderRadius: 0.5,
+                  textAlign: "center",
+                  flex: 1,
+                  position: "relative",
+                }}
+              >
+                {fixedCutShown && (
+                  <Box
+                    component="span"
+                    sx={{
+                      position: "absolute",
+                      left: "20%",
+                      top: 0,
+                      bottom: 0,
+                      width: 2,
+                      bgcolor: colors.tertiary,
+                      transform: "translateX(-50%)",
+                    }}
+                  />
+                )}
+                {middleSni && (
+                  <Box
+                    component="span"
+                    sx={{
+                      position: "absolute",
+                      left: "50%",
+                      top: 0,
+                      bottom: 0,
+                      width: 2,
+                      bgcolor: colors.quaternary,
+                      transform: "translateX(-50%)",
+                    }}
+                  />
+                )}
+                SNI: youtube.com
+              </Box>
+              <Box
+                sx={{
+                  p: 1,
+                  bgcolor: colors.accent.primary,
+                  borderRadius: 0.5,
+                  textAlign: "center",
+                  minWidth: 80,
+                }}
+              >
+                Extensions...
+              </Box>
             </Box>
-            <Box
-              sx={{
-                p: 1,
-                bgcolor: colors.accent.secondary,
-                borderRadius: 0.5,
-                textAlign: "center",
-                flex: 1,
-                position: "relative",
-              }}
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ mt: 1, display: "block" }}
             >
-              {fixedCutShown && (
-                <Box
-                  component="span"
-                  sx={{
-                    position: "absolute",
-                    left: "20%",
-                    top: 0,
-                    bottom: 0,
-                    width: 2,
-                    bgcolor: colors.tertiary,
-                    transform: "translateX(-50%)",
-                  }}
-                />
-              )}
-              {middleSni && (
-                <Box
-                  component="span"
-                  sx={{
-                    position: "absolute",
-                    left: "50%",
-                    top: 0,
-                    bottom: 0,
-                    width: 2,
-                    bgcolor: colors.quaternary,
-                    transform: "translateX(-50%)",
-                  }}
-                />
-              )}
-              SNI: youtube.com
-            </Box>
-            <Box
-              sx={{
-                p: 1,
-                bgcolor: colors.accent.primary,
-                borderRadius: 0.5,
-                textAlign: "center",
-                minWidth: 80,
-              }}
-            >
-              Extensions...
-            </Box>
+              {getSplitModeDescription()}
+            </Typography>
           </Box>
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ mt: 1, display: "block" }}
-          >
-            {getSplitModeDescription()}
-          </Typography>
-        </Box>
-      </Grid>
+        </Grid>
+      )}
 
       <Grid size={{ xs: 12 }}>
         <B4RangeSlider
@@ -177,7 +188,7 @@ export const TcpIpSettings = ({ config, onChange }: TcpIpSettingsProps) => {
           aiTopic="fragmentation.sni_position"
           aiContext={{
             middle_sni: middleSni,
-            strategy: config.fragmentation.strategy,
+            strategy,
           }}
         />
       </Grid>

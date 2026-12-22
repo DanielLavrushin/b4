@@ -10,7 +10,7 @@ The **Core** tab decides how traffic reaches b4 and what b4 does with it. Some f
 
 The sub-tab decides how packets reach b4, which address families it handles and how much of each connection it reads.
 
-![The Packet Engine sub-tab](/img/core/20261003230100.png)
+![The Packet Engine sub-tab](/img/core/20261222002900.png)
 
 ### Ingestion mode {#ingestion-mode}
 
@@ -44,12 +44,12 @@ When the packet engine fails to start, the web interface keeps working, but traf
 
 ### IP Block Detection {#ip-block-detection}
 
-IP block detection is turned on per set, on the **TCP > General** tab. This card holds its global settings.
+IP block detection is turned on per set, under **Strategy > TCP > General**. This card holds its global settings.
 
 | Field | What it does | Default |
 | --- | --- | --- |
 | **Retest interval (seconds)** | How long an address marked unreachable stays marked before it is tested again. Recovery after a block is lifted can take this long. The interval also paces the checks of [pinned DNS addresses](../dns.md#pinned-addresses) and of [banned addresses](../sets/tcp/general.md#banned-addresses). | `300` |
-| **Remember blocked addresses** | Bans an address that leaves a ClientHello unanswered and answers no other site name either. Applies to sets with IP block detection and **Cache Blocked IPs** on, see [Banned addresses](../sets/tcp/general.md#banned-addresses). | On |
+| **Remember blocked addresses** | Bans an address that leaves a ClientHello unanswered and answers no other site name either. Applies to sets with IP block detection on, **Detected IP action** set to **Block detected IPs** and **Cache Blocked IPs** on, see [Banned addresses](../sets/tcp/general.md#banned-addresses). | On |
 | **First ban (hours)** | How long an address stays banned the first time. | `24` |
 | **Repeat ban (days)** | How long the ban lasts when the address is banned again within 30 days after its previous ban ended. | `7` |
 
@@ -66,6 +66,8 @@ With IPv6 support off, a targeted site that also answers over IPv6 can be reache
 :::
 
 ### Queue & Packet Processing {#queue-and-packet-processing}
+
+The fields are under **Advanced** on this card.
 
 | Field | What it does | Default |
 | --- | --- | --- |
@@ -103,13 +105,13 @@ An offline device has a **Forget device** icon next to its name, and **Forget of
 
 ### Manual Devices {#manual-devices}
 
-Adds a device that the ARP table does not show, such as one behind another router, by **IP Address** and an optional **Name**. Such a device is matched by its IP address. It counts for routing sets, set source devices and its **MSS** value, but not for DPI bypass, which matches MAC addresses only.
+Adds a device that the ARP table does not show, such as one behind another router, by **IP Address** and an optional **Name**. Such a device is matched by its IP address. It counts for DPI bypass, routing sets, set source devices and its **MSS** value.
 
 ## Firewall {#firewall}
 
 The sub-tab sets how b4 manages its firewall rules, and the rules it adds besides capture.
 
-![The Firewall sub-tab](/img/core/20261003230300.png)
+![The Firewall sub-tab](/img/core/20261222003000.png)
 
 ### Firewall Rules {#firewall-rules}
 
@@ -128,7 +130,7 @@ The clamp sets the TCP maximum segment size of every connection to port 443, the
 | **Enable Global MSS Clamping** | Turns the clamp on. | Off |
 | **MSS Size** | The segment size in bytes, from 10 to 1460. | `88` |
 
-A device's value in [Available Devices](#device-table) wins over this one, and a set's value, on its [TCP > General](../sets/tcp/general.md#mss-clamping) tab, wins over both.
+A device's value in [Available Devices](#device-table) wins over this one, and a set's value, under [Strategy > TCP > General](../sets/tcp/general.md#mss-clamping), wins over both.
 
 ### NAT Masquerade {#nat-masquerade}
 
@@ -137,7 +139,7 @@ Masquerading rewrites the source address of forwarded packets to the address of 
 | Field | What it does | Default |
 | --- | --- | --- |
 | **Enable NAT Masquerade** | Turns masquerading on. | Off |
-| Interface tags | Limits it to the selected outgoing interfaces, typically the uplinks. None selected means every interface. | None |
+| **Interfaces** | Limits it to the selected outgoing interfaces, typically the uplinks. None selected means every interface. | None |
 
 ### DSCP {#dscp}
 
@@ -147,7 +149,7 @@ b4 can write a DSCP value into the packets it sends, so that a router in front o
 | --- | --- | --- |
 | **Set DSCP** | Writes **DSCP value** into the packets this host sends out. | Off |
 | **DSCP value** | From 0 to 63. Turning the switch on fills in a free value, usually `7`, which keeps normal priority on Wi-Fi and on Linux routers. | `0` |
-| Interface tags | The outgoing interfaces that get the values. None selected means every interface except loopback. | None |
+| **Interfaces** | The outgoing interfaces that get the values. None selected means every interface except loopback. | None |
 
 A set can write its own value into the packets to its addresses, see [DSCP](../sets/routing.md#dscp), and the card lists such sets.
 
@@ -163,7 +165,7 @@ The sub-tab holds the DNS settings that apply to every set. The resolver itself 
 
 | Field | What it does | Default |
 | --- | --- | --- |
-| **Trusted DNS interfaces** | b4 handles DNS only for the router and for clients on the selected interfaces. With none selected, it handles every client except those the main routing table reaches only through its default route, such as hosts on the internet, clients of a router b4 runs behind, or VPN clients routed through another table, see [Which clients b4 serves](../internals/dns.md#which-clients-b4-serves). DNS over TCP from those hosts is closed, including connections from the internet to a DNS server on the network behind the router; selecting the LAN interfaces lets such connections through untouched. | None |
+| **Trusted DNS interfaces** | b4 handles DNS only for the router and for clients on the selected interfaces. With none selected, it handles every client except those the main routing table reaches only through its default route. These are, for example, hosts on the internet, clients of a router b4 runs behind, or VPN clients routed through another table, see [Which clients b4 serves](../internals/dns.md#which-clients-b4-serves). b4 closes DNS-over-TCP connections from those hosts, including connections from the internet to a DNS server on the network behind the router. With the LAN interfaces selected, such connections pass through untouched. | None |
 | **Intercept DNS over TCP** | Sends DNS over TCP to b4 too. Without it, a client that falls back to TCP skips the set's resolvers. | On |
 | **Listener port** | The local port for DNS over TCP. Another value is needed only when another program holds it. | `5453` |
 | **Query timeout** | Seconds to wait for each resolver of a set. | `5` |
@@ -175,7 +177,7 @@ The sub-tab holds the DNS settings that apply to every set. The resolver itself 
 
 The sub-tab configures the built-in SOCKS5 proxy. Connections through it leave from the router, and the sets apply to them, see [Connections through the built-in SOCKS5 proxy](../sets/routing.md#connections-through-the-built-in-socks5-proxy).
 
-![The SOCKS5 sub-tab](/img/core/20261003230400.png)
+![The SOCKS5 sub-tab](/img/core/20261222003100.png)
 
 | Field | What it does | Default |
 | --- | --- | --- |
@@ -192,7 +194,7 @@ A change to **Enable SOCKS5 Proxy**, **Bind Address** or **Port** restarts the p
 
 **Add IP or CIDR** adds an address or a range, IPv4 or IPv6, and **From device** adds the address of a known device. Other addresses are refused. A client on the router itself needs `127.0.0.1/32`.
 
-Chrome and Chromium cannot log in to a SOCKS5 proxy, so a source list is the way to limit them. With a login and a list, a client needs both. The list is not authentication: addresses can be spoofed. It adds no firewall rule either, and binding the proxy to the LAN address is what keeps it off the WAN.
+Chrome and Chromium cannot log in to a SOCKS5 proxy, so a source list is the way to limit them. With a login and a list, a client needs both. The list is not authentication: addresses can be spoofed. It adds no firewall rule either. Binding the proxy to the LAN address keeps it off the WAN.
 
 ## Other {#other}
 

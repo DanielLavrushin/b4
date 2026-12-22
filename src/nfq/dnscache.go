@@ -135,12 +135,12 @@ func (w *Worker) dnsRedirectFallback(cfg *config.Config, set *config.SetConfig, 
 	}
 
 	resp, err := askOriginalResolver(w.ctx, query, originalDst, dns.ForwardOptions{
-		Sender:       w.lookupSender(),
-		Fragment:     set.DNS.FragmentQuery,
-		Seg2Delay:    delay,
-		ReverseOrder: set.Fragmentation.ReverseOrder,
-		Mark:         int(cfg.MainInjectedMark()),
-		Timeout:      cfg.DNSQueryTimeout(),
+		Sender:    w.lookupSender(),
+		Fragment:  set.DNS.FragmentQuery,
+		Seg2Delay: delay,
+		HeadFirst: set.DNSFragmentsHeadFirst(),
+		Mark:      int(cfg.MainInjectedMark()),
+		Timeout:   cfg.DNSQueryTimeout(),
 	})
 	if err != nil || len(resp) == 0 {
 		return nil, ""

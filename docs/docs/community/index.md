@@ -125,7 +125,7 @@ A [group](./publishing.md#groups) published as a whole has one card. The header 
 
 The connection to the hub is set under **Settings > Integrations > Community Hub**.
 
-![The Community Hub card on the Integrations tab](/img/community/20261124193100.png)
+![The Community Hub card on the Integrations tab](/img/community/20261222002800.png)
 
 | Field | What it does | Default |
 | --- | --- | --- |

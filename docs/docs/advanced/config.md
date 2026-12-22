@@ -23,7 +23,7 @@ The **Download Configuration** card under [Settings > System > Backup](../settin
 
 ## Only what differs from the defaults is stored
 
-The file is sparse. A setting that holds its built-in default is left out, so a fresh installation writes a very short file, and a section whose settings were never changed is absent. A missing key is not a missing setting, and adding it back with its default value changes nothing. Saves from the web interface, the API and MCP write the file the same way.
+The file is sparse. A setting that holds its built-in default is left out, so a fresh installation writes a very short file, and a section whose settings were never changed is absent. A missing key is not a missing setting, and adding it back with its default value changes nothing. The exception is a set's two [fragment order](#set-fragment-order) keys: what a missing one means depends on another setting. Saves from the web interface, the API and MCP write the file the same way.
 
 ## Structure
 
@@ -117,7 +117,7 @@ The sample shows some of the sections and some of their keys. A real file holds 
 
 ## The `sets` section
 
-Each set is one object in the `sets` array, carrying its whole configuration. Its keys follow the tabs of the set editor:
+Each set is one object in the `sets` array, carrying its whole configuration. Its main keys:
 
 - `targets` - domains, IPs, GeoSite and GeoIP categories, ASNs, source devices, source IP addresses
 - `tcp` - general TCP settings, the real TCP window, desync, window, incoming, RST protection
@@ -155,7 +155,7 @@ While `tcp.wssize.enabled` is `true`, a number outside its range is refused, and
 
 ### A set's calls: `udp.filter_stun` and `udp.filter_l7` {#set-udp-filter-l7}
 
-**Calls** on a set's UDP tab is stored in two keys, see [Sets for calls](../sets/udp.md#protocol-selection).
+**Calls** in a set's UDP settings is stored in two keys, see [Sets for calls](../sets/udp.md#protocol-selection).
 
 | Calls | Stored as |
 | --- | --- |
@@ -180,6 +180,21 @@ b4 asks `dns.doh_url` first when it is filled, otherwise `dns.target_dns`, then 
 `dns.target_dns` holds an IP address and nothing else. A host name or a URL there gives the set no resolver, and the set's queries pass on unchanged unless `dns.upstreams` holds a usable entry. An entry of `dns.upstreams` is an IP address without a port or an `https://` URL. While `dns.enabled` is `true`, any other entry is refused, and so are `0.0.0.0` and a URL without a host or with a user name: the web interface refuses the save, and a file that holds one stops b4 at start. With `dns.enabled` off, the list is stored as written and not checked.
 
 While `dns.enabled` is `true`, b4 also drops an entry that repeats the first resolver or an earlier entry, and drops the entries past the eighth resolver with a warning in the log. `dns.upstreams` is writable over MCP as one comma-separated value that replaces the whole list. It is never carried in a [shared set](../sets/sharing.md), and neither is `dns.target_dns`.
+
+### A set's fragment order: `udp.fragment_order` and `dns.fragment_order` {#set-fragment-order}
+
+**Fragment Order** is stored as `start_first` for **Start first** and `end_first` for **End first**. `udp.fragment_order` holds the one from a set's [UDP settings](../sets/udp.md#fake-settings), `dns.fragment_order` the one from the [DNS Redirect](../sets/routing.md#dns-redirect) sub-tab. Neither has an effect on a router with NAT, see [IP fragments and connection tracking](../internals/capture.md#ip-fragments).
+
+The value of a missing key depends on `fragmentation.reverse_order`, which is **Reverse Fragment Order** on the [Strategy > TCP > Splitting](../sets/tcp/splitting.md) sub-tab and `true` by default:
+
+| `fragmentation.reverse_order` | Missing `udp.fragment_order` | Missing `dns.fragment_order` |
+| --- | --- | --- |
+| `true` | `start_first` | `start_first` |
+| `false` | `end_first` while `udp.mode` is `fake`, otherwise `start_first` | `end_first` while `dns.fragment_query` is `true`, otherwise `start_first` |
+
+b4 leaves a key out while its value is the one in this table and stores any other value, `start_first` included. Changing `fragmentation.reverse_order` by hand in a file without these keys therefore changes these orders too. **Reverse Fragment Order** in the web interface leaves them as they are. An empty or unknown value is read as a missing key, and a JSON imported into a set follows the same rules.
+
+When a strategy found by Discovery or the watchdog replaces the set's own, an order equal to the one in the table follows the new `fragmentation.reverse_order`, and any other order stays. A strategy that brings its own DNS redirect replaces `dns.fragment_order` as well. Both keys are writable over MCP and are carried in a [shared set](../sets/sharing.md).
 
 ## Settings and their configuration paths {#settings-and-their-configuration-paths}
 
@@ -346,22 +361,24 @@ The AI API key is not part of this file. b4 keeps it in `ai_secrets.json`. The s
 | Targets | **Domain-only matching** | `targets.domain_only` |
 | Targets | **IP priority** | `targets.ip_priority` |
 | Targets | **Source IPs / networks** | `targets.source_ips` |
-| TCP > General | **Port Filter** | `tcp.dport_filter` |
-| TCP > General | **Rewrite the real TCP window** | `tcp.wssize.enabled` |
-| TCP > General | **Window** | `tcp.wssize.window` |
-| TCP > General | **Window Scale option** | **Leave unchanged**: `tcp.wssize.scale` `0` and `tcp.wssize.strip_scale` `false`. **Lower to a value**: `tcp.wssize.scale` above `0`. **Remove the option**: `tcp.wssize.strip_scale` `true` |
-| TCP > General | **Window Scale** | `tcp.wssize.scale` |
-| TCP > General | **Stop rewriting** | `tcp.wssize.cutoff`, empty for **After the ClientHello** and `first_data` for **After the first data packet** |
-| TCP > Faking | **Generated Payload** | `faking.payload_file`, a path such as `captures/tls_youtube_com.bin` |
-| UDP | **QUIC Matching** | `udp.filter_quic` |
-| UDP | **Port Filter** | `udp.dport_filter` |
-| UDP | **Calls** | `udp.filter_stun`, `true` for **Pass call setup** and `false` for **Handle like other UDP**. **Handle only calls** is a non-empty `udp.filter_l7`, see [A set's calls](#set-udp-filter-l7) |
-| UDP | **Which calls** | `udp.filter_l7`, `discord` and `stun` for **Discord app and browsers**, `discord` for **Discord app**, `stun` for **Browsers** |
-| UDP | **Action Mode** | `udp.mode` |
-| UDP | **Fake Packet Payload** | `udp.fake_payload_file`, `@stun` for **(auto: STUN request)** |
+| Strategy > TCP > General | **Port Filter** | `tcp.dport_filter` |
+| Strategy > TCP > General | **Rewrite the real TCP window** | `tcp.wssize.enabled` |
+| Strategy > TCP > General | **Window** | `tcp.wssize.window` |
+| Strategy > TCP > General | **Window Scale option** | **Leave unchanged**: `tcp.wssize.scale` `0` and `tcp.wssize.strip_scale` `false`. **Lower to a value**: `tcp.wssize.scale` above `0`. **Remove the option**: `tcp.wssize.strip_scale` `true` |
+| Strategy > TCP > General | **Window Scale** | `tcp.wssize.scale` |
+| Strategy > TCP > General | **Stop rewriting** | `tcp.wssize.cutoff`, empty for **After the ClientHello** and `first_data` for **After the first data packet** |
+| Strategy > TCP > Faking | **Generated Payload** | `faking.payload_file`, a path such as `captures/tls_youtube_com.bin` |
+| Strategy > UDP | **QUIC Matching** | `udp.filter_quic` |
+| Strategy > UDP | **Port Filter** | `udp.dport_filter` |
+| Strategy > UDP | **Calls** | `udp.filter_stun`, `true` for **Pass call setup** and `false` for **Handle like other UDP**. **Handle only calls** is a non-empty `udp.filter_l7`, see [A set's calls](#set-udp-filter-l7) |
+| Strategy > UDP | **Which calls** | `udp.filter_l7`, `discord` and `stun` for **Discord app and browsers**, `discord` for **Discord app**, `stun` for **Browsers** |
+| Strategy > UDP | **Action Mode** | `udp.mode` |
+| Strategy > UDP | **Fake Packet Payload** | `udp.fake_payload_file`, `@stun` for **(auto: STUN request)** |
+| Strategy > UDP | **Fragment Order** | `udp.fragment_order`, see [A set's fragment order](#set-fragment-order) |
 | DNS & Routing | **Enable DNS Redirect** | `dns.enabled` |
 | DNS & Routing | **Resolvers** | `dns.doh_url` or `dns.target_dns` for the first resolver and `dns.upstreams` for the others, see [A set's resolvers](#set-dns-resolvers) |
 | DNS & Routing | **Fragment DNS Queries** | `dns.fragment_query` |
+| DNS & Routing | **Fragment Order** | `dns.fragment_order`, see [A set's fragment order](#set-fragment-order) |
 | DNS & Routing | **Fail closed when no resolver is reachable** | `dns.strict` |
 | DNS & Routing | **Remove AAAA records for this set's domains** | `dns.strip_aaaa` |
 | DNS & Routing | **Remove ECH keys from DNS answers** | `dns.strip_ech` |

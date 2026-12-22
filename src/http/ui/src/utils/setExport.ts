@@ -2,6 +2,7 @@ import { B4SetConfig } from "@models/config";
 import { createDefaultSet } from "@models/defaults";
 import { isPlainObject } from "./common";
 import { leafEqual } from "./configDiff";
+import { sparseFragmentOrders } from "./fragmentOrder";
 
 type Obj = Record<string, unknown>;
 
@@ -132,6 +133,7 @@ export function exportSetJson(config: B4SetConfig, space?: number): string {
       result[key] = stripped;
     }
   }
+  sparseFragmentOrders(result, configObj);
 
   if (isPlainObject(result.targets)) {
     delete result.targets.source_ips;

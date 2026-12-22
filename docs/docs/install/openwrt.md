@@ -39,13 +39,13 @@ opkg update && opkg install wget-ssl ca-certificates
 
 The installer tries to load the modules b4 needs. When it warns `The kernel cannot queue packets to b4`, it also prints the packages to install. The usual ones are below.
 
-### OpenWrt 24.x and newer (apk)
+### OpenWrt 25.12 and newer (apk)
 
 ```bash
 apk add kmod-nft-queue kmod-nft-nat kmod-nft-compat kmod-nft-conntrack
 ```
 
-### OpenWrt 23.x and older (opkg)
+### OpenWrt 24.10 and older (opkg)
 
 ```bash
 opkg update

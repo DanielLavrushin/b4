@@ -22,9 +22,9 @@ The MTProto proxy is a Telegram proxy server on b4. Telegram connects to it with
 7. Enter a name for the person or device in **Name / comment**.
 8. Click **Save Changes**.
 
-![The MTProto Proxy card](/img/telegram/20260826233001.png)
+![The MTProto Proxy card](/img/telegram/20261222002100.png)
 
-![The secrets list](/img/telegram/20260826233002.png)
+![The secrets list](/img/telegram/20261222002200.png)
 
 A secret for each person lets access be withdrawn one person at a time: each entry has its own switch and its own link, and the log names the secret a connection used. Only fake-TLS secrets, hexadecimal and starting with `ee`, are accepted. A secret in another format, such as one copied from another proxy, is skipped, and the log shows `skipping invalid secret`.
 
@@ -35,7 +35,7 @@ On a VPS outside the censored network, **Direct TCP** in [Telegram upstream](./u
 ## Adding the proxy in Telegram
 
 1. On the **Secrets** card, click the share button of a secret (**Share connection link**).
-2. At the top of the dialog, choose **Local network** for devices on the same network, or **Internet** for devices outside. **Internet** fills in the public address b4 finds, and a DDNS name can be typed instead.
+2. At the top of the dialog, choose **Local network** for devices on the same network, or **Internet** for devices outside. **Internet** fills in the **Public address** from the **MTProto Proxy** card. While that field is empty, it fills in the public address b4 finds, and a DDNS name can be typed instead.
 3. Open the `tg://proxy` link on the device, or scan the QR code.
 
 To add the proxy by hand, open **Settings > Data and Storage > Proxy > Add proxy > MTProto** in Telegram and enter the b4 address as **Server**, the port and the secret.

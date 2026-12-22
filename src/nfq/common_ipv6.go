@@ -84,14 +84,14 @@ func (w *Worker) SendSegmentsV6(segs [][]byte, dst net.IP, cfg *config.SetConfig
 		for i := len(segs) - 1; i >= 0; i-- {
 			_ = w.sock.SendIPv6(segs[i], dst)
 			if i > 0 && delay > 0 {
-				time.Sleep(time.Duration(delay) * time.Millisecond)
+				w.sleep(time.Duration(delay) * time.Millisecond)
 			}
 		}
 	} else {
 		for i, seg := range segs {
 			_ = w.sock.SendIPv6(seg, dst)
 			if i < len(segs)-1 && delay > 0 {
-				time.Sleep(time.Duration(delay) * time.Millisecond)
+				w.sleep(time.Duration(delay) * time.Millisecond)
 			}
 		}
 	}
@@ -114,13 +114,13 @@ func (w *Worker) SendTwoSegmentsV6(seg1, seg2 []byte, dst net.IP, delay int, rev
 	if reverse {
 		_ = w.sock.SendIPv6(seg2, dst)
 		if delay > 0 {
-			time.Sleep(time.Duration(delay) * time.Millisecond)
+			w.sleep(time.Duration(delay) * time.Millisecond)
 		}
 		_ = w.sock.SendIPv6(seg1, dst)
 	} else {
 		_ = w.sock.SendIPv6(seg1, dst)
 		if delay > 0 {
-			time.Sleep(time.Duration(delay) * time.Millisecond)
+			w.sleep(time.Duration(delay) * time.Millisecond)
 		}
 		_ = w.sock.SendIPv6(seg2, dst)
 	}

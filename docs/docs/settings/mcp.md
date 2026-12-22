@@ -20,7 +20,7 @@ An AI application such as Claude Desktop, LM Studio, Cursor or Jan can read b4's
 4. Click **Copy** under **Client configuration**. The entry holds the endpoint, which is the address the web interface is open at followed by `/api/mcp`, and an `Authorization` header with the token.
 5. Paste the entry into the MCP configuration of the AI application.
 
-![MCP server card](/img/mcp/20261004000301.png)
+![MCP server card](/img/mcp/20261222002700.png)
 
 VS Code reads `.vscode/mcp.json` in the workspace, or the user-level `mcp.json`. Its `inputs` block makes the editor ask for the token instead of keeping it in the file:
 

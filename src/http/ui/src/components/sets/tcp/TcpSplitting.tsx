@@ -73,30 +73,119 @@ interface TcpSplittingProps {
   ) => void;
 }
 
-export const TcpSplitting = ({ config, onChange }: TcpSplittingProps) => {
+export const ReverseOrderField = ({ config, onChange }: TcpSplittingProps) => {
   const { t } = useTranslation();
-  const { registerValueLabels, scopeVersion } = useChangedFields();
-  const strategy = config.fragmentation.strategy;
-  const isTcpOrIp = strategy === "tcp" || strategy === "ip";
-  const isOob = strategy === "oob";
-  const isTls = strategy === "tls";
+  return (
+    <Grid size={{ xs: 12, md: 6 }}>
+      <B4Switch
+        checked={config.fragmentation.reverse_order}
+        path="fragmentation.reverse_order"
+        onChange={(checked: boolean) =>
+          onChange("fragmentation.reverse_order", checked)
+        }
+        description={t("sets.tcp.splitting.reverseOrderDesc")}
+        info={t("sets.tcp.splitting.reverseOrderInfo")}
+        learnMore="sets/tcp/splitting"
+        aiTopic="fragmentation.reverse_order"
+      />
+    </Grid>
+  );
+};
+
+export const OobFields = ({ config, onChange }: TcpSplittingProps) => {
+  const { t } = useTranslation();
   const middleSni = config.fragmentation.middle_sni;
+  return (
+    <>
+      <Grid size={{ xs: 12, md: 6 }}>
+        <B4RangeSlider
+          value={[
+            config.fragmentation.oob_position || 1,
+            config.fragmentation.oob_position_max ||
+              config.fragmentation.oob_position ||
+              1,
+          ]}
+          path="fragmentation.oob_position"
+          onChange={(value: [number, number]) => {
+            onChange("fragmentation.oob_position", value[0]);
+            onChange("fragmentation.oob_position_max", value[1]);
+          }}
+          min={1}
+          max={50}
+          step={1}
+          helperText={t("sets.tcp.splitting.oobPositionHelper")}
+          info={t("sets.tcp.splitting.oobPositionInfo")}
+          learnMore="sets/tcp/splitting#oob-out-of-band"
+          alert={
+            middleSni ? (
+              <B4FieldMessage severity="info">
+                {t("sets.tcp.splitting.oobPositionSniNote")}
+              </B4FieldMessage>
+            ) : undefined
+          }
+          aiTopic="fragmentation.oob_position"
+        />
+      </Grid>
 
-  const pool = config.fragmentation.strategy_pool ?? [];
-  const hasPool = pool.length > 0;
+      <Grid size={{ xs: 12, md: 6 }}>
+        <Box>
+          <Typography variant="body2" gutterBottom>
+            {t("sets.tcp.splitting.oobByte")}{" "}
+            <code>
+              {String.fromCodePoint(config.fragmentation.oob_char || 120)}
+            </code>{" "}
+            (0x
+            {(config.fragmentation.oob_char || 120)
+              .toString(16)
+              .padStart(2, "0")}
+            )
+          </Typography>
+        </Box>
+      </Grid>
+    </>
+  );
+};
 
-  const togglePoolStrategy = (value: FragmentationStrategy) => {
-    const current: FragmentationStrategy[] = [...pool];
-    const idx = current.indexOf(value);
-    if (idx >= 0) {
-      current.splice(idx, 1);
-    } else {
-      current.push(value);
-    }
-    onChange("fragmentation.strategy_pool", current);
-  };
+export const TlsRecordFields = ({ config, onChange }: TcpSplittingProps) => {
+  const { t } = useTranslation();
+  const middleSni = config.fragmentation.middle_sni;
+  return (
+    <Grid size={{ xs: 12, md: 6 }}>
+      <B4RangeSlider
+        label={t("sets.tcp.splitting.tlsRecPosition")}
+        value={[
+          config.fragmentation.tlsrec_pos || 1,
+          config.fragmentation.tlsrec_pos_max ||
+            config.fragmentation.tlsrec_pos ||
+            1,
+        ]}
+        path="fragmentation.tlsrec_pos"
+        onChange={(value: [number, number]) => {
+          onChange("fragmentation.tlsrec_pos", value[0]);
+          onChange("fragmentation.tlsrec_pos_max", value[1]);
+        }}
+        min={1}
+        max={100}
+        step={1}
+        helperText={t("sets.tcp.splitting.tlsRecPositionHelper")}
+        info={t("sets.tcp.splitting.tlsRecPositionInfo")}
+        learnMore="sets/tcp/splitting#tls-record-splitting"
+        alert={
+          middleSni ? (
+            <B4FieldMessage severity="info">
+              {t("sets.tcp.splitting.tlsRecPositionSniNote")}
+            </B4FieldMessage>
+          ) : undefined
+        }
+        aiTopic="fragmentation.tlsrec_pos"
+      />
+    </Grid>
+  );
+};
 
-  const fragmentationOptions = useMemo<
+const useMethodOptions = () => {
+  const { t } = useTranslation();
+  return useMemo<
     { label: string; value: FragmentationStrategy; note: string }[]
   >(
     () => [
@@ -153,6 +242,13 @@ export const TcpSplitting = ({ config, onChange }: TcpSplittingProps) => {
     ],
     [t],
   );
+};
+
+export const MethodField = ({ config, onChange }: TcpSplittingProps) => {
+  const { t } = useTranslation();
+  const strategy = config.fragmentation.strategy;
+  const pool = config.fragmentation.strategy_pool ?? [];
+  const fragmentationOptions = useMethodOptions();
 
   const methodInfo: Record<FragmentationStrategy, string | undefined> = {
     combo: t("sets.tcp.splitting.methodComboInfo"),
@@ -167,6 +263,59 @@ export const TcpSplitting = ({ config, onChange }: TcpSplittingProps) => {
     none: undefined,
   };
 
+  return (
+    <Grid size={{ xs: 12, md: 6 }}>
+      <B4Select
+        label={t("sets.tcp.splitting.method")}
+        value={strategy}
+        options={fragmentationOptions}
+        path="fragmentation.strategy"
+        onChange={(e) => onChange("fragmentation.strategy", e.target.value)}
+        helperText={t(
+          {
+            combo: "sets.tcp.splitting.methodComboHelper",
+            hybrid: "sets.tcp.splitting.methodHybridHelper",
+            disorder: "sets.tcp.splitting.methodDisorderHelper",
+            extsplit: "sets.tcp.splitting.methodExtSplitHelper",
+            firstbyte: "sets.tcp.splitting.methodFirstByteHelper",
+            tcp: "sets.tcp.splitting.methodTcpHelper",
+            ip: "sets.tcp.splitting.methodIpHelper",
+            tls: "sets.tcp.splitting.methodTlsHelper",
+            oob: "sets.tcp.splitting.methodOobHelper",
+            none: "sets.tcp.splitting.methodNoneHelper",
+          }[strategy],
+        )}
+        info={methodInfo[strategy]}
+        learnMore={METHOD_DOCS[strategy]}
+        aiTopic="fragmentation.strategy"
+        aiContext={{
+          available: fragmentationOptions.map((o) => o.value),
+          pool,
+        }}
+      />
+    </Grid>
+  );
+};
+
+export const PoolField = ({ config, onChange }: TcpSplittingProps) => {
+  const { t } = useTranslation();
+  const { registerValueLabels, scopeVersion } = useChangedFields();
+  const strategy = config.fragmentation.strategy;
+  const pool = config.fragmentation.strategy_pool ?? [];
+  const hasPool = pool.length > 0;
+  const fragmentationOptions = useMethodOptions();
+
+  const togglePoolStrategy = (value: FragmentationStrategy) => {
+    const current: FragmentationStrategy[] = [...pool];
+    const idx = current.indexOf(value);
+    if (idx >= 0) {
+      current.splice(idx, 1);
+    } else {
+      current.push(value);
+    }
+    onChange("fragmentation.strategy_pool", current);
+  };
+
   const poolOptions = fragmentationOptions.filter((o) => o.value !== "none");
   useEffect(() => {
     registerValueLabels(
@@ -176,98 +325,69 @@ export const TcpSplitting = ({ config, onChange }: TcpSplittingProps) => {
   }, [registerValueLabels, fragmentationOptions, scopeVersion]);
 
   return (
-    <Grid container spacing={3} sx={{ mt: 2 }}>
-      <Grid size={{ xs: 12, md: 6 }}>
-        <B4Select
-          label={t("sets.tcp.splitting.method")}
-          value={strategy}
-          options={fragmentationOptions}
-          path="fragmentation.strategy"
-          onChange={(e) => onChange("fragmentation.strategy", e.target.value)}
-          helperText={t(
-            {
-              combo: "sets.tcp.splitting.methodComboHelper",
-              hybrid: "sets.tcp.splitting.methodHybridHelper",
-              disorder: "sets.tcp.splitting.methodDisorderHelper",
-              extsplit: "sets.tcp.splitting.methodExtSplitHelper",
-              firstbyte: "sets.tcp.splitting.methodFirstByteHelper",
-              tcp: "sets.tcp.splitting.methodTcpHelper",
-              ip: "sets.tcp.splitting.methodIpHelper",
-              tls: "sets.tcp.splitting.methodTlsHelper",
-              oob: "sets.tcp.splitting.methodOobHelper",
-              none: "sets.tcp.splitting.methodNoneHelper",
-            }[strategy],
-          )}
-          info={methodInfo[strategy]}
-          learnMore={METHOD_DOCS[strategy]}
-          aiTopic="fragmentation.strategy"
+    <Grid size={{ xs: 12 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+        <Typography variant="body2" sx={{ fontWeight: 500 }}>
+          {t("sets.tcp.splitting.strategyPool")}
+        </Typography>
+        <B4Help
+          label={t("sets.tcp.splitting.strategyPool")}
+          info={t("sets.tcp.splitting.strategyPoolInfo")}
+          learnMore="sets/tcp/splitting"
+          aiTopic="fragmentation.strategy_pool"
+          fieldDoc={t("sets.tcp.splitting.strategyPoolDesc")}
+          value={pool.join(",")}
           aiContext={{
-            available: fragmentationOptions.map((o) => o.value),
-            pool,
+            current_strategy: strategy,
+            pool_size: pool.length,
           }}
         />
-      </Grid>
-
-      <Grid size={{ xs: 12, md: 6 }}>
-        <B4Switch
-          checked={config.fragmentation.reverse_order}
-          path="fragmentation.reverse_order"
-          onChange={(checked: boolean) =>
-            onChange("fragmentation.reverse_order", checked)
-          }
-          description={t("sets.tcp.splitting.reverseOrderDesc")}
-          info={t("sets.tcp.splitting.reverseOrderInfo")}
-          learnMore="sets/tcp/splitting"
-          aiTopic="fragmentation.reverse_order"
-        />
-      </Grid>
-
-      <Grid size={{ xs: 12 }}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-          <Typography variant="body2" sx={{ fontWeight: 500 }}>
-            {t("sets.tcp.splitting.strategyPool")}
-          </Typography>
-          <B4Help
-            label={t("sets.tcp.splitting.strategyPool")}
-            info={t("sets.tcp.splitting.strategyPoolInfo")}
-            learnMore="sets/tcp/splitting"
-            aiTopic="fragmentation.strategy_pool"
-            fieldDoc={t("sets.tcp.splitting.strategyPoolDesc")}
-            value={pool.join(",")}
-            aiContext={{
-              current_strategy: strategy,
-              pool_size: pool.length,
-            }}
+      </Box>
+      <Typography
+        variant="caption"
+        color="text.secondary"
+        sx={{ mb: 1, display: "block" }}
+      >
+        {t("sets.tcp.splitting.strategyPoolDesc")}
+      </Typography>
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
+        {poolOptions.map((opt) => (
+          <PoolChip
+            key={opt.value}
+            value={opt.value}
+            label={opt.label}
+            active={pool.includes(opt.value)}
+            onClick={() => togglePoolStrategy(opt.value)}
           />
+        ))}
+      </Box>
+      {hasPool && (
+        <Box sx={{ mt: 1 }}>
+          <B4FieldMessage severity="info">
+            {t("sets.tcp.splitting.strategyPoolActive", {
+              count: pool.length,
+            })}
+          </B4FieldMessage>
         </Box>
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          sx={{ mb: 1, display: "block" }}
-        >
-          {t("sets.tcp.splitting.strategyPoolDesc")}
-        </Typography>
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
-          {poolOptions.map((opt) => (
-            <PoolChip
-              key={opt.value}
-              value={opt.value}
-              label={opt.label}
-              active={pool.includes(opt.value)}
-              onClick={() => togglePoolStrategy(opt.value)}
-            />
-          ))}
-        </Box>
-        {hasPool && (
-          <Box sx={{ mt: 1 }}>
-            <B4FieldMessage severity="info">
-              {t("sets.tcp.splitting.strategyPoolActive", {
-                count: pool.length,
-              })}
-            </B4FieldMessage>
-          </Box>
-        )}
-      </Grid>
+      )}
+    </Grid>
+  );
+};
+
+export const TcpSplitting = ({ config, onChange }: TcpSplittingProps) => {
+  const strategy = config.fragmentation.strategy;
+  const isTcpOrIp = strategy === "tcp" || strategy === "ip";
+  const isOob = strategy === "oob";
+  const isTls = strategy === "tls";
+  const { t } = useTranslation();
+
+  return (
+    <Grid container spacing={3} sx={{ mt: 2 }}>
+      <MethodField config={config} onChange={onChange} />
+
+      <ReverseOrderField config={config} onChange={onChange} />
+
+      <PoolField config={config} onChange={onChange} />
 
       {isTcpOrIp && <TcpIpSettings config={config} onChange={onChange} />}
 
@@ -286,51 +406,7 @@ export const TcpSplitting = ({ config, onChange }: TcpSplittingProps) => {
         <>
           <B4FormHeader label={t("sets.tcp.splitting.oobHeader")} />
 
-          <Grid size={{ xs: 12, md: 6 }}>
-            <B4RangeSlider
-              value={[
-                config.fragmentation.oob_position || 1,
-                config.fragmentation.oob_position_max ||
-                  config.fragmentation.oob_position ||
-                  1,
-              ]}
-              path="fragmentation.oob_position"
-              onChange={(value: [number, number]) => {
-                onChange("fragmentation.oob_position", value[0]);
-                onChange("fragmentation.oob_position_max", value[1]);
-              }}
-              min={1}
-              max={50}
-              step={1}
-              helperText={t("sets.tcp.splitting.oobPositionHelper")}
-              info={t("sets.tcp.splitting.oobPositionInfo")}
-              learnMore="sets/tcp/splitting#oob-out-of-band"
-              alert={
-                middleSni ? (
-                  <B4FieldMessage severity="info">
-                    {t("sets.tcp.splitting.oobPositionSniNote")}
-                  </B4FieldMessage>
-                ) : undefined
-              }
-              aiTopic="fragmentation.oob_position"
-            />
-          </Grid>
-
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Box>
-              <Typography variant="body2" gutterBottom>
-                {t("sets.tcp.splitting.oobByte")}{" "}
-                <code>
-                  {String.fromCodePoint(config.fragmentation.oob_char || 120)}
-                </code>{" "}
-                (0x
-                {(config.fragmentation.oob_char || 120)
-                  .toString(16)
-                  .padStart(2, "0")}
-                )
-              </Typography>
-            </Box>
-          </Grid>
+          <OobFields config={config} onChange={onChange} />
         </>
       )}
 
@@ -338,36 +414,7 @@ export const TcpSplitting = ({ config, onChange }: TcpSplittingProps) => {
         <>
           <B4FormHeader label={t("sets.tcp.splitting.tlsRecHeader")} />
 
-          <Grid size={{ xs: 12, md: 6 }}>
-            <B4RangeSlider
-              label={t("sets.tcp.splitting.tlsRecPosition")}
-              value={[
-                config.fragmentation.tlsrec_pos || 1,
-                config.fragmentation.tlsrec_pos_max ||
-                  config.fragmentation.tlsrec_pos ||
-                  1,
-              ]}
-              path="fragmentation.tlsrec_pos"
-              onChange={(value: [number, number]) => {
-                onChange("fragmentation.tlsrec_pos", value[0]);
-                onChange("fragmentation.tlsrec_pos_max", value[1]);
-              }}
-              min={1}
-              max={100}
-              step={1}
-              helperText={t("sets.tcp.splitting.tlsRecPositionHelper")}
-              info={t("sets.tcp.splitting.tlsRecPositionInfo")}
-              learnMore="sets/tcp/splitting#tls-record-splitting"
-              alert={
-                middleSni ? (
-                  <B4FieldMessage severity="info">
-                    {t("sets.tcp.splitting.tlsRecPositionSniNote")}
-                  </B4FieldMessage>
-                ) : undefined
-              }
-              aiTopic="fragmentation.tlsrec_pos"
-            />
-          </Grid>
+          <TlsRecordFields config={config} onChange={onChange} />
         </>
       )}
     </Grid>

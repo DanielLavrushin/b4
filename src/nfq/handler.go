@@ -780,10 +780,15 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 				syn = stripped
 			}
 		}
+		synHdr := datOff
+		if set.TCP.DropSACK {
+			syn = stripSACK(syn, pkt.ver)
+			synHdr = int(syn[pkt.ihl+12]>>4) * 4
+		}
 
 		if pkt.ver == IPv4 {
 			if set.TCP.SynFake {
-				w.sendFakeSyn(set, syn, pkt.ihl, datOff)
+				w.sendFakeSyn(set, syn, pkt.ihl, synHdr)
 			}
 			if set.Faking.TCPMD5 {
 				w.sendFakeSynWithMD5(set, syn, pkt.ihl, pkt.dst)
@@ -791,7 +796,7 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 			_ = w.sock.SendIPv4(syn, pkt.dst)
 		} else {
 			if set.TCP.SynFake {
-				w.sendFakeSynV6(set, syn, pkt.ihl, datOff)
+				w.sendFakeSynV6(set, syn, pkt.ihl, synHdr)
 			}
 			if set.Faking.TCPMD5 {
 				w.sendFakeSynWithMD5V6(set, syn, pkt.dst)

@@ -24,7 +24,7 @@ A set in **Network interface** mode sends the traffic of its sites through an in
 
 The fields are described under [Network interface](../sets/routing.md#output-interface).
 
-To send everything a device sends through the VPN, select the device under **Targets > Sources** and turn on **Match any IP address** under **Targets > Bypass IPs**.
+To send everything a device sends through the VPN, select the device under **Targets > Sources** and turn on **Match any IP address** under **Targets > IP Addresses**.
 
 ## Checking the result
 
@@ -57,8 +57,8 @@ b4 ignores a gateway outside the network of the output interface, and the log sa
 ## When it does not work
 
 - **The set routes nothing.** Routing matches destination addresses, and the tab warns when the set has no domain, IP or ASN target. Source devices alone select no traffic.
-- **The output interface is marked unavailable.** The VPN is down, or its interface has another name now. Routing resumes when the interface is back.
+- **The output interface is marked unavailable or down.** The VPN is down, or its interface has another name now. Routing resumes when the interface is back.
 - **The set's sites do not open through a second uplink.** With **Gateway (optional)** empty on an Ethernet or VLAN uplink, b4 looks for the uplink's gateway in the router's routing tables. When it finds none, the log has a warning that names the set. **Gateway (optional)** then needs the address of the uplink's router.
 - **A device uses encrypted DNS.** b4 does not see that device's DNS answers, and the first connection to a new address can take the normal route. Turning off secure DNS in the browser, or Private DNS on Android, fixes it. See [DNS](../dns.md#what-b4-intercepts).
 - **Another service routes the traffic first.** VPN and proxy tools add their own `ip rule` entries, and a rule with a lower priority takes the packets before b4's. See [Using b4 with Xray or XrayUI](./xray.md).
-- **The Routing Sets row shows an error.** The firewall rejected the rules. [When the rules cannot be installed](../internals/routing.md#install-failures) lists the causes.
+- **System Info shows an error below the Routing Sets row.** The firewall rejected the rules. [When the rules cannot be installed](../internals/routing.md#install-failures) lists the causes.

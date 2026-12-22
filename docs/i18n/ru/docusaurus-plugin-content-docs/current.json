@@ -31,6 +31,10 @@
     "message": "Сеты",
     "description": "The label for category 'Sets' in sidebar 'tutorialSidebar'"
   },
+  "sidebar.tutorialSidebar.category.Strategy": {
+    "message": "Стратегия",
+    "description": "The label for category 'Strategy' in sidebar 'tutorialSidebar'"
+  },
   "sidebar.tutorialSidebar.category.TCP": {
     "message": "TCP",
     "description": "The label for category 'TCP' in sidebar 'tutorialSidebar'"

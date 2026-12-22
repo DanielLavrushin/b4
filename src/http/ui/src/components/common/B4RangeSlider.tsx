@@ -72,6 +72,7 @@ function RangeValueInput({
           editor.commit();
           onPairBlur();
         } else if (e.key === "Escape") {
+          e.preventDefault();
           editor.cancel();
           onPairBlur();
         }

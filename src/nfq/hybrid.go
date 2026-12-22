@@ -23,12 +23,16 @@ func (w *Worker) sendHybridFragments(cfg *config.SetConfig, packet []byte, dst n
 	sniStart, sniEnd, hasSNI := locateSNI(payload)
 
 	if extSplit > 5 && hasSNI && sniEnd-sniStart > 6 {
+		w.step(stepSplit+"combo", nil)
 		w.sendComboFragments(cfg, packet, dst, fakes)
 	} else if hasSNI && sniEnd-sniStart > 6 {
+		w.step(stepSplit+"disorder", nil)
 		w.sendDisorderFragments(cfg, packet, dst)
 	} else if extSplit > 5 {
+		w.step(stepSplit+"extsplit", nil)
 		w.sendExtSplitFragments(cfg, packet, dst)
 	} else {
+		w.step(stepSplit+"firstbyte", nil)
 		w.sendFirstByteDesync(cfg, packet, dst)
 	}
 }

@@ -91,7 +91,9 @@ func NewSetConfigWithDefaults() SetConfig {
 }
 
 func ApplySetDefaults(set *SetConfig) {
+	udp, dns := set.UDP.FragmentOrder == "", set.DNS.FragmentOrder == ""
 	ApplyDefaults(set, &DefaultSetConfig)
+	set.setImpliedFragmentOrders(udp, dns)
 }
 
 func ApplySetDefaultsKeepingFakeType(set *SetConfig) {

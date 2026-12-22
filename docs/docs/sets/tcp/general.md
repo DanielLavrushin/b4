@@ -1,18 +1,18 @@
 ---
 sidebar_position: 1
 title: General
-description: The General sub-tab of a set's TCP tab, with the segment delay, port filter, real TCP window and its connection reuse, packet duplication, IP block detection and collection, RST injection protection and MSS clamping.
+description: The General sub-tab of a set's TCP settings, with the segment delay, port filter, real TCP window and its connection reuse, packet duplication, IP block detection and collection, RST injection protection and MSS clamping.
 ---
 
-The **General** sub-tab of the [TCP](./index.md) tab holds the settings that apply whatever splitting or faking method the set uses.
+The **General** sub-tab holds the [TCP](./index.md) settings that apply whatever splitting or faking method the set uses.
 
-![The top of the General sub-tab](/img/general/20260418235044.png)
+![The top of the General sub-tab](/img/general/20261222000600.png)
 
 ## Delay, ports and headers
 
 | Field | What it does | Default |
 | --- | --- | --- |
-| **Segment 2 Delay** | Delay between the pieces b4 sends, in milliseconds. A range makes each connection pick a random value from it. | `0` |
+| **Segment 2 Delay** | Delay between the pieces b4 sends, in milliseconds. With a range, b4 picks a random value for each packet. The segments of the **Combo** method have [delays of their own](./splitting.md#combo). | `0` |
 | **Port Filter** | The TCP ports the set acts on, such as `443` or `80,5222,8000-9000`, and a list without `443` leaves HTTPS out. Empty means every port b4 captures: 443 and the ports any set lists. | Empty |
 | **Drop SACK Options** | Removes the Selective Acknowledgment option from TCP headers. Some DPI uses it to put fragments back in order. | Off |
 | **Empty line before HTTP method** | For plain HTTP on port 80: puts an empty line before the request and shortens the User-Agent by two characters to keep the length. Inspection that expects the method at the start of the request no longer finds the Host header. Needs a User-Agent header, and suits nginx servers. | Off |
@@ -21,7 +21,7 @@ The **General** sub-tab of the [TCP](./index.md) tab holds the settings that app
 
 Makes the set's connections advertise a small TCP window in their first packets, so the server sends the start of its reply in small pieces. Unlike [Window Manipulation](./faking.md#window-manipulation), which adds fake packets, this option changes the connection's own packets. It is based on wssize from [zapret2](https://github.com/bol-van/zapret2).
 
-![The Real TCP window (wssize) section](/img/general/20261120190000.png)
+![The Real TCP window (wssize) section](/img/general/20261222000700.png)
 
 | Field | What it does | Default |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ A lowered **Window Scale** stays for the whole connection and keeps its download
 
 ### Reuse WSSIZE connection {#warm-connection}
 
-With **Reuse WSSIZE connection** on, the set's TCP connections to port 443 go out in two steps. b4 first opens a connection of its own to the server from a router port, the warm, with the set's TCP strategy and the small window, and sends a short HTTPS request over it. After a good warm, b4 sends the device's TLS unchanged over a new connection from the same router port, with its normal window. Other TCP ports of the set get its strategy as usual. QUIC is not relayed, and a connection to port 443 that does not start with a TLS ClientHello naming a server is closed.
+With **Reuse WSSIZE connection** on, the set's TCP connections to port 443 go out in two steps. b4 first opens a warm-up connection of its own, called the warm below, from a router port to the server. It uses the set's TCP strategy and the small window, and b4 sends a short HTTPS request over it. When the warm succeeds, b4 sends the device's TLS unchanged over a new connection from the same router port, with a normal window. Other TCP ports of the set get its strategy as usual. QUIC is not relayed, and a connection to port 443 that does not start with a TLS ClientHello naming a server is closed.
 
 | Field | What it does | Default |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ A warmed port that carries no connection for 2 minutes is dropped earlier.
 An enabled set with reuse on is saved only when it meets every condition below. The editor names the conditions the set breaks; for a set with domains it names the domain condition and leaves out the IP target one.
 
 - **Rewrite the real TCP window** is on, with a **Window** above `0`.
-- The set has an IP target: **Manual Bypass IPs**, **Bypass GeoIP Categories**, **Networks (ASN)** or **Use collected IPs**.
+- The set has an IP target: **Manual IPs**, **GeoIP Categories**, **Networks (ASN)** or **Use collected IPs**.
 - The set has no domains or GeoSite categories, and **Domain-only matching** is off.
 - **TLS Version Filter** is **Any**.
 - The **Port Filter** includes `443` or is empty.
@@ -107,7 +107,7 @@ While reuse does nothing, in the cases listed above, the set collects nothing, i
 
 For providers that slow traffic down by dropping some outgoing packets to certain address ranges, such as Telegram's. b4 drops the original packet and sends several copies instead.
 
-![The Packet Duplication section](/img/general/20260418235123.png)
+![The Packet Duplication section](/img/general/20261222000800.png)
 
 | Field | What it does | Default |
 | --- | --- | --- |
@@ -142,11 +142,11 @@ Nothing is collected:
 - from the router's own connections, or for private addresses;
 - while Discovery runs.
 
-When the set's desync fakes end the router's tracking of the connection before the **Detection Timeout**, the set collects nothing, and the tab warns. **Desync Mode** on **Disabled** or **ACK Packets**, with **Post-ClientHello RST** off, on the [Faking](./faking.md) tab avoids it.
+When the set's desync fakes end the router's tracking of the connection before the **Detection Timeout**, the set collects nothing, and the tab shows a warning. Setting **Desync Mode** to **Disabled** or **ACK Packets** and turning off **Post-ClientHello RST**, both on the [Faking](./faking.md) sub-tab, avoids it.
 
 ### Block detected IPs
 
-**Block detected IPs** suits addresses where nothing reaches the server and no bypass strategy helps. The [Traffic](../../connections.md) page labels the connections to the addresses **Block detected IPs** finds `ip`. The fields below apply to this action. With **Collect detected IPs**, the tab hides all of them except **Detection Timeout**.
+**Block detected IPs** suits addresses where nothing reaches the server and no bypass strategy helps. The [Traffic](../../connections.md) page labels the connections to the addresses **Block detected IPs** finds `ip`. The fields below apply to this action. With **Collect detected IPs**, the tab hides all of them except **Detection Timeout**. The thresholds, the timeout and the TTL are under **Advanced: thresholds and timeouts**.
 
 | Field | What it does | Default |
 | --- | --- | --- |
@@ -197,7 +197,7 @@ When the set's [Escalation](../escalation.md) trigger fires first, the host move
 
 Limits the TCP maximum segment size (MSS) for the set's connections. A smaller MSS makes the client send its ClientHello in several segments, which some DPI cannot put back together.
 
-![The MSS Clamping section](/img/general/20260815225810.png)
+![The MSS Clamping section](/img/general/20261222000900.png)
 
 | Field | What it does | Default |
 | --- | --- | --- |
@@ -212,8 +212,8 @@ The MSS is set on the first packet of a connection, before the server name is kn
 | Source devices or [source IP addresses](../targets.md#source-ips) only | Every port 443 connection from those devices or addresses, wherever it goes |
 | Both | Connections from those sources to those addresses |
 
-A set whose IP, GeoIP and ASN targets resolve to no addresses yet installs no clamp until they do. A device added by hand needs a fixed address to scope a clamp.
+A set whose IP, GeoIP and ASN targets resolve to no addresses yet installs no clamp until they do. For a device added by hand, the clamp works only while the device keeps the same IP address.
 
 With iptables, a clamp to addresses, as in the first and last rows, needs [ipset support in the kernel](../routing.md#no-ipset). Without it, b4 skips that clamp and logs a warning.
 
-`88` is the value suggested for smart TVs on YouTube. Every segment then carries at most 88 bytes, so large downloads are slow, and when a connection works but crawls, a larger value is the next step. To slow down one device's HTTPS without a set, the [per-device MSS](../../settings/core.md#device-table) does the same. A per-set MSS overrides the [per-device and global MSS](../../settings/core.md#global-mss-clamping) for the connections it covers.
+`88` is the value suggested for smart TVs on YouTube. Every segment then carries at most 88 bytes, so large downloads are slow, and when a connection works but crawls, a larger value is the next step. The [per-device MSS](../../settings/core.md#device-table) clamps the HTTPS connections of one device without a set. A per-set MSS overrides the [per-device and global MSS](../../settings/core.md#global-mss-clamping) for the connections it covers.

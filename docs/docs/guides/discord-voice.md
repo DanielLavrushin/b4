@@ -17,10 +17,10 @@ The address of a voice server is not known in advance. The set therefore has no 
 1. Open **Sets** and click **Create Set**.
 2. Enter a name for the set, such as `Discord voice`.
 3. Leave the **Targets** tab empty.
-4. On the **UDP** tab, in **Calls**, select **Handle only calls**. **Which calls** stays at **Discord app and browsers**, and a warning asks for a port filter.
+4. On the **Strategy** tab, choose **UDP** and **All settings**. In **Calls**, select **Handle only calls**. **Which calls** stays at **Discord app and browsers**, and a warning asks for a port filter.
 5. Click **Use Discord ports** in the warning, or enter `19294-19344,50000-50100` in **Port Filter**.
 6. Leave **Action Mode** at **Fake & Fragment**. **Fake Packet Payload** now shows **(auto: STUN request)**.
-7. On the **TCP** tab, leave **Port Filter** under **General** empty.
+7. Switch to **TCP** and leave **Port Filter** on the **General** sub-tab empty.
 8. Click **Create Set**.
 
 | Ports | Voice servers |
@@ -56,7 +56,7 @@ The [Community Hub](../community/browsing.md) can carry a set of this kind as we
 The Discord app, text chat and the signalling connection of a call run over TCP. They belong to the set with Discord's domains: the GeoSite category `discord`, or domains such as `discord.com`, `discord.gg` and `discord.media`. b4 captures TCP port 443 and the ports that any set lists. Discord's other TCP ports therefore have to be in that set's list.
 
 1. Open the set with Discord's domains.
-2. On the **TCP** tab, enter `443,2053,2083,2087,2096,8443` in **Port Filter** under **General**.
+2. On the **Strategy** tab, choose **TCP** and **All settings**, and enter `443,2053,2083,2087,2096,8443` in **Port Filter** on the **General** sub-tab.
 3. Click **Save Changes**.
 
 The list limits the set to these ports, and `443` keeps it on HTTPS.
@@ -67,7 +67,7 @@ The voice server picks one of these ports for the signalling connection of a cal
 
 1. Join a voice channel in Discord.
 2. Open the [Traffic](../connections.md) page.
-3. Turn on **All packets**. Voice packets carry no domain and show only with it on.
+3. Turn on the **Domains only** switch, so that its label reads **All packets**. Voice packets carry no domain and show only with it on.
 4. Switch to **Raw feed** in the top right corner.
 
 The packet that opens the voice connection and the STUN requests show the voice set's name in the **Set** column, with a destination port from the two ranges. The packets that follow on the same connection show the voice set as well, with a `voice` [label](../connections.md#labels): the set passed them through untouched.
@@ -102,7 +102,7 @@ While a call hangs, the [Traffic](../connections.md) page with **All packets** o
 
 On some networks no strategy opens the voice server's port when it is not 443. The check then reads `000/0` whatever the strategy, and calls through that server need a [proxy](./proxy.md) or a [VPN](./vpn.md) for `discord.media`.
 
-**b4 refuses to save the voice set.** A warning on the **UDP** tab names the cause: the set has targets, its **Port Filter** is empty, or the **TCP** tab lists ports. The set saves with no targets, both port ranges in the UDP **Port Filter** and an empty TCP **Port Filter**.
+**b4 refuses to save the voice set.** A warning under **Strategy > UDP** names the cause: the set has targets, its UDP **Port Filter** is empty, or the TCP one lists ports. The set saves with no targets, both port ranges in the UDP **Port Filter** and an empty TCP **Port Filter**.
 
 **No packet to the voice ports shows the voice set.** The voice set took neither the packet that opens the call nor the STUN requests. Their port is missing from its **Port Filter**, **Which calls** leaves that kind of call out, or the set is turned off on the **Sets** page. The **IP Version Filter** on the set's **Targets** tab can also exclude one IP version.
 

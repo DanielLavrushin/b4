@@ -81,7 +81,7 @@ func (w *Worker) sendDisorderFragmentsV6(cfg *config.SetConfig, packet []byte, d
 					fakeSeg := BuildFakeOverlapSegmentV6(packet, pi, payloadLen, seqOffset, seqovlPattern, cfg.Faking.TTL)
 					if fakeSeg != nil {
 						_ = w.sock.SendIPv6(fakeSeg, dst)
-						time.Sleep(50 * time.Microsecond)
+						w.sleep(50 * time.Microsecond)
 					}
 				}
 			}
@@ -91,10 +91,10 @@ func (w *Worker) sendDisorderFragmentsV6(cfg *config.SetConfig, packet []byte, d
 		if i < len(segments)-1 {
 			if seg2d > 0 {
 				jitter := r.Intn(seg2d/2 + 1)
-				time.Sleep(time.Duration(seg2d+jitter) * time.Millisecond)
+				w.sleep(time.Duration(seg2d+jitter) * time.Millisecond)
 			} else {
 				jitter := minJitter + r.Intn(maxJitter-minJitter+1)
-				time.Sleep(time.Duration(jitter) * time.Microsecond)
+				w.sleep(time.Duration(jitter) * time.Microsecond)
 			}
 		}
 	}

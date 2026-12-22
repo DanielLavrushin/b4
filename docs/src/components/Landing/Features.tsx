@@ -21,9 +21,9 @@ type Feature = {
 };
 
 function useFeatures(): Feature[] {
-  const discovery = useScreenshot("/img/discovery/20260905160200.png");
-  const devices = useScreenshot("/img/targets/20261023183500.png");
-  const watchdog = useScreenshot("/img/discovery/20261004190000.png");
+  const discovery = useScreenshot("/img/discovery/20261222004100.png");
+  const devices = useScreenshot("/img/targets/20261222000400.png");
+  const watchdog = useScreenshot("/img/discovery/20261222003400.png");
   const routing = useScreenshot("/img/dashboard/20261003220040.png");
   const traffic = useScreenshot("/img/connections/20261130220001.png");
 
@@ -40,13 +40,13 @@ function useFeatures(): Feature[] {
       to: "/docs/discovery",
       image: discovery,
       width: 1168,
-      height: 477,
+      height: 569,
       alt: translate({
         id: "home.features.discovery.alt",
         message: "The Discovery page during a run: the stages of the search and the sites tested so far",
       }),
       position: "left top",
-      aspect: "1168 / 477",
+      aspect: "1168 / 569",
     },
     {
       id: "devices",
@@ -59,11 +59,11 @@ function useFeatures(): Feature[] {
       link: translate({ id: "home.features.devices.link", message: "Selecting devices" }),
       to: "/docs/guides/devices",
       image: devices,
-      width: 1168,
-      height: 733,
+      width: 1134,
+      height: 770,
       alt: translate({
         id: "home.features.devices.alt",
-        message: "The Source Devices tab of a set: the devices the set applies to",
+        message: "The Sources sub-tab of a set: the devices the set applies to",
       }),
       position: "left top",
     },
@@ -79,7 +79,7 @@ function useFeatures(): Feature[] {
       to: "/docs/guides/keep-working",
       image: watchdog,
       width: 1168,
-      height: 827,
+      height: 730,
       alt: translate({
         id: "home.features.watchdog.alt",
         message: "The Watchdog panel in the settings, with the switch that turns monitoring on",

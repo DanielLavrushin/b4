@@ -13,13 +13,13 @@ import (
 )
 
 type ForwardOptions struct {
-	Sender       *sock.Sender
-	Fragment     bool
-	Seg2Delay    int
-	ReverseOrder bool
-	Timeout      time.Duration
-	Port         int
-	Mark         int
+	Sender    *sock.Sender
+	Fragment  bool
+	Seg2Delay int
+	HeadFirst bool
+	Timeout   time.Duration
+	Port      int
+	Mark      int
 }
 
 func ResolveUpstream(query []byte, target net.IP, opts ForwardOptions) ([]byte, error) {
@@ -107,7 +107,7 @@ func sendFragmentedQuery(conn *net.UDPConn, query []byte, target net.IP, port in
 		if !ok {
 			return false
 		}
-		return sendTwoFragments(opts.Sender, true, frags, target, opts.Seg2Delay, opts.ReverseOrder) == nil
+		return sendTwoFragments(opts.Sender, true, frags, target, opts.Seg2Delay, opts.HeadFirst) == nil
 	}
 
 	if !opts.Sender.IPv6Ready() {
@@ -121,20 +121,17 @@ func sendFragmentedQuery(conn *net.UDPConn, query []byte, target net.IP, port in
 	if !ok {
 		return false
 	}
-	return sendTwoFragments(opts.Sender, false, frags, target, opts.Seg2Delay, opts.ReverseOrder) == nil
+	return sendTwoFragments(opts.Sender, false, frags, target, opts.Seg2Delay, opts.HeadFirst) == nil
 }
 
-func sendTwoFragments(s *sock.Sender, v4 bool, frags [][]byte, dst net.IP, delay int, reverse bool) error {
+func sendTwoFragments(s *sock.Sender, v4 bool, frags [][]byte, dst net.IP, delay int, headFirst bool) error {
 	send := func(p []byte) error {
 		if v4 {
 			return s.SendIPv4(p, dst)
 		}
 		return s.SendIPv6(p, dst)
 	}
-	a, b := frags[0], frags[1]
-	if reverse {
-		a, b = b, a
-	}
+	a, b := sock.UDPFragmentsInOrder(frags, headFirst)
 	if err := send(a); err != nil {
 		return err
 	}

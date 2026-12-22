@@ -124,6 +124,7 @@ export interface TargetsConfig {
 export type UdpMode = "off" | "fake" | "drop" | "reject" | "coalesce";
 export type UdpFilterQuicMode = "sni" | "all";
 export type UdpFakingStrategy = "none" | "ttl" | "checksum";
+export type FragmentOrder = "start_first" | "end_first";
 
 export const UDP_FAKE_PAYLOAD_AUTO_QUIC = "@quic_initial";
 export const UDP_FAKE_PAYLOAD_AUTO_STUN = "@stun";
@@ -147,6 +148,7 @@ export interface UdpConfig {
   filter_l7?: string[];
   seg2delay: number;
   seg2delay_max: number;
+  fragment_order: FragmentOrder;
 }
 export interface QueueConfig {
   mode?: string;
@@ -541,6 +543,7 @@ export interface DNSConfig {
   doh_url: string;
   upstreams?: string[];
   fragment_query: boolean;
+  fragment_order: FragmentOrder;
   strict: boolean;
   pins?: Record<string, string[]>;
   strip_ech?: boolean;

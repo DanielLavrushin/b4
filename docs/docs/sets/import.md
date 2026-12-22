@@ -62,7 +62,7 @@ byedpi and zapret split a configuration into profiles, and each profile becomes 
 - **byedpi** starts a profile with `-A/--auto`: "try this when the previous attempt failed". The sets are linked with [Escalation](./escalation.md), and only the first one needs domains. byedpi's triggers on an HTTP redirect or a TLS error are reported as approximated.
 - **zapret** starts a profile with `--new`, an alternative chosen by its own filters. These sets are independent.
 - A byedpi profile limited to UDP, without filters of its own, joins the set that handles the rest of the traffic, since one b4 set covers both protocols.
-- A set whose profile does nothing to UDP still sends the fake UDP packets of a new b4 set. Its report row says so. With **Action Mode** set to **Off** on the [UDP](./udp.md#how-to-handle-matched-traffic) tab, the set leaves UDP unchanged.
+- A set whose profile does nothing to UDP still sends the fake UDP packets of a new b4 set. Its report row says so. With **Action Mode** set to **Off** under [Strategy > UDP](./udp.md#how-to-handle-matched-traffic), the set leaves UDP unchanged.
 - zapret's `--wssize` turns on [Real TCP window (wssize)](./tcp/general.md#wssize) with the same window and scale. Without a scale, or with scale `0`, **Window Scale option** becomes **Remove the option**. In a profile that also has `--dup`, the window is not carried over.
 
 A configuration file is read the way its launch script reads it, so the sets follow the profiles the source machine runs. Commented-out alternatives, variables of another daemon such as tpws, and host list placeholders such as `<HOSTLIST>` are reported, not converted. An alternative is imported by uncommenting it and analyzing again.
@@ -103,7 +103,7 @@ These do not carry over:
 
 ## Checking the result
 
-The new sets appear at the top of the **Sets** page. A set imported from another tool has not been tested on this network: the provider, the route and the blocking differ between the source machine and this one. A [Discovery](../discovery.md) run on the imported domains confirms whether the strategy works here, and finds a better one when it does not.
+The new sets appear at the top of the **Sets** page. A set imported from another tool has not been tested on this network: the provider, the route and the blocking differ between the source machine and this one. A [Discovery](../discovery.md) run on the imported domains shows whether the strategy works here, and can look for another one when it does not.
 
 ## Importing through an AI assistant
 
@@ -117,6 +117,6 @@ An AI assistant connected over [MCP](../settings/mcp.md) converts the same byedp
 
 **No set carries a strategy.** The report says that none of the options that do the bypass were recognized. This happens with a variant of the tool with a different option syntax. Such a configuration is worth sending to the [b4 issue tracker](https://github.com/DanielLavrushin/b4/issues).
 
-**A set passes traffic unchanged.** The report warns when sets got no bypass options at all. Such a set changes nothing until a strategy is set on its [TCP](./tcp/index.md) tab or found by Discovery.
+**A set passes traffic unchanged.** The report warns when sets got no bypass options at all. Such a set changes nothing until a strategy is set on its [Strategy](./strategy.md) tab or found by Discovery.
 
 **The sites do not open.** The imported strategy does not work on this network. [Unblocking a site](../guides/unblock.md) shows the next steps.

@@ -7,6 +7,7 @@ import { colors } from "@design";
 import { B4Advanced, B4FieldMessage, B4FormHeader } from "@b4.elements";
 import { useTranslation } from "react-i18next";
 import { SeqOverlapPatternFields } from "./SeqOverlapPatternFields";
+import { comboSegmentCount } from "./comboSegments";
 
 const TIMING_PATHS = [
   "fragmentation.combo.first_delay_ms",
@@ -18,15 +19,22 @@ const TIMING_PATHS = [
 const shownRange = (low: number, high: number): string =>
   `${low}-${high || low}`;
 
+export type ComboPart = "cuts" | "decoy" | "order" | "timing" | "fakes";
+
 interface ComboSettingsProps {
   config: B4SetConfig;
   onChange: (
     field: string,
     value: string | boolean | number | string[],
   ) => void;
+  parts?: readonly ComboPart[];
 }
 
-export const ComboSettings = ({ config, onChange }: ComboSettingsProps) => {
+export const ComboSettings = ({
+  config,
+  onChange,
+  parts,
+}: ComboSettingsProps) => {
   const { t } = useTranslation();
   const combo = config.fragmentation.combo;
   const middleSni = config.fragmentation.middle_sni;
@@ -68,182 +76,247 @@ export const ComboSettings = ({ config, onChange }: ComboSettingsProps) => {
   ].filter(Boolean);
   const noSplitPoints =
     !combo.first_byte_split && !combo.extension_split && !middleSni;
+  const segments = comboSegmentCount(combo, middleSni);
+  const show = (part: ComboPart) => !parts || parts.includes(part);
+  const timingFields = (
+    <>
+      <Grid size={{ xs: 12, md: 6 }}>
+        <B4RangeSlider
+          label={t("sets.tcp.splitting.combo.firstDelay")}
+          value={[
+            combo.first_delay_ms,
+            combo.first_delay_ms_max || combo.first_delay_ms,
+          ]}
+          path="fragmentation.combo.first_delay_ms"
+          onChange={(value: [number, number]) => {
+            onChange("fragmentation.combo.first_delay_ms", value[0]);
+            onChange("fragmentation.combo.first_delay_ms_max", value[1]);
+          }}
+          min={10}
+          max={500}
+          step={10}
+          valueSuffix={t("core.units.ms")}
+          helperText={t("sets.tcp.splitting.combo.firstDelayHelper")}
+          learnMore="sets/tcp/splitting#combo"
+          aiTopic="fragmentation.combo.first_delay_ms"
+        />
+      </Grid>
+
+      <Grid size={{ xs: 12, md: 6 }}>
+        <B4RangeSlider
+          label={t("sets.tcp.splitting.combo.jitterMax")}
+          value={[
+            combo.jitter_max_us,
+            combo.jitter_max_us_max || combo.jitter_max_us,
+          ]}
+          path="fragmentation.combo.jitter_max_us"
+          onChange={(value: [number, number]) => {
+            onChange("fragmentation.combo.jitter_max_us", value[0]);
+            onChange("fragmentation.combo.jitter_max_us_max", value[1]);
+          }}
+          min={100}
+          max={10000}
+          step={100}
+          valueSuffix={t("core.units.us")}
+          helperText={t("sets.tcp.splitting.combo.jitterMaxHelper")}
+          learnMore="sets/tcp/splitting#combo"
+          aiTopic="fragmentation.combo.jitter_max_us"
+        />
+      </Grid>
+    </>
+  );
 
   return (
     <>
-      <B4FormHeader label={t("sets.tcp.splitting.combo.header")} />
-
-      <Grid size={{ xs: 12, lg: 4 }}>
-        <B4Switch
-          label={t("sets.tcp.splitting.combo.firstByte")}
-          checked={combo.first_byte_split}
-          path="fragmentation.combo.first_byte_split"
-          onChange={(checked: boolean) =>
-            onChange("fragmentation.combo.first_byte_split", checked)
-          }
-          description={t("sets.tcp.splitting.combo.firstByteDesc")}
-          learnMore="sets/tcp/splitting#combo"
-          aiTopic="fragmentation.combo.first_byte_split"
-        />
-      </Grid>
-
-      <Grid size={{ xs: 12, lg: 4 }}>
-        <B4Switch
-          checked={combo.extension_split}
-          path="fragmentation.combo.extension_split"
-          onChange={(checked: boolean) =>
-            onChange("fragmentation.combo.extension_split", checked)
-          }
-          description={t("sets.tcp.splitting.combo.extensionSplitDesc")}
-          learnMore="sets/tcp/splitting#combo"
-          aiTopic="fragmentation.combo.extension_split"
-        />
-      </Grid>
-
-      <Grid size={{ xs: 12, lg: 4 }}>
-        <B4Switch
-          label={t("sets.tcp.splitting.combo.sniSplit")}
-          checked={middleSni}
-          path="fragmentation.middle_sni"
-          onChange={(checked: boolean) =>
-            onChange("fragmentation.middle_sni", checked)
-          }
-          description={t("sets.tcp.splitting.combo.sniSplitDesc")}
-          learnMore="sets/tcp/splitting#combo"
-          aiTopic="fragmentation.middle_sni"
-        />
-      </Grid>
-
-      {noSplitPoints && (
-        <Grid size={{ xs: 12 }}>
-          <B4FieldMessage>
-            {t("sets.tcp.splitting.combo.noSplitPointsWarning")}
-          </B4FieldMessage>
-        </Grid>
+      {!parts && (
+        <B4FormHeader label={t("sets.tcp.splitting.combo.header")} />
       )}
 
-      <Grid size={{ xs: 12 }}>
-        <Box
-          sx={{
-            p: 2,
-            bgcolor: colors.background.paper,
-            borderRadius: 1,
-            border: `1px solid ${colors.border.default}`,
-          }}
-        >
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            component="div"
-            sx={{ mb: 1 }}
-          >
-            {t("sets.tcp.splitting.combo.segmentViz")}
-          </Typography>
+      {show("cuts") && (
+        <>
+          <Grid size={{ xs: 12, lg: 4 }}>
+            <B4Switch
+              label={t("sets.tcp.splitting.combo.firstByte")}
+              checked={combo.first_byte_split}
+              path="fragmentation.combo.first_byte_split"
+              onChange={(checked: boolean) =>
+                onChange("fragmentation.combo.first_byte_split", checked)
+              }
+              description={t("sets.tcp.splitting.combo.firstByteDesc")}
+              learnMore="sets/tcp/splitting#combo"
+              aiTopic="fragmentation.combo.first_byte_split"
+            />
+          </Grid>
+
+          <Grid size={{ xs: 12, lg: 4 }}>
+            <B4Switch
+              checked={combo.extension_split}
+              path="fragmentation.combo.extension_split"
+              onChange={(checked: boolean) =>
+                onChange("fragmentation.combo.extension_split", checked)
+              }
+              description={t("sets.tcp.splitting.combo.extensionSplitDesc")}
+              learnMore="sets/tcp/splitting#combo"
+              aiTopic="fragmentation.combo.extension_split"
+            />
+          </Grid>
+
+          <Grid size={{ xs: 12, lg: 4 }}>
+            <B4Switch
+              label={t("sets.tcp.splitting.combo.sniSplit")}
+              checked={middleSni}
+              path="fragmentation.middle_sni"
+              onChange={(checked: boolean) =>
+                onChange("fragmentation.middle_sni", checked)
+              }
+              description={t("sets.tcp.splitting.combo.sniSplitDesc")}
+              learnMore="sets/tcp/splitting#combo"
+              aiTopic="fragmentation.middle_sni"
+            />
+          </Grid>
+
+          {noSplitPoints && (
+            <Grid size={{ xs: 12 }}>
+              <B4FieldMessage>
+                {t("sets.tcp.splitting.combo.noSplitPointsWarning")}
+              </B4FieldMessage>
+            </Grid>
+          )}
+        </>
+      )}
+
+      {!parts && (
+        <Grid size={{ xs: 12 }}>
           <Box
             sx={{
-              display: "flex",
-              gap: 0.5,
-              fontFamily: "monospace",
-              fontSize: "0.7rem",
-              flexWrap: "wrap",
+              p: 2,
+              bgcolor: colors.background.paper,
+              borderRadius: 1,
+              border: `1px solid ${colors.border.default}`,
             }}
           >
-            {combo.first_byte_split && (
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              component="div"
+              sx={{ mb: 1 }}
+            >
+              {t("sets.tcp.splitting.combo.segmentViz")}
+            </Typography>
+            <Box
+              sx={{
+                display: "flex",
+                gap: 0.5,
+                fontFamily: "monospace",
+                fontSize: "0.7rem",
+                flexWrap: "wrap",
+              }}
+            >
+              {combo.first_byte_split && (
+                <Box
+                  sx={{
+                    p: 1,
+                    bgcolor: colors.tertiary,
+                    borderRadius: 0.5,
+                    textAlign: "center",
+                    minWidth: 40,
+                  }}
+                >
+                  1B
+                </Box>
+              )}
+              {combo.extension_split && (
+                <Box
+                  sx={{
+                    p: 1,
+                    bgcolor: colors.accent.primary,
+                    borderRadius: 0.5,
+                    textAlign: "center",
+                    flex: 1,
+                    minWidth: 60,
+                  }}
+                >
+                  Pre-SNI Ext
+                </Box>
+              )}
+              {middleSni && (
+                <>
+                  <Box
+                    sx={{
+                      p: 1,
+                      bgcolor: colors.accent.secondary,
+                      borderRadius: 0.5,
+                      textAlign: "center",
+                      minWidth: 50,
+                    }}
+                  >
+                    SNI₁
+                  </Box>
+                  <Box
+                    sx={{
+                      p: 1,
+                      bgcolor: colors.accent.secondary,
+                      borderRadius: 0.5,
+                      textAlign: "center",
+                      minWidth: 50,
+                    }}
+                  >
+                    SNI₂
+                  </Box>
+                </>
+              )}
               <Box
                 sx={{
                   p: 1,
-                  bgcolor: colors.tertiary,
-                  borderRadius: 0.5,
-                  textAlign: "center",
-                  minWidth: 40,
-                }}
-              >
-                1B
-              </Box>
-            )}
-            {combo.extension_split && (
-              <Box
-                sx={{
-                  p: 1,
-                  bgcolor: colors.accent.primary,
+                  bgcolor: colors.quaternary,
                   borderRadius: 0.5,
                   textAlign: "center",
                   flex: 1,
                   minWidth: 60,
                 }}
               >
-                Pre-SNI Ext
+                Rest...
               </Box>
-            )}
-            {middleSni && (
-              <>
-                <Box
-                  sx={{
-                    p: 1,
-                    bgcolor: colors.accent.secondary,
-                    borderRadius: 0.5,
-                    textAlign: "center",
-                    minWidth: 50,
-                  }}
-                >
-                  SNI₁
-                </Box>
-                <Box
-                  sx={{
-                    p: 1,
-                    bgcolor: colors.accent.secondary,
-                    borderRadius: 0.5,
-                    textAlign: "center",
-                    minWidth: 50,
-                  }}
-                >
-                  SNI₂
-                </Box>
-              </>
-            )}
-            <Box
-              sx={{
-                p: 1,
-                bgcolor: colors.quaternary,
-                borderRadius: 0.5,
-                textAlign: "center",
-                flex: 1,
-                minWidth: 60,
-              }}
-            >
-              Rest...
             </Box>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ mt: 1, display: "block" }}
+            >
+              {enabledSplits.length > 0
+                ? t(
+                    middleSni
+                      ? "sets.tcp.splitting.combo.activeSplitsSni"
+                      : "sets.tcp.splitting.combo.activeSplits",
+                    {
+                      splits: enabledSplits.join(" → "),
+                      segments,
+                      more: segments + 1,
+                    },
+                  )
+                : t("sets.tcp.splitting.combo.noSplits")}
+            </Typography>
           </Box>
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ mt: 1, display: "block" }}
-          >
-            {enabledSplits.length > 0
-              ? t("sets.tcp.splitting.combo.activeSplits", {
-                  splits: enabledSplits.join(" → "),
-                  count: enabledSplits.length + 1,
-                })
-              : t("sets.tcp.splitting.combo.noSplits")}
-          </Typography>
-        </Box>
-      </Grid>
+        </Grid>
+      )}
 
-      <Grid size={{ xs: 12 }}>
-        <B4Switch
-          label={t("sets.tcp.splitting.combo.decoyEnable")}
-          checked={combo.decoy_enabled}
-          path="fragmentation.combo.decoy_enabled"
-          onChange={(checked: boolean) =>
-            onChange("fragmentation.combo.decoy_enabled", checked)
-          }
-          description={t("sets.tcp.splitting.combo.decoyDesc")}
-          info={t("sets.tcp.splitting.combo.decoyInfo")}
-          learnMore="sets/tcp/splitting#combo"
-          aiTopic="fragmentation.combo.decoy_enabled"
-        />
-      </Grid>
-      {combo.decoy_enabled && (
+      {show("decoy") && (
+        <Grid size={{ xs: 12 }}>
+          <B4Switch
+            label={t("sets.tcp.splitting.combo.decoyEnable")}
+            checked={combo.decoy_enabled}
+            path="fragmentation.combo.decoy_enabled"
+            onChange={(checked: boolean) =>
+              onChange("fragmentation.combo.decoy_enabled", checked)
+            }
+            description={t("sets.tcp.splitting.combo.decoyDesc")}
+            info={t("sets.tcp.splitting.combo.decoyInfo")}
+            learnMore="sets/tcp/splitting#combo"
+            aiTopic="fragmentation.combo.decoy_enabled"
+          />
+        </Grid>
+      )}
+      {!parts && combo.decoy_enabled && (
         <Grid size={{ xs: 12 }}>
           <Box
             sx={{
@@ -340,138 +413,108 @@ export const ComboSettings = ({ config, onChange }: ComboSettingsProps) => {
         </Grid>
       )}
 
-      <Grid size={{ xs: 12, md: 6 }}>
-        <B4Select
-          value={combo.shuffle_mode}
-          options={shuffleModeOptions}
-          path="fragmentation.combo.shuffle_mode"
-          onChange={(e) =>
-            onChange("fragmentation.combo.shuffle_mode", e.target.value)
-          }
-          helperText={t(
-            {
-              middle: "sets.tcp.splitting.combo.shuffleMiddleDesc",
-              full: "sets.tcp.splitting.combo.shuffleFullDesc",
-              reverse: "sets.tcp.splitting.combo.shuffleReverseDesc",
-            }[combo.shuffle_mode],
-          )}
-          info={t("sets.tcp.splitting.combo.shuffleModeInfo")}
-          learnMore="sets/tcp/splitting#combo"
-          aiTopic="fragmentation.combo.shuffle_mode"
-          aiContext={{ available: shuffleModeOptions.map((o) => o.value) }}
-        />
-      </Grid>
-
-      <Grid size={{ xs: 12 }}>
-        <B4Advanced
-          title={t("sets.tcp.splitting.combo.timingHeader")}
-          paths={TIMING_PATHS}
-          customized={timingCustomized}
-        >
-          <Grid container spacing={3}>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <B4RangeSlider
-                label={t("sets.tcp.splitting.combo.firstDelay")}
-                value={[
-                  combo.first_delay_ms,
-                  combo.first_delay_ms_max || combo.first_delay_ms,
-                ]}
-                path="fragmentation.combo.first_delay_ms"
-                onChange={(value: [number, number]) => {
-                  onChange("fragmentation.combo.first_delay_ms", value[0]);
-                  onChange("fragmentation.combo.first_delay_ms_max", value[1]);
-                }}
-                min={10}
-                max={500}
-                step={10}
-                valueSuffix={t("core.units.ms")}
-                helperText={t("sets.tcp.splitting.combo.firstDelayHelper")}
-                learnMore="sets/tcp/splitting#combo"
-                aiTopic="fragmentation.combo.first_delay_ms"
-              />
-            </Grid>
-
-            <Grid size={{ xs: 12, md: 6 }}>
-              <B4RangeSlider
-                label={t("sets.tcp.splitting.combo.jitterMax")}
-                value={[
-                  combo.jitter_max_us,
-                  combo.jitter_max_us_max || combo.jitter_max_us,
-                ]}
-                path="fragmentation.combo.jitter_max_us"
-                onChange={(value: [number, number]) => {
-                  onChange("fragmentation.combo.jitter_max_us", value[0]);
-                  onChange("fragmentation.combo.jitter_max_us_max", value[1]);
-                }}
-                min={100}
-                max={10000}
-                step={100}
-                valueSuffix={t("core.units.us")}
-                helperText={t("sets.tcp.splitting.combo.jitterMaxHelper")}
-                learnMore="sets/tcp/splitting#combo"
-                aiTopic="fragmentation.combo.jitter_max_us"
-              />
-            </Grid>
-          </Grid>
-        </B4Advanced>
-      </Grid>
-
-      <B4FormHeader label={t("sets.tcp.splitting.combo.fakePerSegHeader")} />
-
-      <Grid size={{ xs: 12, md: 6 }}>
-        <B4Switch
-          label={t("sets.tcp.splitting.combo.fakePerSeg")}
-          checked={combo.fake_per_segment}
-          path="fragmentation.combo.fake_per_segment"
-          onChange={(checked: boolean) =>
-            onChange("fragmentation.combo.fake_per_segment", checked)
-          }
-          description={t("sets.tcp.splitting.combo.fakePerSegDesc")}
-          message={
-            combo.fake_per_segment && seqPattern.length === 0 ? (
-              <B4FieldMessage>
-                {t("sets.tcp.splitting.combo.fakePerSegNeedsPattern")}
-              </B4FieldMessage>
-            ) : undefined
-          }
-          info={t("sets.tcp.splitting.combo.fakePerSegInfo")}
-          learnMore="sets/tcp/splitting#combo"
-          aiTopic="fragmentation.combo.fake_per_segment"
-        />
-      </Grid>
-
-      {combo.fake_per_segment && (
+      {show("order") && (
         <Grid size={{ xs: 12, md: 6 }}>
-          <B4RangeSlider
-            label={t("sets.tcp.splitting.combo.fakesPerSeg")}
-            value={[
-              combo.fake_per_seg_count || 1,
-              combo.fake_per_seg_count_max || combo.fake_per_seg_count || 1,
-            ]}
-            path="fragmentation.combo.fake_per_seg_count"
-            onChange={(value: [number, number]) => {
-              onChange("fragmentation.combo.fake_per_seg_count", value[0]);
-              onChange("fragmentation.combo.fake_per_seg_count_max", value[1]);
-            }}
-            min={1}
-            max={11}
-            step={1}
-            helperText={t("sets.tcp.splitting.combo.fakesPerSegHelper")}
+          <B4Select
+            value={combo.shuffle_mode}
+            options={shuffleModeOptions}
+            path="fragmentation.combo.shuffle_mode"
+            onChange={(e) =>
+              onChange("fragmentation.combo.shuffle_mode", e.target.value)
+            }
+            helperText={t(
+              {
+                middle: "sets.tcp.splitting.combo.shuffleMiddleDesc",
+                full: "sets.tcp.splitting.combo.shuffleFullDesc",
+                reverse: "sets.tcp.splitting.combo.shuffleReverseDesc",
+              }[combo.shuffle_mode],
+            )}
+            info={t("sets.tcp.splitting.combo.shuffleModeInfo")}
             learnMore="sets/tcp/splitting#combo"
+            aiTopic="fragmentation.combo.shuffle_mode"
+            aiContext={{ available: shuffleModeOptions.map((o) => o.value) }}
           />
         </Grid>
       )}
 
-      <SeqOverlapPatternFields
-        pattern={seqPattern}
-        onChange={(value) =>
-          onChange("fragmentation.seq_overlap_pattern", value)
-        }
-        length={config.fragmentation.seq_overlap_length || 0}
-        onLengthChange={(value) =>
-          onChange("fragmentation.seq_overlap_length", value)
-        }
-      />
+      {parts ? (
+        show("timing") && timingFields
+      ) : (
+        <Grid size={{ xs: 12 }}>
+          <B4Advanced
+            title={t("sets.tcp.splitting.combo.timingHeader")}
+            paths={TIMING_PATHS}
+            customized={timingCustomized}
+          >
+            <Grid container spacing={3}>
+              {timingFields}
+            </Grid>
+          </B4Advanced>
+        </Grid>
+      )}
+
+      {!parts && (
+        <B4FormHeader label={t("sets.tcp.splitting.combo.fakePerSegHeader")} />
+      )}
+
+      {show("fakes") && (
+        <>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <B4Switch
+              label={t("sets.tcp.splitting.combo.fakePerSeg")}
+              checked={combo.fake_per_segment}
+              path="fragmentation.combo.fake_per_segment"
+              onChange={(checked: boolean) =>
+                onChange("fragmentation.combo.fake_per_segment", checked)
+              }
+              description={t("sets.tcp.splitting.combo.fakePerSegDesc")}
+              message={
+                combo.fake_per_segment && seqPattern.length === 0 ? (
+                  <B4FieldMessage>
+                    {t("sets.tcp.splitting.combo.fakePerSegNeedsPattern")}
+                  </B4FieldMessage>
+                ) : undefined
+              }
+              info={t("sets.tcp.splitting.combo.fakePerSegInfo")}
+              learnMore="sets/tcp/splitting#combo"
+              aiTopic="fragmentation.combo.fake_per_segment"
+            />
+          </Grid>
+
+          {combo.fake_per_segment && (
+            <Grid size={{ xs: 12, md: 6 }}>
+              <B4RangeSlider
+                label={t("sets.tcp.splitting.combo.fakesPerSeg")}
+                value={[
+                  combo.fake_per_seg_count || 1,
+                  combo.fake_per_seg_count_max || combo.fake_per_seg_count || 1,
+                ]}
+                path="fragmentation.combo.fake_per_seg_count"
+                onChange={(value: [number, number]) => {
+                  onChange("fragmentation.combo.fake_per_seg_count", value[0]);
+                  onChange("fragmentation.combo.fake_per_seg_count_max", value[1]);
+                }}
+                min={1}
+                max={11}
+                step={1}
+                helperText={t("sets.tcp.splitting.combo.fakesPerSegHelper")}
+                learnMore="sets/tcp/splitting#combo"
+              />
+            </Grid>
+          )}
+
+          <SeqOverlapPatternFields
+            pattern={seqPattern}
+            onChange={(value) =>
+              onChange("fragmentation.seq_overlap_pattern", value)
+            }
+            length={config.fragmentation.seq_overlap_length || 0}
+            onLengthChange={(value) =>
+              onChange("fragmentation.seq_overlap_length", value)
+            }
+          />
+        </>
+      )}
     </>
   );
 };
