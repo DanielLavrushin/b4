@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/daniellavrushin/b4/config"
-	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/sni"
 	"github.com/daniellavrushin/b4/sock"
 	"github.com/daniellavrushin/b4/utils"
@@ -115,7 +114,7 @@ func (w *Worker) duplicateSNI(packet []byte, cfg *config.SetConfig) []byte {
 		}
 
 		if len(sni) > MaxSNILength {
-			log.Tracef("SNI too long, skipping: %d bytes", len(sni))
+			w.tracef("SNI too long, skipping: %d bytes", len(sni))
 			continue
 		}
 
@@ -258,21 +257,21 @@ func (w *Worker) fullMutation(packet []byte, cfg *config.SetConfig) []byte {
 	// 1. Add duplicate SNIs
 	mutated = w.duplicateSNI(mutated, cfg)
 	if len(mutated) > MaxTCPPacketSize {
-		log.Tracef("Mutation too large after duplicateSNI, aborting")
+		w.tracef("Mutation too large after duplicateSNI, aborting")
 		return packet
 	}
 
 	// 2. Add common TLS extensions with fake data
 	mutated = w.addCommonExtensions(mutated)
 	if len(mutated) > MaxTCPPacketSize {
-		log.Tracef("Mutation too large after common extensions")
+		w.tracef("Mutation too large after common extensions")
 		return w.duplicateSNI(packet, cfg)
 	}
 
 	// 3. ADD ADVANCED MUTATIONS (TLS 1.3 features) - THIS WAS MISSING!
 	mutated = w.addAdvancedMutations(mutated)
 	if len(mutated) > MaxTCPPacketSize {
-		log.Tracef("Mutation too large after advanced mutations")
+		w.tracef("Mutation too large after advanced mutations")
 		// Fall back to simpler mutations
 		mutated = w.addCommonExtensions(w.duplicateSNI(packet, cfg))
 	}
@@ -280,14 +279,14 @@ func (w *Worker) fullMutation(packet []byte, cfg *config.SetConfig) []byte {
 	// 4. Add GREASE
 	mutated = w.addGREASE(mutated, cfg)
 	if len(mutated) > MaxTCPPacketSize {
-		log.Tracef("Mutation too large after GREASE")
+		w.tracef("Mutation too large after GREASE")
 		// Continue with what we have
 	}
 
 	// 5. Add fake ALPN with many protocols
 	mutated = w.addFakeALPN(mutated)
 	if len(mutated) > MaxTCPPacketSize {
-		log.Tracef("Mutation too large after ALPN")
+		w.tracef("Mutation too large after ALPN")
 		// Continue with what we have
 	}
 

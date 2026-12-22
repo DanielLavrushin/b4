@@ -1233,6 +1233,27 @@ func TestSetPreviewDrawsCountsOutOfRangeTheWayASaveKeepsThem(t *testing.T) {
 	}
 }
 
+func TestSetPreviewOfANewSetLeavesTheLogAlone(t *testing.T) {
+	buf := &syncBuffer{}
+	previous := log.Level(log.CurLevel.Load())
+	log.Init(io.Discard, log.LevelDebug, true)
+	log.StartCapture(buf)
+	t.Cleanup(func() {
+		log.StopCapture(buf)
+		log.Init(os.Stderr, previous, true)
+	})
+	cfg := config.NewConfig()
+	api := &API{cfgPtr: testCfgPtr(&cfg)}
+	set := config.NewSetConfig()
+	set.Targets.SNIDomains = []string{"example.org"}
+	if rec, resp := postSetPreview(t, api, set); rec.Code != http.StatusOK || len(resp.Hello) == 0 {
+		t.Fatalf("status %d with %d packets", rec.Code, len(resp.Hello))
+	}
+	if lines := buf.String(); lines != "" {
+		t.Errorf("drawing a new set wrote to the log:\n%s", lines)
+	}
+}
+
 func TestASetSavedOverRESTKeepsTheStrategyCountsInRange(t *testing.T) {
 	api, mux := asnAPI(t)
 	body := `{"name":"counts","enabled":true,"targets":{"sni_domains":["counts.example.org"]},"faking":{"sni_mutation":{"mode":"grease","grease_count":-1,"fake_ext_count":-1}},"fragmentation":{"seq_overlap_pattern":["0x16"],"seq_overlap_length":88888888}}`

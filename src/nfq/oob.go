@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
-	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/sock"
 )
 
@@ -36,7 +35,7 @@ func (w *Worker) sendOOBFragments(cfg *config.SetConfig, packet []byte, dst net.
 	if cfg.Fragmentation.MiddleSNI {
 		if sniStart, sniEnd, ok := locateSNI(packet[payloadStart:]); ok && sniEnd > sniStart {
 			oobPos = sniStart + (sniEnd-sniStart)/2
-			log.Tracef("OOB: SNI at %d-%d, injecting at %d", sniStart, sniEnd, oobPos)
+			w.tracef("OOB: SNI at %d-%d, injecting at %d", sniStart, sniEnd, oobPos)
 		}
 	}
 
@@ -58,7 +57,7 @@ func (w *Worker) sendOOBFragments(cfg *config.SetConfig, packet []byte, dst net.
 	payload := packet[payloadStart:]
 	seg2delay := config.ResolveSeg2Delay(cfg.TCP.Seg2Delay, cfg.TCP.Seg2DelayMax)
 
-	log.Tracef("OOB: Injecting fake 0x%02x at pos %d of %d bytes", oobChar, oobPos, payloadLen)
+	w.tracef("OOB: Injecting fake 0x%02x at pos %d of %d bytes", oobChar, oobPos, payloadLen)
 
 	// ===== Segment 1: payload[0:oobPos] - CLEAN, no OOB =====
 	seg1Len := payloadStart + oobPos
@@ -149,7 +148,7 @@ func (w *Worker) sendOOBFragments(cfg *config.SetConfig, packet []byte, dst net.
 		_ = w.sock.SendIPv4(seg2, dst)
 	}
 
-	log.Tracef("OOB: Sent seg1=%d, fake=%d (TTL=%d), seg2=%d bytes", seg1Len, fakeLen, fake[8], seg2Len)
+	w.tracef("OOB: Sent seg1=%d, fake=%d (TTL=%d), seg2=%d bytes", seg1Len, fakeLen, fake[8], seg2Len)
 }
 
 // sendOOBFragmentsV6 is the IPv6 version of OOB injection
@@ -178,7 +177,7 @@ func (w *Worker) sendOOBFragmentsV6(cfg *config.SetConfig, packet []byte, dst ne
 	if cfg.Fragmentation.MiddleSNI {
 		if sniStart, sniEnd, ok := locateSNI(packet[payloadStart:]); ok && sniEnd > sniStart {
 			oobPos = sniStart + (sniEnd-sniStart)/2
-			log.Tracef("OOB v6: SNI at %d-%d, injecting at %d", sniStart, sniEnd, oobPos)
+			w.tracef("OOB v6: SNI at %d-%d, injecting at %d", sniStart, sniEnd, oobPos)
 		}
 	}
 
@@ -198,7 +197,7 @@ func (w *Worker) sendOOBFragmentsV6(cfg *config.SetConfig, packet []byte, dst ne
 	payload := packet[payloadStart:]
 	seg2delay := config.ResolveSeg2Delay(cfg.TCP.Seg2Delay, cfg.TCP.Seg2DelayMax)
 
-	log.Tracef("OOB v6: Injecting fake 0x%02x at pos %d of %d bytes", oobChar, oobPos, payloadLen)
+	w.tracef("OOB v6: Injecting fake 0x%02x at pos %d of %d bytes", oobChar, oobPos, payloadLen)
 
 	// ===== Segment 1: payload[0:oobPos] - CLEAN =====
 	seg1Len := payloadStart + oobPos
@@ -270,5 +269,5 @@ func (w *Worker) sendOOBFragmentsV6(cfg *config.SetConfig, packet []byte, dst ne
 		_ = w.sock.SendIPv6(seg2, dst)
 	}
 
-	log.Tracef("OOB v6: Sent seg1=%d, fake=%d (hop=%d), seg2=%d bytes", seg1Len, fakeLen, fake[7], seg2Len)
+	w.tracef("OOB v6: Sent seg1=%d, fake=%d (hop=%d), seg2=%d bytes", seg1Len, fakeLen, fake[7], seg2Len)
 }

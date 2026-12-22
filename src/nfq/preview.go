@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/quic"
 	"github.com/daniellavrushin/b4/sock"
 	"github.com/daniellavrushin/b4/utils"
@@ -90,6 +91,18 @@ var (
 func (w *Worker) step(name string, packet []byte) {
 	if w.onStep != nil {
 		w.onStep(name, packet)
+	}
+}
+
+func (w *Worker) tracef(format string, a ...any) {
+	if !w.quiet {
+		log.Tracef(format, a...)
+	}
+}
+
+func (w *Worker) warnf(format string, a ...any) {
+	if !w.quiet {
+		log.Warnf(format, a...)
 	}
 }
 
@@ -328,6 +341,7 @@ func RunPreview(set *config.SetConfig, hello []byte, opts PreviewOptions) *Previ
 	w.onStep = rec.onStep
 	w.clock = rec.advance
 	w.seed = opts.Seed
+	w.quiet = true
 	p.QUIC = w.previewQUIC(previewBounded(set), rec, hello, escQUIC)
 	p.UDP = w.previewUDP(previewBounded(set), rec, opts.UDPSample)
 

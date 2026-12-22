@@ -2,7 +2,9 @@ package nfq
 
 import (
 	"fmt"
+	"io"
 	"net"
+	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/engine"
+	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/quic"
 	"github.com/daniellavrushin/b4/sni"
 	"github.com/daniellavrushin/b4/sock"
@@ -877,6 +880,58 @@ func TestPreviewBoundsTheEngineLoops(t *testing.T) {
 	}
 	if !p.Truncated || len(p.Hello) != previewMaxPackets {
 		t.Errorf("%d packets, truncated=%v, want %d and truncated", len(p.Hello), p.Truncated, previewMaxPackets)
+	}
+}
+
+func TestPreviewLeavesTheLogAlone(t *testing.T) {
+	buf := &syncBuffer{}
+	previous := log.Level(log.CurLevel.Load())
+	log.Init(io.Discard, log.LevelDebug, true)
+	log.StartCapture(buf)
+	t.Cleanup(func() {
+		log.StopCapture(buf)
+		log.Init(os.Stderr, previous, true)
+	})
+	hello := previewHello(t)
+	cases := append(previewFixedCases(), previewRandomCases()...)
+	cases = append(cases, previewCase{"a mutation with a name that is too long", func(s *config.SetConfig) {
+		previewMutate(s, "full")
+		s.Faking.SNIMutation.FakeSNIs = []string{strings.Repeat("a", 300)}
+	}}, previewCase{"a decoy without a payload", func(s *config.SetConfig) {
+		s.Fragmentation.Combo.DecoyEnabled, s.Faking.SNIType, s.Faking.PayloadData = true, config.FakePayloadCustom, []byte("a")
+	}}, previewCase{"IP fragments without a split position", func(s *config.SetConfig) {
+		s.Fragmentation.Strategy, s.Fragmentation.MiddleSNI, s.Fragmentation.SNIPosition = "ip", false, 0
+	}})
+	for _, c := range cases {
+		for _, sample := range []string{UDPSampleGame, UDPSampleSTUN, UDPSampleDiscord} {
+			set := previewAddressSet(c.mod)
+			if set.Faking.PayloadData == nil {
+				set.Faking.PayloadData = config.FakeSNI1
+			}
+			set.UDP.DPortFilter, set.UDPPortRanges = "443,5000", config.ParsePortRanges("443,5000")
+			RunPreview(&set, hello, PreviewOptions{AddressKnown: true, UDPSample: sample, Seed: 7})
+			if lines := buf.String(); lines != "" {
+				t.Fatalf("%s: drawing the packets wrote to the log:\n%s", c.name, lines)
+			}
+		}
+	}
+	for _, room := range []int{1200, 1300, 1330} {
+		set := previewAddressSet(func(s *config.SetConfig) { previewMutate(s, "full") })
+		RunPreview(&set, buildClientHello("www.example.org", room, 0xAB), PreviewOptions{Seed: 7})
+		if lines := buf.String(); lines != "" {
+			t.Fatalf("a mutation that outgrows the packet wrote to the log:\n%s", lines)
+		}
+	}
+
+	cfg := config.NewConfig()
+	set := previewAddressSet(func(s *config.SetConfig) { s.Faking.PayloadData = config.FakeSNI1 })
+	w := newTestWorker(t, &cfg)
+	captureInjected(t, w)
+	w.dropAndInjectTCP(&set, previewDataPacket(hello), previewDst, true)
+	for _, want := range []string{"Using fake SNI payload of", "Sending fake SNI packet 1/1 to 203.0.113.10"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("the live engine no longer logs %q:\n%s", want, buf.String())
+		}
 	}
 }
 

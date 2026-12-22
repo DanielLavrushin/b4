@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
-	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/sock"
 )
 
@@ -131,11 +130,11 @@ func decoyBlob(fk *config.FakingConfig, blob, realPayload []byte) []byte {
 
 func (w *Worker) sendDecoyPacket(cfg *config.SetConfig, packet []byte, pi PacketInfo, dst net.IP) {
 
-	log.Tracef("sendDecoyPacket: Sending decoy fragment packet to %s, set: %s", dst.String(), cfg.Name)
+	w.tracef("sendDecoyPacket: Sending decoy fragment packet to %s, set: %s", dst.String(), cfg.Name)
 	fakeBlob := sock.GetPayload(&cfg.Faking)
 
 	if len(fakeBlob) < 3 {
-		log.Warnf("Not enough fake payload for fragmentation, need at least 3 bytes")
+		w.warnf("Not enough fake payload for fragmentation, need at least 3 bytes")
 		return
 	}
 

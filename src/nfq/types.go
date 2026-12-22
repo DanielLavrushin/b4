@@ -124,4 +124,5 @@ type Worker struct {
 	onStep           func(step string, packet []byte)
 	clock            func(d time.Duration)
 	seed             int64
+	quiet            bool
 }

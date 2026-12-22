@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
-	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/sock"
 )
 
@@ -94,7 +93,7 @@ func (w *Worker) sendDesyncRST(packet []byte, dst net.IP, da *DesyncAttacker) {
 		return
 	}
 
-	log.Tracef("Desync: Sending %d fake RST packets", da.count)
+	w.tracef("Desync: Sending %d fake RST packets", da.count)
 
 	origSeq := binary.BigEndian.Uint32(packet[ipHdrLen+4 : ipHdrLen+8])
 	tcpHdrLen := int((packet[ipHdrLen+12] >> 4) * 4)
@@ -150,7 +149,7 @@ func (w *Worker) sendDesyncFIN(packet []byte, dst net.IP, da *DesyncAttacker) {
 		return
 	}
 
-	log.Tracef("Desync: Sending %d fake FIN packets", da.count)
+	w.tracef("Desync: Sending %d fake FIN packets", da.count)
 
 	origSeq := binary.BigEndian.Uint32(packet[ipHdrLen+4 : ipHdrLen+8])
 	origAck := binary.BigEndian.Uint32(packet[ipHdrLen+8 : ipHdrLen+12])
@@ -193,7 +192,7 @@ func (w *Worker) sendDesyncACK(packet []byte, dst net.IP, da *DesyncAttacker) {
 		return
 	}
 
-	log.Tracef("Desync: Sending %d fake ACK packets", da.count)
+	w.tracef("Desync: Sending %d fake ACK packets", da.count)
 
 	origSeq := binary.BigEndian.Uint32(packet[ipHdrLen+4 : ipHdrLen+8])
 	origAck := binary.BigEndian.Uint32(packet[ipHdrLen+8 : ipHdrLen+12])
@@ -241,7 +240,7 @@ func (w *Worker) sendDesyncACK(packet []byte, dst net.IP, da *DesyncAttacker) {
 }
 
 func (w *Worker) sendDesyncCombo(packet []byte, dst net.IP, da *DesyncAttacker) {
-	log.Tracef("Desync: Combo attack (RST+FIN+ACK)")
+	w.tracef("Desync: Combo attack (RST+FIN+ACK)")
 
 	w.sendDesyncRST(packet, dst, &DesyncAttacker{ttl: da.ttl, count: 1})
 	w.sleep(500 * time.Microsecond)
@@ -258,7 +257,7 @@ func (w *Worker) sendDesyncFull(packet []byte, dst net.IP, da *DesyncAttacker) {
 		return
 	}
 
-	log.Tracef("Desync: Full attack sequence")
+	w.tracef("Desync: Full attack sequence")
 
 	origSeq := binary.BigEndian.Uint32(packet[ipHdrLen+4 : ipHdrLen+8])
 	tcpHdrLen := int((packet[ipHdrLen+12] >> 4) * 4)
@@ -332,7 +331,7 @@ func (w *Worker) ExecuteDesyncIPv6(cfg *config.SetConfig, packet []byte, dst net
 	}
 
 	if !hasPlainIPv6Header(packet, ipProtoTCP) {
-		log.Tracef("Desync v6: skipping %s, the TCP header is not at the fixed IPv6 offset", dst.String())
+		w.tracef("Desync v6: skipping %s, the TCP header is not at the fixed IPv6 offset", dst.String())
 		return
 	}
 

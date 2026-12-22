@@ -354,6 +354,7 @@ func (w *Worker) sendFakeSNISequencev6(cfg *config.SetConfig, original []byte, d
 		return
 	}
 
+	w.traceFakePayload(&faking)
 	fake := sock.BuildFakeSNIPacketV6(original, cfg)
 	if fake == nil {
 		return
