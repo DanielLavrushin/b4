@@ -62,8 +62,9 @@ func (w *Worker) sendComboFragmentsV6(cfg *config.SetConfig, packet []byte, dst 
 		if startOff >= 0 && startOff+payloadLen <= pi.PayloadLen {
 			origPayload := pi.Payload[startOff : startOff+payloadLen]
 			segments[0] = Segment{
-				Data: BuildSeqOverlapSegmentV6(packet, pi, origPayload, startOff, seqovlLength, seqovlPattern),
-				Seq:  pi.Seq0 + uint32(startOff) - uint32(seqovlLength),
+				Data:  BuildSeqOverlapSegmentV6(packet, pi, origPayload, startOff, seqovlLength, seqovlPattern),
+				Plain: first.Data,
+				Seq:   pi.Seq0 + uint32(startOff) - uint32(seqovlLength),
 			}
 		}
 	}
@@ -105,7 +106,7 @@ func (w *Worker) sendComboFragmentsV6(cfg *config.SetConfig, packet []byte, dst 
 			}
 		}
 
-		_ = w.sock.SendIPv6(seg.Data, dst)
+		w.sendOverlapped(cfg, seg, dst, w.sock.SendIPv6)
 
 		if i == 0 {
 			jitter := r.Intn(firstDelayMs/3 + 1)

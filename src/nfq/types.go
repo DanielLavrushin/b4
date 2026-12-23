@@ -18,8 +18,9 @@ import (
 )
 
 type Segment struct {
-	Data []byte
-	Seq  uint32
+	Data  []byte
+	Plain []byte
+	Seq   uint32
 }
 
 type Pool struct {
@@ -82,6 +83,7 @@ type Worker struct {
 	lastOverflowLog  int64
 	lastFakeSendLog  int64
 	lastUDPFakeLog   int64
+	lastOverlapLog   int64
 	cfg              atomic.Value
 	qnum             uint16
 	ctx              context.Context

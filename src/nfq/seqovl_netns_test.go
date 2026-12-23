@@ -364,3 +364,34 @@ func TestNetnsAnOverlapStaysOffALaterMessageOfTheConnection(t *testing.T) {
 		}
 	}
 }
+
+func TestNetnsAnOverlapThatMakesTheSegmentLargerThanTheMTUIsLeftOut(t *testing.T) {
+	const headers, firstPiece = 52, 1
+	for _, mtu := range []int{1500, 1492} {
+		longest := mtu - headers - firstPiece
+		for _, overlap := range []int{longest, longest + 1} {
+			t.Run(fmt.Sprintf("MTU %d, overlap %d", mtu, overlap), func(t *testing.T) {
+				netnsHoldRequire(t)
+				srv := netnsHoldStartPeer(t)
+				netnsHoldRun(t, "ip", "link", "set", netnsHoldLink, "mtu", strconv.Itoa(mtu))
+				hello := buildClientHello(netnsOverlapHost, 100, 0xAB)
+				reads := netnsOverlapServerIn(t, srv, len(hello), 0)
+				wire := netnsHoldCapture(t, srv)
+				set := netnsOverlapSet(overlap, false)
+				set.Fragmentation.Combo.FirstByteSplit = true
+				netnsOverlapStart(t, srv, &set)
+
+				port := netnsOverlapExchange(t, reads, hello)
+				time.Sleep(50 * time.Millisecond)
+
+				start, seqs, ok := netnsDisorderRealStarts(wire(), port)
+				if !ok {
+					t.Fatalf("nothing of the connection from port %d on the wire", port)
+				}
+				if fits, sent := overlap == longest, seqs[start-uint32(overlap)]; sent != fits {
+					t.Fatalf("the overlap is on the wire: %v, want %v", sent, fits)
+				}
+			})
+		}
+	}
+}

@@ -4,6 +4,10 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- In a set with the **Combo** method, connections hung when the **Overlap Length** made the first piece of the ClientHello larger than the link's MTU. b4 now sends that piece without the overlap and writes a warning to the log. [#827](https://github.com/DanielLavrushin/b4/issues/827)
+
 ## [1.96.0] - 2026-12-22
 
 ### Added
