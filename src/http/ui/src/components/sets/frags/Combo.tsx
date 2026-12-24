@@ -73,9 +73,9 @@ export const ComboSettings = ({
     combo.first_byte_split && "1st byte",
     combo.extension_split && "ext",
     middleSni && "SNI",
+    combo.label_split && t("sets.tcp.splitting.combo.labelSplit"),
   ].filter(Boolean);
-  const noSplitPoints =
-    !combo.first_byte_split && !combo.extension_split && !middleSni;
+  const noSplitPoints = enabledSplits.length === 0;
   const segments = comboSegmentCount(combo, middleSni);
   const show = (part: ComboPart) => !parts || parts.includes(part);
   const timingFields = (
@@ -134,7 +134,7 @@ export const ComboSettings = ({
 
       {show("cuts") && (
         <>
-          <Grid size={{ xs: 12, lg: 4 }}>
+          <Grid size={{ xs: 12, lg: 6 }}>
             <B4Switch
               label={t("sets.tcp.splitting.combo.firstByte")}
               checked={combo.first_byte_split}
@@ -148,7 +148,7 @@ export const ComboSettings = ({
             />
           </Grid>
 
-          <Grid size={{ xs: 12, lg: 4 }}>
+          <Grid size={{ xs: 12, lg: 6 }}>
             <B4Switch
               checked={combo.extension_split}
               path="fragmentation.combo.extension_split"
@@ -161,7 +161,7 @@ export const ComboSettings = ({
             />
           </Grid>
 
-          <Grid size={{ xs: 12, lg: 4 }}>
+          <Grid size={{ xs: 12, lg: 6 }}>
             <B4Switch
               label={t("sets.tcp.splitting.combo.sniSplit")}
               checked={middleSni}
@@ -172,6 +172,19 @@ export const ComboSettings = ({
               description={t("sets.tcp.splitting.combo.sniSplitDesc")}
               learnMore="sets/tcp/splitting#combo"
               aiTopic="fragmentation.middle_sni"
+            />
+          </Grid>
+
+          <Grid size={{ xs: 12, lg: 6 }}>
+            <B4Switch
+              checked={combo.label_split}
+              path="fragmentation.combo.label_split"
+              onChange={(checked: boolean) =>
+                onChange("fragmentation.combo.label_split", checked)
+              }
+              description={t("sets.tcp.splitting.combo.labelSplitDesc")}
+              learnMore="sets/tcp/splitting#combo"
+              aiTopic="fragmentation.combo.label_split"
             />
           </Grid>
 
@@ -265,6 +278,19 @@ export const ComboSettings = ({
                   </Box>
                 </>
               )}
+              {combo.label_split && (
+                <Box
+                  sx={{
+                    p: 1,
+                    bgcolor: colors.accent.secondary,
+                    borderRadius: 0.5,
+                    textAlign: "center",
+                    minWidth: 50,
+                  }}
+                >
+                  yout|ube
+                </Box>
+              )}
               <Box
                 sx={{
                   p: 1,
@@ -283,11 +309,13 @@ export const ComboSettings = ({
               color="text.secondary"
               sx={{ mt: 1, display: "block" }}
             >
-              {enabledSplits.length > 0
+              {!noSplitPoints
                 ? t(
-                    middleSni
-                      ? "sets.tcp.splitting.combo.activeSplitsSni"
-                      : "sets.tcp.splitting.combo.activeSplits",
+                    combo.label_split
+                      ? "sets.tcp.splitting.combo.activeSplitsLabels"
+                      : middleSni
+                        ? "sets.tcp.splitting.combo.activeSplitsSni"
+                        : "sets.tcp.splitting.combo.activeSplits",
                     {
                       splits: enabledSplits.join(" → "),
                       segments,

@@ -51,6 +51,8 @@ export interface FacetSetConfig {
     ttl: number;
     apply_ttl: boolean;
     sni_seq_length: number;
+    custom_payload?: string;
+    fake_len_mode?: string;
     payload_domain: string;
     payload_file: string;
     tcp_md5: boolean;
@@ -196,6 +198,11 @@ const PAYLOAD_LABELS: Record<number, string> = {
   7: "domain",
   8: "stun",
 };
+
+export const ONE_BYTE_PAYLOAD = "\u0016";
+
+export const sendsOneByte = (fake: Pick<FacetSetConfig["faking"], "sni_type" | "custom_payload" | "fake_len_mode">) =>
+  fake.sni_type === 1 && fake.custom_payload === ONE_BYTE_PAYLOAD && fake.fake_len_mode !== "match";
 
 const F = (key: string) => `sets.card.f.${key}`;
 
@@ -376,7 +383,7 @@ const fakeRows = (set: FacetSetConfig, t: FacetTranslate): FacetRow[] => {
   const rows: FacetRow[] = [
     {
       label: t(F("payload")),
-      value: PAYLOAD_LABELS[fake.sni_type] ?? String(fake.sni_type),
+      value: sendsOneByte(fake) ? "0x16" : (PAYLOAD_LABELS[fake.sni_type] ?? String(fake.sni_type)),
       muted: fake.payload_domain || fake.payload_file || undefined,
     },
     { label: t(F("strategy")), value: fake.strategy },

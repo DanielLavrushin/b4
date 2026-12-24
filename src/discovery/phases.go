@@ -64,7 +64,9 @@ func (ds *DiscoverySuite) runPhase1Multi(presets []ConfigPreset) []StrategyFamil
 			return workingFamilies
 		}
 
-		ds.applyBestPayload(&preset.Config.Faking)
+		if !preset.FixedPayload {
+			ds.applyBestPayload(&preset.Config.Faking)
+		}
 		domainResults := ds.testPresetAllDomains(preset)
 		ds.storeResultsMulti(preset, domainResults)
 

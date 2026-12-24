@@ -515,6 +515,7 @@ export type ComboShuffleMode = "middle" | "full" | "reverse";
 export interface ComboFragConfig {
   first_byte_split: boolean;
   extension_split: boolean;
+  label_split: boolean;
   shuffle_mode: ComboShuffleMode;
   first_delay_ms: number;
   first_delay_ms_max: number;
