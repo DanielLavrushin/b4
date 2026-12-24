@@ -190,9 +190,12 @@ func netnsAssertFullGuard(t *testing.T, engine string, st routeState) {
 	if !slices.Contains(pre, netnsGatewayFullGuard(engine, st.iface)) {
 		t.Errorf("%s must return everything arriving on %s, as a set without a gateway does:\n%s", st.chainPre, st.iface, strings.Join(pre, "\n"))
 	}
+	if !slices.Contains(pre, netnsGatewayLocalGuard(engine)) {
+		t.Errorf("%s must return router-addressed packets, as a set with a gateway does:\n%s", st.chainPre, strings.Join(pre, "\n"))
+	}
 	for _, rule := range pre {
-		if strings.Contains(rule, "saddr") || strings.HasPrefix(rule, "-s ") || rule == netnsGatewayLocalGuard(engine) {
-			t.Errorf("the full guard takes no gateway exemption and no local-destination return, got %q", rule)
+		if strings.Contains(rule, "saddr") || strings.HasPrefix(rule, "-s ") {
+			t.Errorf("the full guard takes no gateway exemption, got %q", rule)
 		}
 	}
 	netnsAssertNoMACGuard(t, pre)

@@ -2,10 +2,12 @@ package nfq
 
 import (
 	"encoding/binary"
+	"errors"
 	"math/rand"
 	"net"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
@@ -212,14 +214,31 @@ func locateSNIInRecord(payload []byte) (start, end int, ok bool) {
 func SetMaxSeqPSH(segments []Segment, ipHdrLen int, fixChecksum func([]byte)) {
 	maxSeqIdx := 0
 	for i := range segments {
-		ClearPSH(segments[i].Data, ipHdrLen)
-		fixChecksum(segments[i].Data)
 		if segments[i].Seq > segments[maxSeqIdx].Seq {
 			maxSeqIdx = i
 		}
 	}
-	SetPSH(segments[maxSeqIdx].Data, ipHdrLen)
-	fixChecksum(segments[maxSeqIdx].Data)
+	for i, seg := range segments {
+		for _, data := range [][]byte{seg.Data, seg.Plain} {
+			if data == nil {
+				continue
+			}
+			ClearPSH(data, ipHdrLen)
+			if i == maxSeqIdx {
+				SetPSH(data, ipHdrLen)
+			}
+			fixChecksum(data)
+		}
+	}
+}
+
+func (w *Worker) sendOverlapped(cfg *config.SetConfig, seg Segment, dst net.IP, send func(Segment) error) {
+	err := send(seg)
+	if seg.Plain == nil || !errors.Is(err, syscall.EMSGSIZE) {
+		return
+	}
+	w.warnOverlapSend(cfg, len(seg.Data), dst, err)
+	_ = send(Segment{Data: seg.Plain, Seq: seg.Seq + uint32(len(seg.Data)-len(seg.Plain))})
 }
 
 func GetComboSplitPoints(payload []byte, payloadLen int, combo *config.ComboFragConfig, middleSNI bool) []int {

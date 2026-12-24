@@ -121,6 +121,8 @@ func NewSenderWithFDs(fd4, fd6 int) *Sender {
 	return &Sender{fd4: fd4, fd6: fd6}
 }
 
+const recordMTU = 1500
+
 func NewRecordingSender(record func(packet []byte)) *Sender {
 	return &Sender{fd4: -1, fd6: -1, record: record}
 }
@@ -135,6 +137,9 @@ func (s *Sender) Divert(to *Sender, when func(packet []byte) bool) {
 
 func (s *Sender) SendIPv4(packet []byte, destIP net.IP) error {
 	if s.record != nil {
+		if len(packet) > recordMTU {
+			return syscall.EMSGSIZE
+		}
 		s.record(bytes.Clone(packet))
 		return nil
 	}
@@ -158,6 +163,9 @@ func (s *Sender) SendIPv4(packet []byte, destIP net.IP) error {
 
 func (s *Sender) SendIPv6(packet []byte, destIP net.IP) error {
 	if s.record != nil {
+		if len(packet) > recordMTU {
+			return syscall.EMSGSIZE
+		}
 		s.record(bytes.Clone(packet))
 		return nil
 	}
