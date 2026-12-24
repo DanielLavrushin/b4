@@ -13,7 +13,7 @@ All notable changes to b4 are recorded in this file.
 
 ### Fixed
 
-- In a set with the **Combo** method, connections hung when the **Overlap Length** made the first piece of the ClientHello larger than the link's MTU. ([#830](https://github.com/DanielLavrushin/b4/pull/830), thanks [@fazal-bhinder](https://github.com/fazal-bhinder); [#827](https://github.com/DanielLavrushin/b4/issues/827))
+- In a set with the **Combo** method, an **Overlap Length** that made the first piece of the ClientHello larger than the link's MTU delayed connections by up to a second, or hung them with a raised **TCP Connection Packets Limit**. ([#830](https://github.com/DanielLavrushin/b4/pull/830), thanks [@fazal-bhinder](https://github.com/fazal-bhinder); [#827](https://github.com/DanielLavrushin/b4/issues/827))
 
 ## [1.96.0] - 2026-12-22
 
