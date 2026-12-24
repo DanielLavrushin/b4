@@ -200,7 +200,7 @@ func (w *Worker) handleSynBan(vc *verdictCtx, pkt *pktInfo, cfg *config.Config, 
 		return false
 	}
 
-	host, _, _ := w.hostForDest(cfg, pkt.srcStr, pkt.dstStr, pkt.srcMac, vc.scope.filter())
+	host, _, _ := w.hostForDest(cfg, pkt.srcStr, pkt.dstStr, pkt.srcMac, dport, vc.scope.filter())
 	log.LogConnection("TCP", set.Name, host, pkt.srcStr, sport, "", pkt.dstStr, dport, pkt.srcMac, "", "ipblock-ban")
 
 	observeFlow(cfg, pkt, sport, dport, set, host)
@@ -226,7 +226,7 @@ func (w *Worker) handleSynHealth(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 		return false
 	}
 
-	host, hostTLS, hostIP := w.hostForDest(cfg, pkt.srcStr, pkt.dstStr, pkt.srcMac, vc.scope.filter())
+	host, hostTLS, hostIP := w.hostForDest(cfg, pkt.srcStr, pkt.dstStr, pkt.srcMac, dport, vc.scope.filter())
 
 	if set.Escalate.Active() && host != "" && !routingBlocks(cfg.GetSetById(set.Escalate.To)) {
 		if next := w.tryEscalate(cfg, set, host, pkt.srcMac, pkt.dst, escalateReasonDeadIP, hostTLS, hostIP, vc.scope); next != nil {
@@ -247,11 +247,11 @@ func (w *Worker) handleSynHealth(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 	return true
 }
 
-func (w *Worker) hostForDest(cfg *config.Config, clientIP, destIP, srcMac string, keep ...sni.SetFilter) (string, uint16, uint8) {
+func (w *Worker) hostForDest(cfg *config.Config, clientIP, destIP, srcMac string, dport uint16, keep ...sni.SetFilter) (string, uint16, uint8) {
 	if w == nil {
 		return "", 0, 0
 	}
-	_, host, tlsVersion, ipVersion := w.lookupHostHint(cfg, clientIP, destIP, srcMac, keep...)
+	_, host, tlsVersion, ipVersion := w.lookupHostHint(cfg, clientIP, destIP, srcMac, dport, keep...)
 	return host, tlsVersion, ipVersion
 }
 

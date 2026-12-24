@@ -7,6 +7,47 @@ import (
 	"github.com/daniellavrushin/b4/config"
 )
 
+func TestAWatchedURLBelongsToTheSetThatTakesItsPort(t *testing.T) {
+	for _, c := range []struct {
+		url, watchedPorts, otherPorts string
+		watchedFirst                  bool
+	}{
+		{"https://example.com/", "", "53", false},
+		{"http://example.com/", "80", "", true},
+		{"https://example.com:8443/", "8443", "", true},
+		{"http://example.com/", "", "443", false},
+		{"example.com:8443", "8443", "", true},
+		{"example.com", "443", "8443", false},
+	} {
+		watched, other := config.NewSetConfig(), config.NewSetConfig()
+		watched.Id, watched.Name, watched.Enabled = "watched", "Watched", true
+		other.Id, other.Name, other.Enabled = "other", "Other", true
+		watched.Targets.DomainsToMatch, other.Targets.DomainsToMatch = []string{"example.com"}, []string{"example.com"}
+		watched.TCP.DPortFilter, other.TCP.DPortFilter = c.watchedPorts, c.otherPorts
+		cfg := config.NewConfig()
+		cfg.Sets = []*config.SetConfig{&other, &watched}
+		if c.watchedFirst {
+			cfg.Sets = []*config.SetConfig{&watched, &other}
+		}
+		if err := cfg.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		cfg.BuildTCPPortMap()
+		cfg.BuildSetPortRanges()
+		var ptr atomic.Pointer[config.Config]
+		ptr.Store(&cfg)
+		w := &Watchdog{engine: NewEngineView(nil, &ptr)}
+		u := URLWatchStatus{URL: checkedURL(c.url), Host: "example.com"}
+		if !w.classifyOwnership("watched", &u) {
+			t.Errorf("%s with ports %q next to a set with ports %q was marked %q: %s", c.url, c.watchedPorts, c.otherPorts, u.Status, u.LastError)
+		}
+		cfg.System.Checker.Watchdog.Domains = []string{c.url}
+		if owner := w.legacyOwners(&cfg)["example.com"]; owner == nil || owner.Id != "watched" {
+			t.Errorf("%s in the domain list belongs to %v, want watched", c.url, owner)
+		}
+	}
+}
+
 func TestAWatchedSetKeepsItsURLWhenASourceIPSetListsTheSameHost(t *testing.T) {
 	watched := config.NewSetConfig()
 	watched.Id, watched.Name, watched.Enabled = "watched", "Watched", true

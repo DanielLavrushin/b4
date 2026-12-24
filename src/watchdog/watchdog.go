@@ -13,6 +13,7 @@ import (
 	"github.com/daniellavrushin/b4/discovery"
 	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/netprobe"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 const (
@@ -146,7 +147,7 @@ func (w *Watchdog) legacyOwners(cfg *config.Config) map[string]*config.SetConfig
 	for _, d := range cfg.System.Checker.Watchdog.Domains {
 		host := normalizeHost(ExtractDomain(d))
 		if _, done := owners[host]; !done {
-			owners[host] = w.engine.Owner(host)
+			owners[host] = w.engine.Owner(host, uint16(utils.URLPort(checkedURL(d))))
 		}
 	}
 	return owners
@@ -405,7 +406,7 @@ func (w *Watchdog) legacyProbeDSCP(cfg *config.Config, domain string) *config.DS
 	if w.engine == nil {
 		return nil
 	}
-	return cfg.ProbeDSCP(w.engine.Owner(ExtractDomain(domain)))
+	return cfg.ProbeDSCP(w.engine.Owner(ExtractDomain(domain), uint16(utils.URLPort(checkedURL(domain)))))
 }
 
 func legacyIPVersion(dscp *config.DSCPProbe) string {

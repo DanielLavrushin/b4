@@ -26,7 +26,7 @@ Every rule b4 installs for a set matches the destination address. Source interfa
 | --- | --- |
 | IP, CIDR, GeoIP and ASN targets | Written on every configuration sync, removed when they leave the targets |
 | [Collected IPs](../sets/targets.md#collected-ips) | With **Use collected IPs** on, written when b4 installs a change of the pool, removed when they leave it. A connection that was open before its address was collected keeps its route; [Collected addresses](../guides/marks.md#collected-addresses) gives the rules and their exceptions |
-| DNS answers for the set's domains | Forwarded or pinned answers that b4 sees, and the answers of the set's DNS redirect. Kept for **Resolved IP TTL (seconds)** |
+| DNS answers for the set's domains | Forwarded or pinned answers that b4 sees, and the answers of the set's DNS redirect. An answer goes to the first set for the name, whatever its port filter. Kept for **Resolved IP TTL (seconds)** |
 | b4's own lookups | The set's domains, resolved when routing is turned on, through the set's resolver when it has one. See [Lookups b4 makes itself](../dns.md#lookups-b4-makes-itself) |
 | TLS and QUIC names | The destination of a connection whose ClientHello or QUIC Initial names a domain of the set, other than a [private address](./matching.md#the-order-of-checks) that no set lists under **IP Addresses**; over QUIC, no private address is learned at all. That connection has already left by the normal route; later ones follow the set. A subdomain matched this way is resolved in full. Not in **Block (blackhole)** mode, which blocks such a connection by its name instead |
 
@@ -155,7 +155,7 @@ Tor with `SafeSocks 1` refuses connections by address and logs `Your application
 
 A client of b4's [SOCKS5 proxy](../settings/core.md#socks5-proxy) that asks for a host name a proxy set matches is handed to that set's upstream without the firewall rules. The name follows the rules above; with **Send domain name to upstream** off, b4 resolves it through the set's resolver, or the router's, and sends the address. A `.onion` name is never resolved locally and never goes direct. **Fall back to direct on upstream failure** applies when the upstream cannot be reached, not when it refuses a destination.
 
-This works without a DNS answer, so also in TUN mode and for names that exist only behind the upstream. The first set that matches the name decides. It has to be in proxy mode with its listener running, carry the router's own traffic (no source interfaces, no included source devices, no source IP addresses) and not use domain-only matching. A request by address, or for a name the deciding set does not cover, is opened by the router like any of its connections.
+This works without a DNS answer, so also in TUN mode and for names that exist only behind the upstream. The first set that matches the name decides. A set without routing is passed over when its port filter leaves out the requested port; the port filter of a set with routing does not count here. The deciding set has to be in proxy mode with its listener running, carry the router's own traffic (no source interfaces, no included source devices, no source IP addresses) and not use domain-only matching. A request by address, or for a name the deciding set does not cover, is opened by the router like any of its connections.
 
 ### A set that covers its own upstream {#own-upstream}
 

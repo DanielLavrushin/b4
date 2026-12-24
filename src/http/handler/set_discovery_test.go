@@ -771,10 +771,14 @@ func TestCheckDomainFollowsTheListOrderBetweenAPatternAndADomain(t *testing.T) {
 	pattern := namedSet("pattern", "Pattern", true, `regexp:^rr[1-8]---sn-x\.googlevideo\.com$`)
 	domain := namedSet("domain", "Domain", true, "googlevideo.com")
 	all := namedSet("all", "All", true, "regexp:.*")
+	dnsOnly := namedSet("dns", "DNS", true, "googlevideo.com")
+	dnsOnly.TCPPortRanges = []config.PortRange{{Min: 53, Max: 53}}
 	for _, c := range []struct {
 		sets []*config.SetConfig
 		want string
 	}{
+		{[]*config.SetConfig{dnsOnly, domain, pattern}, "domain"},
+		{[]*config.SetConfig{dnsOnly}, "dns"},
 		{[]*config.SetConfig{all, pattern, domain}, "pattern"},
 		{[]*config.SetConfig{all, domain, pattern}, "domain"},
 	} {
@@ -843,6 +847,18 @@ func TestSuggestDiscoveryURLsForASet(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), `"owner_set_id":""`) {
 		t.Errorf("an empty owner must be omitted, got %s", rec.Body.String())
+	}
+}
+
+func TestASuggestedURLBelongsToTheSetThatTakesItsPort(t *testing.T) {
+	watched := namedSet("watched", "Watched", true, "example.com")
+	watched.TCPPortRanges = []config.PortRange{{Min: 80, Max: 80}}
+	watched.Discovery.URLs = []string{"http://example.com/"}
+	_, mux := discoveryAPI(t, watched, namedSet("web", "Web", true, "example.com"))
+	var resp DiscoverySuggestResponse
+	decodeInto(t, suggest(t, mux, "watched"), &resp)
+	if len(resp.URLs) == 0 || resp.URLs[0].URL != "http://example.com/" || resp.URLs[0].OwnerSetId != "watched" {
+		t.Errorf("suggestions %+v; want http://example.com/ first, owned by the set for port 80", resp.URLs)
 	}
 }
 

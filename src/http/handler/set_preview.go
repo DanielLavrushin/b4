@@ -255,15 +255,25 @@ type previewOwners struct {
 	versions []uint8
 }
 
-func (o previewOwners) owner(host string, version uint8) *config.SetConfig {
-	_, owner := o.sets.MatchSNIWithSourceTLS(host, "", tls.VersionTLS13, version, func(s *config.SetConfig) bool { return !o.limited[s.Id] })
+func (o previewOwners) owner(host string, version uint8, takesPort sni.SetFilter) *config.SetConfig {
+	_, owner := o.sets.MatchSNIWithSourceTLS(host, "", tls.VersionTLS13, version, func(s *config.SetConfig) bool { return !o.limited[s.Id] && takesPort.Keeps(s) })
 	return owner
+}
+
+func previewTakesHTTPS(set *config.SetConfig) bool {
+	tcp, _ := nfq.PreviewTakes443(set)
+	return tcp
+}
+
+func previewTakesQUIC(set *config.SetConfig) bool {
+	_, quic := nfq.PreviewTakes443(set)
+	return quic
 }
 
 func (o previewOwners) takes(from *config.SetConfig, host string) bool {
 	return slices.ContainsFunc(o.versions, func(version uint8) bool {
-		owner := o.owner(host, version)
-		return owner != nil && owner.Id == from.Id
+		first, https := o.owner(host, version, nil), o.owner(host, version, previewTakesHTTPS)
+		return first != nil && first.Id == from.Id || https != nil && https.Id == from.Id
 	})
 }
 
@@ -299,7 +309,7 @@ func (api *API) previewOwners(cfg *config.Config, draft, from *config.SetConfig)
 	return owners
 }
 
-func (api *API) previewTakenBy(cfg *config.Config, draft *config.SetConfig, host string) (tcp, quic string) {
+func (api *API) previewTakenBy(cfg *config.Config, draft *config.SetConfig, host string) (string, string) {
 	live, listed, rivals := api.engineMatcher(), config.Config{Queue: cfg.Queue}, 0
 	place := func(sets []*config.SetConfig, id string) int {
 		return slices.IndexFunc(sets, func(s *config.SetConfig) bool { return s != nil && s.Id == id })
@@ -322,30 +332,23 @@ func (api *API) previewTakenBy(cfg *config.Config, draft *config.SetConfig, host
 	}
 	owners := api.previewOwners(&listed, draft, draft)
 	keepsAddresses := draft.DeclaresIPTargets() && draft.IPPriorityApplies()
-	var taker *config.SetConfig
-	for _, version := range owners.versions {
-		owner := owners.owner(host, version)
-		if owner == nil {
-			continue
+	taker := func(takesPort sni.SetFilter) string {
+		name := ""
+		for _, version := range owners.versions {
+			owner := owners.owner(host, version, func(s *config.SetConfig) bool { return s.Id == draft.Id || takesPort(s) })
+			if owner == nil {
+				continue
+			}
+			if owner.Id == draft.Id || keepsAddresses && (draft.HasSourceFilter() || place(listed.Sets, draft.Id) < place(listed.Sets, owner.Id)) {
+				return ""
+			}
+			if name == "" {
+				name = owner.Name
+			}
 		}
-		if owner.Id == draft.Id || keepsAddresses && (draft.HasSourceFilter() || place(listed.Sets, draft.Id) < place(listed.Sets, owner.Id)) {
-			return "", ""
-		}
-		if taker == nil {
-			taker = owner
-		}
+		return name
 	}
-	if taker == nil {
-		return "", ""
-	}
-	takesTCP, takesQUIC := nfq.PreviewTakes443(taker)
-	if takesTCP {
-		tcp = taker.Name
-	}
-	if takesQUIC {
-		quic = taker.Name
-	}
-	return tcp, quic
+	return taker(previewTakesHTTPS), taker(previewTakesQUIC)
 }
 
 func (api *API) previewOwnerProbe(set *config.SetConfig) *config.SetConfig {
@@ -372,5 +375,5 @@ func previewDomainsMatch(set *config.SetConfig, domains []string, host string) b
 	probe := *set
 	probe.Enabled = true
 	probe.Targets.DomainsToMatch = domains
-	return setMatchedBy(sni.NewSuffixSet([]*config.SetConfig{&probe}), host) != nil
+	return setMatchedBy(sni.NewSuffixSet([]*config.SetConfig{&probe}), host, 443) != nil
 }

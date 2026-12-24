@@ -872,6 +872,51 @@ func (s *SuffixSet) MatchSNIWithSourceTLS(host string, srcMAC string, tlsVersion
 	return selectSetBySourceAndTLS(s.catchAlls, srcMAC, tlsVersion, ipVersion, keepSet)
 }
 
+func TakesTCPPort(port uint16) SetFilter {
+	return func(set *config.SetConfig) bool { return set.MatchesTCPDPort(port) }
+}
+
+func TakesUDPPort(port uint16) SetFilter {
+	return func(set *config.SetConfig) bool { return set.MatchesUDPDPort(port) }
+}
+
+func ServesTCPSite(port uint16) SetFilter {
+	return func(set *config.SetConfig) bool {
+		return set.MatchesTCPDPort(port) || set.Routing.Enabled
+	}
+}
+
+func (s *SuffixSet) MatchSNIOnPort(host, srcMAC string, tlsVersion uint16, ipVersion uint8, takesPort SetFilter, keep ...SetFilter) (first, taker *config.SetConfig) {
+	_, first = s.MatchSNIWithSourceTLS(host, srcMAC, tlsVersion, ipVersion, keep...)
+	if first == nil || takesPort(first) {
+		return first, first
+	}
+	scope := s.keepFor(keep)
+	_, taker = s.MatchSNIWithSourceTLS(host, srcMAC, tlsVersion, ipVersion, func(set *config.SetConfig) bool {
+		return takesPort(set) && scope.Keeps(set)
+	})
+	return first, taker
+}
+
+func (s *SuffixSet) TCPSiteSet(host, srcMAC string, port uint16, keep ...SetFilter) *config.SetConfig {
+	first, taker := s.MatchSNIOnPort(host, srcMAC, 0, 0, ServesTCPSite(port), keep...)
+	if taker != nil {
+		return taker
+	}
+	return first
+}
+
+func (s *SuffixSet) AnyDeviceSiteSet(host string, takesPort SetFilter) *config.SetConfig {
+	_, first := s.MatchSNI(host)
+	if first == nil || takesPort(first) {
+		return first
+	}
+	if _, taker := s.MatchSNIOnPort(host, "", 0, 0, takesPort); taker != nil {
+		return taker
+	}
+	return first
+}
+
 func (s *SuffixSet) MatchSNIForUnknownDevice(host string, keep ...SetFilter) (bool, *config.SetConfig) {
 	if !s.listsNames() || host == "" {
 		return false, nil

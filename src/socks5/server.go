@@ -463,8 +463,8 @@ func (s *Server) proxySetFor(client net.Addr, dest string) (*config.SetConfig, s
 	if err != nil || host == "" {
 		return nil, "", 0
 	}
-	matched, set := s.getMatcher().MatchSNIWithSource(host, "")
-	if !matched || set == nil || !set.Enabled || !set.Routing.Enabled ||
+	set := s.getMatcher().TCPSiteSet(host, "", uint16(port))
+	if set == nil || !set.Enabled || !set.Routing.Enabled ||
 		set.Routing.Mode != config.RoutingModeProxy || set.RoutingSourceScoped() ||
 		set.Targets.DomainOnly || s.upstreamIsSelf(set.Routing.Upstream) {
 		return nil, "", 0
@@ -611,22 +611,27 @@ func (s *Server) UpdateConfig(newCfg *config.Config) {
 	log.Tracef("SOCKS5 matcher refreshed from config update")
 }
 
-func (s *Server) matchDestinationSet(dest string) (*config.SetConfig, string, *config.SetConfig, string) {
+func (s *Server) matchDestinationSet(protocol, dest string) (*config.SetConfig, string, *config.SetConfig, string) {
 	matcher := s.getMatcher()
 	if matcher == nil {
 		return nil, "", nil, ""
 	}
 
-	host, _, err := net.SplitHostPort(dest)
+	host, portStr, err := net.SplitHostPort(dest)
 	if err != nil {
 		return nil, "", nil, ""
+	}
+	port, _ := strconv.ParseUint(portStr, 10, 16)
+	takesPort := sni.ServesTCPSite(uint16(port))
+	if protocol == "UDP" {
+		takesPort = sni.TakesUDPPort(uint16(port))
 	}
 
 	var sniSet, ipSet *config.SetConfig
 	var sniTarget, ipTarget string
 
 	if host != "" {
-		if matched, set := matcher.MatchSNI(host); matched && set != nil {
+		if set := matcher.AnyDeviceSiteSet(host, takesPort); set != nil {
 			sniSet = set
 			sniTarget = set.Name
 		}
@@ -654,7 +659,7 @@ func (s *Server) logConnection(protocol, clientAddr, dest, srcMac, metadata stri
 		domain = destHost
 	}
 
-	_, sniTarget, _, ipTarget := s.matchDestinationSet(dest)
+	_, sniTarget, _, ipTarget := s.matchDestinationSet(protocol, dest)
 
 	source := net.JoinHostPort(clientHost, clientPortStr)
 	destination := net.JoinHostPort(destHost, destPortStr)

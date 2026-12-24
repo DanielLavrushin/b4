@@ -397,7 +397,7 @@ func (api *API) matchDomainsToSets(domains []string, excludeId string) []SetDoma
 	matches := make([]SetDomainMatch, 0, len(domains))
 	for _, domain := range domains {
 		found := byDomain[domain]
-		if owner := setMatchedBy(matcher, domain); owner != nil {
+		if owner := setMatchedBy(matcher, domain, 443); owner != nil {
 			for i := range found {
 				if found[i].SetId == owner.Id {
 					found[i].Handles = true

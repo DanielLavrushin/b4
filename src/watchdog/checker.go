@@ -18,12 +18,15 @@ func checkDomain(parent context.Context, input, network string, mark uint, timeo
 	return guardedCheck(parent, input, network, mark, timeout, newDialGuard(nil))
 }
 
-func guardedCheck(parent context.Context, input, network string, mark uint, timeout time.Duration, guard *dialGuard) CheckResult {
-	checkURL := input
-	if !strings.HasPrefix(input, "http://") && !strings.HasPrefix(input, "https://") {
-		checkURL = "https://" + input + "/"
+func checkedURL(input string) string {
+	if strings.HasPrefix(input, "http://") || strings.HasPrefix(input, "https://") {
+		return input
 	}
+	return "https://" + input + "/"
+}
 
+func guardedCheck(parent context.Context, input, network string, mark uint, timeout time.Duration, guard *dialGuard) CheckResult {
+	checkURL := checkedURL(input)
 	if parent == nil {
 		parent = context.Background()
 	}

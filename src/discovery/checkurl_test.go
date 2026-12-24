@@ -1,6 +1,10 @@
 package discovery
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/daniellavrushin/b4/utils"
+)
 
 func TestUpgradeCheckURLTurnsATinyHTTPErrorIntoHTTPS(t *testing.T) {
 	di := DomainInput{Domain: "web.whatsapp.com", CheckURL: "http://web.whatsapp.com/"}
@@ -211,8 +215,8 @@ func TestCheckURLPortIsThePortTheCheckDials(t *testing.T) {
 		"http://example.com:8080/check?x=1": 8080,
 		"":                                  443,
 	} {
-		if got := checkURLPort(raw); got != want {
-			t.Errorf("checkURLPort(%q) = %d, want %d, the gateway probe must test the port the check dials", raw, got, want)
+		if got := utils.URLPort(raw); got != want {
+			t.Errorf("utils.URLPort(%q) = %d, want %d, the gateway probe must test the port the check dials", raw, got, want)
 		}
 	}
 }

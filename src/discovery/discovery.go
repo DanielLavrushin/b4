@@ -9,6 +9,7 @@ import (
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/nfq"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 type FailureMode string
@@ -108,7 +109,7 @@ func checkURLTLSPort(raw string) int {
 	if u, err := url.Parse(raw); err == nil && u.Scheme == "http" {
 		return 443
 	}
-	return checkURLPort(raw)
+	return utils.URLPort(raw)
 }
 
 func tlsAddress(ip string, port int) string {
@@ -116,20 +117,6 @@ func tlsAddress(ip string, port int) string {
 		port = 443
 	}
 	return net.JoinHostPort(ip, strconv.Itoa(port))
-}
-
-func checkURLPort(raw string) int {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return 443
-	}
-	if port, err := strconv.Atoi(u.Port()); err == nil && port > 0 {
-		return port
-	}
-	if u.Scheme == "http" {
-		return 80
-	}
-	return 443
 }
 
 func parseDiscoveryInputs(inputs []string) []DomainInput {
