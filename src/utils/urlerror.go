@@ -62,8 +62,8 @@ func URLPort(raw string) int {
 	if err != nil {
 		return 443
 	}
-	if port, err := strconv.Atoi(u.Port()); err == nil && port > 0 {
-		return port
+	if port, err := strconv.ParseUint(u.Port(), 10, 16); err == nil && port > 0 {
+		return int(port)
 	}
 	if u.Scheme == "http" {
 		return 80

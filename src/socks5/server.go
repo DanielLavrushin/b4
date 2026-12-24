@@ -459,7 +459,7 @@ func (s *Server) proxySetFor(client net.Addr, dest string) (*config.SetConfig, s
 		return nil, "", 0
 	}
 	host := sni.NormalizeDomain(rawHost)
-	port, err := strconv.Atoi(portStr)
+	port, err := strconv.ParseUint(portStr, 10, 16)
 	if err != nil || host == "" {
 		return nil, "", 0
 	}
@@ -469,7 +469,7 @@ func (s *Server) proxySetFor(client net.Addr, dest string) (*config.SetConfig, s
 		set.Targets.DomainOnly || s.upstreamIsSelf(set.Routing.Upstream) {
 		return nil, "", 0
 	}
-	return set, host, port
+	return set, host, int(port)
 }
 
 func (s *Server) upstreamIsSelf(up config.UpstreamProxyConfig) bool {
