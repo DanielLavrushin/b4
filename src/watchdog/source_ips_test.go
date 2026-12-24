@@ -78,8 +78,15 @@ func TestTwoWatchedURLsOfOneHostEachBelongToTheSetForTheirPort(t *testing.T) {
 	tls.Id, tls.Name, tls.Enabled = "tls", "TLS", true
 	plain.Targets.DomainsToMatch, tls.Targets.DomainsToMatch = []string{"example.com"}, []string{"example.com"}
 	tls.Targets.SNIDomains = tls.Targets.DomainsToMatch
-	tls.Discovery.Watchdog, tls.Discovery.URLs = true, []string{"https://other.example/"}
-	for _, urls := range [][]string{{"http://example.com/", "https://example.com/"}, {"https://example.com/", "http://example.com/"}} {
+	tls.Discovery.Watchdog = true
+	for _, c := range []struct{ urls, probed []string }{
+		{[]string{"http://example.com/", "https://example.com/"}, []string{"https://other.example/"}},
+		{[]string{"https://example.com/", "http://example.com/"}, []string{"https://other.example/"}},
+		{[]string{"http://example.com/", "https://example.com/"}, []string{"https://example.com/"}},
+		{[]string{"http://example.com/"}, []string{"https://example.com/"}},
+	} {
+		urls := c.urls
+		tls.Discovery.URLs = c.probed
 		cfg := config.NewConfig()
 		cfg.Sets = []*config.SetConfig{&plain, &tls}
 		cfg.System.Checker.Watchdog.Domains = urls
@@ -91,8 +98,8 @@ func TestTwoWatchedURLsOfOneHostEachBelongToTheSetForTheirPort(t *testing.T) {
 		var ptr atomic.Pointer[config.Config]
 		ptr.Store(&cfg)
 		domains := New(&ptr, nil, nil).GetState().Domains
-		if len(domains) != 2 {
-			t.Fatalf("%v: %d entries, want 2", urls, len(domains))
+		if len(domains) != len(urls) {
+			t.Fatalf("%v: %d entries, want %d", urls, len(domains), len(urls))
 		}
 		for _, d := range domains {
 			owner, watcher := "tls", "tls"
@@ -100,7 +107,7 @@ func TestTwoWatchedURLsOfOneHostEachBelongToTheSetForTheirPort(t *testing.T) {
 				owner, watcher = "plain", ""
 			}
 			if d.OwnerSetId != owner || d.WatchedBySetId != watcher {
-				t.Errorf("%v: %s belongs to %q and is watched by %q, want %q and %q", urls, d.Domain, d.OwnerSetId, d.WatchedBySetId, owner, watcher)
+				t.Errorf("%v next to a set that watches %v: %s belongs to %q and is watched by %q, want %q and %q", urls, c.probed, d.Domain, d.OwnerSetId, d.WatchedBySetId, owner, watcher)
 			}
 		}
 	}

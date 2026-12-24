@@ -69,11 +69,11 @@ func legacyWatchers(cfg *config.Config, owners map[string]*config.SetConfig) map
 	watchers := map[string]setRef{}
 	for _, d := range cfg.System.Checker.Watchdog.Domains {
 		host := normalizeHost(ExtractDomain(d))
-		if ref, ok := hosts[host]; ok {
+		owner := owners[d]
+		if ref, ok := hosts[host]; ok && (owner == nil || owner.Id == ref.id) {
 			watchers[d] = ref
 			continue
 		}
-		owner := owners[d]
 		if owner == nil {
 			continue
 		}
