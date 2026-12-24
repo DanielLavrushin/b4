@@ -6,7 +6,7 @@ All notable changes to the b4hub community hub service are recorded in this file
 
 ### Added
 
-- Sets with **SNI Label Split**, which b4 1.96.1 can share, keep `fragmentation.combo.label_split` through the hub and are marked as needing b4 1.96.1. The console lists it as a split inside every part of the SNI.
+- Sets with **SNI Label Split**, which b4 1.97.0 can share, keep `fragmentation.combo.label_split` through the hub and are marked as needing b4 1.97.0. The console lists it as a split inside every part of the SNI.
 
 ### Changed
 
