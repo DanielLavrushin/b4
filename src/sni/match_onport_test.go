@@ -67,3 +67,41 @@ func TestThePortDoesNotLetAnUnknownClientIntoASetForSomeAddresses(t *testing.T) 
 		t.Errorf("a client inside the set's addresses got %v, want scoped", taker)
 	}
 }
+
+func TestTheShownSetIsTheNextOneOnThePortWhicheverClientsItServes(t *testing.T) {
+	device := func(name, entry string) *config.SetConfig {
+		return onDevices(makeSetWithDomains(name, entry), "AA:BB:CC:DD:EE:01")
+	}
+	addresses := makeSetWithDomains("addresses", "example.com")
+	addresses.Targets.SourceIPs = []string{"192.0.2.0/24"}
+	general := makeSetWithDomains("general", "example.com")
+	dns := onPorts(makeSetWithDomains("dns", "example.com"), 53, 53)
+	shown := func(sets ...*config.SetConfig) string {
+		if set := NewSuffixSet(sets).AnyDeviceSiteSet("WWW.example.com", ServesTCPSite(443)); set != nil {
+			return set.Name
+		}
+		return ""
+	}
+	for _, c := range []struct {
+		sets []*config.SetConfig
+		want string
+	}{
+		{[]*config.SetConfig{device("tv", "example.com")}, "tv"},
+		{[]*config.SetConfig{device("tv", "example.com"), general}, "tv"},
+		{[]*config.SetConfig{general, device("tv", "example.com")}, "general"},
+		{[]*config.SetConfig{device("tv", "regexp:^www"), general}, "tv"},
+		{[]*config.SetConfig{device("tv", "regexp:.*"), general}, "general"},
+		{[]*config.SetConfig{device("tv", "regexp:.*")}, "tv"},
+		{[]*config.SetConfig{addresses, general}, "addresses"},
+	} {
+		if alone := shown(c.sets...); alone != c.want {
+			t.Errorf("%s first: shown %q, want %q", c.sets[0].Name, alone, c.want)
+		}
+		if below := shown(append([]*config.SetConfig{dns}, c.sets...)...); below != c.want {
+			t.Errorf("%s first, below a set for port 53: shown %q, want %q", c.sets[0].Name, below, c.want)
+		}
+	}
+	if set := shown(dns, onPorts(device("tv", "example.com"), 80, 80)); set != "dns" {
+		t.Errorf("no set takes the port: shown %q, want the first set", set)
+	}
+}

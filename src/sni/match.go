@@ -911,8 +911,11 @@ func (s *SuffixSet) AnyDeviceSiteSet(host string, takesPort SetFilter) *config.S
 	if first == nil || takesPort(first) {
 		return first
 	}
-	if _, taker := s.MatchSNIOnPort(host, "", 0, 0, takesPort); taker != nil {
-		return taker
+	lower := NormalizeDomain(host)
+	for _, set := range slices.Concat(s.withDomainSets(lower, s.patternSets(lower)), s.catchAlls) {
+		if takesPort(set) {
+			return set
+		}
 	}
 	return first
 }
@@ -1063,6 +1066,14 @@ func (s *SuffixSet) SetHasDomain(setID, host string) bool {
 }
 
 func (s *SuffixSet) matchNamedSets(host string, srcMAC string, tlsVersion uint16, ipVersion uint8, keep SetFilter) (bool, *config.SetConfig) {
+	byPattern := s.patternSets(host)
+	if len(byPattern) == 0 {
+		return s.matchDomainWithSourceTLS(host, srcMAC, tlsVersion, ipVersion, keep)
+	}
+	return selectSetBySourceAndTLS(s.withDomainSets(host, byPattern), srcMAC, tlsVersion, ipVersion, keep)
+}
+
+func (s *SuffixSet) patternSets(host string) []*config.SetConfig {
 	var candidates []*config.SetConfig
 	var buf [regexMemoSize]int8
 	memo := s.regexMemo(&buf)
@@ -1071,18 +1082,17 @@ func (s *SuffixSet) matchNamedSets(host string, srcMAC string, tlsVersion uint16
 			candidates = append(candidates, rws.set)
 		}
 	}
+	return candidates
+}
 
-	if len(candidates) == 0 {
-		return s.matchDomainWithSourceTLS(host, srcMAC, tlsVersion, ipVersion, keep)
-	}
-
+func (s *SuffixSet) withDomainSets(host string, candidates []*config.SetConfig) []*config.SetConfig {
 	single, listed := s.findDomainCandidates(host)
 	if single != nil {
 		candidates = append(candidates, single)
 	}
 	candidates = append(candidates, listed...)
 	slices.SortStableFunc(candidates, func(a, b *config.SetConfig) int { return s.position[a] - s.position[b] })
-	return selectSetBySourceAndTLS(candidates, srcMAC, tlsVersion, ipVersion, keep)
+	return candidates
 }
 
 func (s *SuffixSet) MatchIPWithSource(ip net.IP, srcMAC string, keep ...SetFilter) (bool, *config.SetConfig) {
