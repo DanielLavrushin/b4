@@ -6,7 +6,7 @@ description: The Splitting sub-tab of a set's TCP settings, which decides how b4
 
 The **Splitting** sub-tab decides how b4 splits the first data packet of a connection, the TLS ClientHello, so that DPI cannot read the server name in it. [Discovery](../../discovery.md) tests the methods against a blocked site, and the method it suggests is the first one to try. Manual changes are for tuning.
 
-![The Splitting sub-tab with the Combo method](/img/splitting/20261222001000.png)
+![The Splitting sub-tab with the Combo method](/img/splitting/20261223161000.png)
 
 ## Method and pool {#splitting-strategy}
 
@@ -40,13 +40,14 @@ On a router with NAT, Linux puts the two fragments of **IP Fragmentation** back 
 
 ## Combo
 
-![The split points of Combo](/img/splitting/20261222001100.png)
+![The split points of Combo](/img/splitting/20261224150000.png)
 
 | Field | What it does | Default |
 | --- | --- | --- |
 | **First Byte** | Splits after the first byte. | On |
 | **Extension Split** | Splits before the SNI extension. | On |
 | **SNI Split** | Splits in the middle of the server name. | On |
+| **SNI Label Split** | Splits inside every part of the server name between the dots, except the last one: `yout\|ubei.googl\|eapis.com`. The other split points stay. | Off |
 | **Enable Decoy** | Sends a fake ClientHello with an allowed server name before the real one. The fake has a low TTL, so DPI sees it and the server does not. | Off |
 | **Shuffle Mode** | **Middle Only** keeps the first and last segments in place, **Full Shuffle** reorders all of them, **Reverse Order** sends the last one first. With two or three segments, **Middle Only** sends them in reverse order. | **Full Shuffle** |
 | **First Segment Delay** | Pause after the first segment, 10 to 500 ms. | `30` |

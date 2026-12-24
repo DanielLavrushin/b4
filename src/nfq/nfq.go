@@ -642,6 +642,13 @@ func (w *Worker) warnFakeSend(cfg *config.SetConfig, size int, dst net.IP, err e
 	w.warnf("Fake ClientHello for set %q not sent (%d bytes to %s): %v%s", cfg.Name, size, dst.String(), err, hint)
 }
 
+func (w *Worker) warnOverlapSend(cfg *config.SetConfig, size int, dst net.IP, err error) {
+	if !fakeSendLogDue(&w.lastOverlapLog) {
+		return
+	}
+	w.warnf("Overlapped segment for set %q not sent (%d bytes to %s): %v; it goes out without the overlap, pick an overlap length shorter than %d", cfg.Name, size, dst.String(), err, cfg.Fragmentation.SeqOverlapLength)
+}
+
 func (w *Worker) warnUDPFakeSend(cfg *config.SetConfig, size int, dst net.IP, err error) {
 	if !fakeSendLogDue(&w.lastUDPFakeLog) {
 		return

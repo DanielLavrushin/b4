@@ -4,12 +4,21 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Preset**, on a set's **Strategy** tab, switches the set between ten ready TCP strategies, from **Combo (b4 default)** to **OOB, no fake**. **Own settings** brings back what the set had before a preset was picked.
+- **Fake Payload Type** offers **One byte (0x16)**: the fake packet carries only the first byte of a TLS record. **Discovery** tries this fake too.
+- **SNI Label Split**, a split point of **Combo**, cuts the site name inside every part between the dots except the last: `yout|ubei.googl|eapis.com`. The preset **Combo, name in pieces** uses it, and **Discovery** tries it.
+- The **Domain** field for a generated fake payload suggests site names, in a set and under **Settings, Payloads**.
+
 ### Changed
 
 - When a domain in one set and a `regexp:` entry in another match the same site, the set higher in the list handles it, instead of always the set with the domain. A set with **Match any domain** on gets only the sites that no other set takes.
 
 ### Fixed
 
+- Connections to the router's public address on a forwarded port hung, from the home network or from the internet, when a set in **Network interface** mode covered that address, for example with **Match any IP address** on: the set sent them into its interface.
+- In a set with the **Combo** method, connections opened with a delay, or hung with a raised **TCP Connection Packets Limit**, when the **Overlap Length** made the first piece of the ClientHello larger than the link's MTU. ([#830](https://github.com/DanielLavrushin/b4/pull/830), thanks [@fazal-bhinder](https://github.com/fazal-bhinder); [#827](https://github.com/DanielLavrushin/b4/issues/827))
 - With a set limited to port 53 first in the list, HTTPS to its domains got no strategy from the other sets that list them, because the **Port Filter** was read only after the set had taken the domain. [#695](https://github.com/DanielLavrushin/b4/issues/695)
 
 ## [1.96.0] - 2026-12-22

@@ -1978,10 +1978,10 @@ func routeGuardNarrowed(st routeState) bool {
 }
 
 func routeAddEgressGuard(be routeBackend, cfg *config.Config, st routeState) bool {
+	routeAddLocalDestinationGuard(be, st.chainPre, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled)
 	if !routeGuardNarrowed(st) {
 		return be.addEgressLoopGuard(st.chainPre, st.iface, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled)
 	}
-	routeAddLocalDestinationGuard(be, st.chainPre, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled)
 	return be.addGatewayEgressGuard(st.chainPre, st.iface, st.gwPeersV4, cfg.Queue.IPv6Enabled)
 }
 

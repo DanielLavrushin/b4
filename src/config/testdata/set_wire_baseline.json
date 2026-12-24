@@ -53,6 +53,7 @@
     "fragmentation.combo.first_delay_ms_max",
     "fragmentation.combo.jitter_max_us",
     "fragmentation.combo.jitter_max_us_max",
+    "fragmentation.combo.label_split",
     "fragmentation.combo.shuffle_mode",
     "fragmentation.disorder.fake_per_seg_count",
     "fragmentation.disorder.fake_per_seg_count_max",
@@ -245,6 +246,7 @@
         "first_delay_ms_max": 0,
         "jitter_max_us": 1000,
         "jitter_max_us_max": 0,
+        "label_split": false,
         "shuffle_mode": "full"
       },
       "disorder": {
