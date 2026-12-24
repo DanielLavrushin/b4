@@ -219,13 +219,7 @@ func mcpTargetIsCatchAll(kind, canonical string) bool {
 		return canonical == "0.0.0.0/0" || canonical == "::/0"
 	case mcpTargetKindDomains:
 		pattern, isRegex := sni.ParseDomainEntry(canonical)
-		if !isRegex {
-			return false
-		}
-		switch pattern {
-		case ".*", "^.*$", ".+", "^.+$", "(.*)":
-			return true
-		}
+		return isRegex && sni.IsCatchAllPattern(pattern)
 	}
 	return false
 }

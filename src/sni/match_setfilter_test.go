@@ -137,8 +137,11 @@ func TestAScopedBlockSetWinsOnlyWhereItWouldHaveBeenChosen(t *testing.T) {
 		{"only the block set's regex lists the name", func() []*config.SetConfig {
 			return []*config.SetConfig{scopedBlockSetFor("block", `regexp:^www\.example\.com$`), makeSetWithDomains("dpi", `regexp:example`)}
 		}, "www.example.com", "", true},
-		{"a domain of another set comes before the block set's regex", func() []*config.SetConfig {
+		{"the block set's regex is listed before a domain of another set", func() []*config.SetConfig {
 			return []*config.SetConfig{scopedBlockSetFor("block", `regexp:^www\.example\.com$`), makeSetWithDomains("dpi", "example.com")}
+		}, "www.example.com", "", true},
+		{"a domain of another set is listed before the block set's regex", func() []*config.SetConfig {
+			return []*config.SetConfig{makeSetWithDomains("dpi", "example.com"), scopedBlockSetFor("block", `regexp:^www\.example\.com$`)}
 		}, "www.example.com", "", false},
 		{"a name no set lists", func() []*config.SetConfig {
 			return []*config.SetConfig{scopedBlockSetFor("block", "example.com")}

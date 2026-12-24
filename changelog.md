@@ -4,6 +4,10 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- When a domain in one set and a `regexp:` entry in another match the same site, the set higher in the list handles it, instead of always the set with the domain. A set with **Match any domain** on gets only the sites that no other set matches.
+
 ## [1.96.0] - 2026-12-22
 
 ### Added

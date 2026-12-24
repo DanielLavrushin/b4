@@ -606,7 +606,7 @@ func (api *API) addMCPImportTools(srv *mcp.Server) {
 				note.WriteString("apply would be refused, for the reason in blocked.")
 			} else {
 				out.CanApply = true
-				fmt.Fprintf(&note, "Calling again with the same arguments and apply='true' creates these %d set(s) at the top of the list, above the %d existing ones. For DPI the most specific match wins and position only breaks ties; between routing sets, source-limited ones come first, then position decides. "+
+				fmt.Fprintf(&note, "Calling again with the same arguments and apply='true' creates these %d set(s) at the top of the list, above the %d existing ones. For DPI the most specific domain or address wins, and position breaks ties and decides between a domain and a regexp: pattern; between routing sets, source-limited ones come first, then position decides. "+
 					"Show the user the sets, what did not convert and the warnings before that.", len(staged), len(cfg.Sets))
 				if len(out.WouldMoveFrom) > 0 {
 					note.WriteString(" A domain belongs to one enabled set, so applying takes the domains in would_move_from away from the sets that hold them now.")

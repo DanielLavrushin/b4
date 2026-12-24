@@ -767,6 +767,30 @@ func TestCheckDomainNamesTheSetThatHandlesIt(t *testing.T) {
 	}
 }
 
+func TestCheckDomainFollowsTheListOrderBetweenAPatternAndADomain(t *testing.T) {
+	pattern := namedSet("pattern", "Pattern", true, `regexp:^rr[1-8]---sn-x\.googlevideo\.com$`)
+	domain := namedSet("domain", "Domain", true, "googlevideo.com")
+	all := namedSet("all", "All", true, "regexp:.*")
+	for _, c := range []struct {
+		sets []*config.SetConfig
+		want string
+	}{
+		{[]*config.SetConfig{all, pattern, domain}, "pattern"},
+		{[]*config.SetConfig{all, domain, pattern}, "domain"},
+	} {
+		api, _ := discoveryAPI(t, c.sets...)
+		matches := api.matchDomainsToSets([]string{"rr3---sn-x.googlevideo.com"}, "")
+		if len(matches) != len(c.sets) {
+			t.Fatalf("%d sets list the name, want %d: %+v", len(matches), len(c.sets), matches)
+		}
+		for _, m := range matches {
+			if m.Handles != (m.SetId == c.want) {
+				t.Errorf("%s: handles = %v, want %s to handle the name", m.SetId, m.Handles, c.want)
+			}
+		}
+	}
+}
+
 func suggest(t *testing.T, mux *http.ServeMux, setID string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()

@@ -71,13 +71,15 @@ When there is none, the packet passes unchanged. A block set that takes a packet
 
 ## Choosing between sets
 
-Several sets can target the same domain or address. b4 then picks the most specific match, not the first set in the list. The list order decides only between matches that are equally specific.
+Several sets can target the same domain or address. b4 then picks the most specific match, not the first set in the list. The list order decides between matches that are equally specific, and between a domain and a `regexp:` entry.
 
-**Domains.** A domain entry covers the name and its subdomains, and the most specific entry wins: `www.example.com` in one set before `example.com` in another. Literal entries come before `regexp:` entries, so a `regexp:.*` catch-all takes only the names that no other set lists. Among the sets that list the same entry, b4 takes the first of:
+**Domains.** A domain entry covers the name and its subdomains, and the most specific entry wins: `www.example.com` in one set before `example.com` in another. A `regexp:` entry, typed or from a GeoSite category, is neither more nor less specific than a domain: a set with a matching one ranks equally with the sets that list the most specific domain entry. Among these sets, in list order, b4 takes the first of:
 
 1. a set limited to source devices or [source addresses](#source-ip-eligibility) that include the sender, with fitting TLS and IP version filters;
 2. a set without either limit, with fitting version filters;
 3. the same two again, with the version filters ignored.
+
+A `regexp:` entry that matches every name comes after all other entries, whatever the position of its set and even when the set is limited to a device. These are `.*` and `.+`, the same with `^` and `$` around them, `(.*)` and `^(.*)$`. **Match any domain** adds `regexp:.*`.
 
 **Addresses.** Among the sets whose IP addresses, GeoIP categories or ASN prefixes cover the destination, a set limited to source devices or source addresses that include the sender comes first, then the longest prefix. The list order breaks ties between prefixes of the same length. In both cases, a set with **All devices except selected** on counts as limited to every device that is not selected.
 
