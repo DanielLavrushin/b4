@@ -3,7 +3,9 @@ package tables
 import (
 	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/daniellavrushin/b4/config"
 )
@@ -167,5 +169,145 @@ func TestAddRulesUnderSkipSetupPublishesNothing(t *testing.T) {
 	}
 	if got := cfg.HandledNetwork(); got != "" {
 		t.Errorf("b4 adds no rules under skip_setup, so the switches decide, got %q", got)
+	}
+}
+
+func TestTheMonitorLeavesOutABinaryTheApplyCouldNotUse(t *testing.T) {
+	const unsupported, lockHeld = "exit status 2", "Another app is currently holding the xtables lock"
+	for _, tc := range []struct {
+		name    string
+		bin     string
+		target  string
+		reason  string
+		present bool
+	}{
+		{"ip6tables without NFQUEUE", backendIP6Tables, "NFQUEUE", unsupported, true},
+		{"ip6tables without connbytes", backendIP6Tables, "connbytes", unsupported, true},
+		{"iptables without NFQUEUE", backendIPTables, "NFQUEUE", unsupported, true},
+		{"ip6tables while another program holds the lock", backendIP6Tables, "NFQUEUE", lockHeld, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			noteQueueRulesCleared()
+			t.Cleanup(noteQueueRulesCleared)
+			rig := newDirectionRig(t)
+			refusing := true
+			rig.refuse = func(args []string) bool {
+				return refusing && args[0] == tc.bin && slices.Contains(args, "B4_MODULE_TEST") && slices.Contains(args, tc.target)
+			}
+			refused := run
+			run = func(args ...string) (string, error) {
+				out, err := refused(args...)
+				if err != nil && rig.refuse(args) {
+					err = errors.New(tc.reason)
+				}
+				return out, err
+			}
+			cfg := directionConfig(backendIPTables)
+			if err := AddRules(cfg); err != nil {
+				t.Fatalf("AddRules: %v", err)
+			}
+
+			m := &Monitor{}
+			if got := m.checkRules(cfg); got != tc.present {
+				t.Fatalf("after the apply the monitor finds the rules in place: %v, want %v", got, tc.present)
+			}
+
+			refusing = false
+			if err := AddRules(cfg); err != nil {
+				t.Fatalf("AddRules: %v", err)
+			}
+			if !m.checkRules(cfg) {
+				t.Fatal("the monitor finds rules missing although both binaries took them")
+			}
+			rig.h.iptTable(tc.bin, "mangle").chain(iptChainName).rules = nil
+			if m.checkRules(cfg) {
+				t.Errorf("%s works again, so the monitor must notice that its queue rules are gone", tc.bin)
+			}
+		})
+	}
+}
+
+func TestTheMonitorProbesARefusedBinaryAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		bin       string
+		target    string
+		works     bool
+		requested bool
+		waited    bool
+		restored  bool
+	}{
+		{"ip6tables works by the next probe", backendIP6Tables, "NFQUEUE", true, false, true, true},
+		{"iptables works by the next probe", backendIPTables, "NFQUEUE", true, false, true, true},
+		{"ip6tables works when a firewall rewrite asks for a check", backendIP6Tables, "NFQUEUE", true, true, false, true},
+		{"the next probe is not due yet", backendIP6Tables, "NFQUEUE", true, false, false, false},
+		{"ip6tables is refused by the next probe too", backendIP6Tables, "NFQUEUE", false, false, true, false},
+		{"ip6tables still lacks connbytes at the next probe", backendIP6Tables, "connbytes", false, false, true, false},
+		{"ip6tables is refused when a firewall rewrite asks for a check", backendIP6Tables, "NFQUEUE", false, true, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			noteQueueRulesCleared()
+			t.Cleanup(noteQueueRulesCleared)
+			rig := newDirectionRig(t)
+			works := false
+			rig.refuse = func(args []string) bool {
+				return !works && args[0] == tc.bin && slices.Contains(args, "B4_MODULE_TEST") && slices.Contains(args, tc.target)
+			}
+			cfg := directionConfig(backendIPTables)
+			if err := AddRules(cfg); err != nil {
+				t.Fatalf("AddRules: %v", err)
+			}
+			probedAt := refusedProbedAt
+			t.Cleanup(func() { refusedProbedAt = probedAt })
+			refusedProbedAt = time.Now()
+			if tc.waited {
+				refusedProbedAt = refusedProbedAt.Add(-refusedProbeInterval)
+			}
+			works = tc.works
+
+			m := &Monitor{cfgPtr: &atomic.Pointer[config.Config]{}, backend: backendIPTables}
+			m.cfgPtr.Store(cfg)
+			if _, restored := m.ensureRules(tc.requested); restored != tc.restored {
+				t.Errorf("the monitor restored the rules: %v, want %v", restored, tc.restored)
+			}
+			queued := iptListingQueuesTCP(rig.h.iptTable(tc.bin, "mangle").save(iptChainName), iptChainName)
+			if queued != tc.restored {
+				t.Errorf("%s queues TCP: %v, want %v", tc.bin, queued, tc.restored)
+			}
+			if _, restored := m.ensureRules(false); restored {
+				t.Error("the monitor restores the rules again on the following check")
+			}
+		})
+	}
+}
+
+func TestOneFailedProbeDuringARestoreCostsIPv4OneCheck(t *testing.T) {
+	noteQueueRulesCleared()
+	t.Cleanup(noteQueueRulesCleared)
+	probedAt := refusedProbedAt
+	t.Cleanup(func() { refusedProbedAt = probedAt })
+	refusedProbedAt = time.Time{}
+	rig := newDirectionRig(t)
+	killed := false
+	rig.refuse = func(args []string) bool {
+		return killed && args[0] == backendIPTables && slices.Contains(args, "B4_MODULE_TEST") && slices.Contains(args, "NFQUEUE")
+	}
+	cfg := directionConfig(backendIPTables)
+	if err := AddRules(cfg); err != nil {
+		t.Fatalf("AddRules: %v", err)
+	}
+	m := &Monitor{cfgPtr: &atomic.Pointer[config.Config]{}, backend: backendIPTables}
+	m.cfgPtr.Store(cfg)
+	if _, restored := m.ensureRules(false); restored {
+		t.Fatal("the monitor restored rules that were in place")
+	}
+
+	rig.h.iptTable(backendIPTables, "mangle").chain(iptChainName).rules = nil
+	killed = true
+	m.ensureRules(false)
+	killed = false
+	m.ensureRules(false)
+	if !iptListingQueuesTCP(rig.h.iptTable(backendIPTables, "mangle").save(iptChainName), iptChainName) {
+		t.Error("one failed probe during a restore left IPv4 without its queue rules after the next check")
 	}
 }

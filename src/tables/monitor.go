@@ -311,6 +311,21 @@ func nftListingQueues(listing, proto string) bool {
 	return false
 }
 
+func (m *Monitor) probeRefusedBinaries(cfg *config.Config, requested bool) {
+	if !requested && time.Since(refusedProbedAt) < refusedProbeInterval {
+		return
+	}
+	for bin, refused := range refusedBinaries {
+		if !refused {
+			continue
+		}
+		refusedProbedAt = time.Now()
+		loadKernelModuleList("nfnetlink_queue", "xt_NFQUEUE", "xt_connbytes")
+		im := NewIPTablesManager(cfg, m.firewallBackend() == backendIPTablesLegacy)
+		refusedBinaries[bin] = im.checkNFQueueSupport(bin) != nil || im.checkConnbytesSupport(bin) != nil
+	}
+}
+
 func (m *Monitor) checkIPTablesRules(cfg *config.Config) bool {
 	legacy := m.firewallBackend() == backendIPTablesLegacy
 	ipt4 := backendIPTables
@@ -320,10 +335,10 @@ func (m *Monitor) checkIPTablesRules(cfg *config.Config) bool {
 		ipt6 = backendIP6TablesLegacy
 	}
 	ipts := []string{}
-	if cfg.Queue.IPv4Enabled && hasBinary(ipt4) {
+	if cfg.Queue.IPv4Enabled && hasBinary(ipt4) && !refusedBinaries[ipt4] {
 		ipts = append(ipts, ipt4)
 	}
-	if cfg.Queue.IPv6Enabled && hasBinary(ipt6) {
+	if cfg.Queue.IPv6Enabled && hasBinary(ipt6) && !refusedBinaries[ipt6] {
 		ipts = append(ipts, ipt6)
 	}
 	if len(ipts) == 0 {
@@ -609,6 +624,7 @@ func (m *Monitor) ensureRules(requested bool) (*config.Config, bool) {
 
 func (m *Monitor) ensureRulesLocked(requested bool) (*config.Config, bool) {
 	cfg := m.config()
+	m.probeRefusedBinaries(cfg, requested)
 	if m.checkRules(cfg) {
 		m.pendingApply = nil
 		m.recheckOwnPacketsShield()
