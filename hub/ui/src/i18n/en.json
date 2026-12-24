@@ -1168,6 +1168,7 @@
       "capture": "attached capture",
       "generated": "generated ClientHello",
       "custom": "custom payload",
+      "one_byte": "one byte (0x16)",
       "random": "random bytes",
       "zero": "zero bytes",
       "inverted": "inverted original",

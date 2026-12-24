@@ -59,6 +59,10 @@ func term(code string, params map[string]interface{}) Term {
 	return Term{Code: code, Params: params}
 }
 
+func sendsOneByte(faking *config.FakingConfig) bool {
+	return faking.SNIType == config.FakePayloadCustom && faking.CustomPayload == "\x16" && faking.FakeLenMode != "match"
+}
+
 func payloadCode(set *config.SetConfig, payloads []hubwire.BlobRef) (string, string) {
 	switch set.Faking.SNIType {
 	case config.FakePayloadDefault1:
@@ -75,6 +79,9 @@ func payloadCode(set *config.SetConfig, payloads []hubwire.BlobRef) (string, str
 	case config.FakePayloadDomain:
 		return "generated", set.Faking.PayloadDomain
 	case config.FakePayloadCustom:
+		if sendsOneByte(&set.Faking) {
+			return "one_byte", ""
+		}
 		return "custom", ""
 	case config.FakePayloadRandom:
 		return "random", ""
