@@ -13,7 +13,7 @@
 
 ### Исправлено
 
-- В сете со стратегией **Combo** соединения открывались с задержкой до секунды, а при увеличенном значении **Лимит TCP пакетов соединения** зависали, если из-за **Длины перекрытия** первая часть ClientHello становилась больше MTU канала. ([#830](https://github.com/DanielLavrushin/b4/pull/830), спасибо [@fazal-bhinder](https://github.com/fazal-bhinder); [#827](https://github.com/DanielLavrushin/b4/issues/827))
+- В сете со стратегией **Combo** соединения открывались с задержкой, а при увеличенном значении **Лимит TCP пакетов соединения** зависали, если из-за **Длины перекрытия** первая часть ClientHello становилась больше MTU канала. ([#830](https://github.com/DanielLavrushin/b4/pull/830), спасибо [@fazal-bhinder](https://github.com/fazal-bhinder); [#827](https://github.com/DanielLavrushin/b4/issues/827))
 
 ## [1.96.0] - 2026-12-22
 
