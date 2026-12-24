@@ -67,20 +67,20 @@ void test("a local set covered by two members is listed once, idle when either m
     answer([
       member("tcp", {
         covered: [
-          { set_id: "old", set_name: "Old", geosite: ["youtube"], geoip: [], asns: [], idle: false },
+          { set_id: "old", set_name: "Old", domains: ["a.example"], geosite: ["youtube"], geoip: [], asns: [], idle: false },
         ],
       }),
       member("quic", {
         covered: [
-          { set_id: "old", set_name: "Old", geosite: ["google"], geoip: [], asns: ["15169"], idle: true },
-          { set_id: "other", set_name: "Other", geosite: [], geoip: [], asns: [], idle: false },
+          { set_id: "old", set_name: "Old", domains: ["b.example", "a.example"], geosite: ["google"], geoip: [], asns: ["15169"], idle: true },
+          { set_id: "other", set_name: "Other", domains: [], geosite: [], geoip: [], asns: [], idle: false },
         ],
       }),
     ]),
   );
   assert.deepEqual(covered, [
-    { set_id: "old", set_name: "Old", geosite: ["youtube", "google"], geoip: [], asns: ["15169"], idle: true },
-    { set_id: "other", set_name: "Other", geosite: [], geoip: [], asns: [], idle: false },
+    { set_id: "old", set_name: "Old", domains: ["a.example", "b.example"], geosite: ["youtube", "google"], geoip: [], asns: ["15169"], idle: true },
+    { set_id: "other", set_name: "Other", domains: [], geosite: [], geoip: [], asns: [], idle: false },
   ]);
 });
 

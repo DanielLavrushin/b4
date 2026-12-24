@@ -432,6 +432,102 @@ func TestCoverJoinAddsUpWhatTwoOwnersTook(t *testing.T) {
 	}
 }
 
+func TestCoverNamesTheManualDomainsAnEarlierSetLists(t *testing.T) {
+	owner := coverSet("community", coverTargets{geosite: []string{"instagram"}, domains: []string{"Video.Example", "a.test"}})
+	local := coverSet("local", coverTargets{domains: []string{"video.example", "A.test", "sub.a.test", "instagram.com", "b.test"}})
+	got := CoverageOf(owner, defaultPorts).Of(local)
+	if want := []string{"video.example", "A.test"}; !slices.Equal(got.Domains, want) || got.Idle || got.Empty() {
+		t.Errorf("only the entries both sets list by hand are named: got %+v, want %v", got, want)
+	}
+
+	scoped := coverSet("scoped", coverTargets{domains: []string{"video.example"}})
+	scoped.Targets.SourceDevices = []string{"aa:bb:cc:dd:ee:ff"}
+	if got := CoverageOf(owner, defaultPorts).Of(scoped); len(got.Domains) != 0 {
+		t.Errorf("a set limited to a device keeps its domains, got %+v", got)
+	}
+
+	before := Cover{Domains: []string{"VIDEO.example"}}
+	if got := got.Since(before); !slices.Equal(got.Domains, []string{"A.test"}) {
+		t.Errorf("a domain taken before is no news, got %+v", got)
+	}
+	if got := before.Join(got); !slices.Equal(got.Domains, []string{"VIDEO.example", "A.test"}) {
+		t.Errorf("two owners add up without repeats, got %+v", got)
+	}
+}
+
+func TestCoverNamesSharedDomainsWhateverTheVersionFilters(t *testing.T) {
+	names := coverTargets{domains: []string{"video.example"}}
+	filtered := func(id, tls, ip string) *config.SetConfig {
+		set := coverSet(id, names)
+		set.Targets.TLSVersion, set.Targets.IPVersion = tls, ip
+		return set
+	}
+	for name, c := range map[string]struct {
+		owner, local *config.SetConfig
+		idle         bool
+	}{
+		"TLS 1.3 out of all":        {filtered("owner", "1.3", ""), filtered("local", "", ""), false},
+		"IPv4 out of all":           {filtered("owner", "", "4"), filtered("local", "", ""), false},
+		"the same version":          {filtered("owner", "1.3", "4"), filtered("local", "1.3", "4"), true},
+		"all versions":              {filtered("owner", "", ""), filtered("local", "1.2", "6"), true},
+		"another TLS version":       {filtered("owner", "1.3", ""), filtered("local", "1.2", ""), false},
+		"another IP version":        {filtered("owner", "", "4"), filtered("local", "", "6"), false},
+		"one filter on either side": {filtered("owner", "1.3", ""), filtered("local", "", "4"), false},
+	} {
+		if got := CoverageOf(c.owner, defaultPorts).Of(c.local); len(got.Domains) != 1 || got.Idle != c.idle {
+			t.Errorf("%s: want the domain named and idle %v, got %+v", name, c.idle, got)
+		}
+	}
+	tls13, tls12 := filtered("owner", "1.3", ""), filtered("local", "1.2", "")
+	for when, sets := range map[string][]*config.SetConfig{"local": {tls12}, "owner": {tls13, tls12}} {
+		if _, set := NewSuffixSet(sets).MatchSNIOnPort("video.example", "", 0x0304, 4, TakesTCPPort(443)); set == nil || set.Id != when {
+			t.Errorf("a TLS 1.3 connection falls to the set for TLS 1.2 only while no other set takes it: want %s, got %v", when, set)
+		}
+	}
+}
+
+func TestCoverBeforeForgetsDomainsTheNextOwnerTakesMoreOf(t *testing.T) {
+	names := coverTargets{geosite: []string{"youtube"}, domains: []string{"video.example"}}
+	type filters struct{ tcp, udp, tls, ip string }
+	set := func(id string, f filters) *config.SetConfig {
+		out := portedSet(id, f.tcp, f.udp, names)
+		out.Targets.TLSVersion, out.Targets.IPVersion = f.tls, f.ip
+		return out
+	}
+	for name, c := range map[string]struct {
+		former, next, local filters
+		known               bool
+	}{
+		"the same filters":                          {filters{tcp: "80", udp: "443"}, filters{tcp: "80", udp: "443"}, filters{}, true},
+		"fewer ports":                               {filters{tcp: "80,443"}, filters{tcp: "443"}, filters{}, true},
+		"HTTPS as well":                             {filters{tcp: "80"}, filters{tcp: "80,443"}, filters{}, false},
+		"QUIC as well":                              {filters{tcp: "443", udp: "80"}, filters{tcp: "443", udp: "80,443"}, filters{}, false},
+		"DNS as well":                               {filters{tcp: "443", udp: "443"}, filters{tcp: "443", udp: "53,443"}, filters{udp: "53,443"}, true},
+		"a port nothing captured before":            {filters{tcp: "443"}, filters{tcp: "443,8443"}, filters{}, true},
+		"a port the set below leaves out":           {filters{tcp: "443"}, filters{tcp: "80,443"}, filters{tcp: "443"}, true},
+		"every TLS version":                         {filters{tls: "1.3"}, filters{}, filters{}, false},
+		"another TLS version":                       {filters{tls: "1.3"}, filters{tls: "1.2"}, filters{}, false},
+		"a TLS version the set below is limited to": {filters{tls: "1.3"}, filters{}, filters{tls: "1.3"}, true},
+		"every IP version":                          {filters{ip: "4"}, filters{}, filters{}, false},
+		"an IP version the set below is limited to": {filters{ip: "4"}, filters{}, filters{ip: "4"}, true},
+		"fewer versions":                            {filters{}, filters{tls: "1.3", ip: "4"}, filters{}, true},
+	} {
+		former, next, local := set("community", c.former), set("community", c.next), set("local", c.local)
+		coverage := portedCoverage(former, local, portedSet("web", "80", "80", coverTargets{}))
+		(&config.Config{Sets: []*config.SetConfig{next}}).BuildSetPortRanges()
+		of, before := coverage.Of(local), coverage.Before(local, next)
+		if len(of.Domains) != 1 || (len(before.Domains) == 1) != c.known {
+			t.Errorf("%s: the domain must count as known: %v, got %+v out of %+v", name, c.known, before, of)
+		}
+		if !slices.Equal(before.GeoSite, of.GeoSite) || before.Idle != of.Idle {
+			t.Errorf("%s: only the domains change, got %+v out of %+v", name, before, of)
+		}
+	}
+	if got := CoverageOf(nil, defaultPorts).Before(set("local", filters{}), set("community", filters{})); len(got.Domains) != 0 {
+		t.Errorf("no former owner takes nothing, got %+v", got)
+	}
+}
+
 func TestCoverSinceSkipsASetThatWasAlreadyIdle(t *testing.T) {
 	older := coverSet("community", coverTargets{geosite: []string{"social"}})
 	newer := coverSet("community", coverTargets{geosite: []string{"social", "instagram", "youtube"}})

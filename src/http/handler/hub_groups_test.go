@@ -289,7 +289,10 @@ func TestHubGroupApplyMakesOneBlockAtTheTop(t *testing.T) {
 
 	mine := hubGroupLocalSet("mine", "Mine", "Video", "mine.example")
 	old := hubGroupLocalSet("old", "Old", "", "shared.example", "a.example", "kept.example")
-	env.update(func(cfg *config.Config) { cfg.Sets = []*config.SetConfig{mine, old} })
+	env.update(func(cfg *config.Config) {
+		cfg.Sets = []*config.SetConfig{mine, old}
+		env.api.loadTargetsForSetCached(old)
+	})
 	refreshes := countTableRefreshes(t)
 
 	rec := postJSON(t, env.mux, "/api/hub/groups/g-video/apply", map[string]interface{}{})
@@ -332,11 +335,14 @@ func TestHubGroupApplyMakesOneBlockAtTheTop(t *testing.T) {
 			t.Errorf("member %d must keep shared.example: members never take domains from each other, got %v", i, cfg.Sets[i].Targets.SNIDomains)
 		}
 	}
-	if got := env.localSet("old").Targets.SNIDomains; len(got) != 1 || got[0] != "kept.example" {
-		t.Errorf("a set outside the block gives up the members' domains, got %v", got)
+	if got := env.localSet("old").Targets.SNIDomains; !slices.Equal(got, []string{"a.example", "kept.example"}) {
+		t.Errorf("a set outside the block gives up the domains of the members without a port filter only, got %v", got)
 	}
-	if len(resp.Sets[0].Moved) != 2 || len(resp.Sets[1].Moved) != 0 {
-		t.Errorf("moved lists each member's domains taken from sets outside the block: %+v / %+v", resp.Sets[0].Moved, resp.Sets[1].Moved)
+	if moved := resp.Sets[1].Moved; len(resp.Sets[0].Moved) != 0 || len(moved) != 1 || moved[0].Domain != "shared.example" || moved[0].SetId != "old" {
+		t.Errorf("moved lists each member's domains taken from sets outside the block, none for the member with a port filter: %+v / %+v", resp.Sets[0].Moved, moved)
+	}
+	if covered := resp.Sets[0].Covered; len(covered) != 1 || covered[0].SetId != "old" || !slices.Equal(covered[0].Domains, []string{"a.example"}) || covered[0].Idle {
+		t.Errorf("the domain the member shares with a set below it is reported there, got %+v", covered)
 	}
 	for i, s := range resp.Sets {
 		for _, c := range s.Covered {

@@ -413,7 +413,7 @@ func (api *API) handleHubSetByID(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Apply a hub set
-// @Description Fetches the set's payloads from the hub, opens the envelope and creates a local set from it in front of the others; with a replace id the new set takes that local set's id, position and enabled flag instead. A discard id next to replace names an earlier local copy of this hub set, removed in the same save. The reply lists the domains moved out of other sets and, in covered, the enabled sets further down whose geosite, geoip or ASN targets the applied set now takes from them; idle marks one left matching nothing.
+// @Description Fetches the set's payloads from the hub, opens the envelope and creates a local set from it in front of the others; with a replace id the new set takes that local set's id, position and enabled flag instead. A discard id next to replace names an earlier local copy of this hub set, removed in the same save. The reply lists the domains moved out of other sets, none when the set has a port filter, and, in covered, the enabled sets further down whose manual domains, geosite, geoip or ASN targets the applied set now takes from them; idle marks one left matching nothing.
 // @Tags Hub
 // @Accept json
 // @Produce json
@@ -470,7 +470,7 @@ func (api *API) handleHubApply(w http.ResponseWriter, r *http.Request) {
 	asnWarnings := prepared.asnWarnings
 
 	replaced := false
-	moved := []DomainReassignment{}
+	var moved []DomainReassignment
 	oldCfg, newCfg, err := api.editConfig(func(next *config.Config) error {
 		if refusal := hubDiscardRefusal(next, replace, discard, cs.ID); refusal != nil {
 			return refusal
@@ -487,9 +487,7 @@ func (api *API) handleHubApply(w http.ResponseWriter, r *http.Request) {
 		if discard != "" {
 			next.Sets = slices.DeleteFunc(next.Sets, func(s *config.SetConfig) bool { return s != nil && s.Id == discard })
 		}
-		if released := api.releaseDomainsFromOtherSets(next.Sets, set.Id, set.Targets.SNIDomains); released != nil {
-			moved = released
-		}
+		moved = api.releaseDomainsToHubSet(next.Sets, &set)
 		if !replaced {
 			next.Sets = append([]*config.SetConfig{&set}, next.Sets...)
 		}
@@ -520,6 +518,13 @@ func (api *API) handleHubApply(w http.ResponseWriter, r *http.Request) {
 	setJsonHeader(w)
 	w.WriteHeader(http.StatusAccepted)
 	_ = json.NewEncoder(w).Encode(HubApplyResponse{ID: set.Id, Name: set.Name, Moved: moved, Covered: covered, Warnings: warnings, Payloads: installed})
+}
+
+func (api *API) releaseDomainsToHubSet(sets []*config.SetConfig, set *config.SetConfig) []DomainReassignment {
+	if set.HasPortFilter() {
+		return []DomainReassignment{}
+	}
+	return append([]DomainReassignment{}, api.releaseDomainsFromOtherSets(sets, set.Id, set.Targets.SNIDomains)...)
 }
 
 type hubPreparedSet struct {

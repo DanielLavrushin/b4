@@ -1,7 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { TFunction } from "i18next";
 import type { HubMatch, HubSet } from "../../models/hub";
-import { coveredDomain, defaultTestDomain, searchText } from "./text";
+import type { CoveredSet } from "../../models/sets";
+import {
+  coveredDomain,
+  defaultTestDomain,
+  lostTargets,
+  searchText,
+} from "./text";
 
 const setWith = (match?: HubMatch): HubSet =>
   ({ match, targets: { domains: ["first.test"] } }) as HubSet;
@@ -58,4 +65,29 @@ void test("a typed address is reduced to its host and a name is kept whole", () 
   };
   for (const [typed, want] of Object.entries(cases))
     assert.equal(searchText(typed), want, typed);
+});
+
+void test("the targets a set lost are named in full, and nothing is said when none are", () => {
+  const t = ((key: string, values?: { list?: string }) =>
+    `${key} ${values?.list ?? ""}`) as unknown as TFunction;
+  const none: CoveredSet = {
+    set_id: "local",
+    set_name: "local",
+    domains: [],
+    geosite: [],
+    geoip: [],
+    asns: [],
+    idle: true,
+  };
+  const domains = ["a.test", "b.test", "c.test", "d.test", "e.test"];
+  assert.equal(lostTargets(t, none), "");
+  assert.equal(
+    lostTargets(t, { ...none, domains: null as unknown as string[] }),
+    "",
+  );
+  assert.equal(lostTargets(t, { ...none, domains }), domains.join(", "));
+  assert.equal(
+    lostTargets(t, { ...none, domains: ["a.test"], geosite: ["youtube"] }),
+    "a.test · hub.card.geosite youtube",
+  );
 });

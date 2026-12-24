@@ -167,6 +167,7 @@ func (api *API) releaseDomainsFromOtherSets(sets []*config.SetConfig, keepSetId 
 type CoveredSet struct {
 	SetId   string   `json:"set_id"`
 	SetName string   `json:"set_name"`
+	Domains []string `json:"domains"`
 	GeoSite []string `json:"geosite"`
 	GeoIP   []string `json:"geoip"`
 	ASNs    []string `json:"asns"`
@@ -233,7 +234,7 @@ func setsCoveredBy(before, after coverScope, ownerId string, formerIds ...string
 		was := alone.Of(earlier)
 		for _, former := range formers {
 			if earlier != nil && former.place < place[set.Id] {
-				was = was.Join(former.coverage.Of(earlier))
+				was = was.Join(former.coverage.Before(earlier, owner))
 			}
 		}
 		taken := now.Of(set)
@@ -246,13 +247,14 @@ func setsCoveredBy(before, after coverScope, ownerId string, formerIds ...string
 		covered = append(covered, CoveredSet{
 			SetId:   set.Id,
 			SetName: set.Name,
+			Domains: append([]string{}, cover.Domains...),
 			GeoSite: append([]string{}, cover.GeoSite...),
 			GeoIP:   append([]string{}, cover.GeoIP...),
 			ASNs:    append([]string{}, cover.ASNs...),
 			Idle:    cover.Idle,
 		})
-		if len(cover.GeoSite)+len(cover.GeoIP)+len(cover.ASNs) > 0 {
-			log.Infof("Set '%s': set '%s' is earlier in the list and now matches its geosite %v, geoip %v, ASNs %v", set.Name, owner.Name, cover.GeoSite, cover.GeoIP, cover.ASNs)
+		if len(cover.Domains)+len(cover.GeoSite)+len(cover.GeoIP)+len(cover.ASNs) > 0 {
+			log.Infof("Set '%s': set '%s' is earlier in the list and now matches its domains %v, geosite %v, geoip %v, ASNs %v", set.Name, owner.Name, cover.Domains, cover.GeoSite, cover.GeoIP, cover.ASNs)
 		}
 		if cover.Idle {
 			log.Warnf("Set '%s' no longer matches any connection: set '%s' is earlier in the list and lists every target it has", set.Name, owner.Name)

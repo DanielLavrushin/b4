@@ -14,7 +14,7 @@ description: Turning a published set or group into local sets, keeping them up t
 ## Setup
 
 1. Click **Apply** on the set's card, or in **Details**.
-2. Read the message that follows. It names the domains moved out of other sets.
+2. Read the message that follows. It names the domains moved out of other sets, if any.
 3. When the **Other sets affected** window opens, decide what happens to the sets it lists, see [Other sets affected](#other-sets-affected).
 4. Click **Open set** to review the new set in the editor, or **Undo** to delete it.
 5. Open the sites the set covers. When one does not open, run the [test](#testing-an-applied-set).
@@ -25,16 +25,16 @@ description: Turning a published set or group into local sets, keeping them up t
 - Payload files are installed and appear under **Settings > Payloads**.
 - Geosite and geoip categories missing from this router's databases are named. Without a database, the categories are removed. A set left with no targets is refused, unless it [handles only calls](../sets/udp.md#protocol-selection).
 - The set is created enabled, at the top of the **Sets** page, named after the published title.
-- Domains the set lists are removed from every other enabled set that listed them.
+- Domains the set lists are removed from every other enabled set that listed them. When the set has a **Port Filter**, they stay in those sets too, which keep handling them on the other ports.
 - Geosite categories, geoip categories and ASNs stay in the other sets that list them. The new set is first in the list and handles those targets, see [Other sets affected](#other-sets-affected).
 
 **Undo** deletes the new set and returns the domains to the sets they were taken from.
 
 ## Other sets affected {#other-sets-affected}
 
-Between sets that list the same target, the one higher in the list handles it, see [Set order](../sets/index.md#set-order). The applied set is first, so it handles every geosite category, geoip category and ASN it shares with an enabled set below it. The **Other sets affected** window opens after applying and names each such set with the targets it lost.
+Between sets that list the same target, the one higher in the list handles it, see [Set order](../sets/index.md#set-order). The applied set is first, so it handles every domain, geosite category, geoip category and ASN it shares with an enabled set below it. The **Other sets affected** window opens after applying and names each such set with the targets it lost.
 
-A set that has other targets keeps handling them. When the applied set has a **Port Filter**, a set below it also keeps the shared geosite categories on the other ports b4 captures: 443 and the ports any set lists. A set whose every target is also in the applied set, and that is not in use in another way, handles nothing, and the window offers two actions for it:
+A set that has other targets keeps handling them. When the applied set has a **Port Filter**, a set below it also keeps the shared domains and geosite categories on the other ports b4 captures: 443 and the ports any set lists. DNS queries for them go to the applied set whatever its **Port Filter**, so the DNS settings of the set below no longer apply to them. A set whose every target is also in the applied set, and that is not in use in another way, handles nothing, and the window offers two actions for it:
 
 | Action | Result |
 | --- | --- |
@@ -63,7 +63,7 @@ The set keeps its place in the list, its enabled state, its [Discovery addresses
 Routing to a proxy or an interface and device filters are not part of a publication. **Update to version N** and **Reapply** return them to their defaults, so the set has to be routed again afterwards.
 :::
 
-When the published version lists targets the local set did not have, the [Other sets affected](#other-sets-affected) window opens for the sets below it, with **Disable** as its only action.
+When the published version lists targets the local set did not have, or takes its domains on more ports, the [Other sets affected](#other-sets-affected) window opens for the sets below it, with **Disable** as its only action.
 
 A router keeps running the version it applied until **Update to version N** is clicked. The score on the card belongs to the newest version.
 

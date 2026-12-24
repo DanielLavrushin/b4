@@ -1,12 +1,11 @@
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import { B4Dialog } from "@b4.elements";
 import { EditIcon, SetsIcon } from "@b4.icons";
 import { colors } from "@design";
-import { formatAsn } from "@models/asn";
 import { HubSet } from "@models/hub";
 import { CoveredSet, DomainReassignment } from "@models/sets";
+import { lostTargets } from "./text";
 
 export interface CoveredReport {
   set: HubSet | null;
@@ -27,22 +26,6 @@ interface CoveredDialogProps {
   onOpenSet: () => void;
   onClose: () => void;
 }
-
-const lostText = (t: TFunction, covered: CoveredSet): string => {
-  const parts: string[] = [];
-  if ((covered.geosite ?? []).length > 0) {
-    parts.push(t("hub.card.geosite", { list: covered.geosite.join(", ") }));
-  }
-  if ((covered.geoip ?? []).length > 0) {
-    parts.push(t("hub.card.geoip", { list: covered.geoip.join(", ") }));
-  }
-  if ((covered.asns ?? []).length > 0) {
-    parts.push(
-      t("hub.card.asns", { list: covered.asns.map(formatAsn).join(", ") }),
-    );
-  }
-  return parts.join(" · ");
-};
 
 export const CoveredDialog = ({
   report,
@@ -93,7 +76,7 @@ export const CoveredDialog = ({
             : t("hub.group.apply.coveredIntro", { name })}
         </Typography>
         {covered.map((c) => {
-          const lost = lostText(t, c);
+          const lost = lostTargets(t, c);
           const off = report?.disabled.includes(c.set_id) ?? false;
           return (
             <Stack

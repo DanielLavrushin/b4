@@ -915,6 +915,10 @@ func (set *SetConfig) ListsSourceInterface(name string) bool {
 	return false
 }
 
+func (set *SetConfig) HasPortFilter() bool {
+	return strings.TrimSpace(set.TCP.DPortFilter) != "" || strings.TrimSpace(set.UDP.DPortFilter) != ""
+}
+
 func (set *SetConfig) MatchesTCPDPort(port uint16) bool {
 	if len(set.TCPPortRanges) == 0 {
 		return true

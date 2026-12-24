@@ -3134,7 +3134,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Fetches every member's payloads, opens each member as POST /hub/sets/{id}/apply does and saves them in one write as one block at the top of the list, in member order, under the group's title (a number appended when the name is taken), with escalation links between members pointed at their local sets. A member with an enabled local copy outside any group takes that copy over: it is replaced in place, keeps its id, and moves into the block. Domains are taken only from sets outside the block. With replace, the local copy of the group is updated instead: each member replaces its earlier copy in place, keeping the local group name, a new member takes over its copy in the group or an enabled one outside any group, or else joins the block at its position as a new set, and a set the group no longer lists leaves the group and stays as a set after it.",
+                "description": "Fetches every member's payloads, opens each member as POST /hub/sets/{id}/apply does and saves them in one write as one block at the top of the list, in member order, under the group's title (a number appended when the name is taken), with escalation links between members pointed at their local sets. A member with an enabled local copy outside any group takes that copy over: it is replaced in place, keeps its id, and moves into the block. Domains are taken only from sets outside the block, and none for a member with a port filter. With replace, the local copy of the group is updated instead: each member replaces its earlier copy in place, keeping the local group name, a new member takes over its copy in the group or an enabled one outside any group, or else joins the block at its position as a new set, and a set the group no longer lists leaves the group and stays as a set after it.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3482,7 +3482,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Fetches the set's payloads from the hub, opens the envelope and creates a local set from it in front of the others; with a replace id the new set takes that local set's id, position and enabled flag instead. A discard id next to replace names an earlier local copy of this hub set, removed in the same save. The reply lists the domains moved out of other sets and, in covered, the enabled sets further down whose geosite, geoip or ASN targets the applied set now takes from them; idle marks one left matching nothing.",
+                "description": "Fetches the set's payloads from the hub, opens the envelope and creates a local set from it in front of the others; with a replace id the new set takes that local set's id, position and enabled flag instead. A discard id next to replace names an earlier local copy of this hub set, removed in the same save. The reply lists the domains moved out of other sets, none when the set has a port filter, and, in covered, the enabled sets further down whose manual domains, geosite, geoip or ASN targets the applied set now takes from them; idle marks one left matching nothing.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6417,6 +6417,9 @@
                 "jitter_max_us_max": {
                     "type": "integer"
                 },
+                "label_split": {
+                    "type": "boolean"
+                },
                 "shuffle_mode": {
                     "description": "\"middle\", \"full\", \"reverse\"",
                     "type": "string"
@@ -8873,6 +8876,12 @@
             "type": "object",
             "properties": {
                 "asns": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "domains": {
                     "type": "array",
                     "items": {
                         "type": "string"

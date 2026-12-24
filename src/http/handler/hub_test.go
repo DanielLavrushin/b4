@@ -578,6 +578,9 @@ func hubApplyOK(t *testing.T, env *hubEnv, id string, body map[string]interface{
 	}
 	var resp HubApplyResponse
 	decodeInto(t, rec, &resp)
+	if resp.Moved == nil || slices.ContainsFunc(resp.Covered, func(c CoveredSet) bool { return c.Domains == nil }) {
+		t.Errorf("the reply holds lists, never null: %+v", resp)
+	}
 	return resp
 }
 
@@ -720,6 +723,96 @@ func TestHubApplyLeavesASetInUseOnThePortsTheAppliedSetLeavesOut(t *testing.T) {
 		if _, set := sni.NewSuffixSet(env.api.getCfg().Sets).MatchSNIOnPort("www.youtube.com", "", 0x0304, 4, sni.TakesTCPPort(443)); set == nil || set.Id != owner {
 			t.Errorf("%s: HTTPS must match the %s set, got %v", step.name, step.https, set)
 		}
+	}
+}
+
+func TestHubApplyWithAPortFilterLeavesDomainsInTheOtherSets(t *testing.T) {
+	env := newHubEnv(t)
+	env.api.mux.HandleFunc("/api/sets/batch-delete", env.api.handleBatchDeleteSets)
+	only := hubStrategySet("only", "Video.example")
+	only.Id = "only"
+	wider := hubStrategySet("wider", "video.example", "kept.example")
+	wider.Id = "wider"
+	web := hubStrategySet("web", "web.example")
+	web.Id = "web"
+	web.TCP.DPortFilter = "80,443"
+	env.update(func(cfg *config.Config) {
+		cfg.Sets = []*config.SetConfig{&only, &wider, &web}
+		for _, set := range cfg.Sets {
+			env.api.loadTargetsForSetCached(set)
+		}
+	})
+	owner := func(host string, port uint16) string {
+		if _, set := sni.NewSuffixSet(env.api.getCfg().Sets).MatchSNIOnPort(host, "", 0x0304, 4, sni.TakesTCPPort(port)); set != nil {
+			return set.Id
+		}
+		return ""
+	}
+
+	type covered struct {
+		id      string
+		domains []string
+		idle    bool
+	}
+	applied, moved := "", []DomainReassignment{}
+	for i, step := range []struct {
+		name, tcp, udp, tls string
+		moved               []string
+		covered             []covered
+		http, https         string
+	}{
+		{name: "a set for TLS 1.3 over HTTPS", tcp: "443", udp: "443", tls: "1.3", covered: []covered{{"only", []string{"Video.example"}, false}, {"wider", []string{"video.example"}, false}}, http: "only", https: "applied"},
+		{name: "an update for plain HTTP", tcp: "80", covered: []covered{{"only", []string{"Video.example"}, false}, {"wider", []string{"video.example"}, false}}, http: "applied", https: "only"},
+		{name: "the same ports again", tcp: "80", http: "applied", https: "only"},
+		{name: "an update for both protocols", tcp: "80,443", udp: "443", covered: []covered{{"only", []string{"Video.example"}, true}, {"wider", []string{"video.example"}, false}}, http: "applied", https: "applied"},
+		{name: "an update for QUIC alone", udp: "443", http: "applied", https: "applied"},
+		{name: "an update without a port filter", moved: []string{"only", "wider"}, http: "applied", https: "applied"},
+	} {
+		shared := hubStrategySet("video", "video.example")
+		shared.TCP.DPortFilter, shared.UDP.DPortFilter, shared.Targets.TLSVersion = step.tcp, step.udp, step.tls
+		cs, _ := hubtest.CatalogueSet(t, "vid-1", i+1, &shared, nil)
+		env.hub.Publish(t, &hubwire.Catalogue{Epoch: 1, Seq: int64(i + 1), Sets: []hubwire.CatalogueSet{cs}}, time.Now().Add(time.Hour))
+		if _, err := env.svc.Sync(context.Background()); err != nil {
+			t.Fatalf("sync: %v", err)
+		}
+		body := map[string]interface{}{}
+		if applied != "" {
+			body["replace"] = applied
+		}
+		resp := hubApplyOK(t, env, "vid-1", body)
+		applied, moved = resp.ID, resp.Moved
+
+		from := []string{}
+		for _, m := range moved {
+			from = append(from, m.SetId)
+		}
+		if !slices.Equal(from, step.moved) {
+			t.Errorf("%s: want the domain moved out of %v, got %+v", step.name, step.moved, moved)
+		}
+		if listed := slices.Contains(env.localSet("wider").Targets.SNIDomains, "video.example"); listed != (len(step.moved) == 0) {
+			t.Errorf("%s: the other set lists the domain: %v", step.name, listed)
+		}
+		if !slices.EqualFunc(resp.Covered, step.covered, func(got CoveredSet, want covered) bool {
+			return got.SetId == want.id && slices.Equal(got.Domains, want.domains) && got.Idle == want.idle
+		}) {
+			t.Errorf("%s: want %+v reported, got %+v", step.name, step.covered, resp.Covered)
+		}
+		for port, want := range map[uint16]string{80: step.http, 443: step.https} {
+			if want == "applied" {
+				want = applied
+			}
+			if got := owner("video.example", port); got != want {
+				t.Errorf("%s: port %d must match %q, got %q", step.name, port, want, got)
+			}
+		}
+	}
+
+	rec := postJSON(t, env.mux, "/api/sets/batch-delete", map[string]interface{}{"ids": []string{applied}, "restore": moved})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("undo: expected 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if got := owner("video.example", 443); got != "only" || !slices.Contains(env.localSet("wider").Targets.SNIDomains, "video.example") {
+		t.Errorf("undo gives the moved domain back to both sets, HTTPS matches %q", got)
 	}
 }
 

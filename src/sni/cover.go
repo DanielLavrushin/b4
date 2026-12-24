@@ -1,6 +1,7 @@
 package sni
 
 import (
+	"cmp"
 	"net"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 )
 
 type Cover struct {
+	Domains []string
 	GeoSite []string
 	GeoIP   []string
 	ASNs    []string
@@ -17,11 +19,12 @@ type Cover struct {
 }
 
 func (c Cover) Empty() bool {
-	return len(c.GeoSite) == 0 && len(c.GeoIP) == 0 && len(c.ASNs) == 0 && !c.Idle
+	return len(c.Domains) == 0 && len(c.GeoSite) == 0 && len(c.GeoIP) == 0 && len(c.ASNs) == 0 && !c.Idle
 }
 
 func (c Cover) Join(other Cover) Cover {
 	return Cover{
+		Domains: append(slices.Clone(c.Domains), outside(other.Domains, keySet(c.Domains, CanonicalDomainEntry), CanonicalDomainEntry)...),
 		GeoSite: append(slices.Clone(c.GeoSite), outside(other.GeoSite, keySet(c.GeoSite, categoryKey), categoryKey)...),
 		GeoIP:   append(slices.Clone(c.GeoIP), outside(other.GeoIP, keySet(c.GeoIP, categoryKey), categoryKey)...),
 		ASNs:    append(slices.Clone(c.ASNs), outside(other.ASNs, keySet(c.ASNs, asnKey), asnKey)...),
@@ -34,6 +37,7 @@ func (c Cover) Since(before Cover) Cover {
 		return Cover{}
 	}
 	return Cover{
+		Domains: outside(c.Domains, keySet(before.Domains, CanonicalDomainEntry), CanonicalDomainEntry),
 		GeoSite: outside(c.GeoSite, keySet(before.GeoSite, categoryKey), categoryKey),
 		GeoIP:   outside(c.GeoIP, keySet(before.GeoIP, categoryKey), categoryKey),
 		ASNs:    outside(c.ASNs, keySet(before.ASNs, asnKey), asnKey),
@@ -53,11 +57,14 @@ func CapturedPorts(cfg *config.Config) Ports {
 	}
 }
 
-func (p Ports) left(set, owner *config.SetConfig) bool {
-	return anyPort(p.tcp, func(port uint16) bool { return set.MatchesTCPDPort(port) && !owner.MatchesTCPDPort(port) }) ||
-		anyPort(p.udp, func(port uint16) bool {
-			return port != config.DNSPort && set.MatchesUDPDPort(port) && !owner.MatchesUDPDPort(port)
-		})
+func (p Ports) left(owner *config.SetConfig, takers ...*config.SetConfig) bool {
+	return anyPort(p.tcp, func(port uint16) bool {
+		return !owner.MatchesTCPDPort(port) &&
+			!slices.ContainsFunc(takers, func(set *config.SetConfig) bool { return !set.MatchesTCPDPort(port) })
+	}) || anyPort(p.udp, func(port uint16) bool {
+		return port != config.DNSPort && !owner.MatchesUDPDPort(port) &&
+			!slices.ContainsFunc(takers, func(set *config.SetConfig) bool { return !set.MatchesUDPDPort(port) })
+	})
 }
 
 func anyPort(ranges []config.PortRange, holds func(uint16) bool) bool {
@@ -74,6 +81,7 @@ func anyPort(ranges []config.PortRange, holds func(uint16) bool) bool {
 type Coverage struct {
 	owner    *config.SetConfig
 	ports    Ports
+	manual   map[string]bool
 	geosite  map[string]bool
 	geoip    map[string]bool
 	asns     map[string]bool
@@ -91,6 +99,7 @@ func CoverageOf(owner *config.SetConfig, captured Ports) *Coverage {
 	return &Coverage{
 		owner:   owner,
 		ports:   captured,
+		manual:  keySet(owner.Targets.SNIDomains, CanonicalDomainEntry),
 		geosite: keySet(owner.Targets.GeoSiteCategories, categoryKey),
 		geoip:   keySet(owner.Targets.GeoIpCategories, categoryKey),
 		asns:    keySet(owner.Targets.ASNs, asnKey),
@@ -103,6 +112,9 @@ func (c *Coverage) Of(set *config.SetConfig) Cover {
 		return out
 	}
 	taken := noCoverage
+	if c.outranks(set) {
+		out.Domains = inside(set.Targets.SNIDomains, c.manual, CanonicalDomainEntry)
+	}
 	if c.takesFrom(set) {
 		taken = c
 		out.GeoSite = inside(set.Targets.GeoSiteCategories, c.geosite, categoryKey)
@@ -113,8 +125,26 @@ func (c *Coverage) Of(set *config.SetConfig) Cover {
 	return out
 }
 
+func (c *Coverage) Before(set, next *config.SetConfig) Cover {
+	out := c.Of(set)
+	if len(out.Domains) == 0 {
+		return out
+	}
+	own, other, later := &c.owner.Targets, &set.Targets, &next.Targets
+	if c.ports.left(c.owner, set, next) ||
+		!filterIncludes(own.TLSVersion, cmp.Or(later.TLSVersion, other.TLSVersion)) ||
+		!filterIncludes(own.IPVersion, cmp.Or(later.IPVersion, other.IPVersion)) {
+		out.Domains = nil
+	}
+	return out
+}
+
+func (c *Coverage) outranks(set *config.SetConfig) bool {
+	return c != nil && c.owner != nil && set.Id != c.owner.Id && !set.HasSourceFilter()
+}
+
 func (c *Coverage) takesFrom(set *config.SetConfig) bool {
-	if c == nil || c.owner == nil || set.Id == c.owner.Id || set.HasSourceFilter() {
+	if !c.outranks(set) {
 		return false
 	}
 	own, other := &c.owner.Targets, &set.Targets
@@ -143,13 +173,13 @@ func (c *Coverage) leaves(set *config.SetConfig) bool {
 	if anyOutside(t.ASNs, c.asns, asnKey) ||
 		anyOutside(t.DomainsToMatch, c.domainKeys(), CanonicalDomainEntry) ||
 		c.keepsNetwork(t.IpsToMatch) ||
-		c.owner != nil && len(t.DomainsToMatch) > 0 && c.ports.left(set, c.owner) {
+		c.owner != nil && len(t.DomainsToMatch) > 0 && c.ports.left(c.owner, set) {
 		return true
 	}
 	if set.DeclaresDestinationTargets() {
 		return false
 	}
-	return strings.TrimSpace(set.TCP.DPortFilter) != "" || strings.TrimSpace(set.UDP.DPortFilter) != ""
+	return set.HasPortFilter()
 }
 
 func (c *Coverage) domainKeys() map[string]bool {

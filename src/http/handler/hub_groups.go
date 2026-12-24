@@ -655,10 +655,7 @@ func (api *API) placeHubGroup(next *config.Config, g *hubwire.CatalogueGroup, pr
 	}
 	outside := slices.DeleteFunc(slices.Clone(next.Sets), func(set *config.SetConfig) bool { return slices.Contains(place.block, set) })
 	for i, set := range place.block {
-		place.moved[i] = api.releaseDomainsFromOtherSets(outside, set.Id, set.Targets.SNIDomains)
-		if place.moved[i] == nil {
-			place.moved[i] = []DomainReassignment{}
-		}
+		place.moved[i] = api.releaseDomainsToHubSet(outside, set)
 	}
 	return place, nil
 }
@@ -721,7 +718,7 @@ func hubGroupJointIdle(before, after coverScope, block []*config.SetConfig, name
 }
 
 // @Summary Apply a hub set group
-// @Description Fetches every member's payloads, opens each member as POST /hub/sets/{id}/apply does and saves them in one write as one block at the top of the list, in member order, under the group's title (a number appended when the name is taken), with escalation links between members pointed at their local sets. A member with an enabled local copy outside any group takes that copy over: it is replaced in place, keeps its id, and moves into the block. Domains are taken only from sets outside the block. With replace, the local copy of the group is updated instead: each member replaces its earlier copy in place, keeping the local group name, a new member takes over its copy in the group or an enabled one outside any group, or else joins the block at its position as a new set, and a set the group no longer lists leaves the group and stays as a set after it.
+// @Description Fetches every member's payloads, opens each member as POST /hub/sets/{id}/apply does and saves them in one write as one block at the top of the list, in member order, under the group's title (a number appended when the name is taken), with escalation links between members pointed at their local sets. A member with an enabled local copy outside any group takes that copy over: it is replaced in place, keeps its id, and moves into the block. Domains are taken only from sets outside the block, and none for a member with a port filter. With replace, the local copy of the group is updated instead: each member replaces its earlier copy in place, keeping the local group name, a new member takes over its copy in the group or an enabled one outside any group, or else joins the block at its position as a new set, and a set the group no longer lists leaves the group and stays as a set after it.
 // @Tags Hub
 // @Accept json
 // @Produce json
