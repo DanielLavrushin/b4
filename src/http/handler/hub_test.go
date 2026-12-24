@@ -665,6 +665,64 @@ func TestHubApplyReportsTheSetsWhoseCategoriesItTakes(t *testing.T) {
 	}
 }
 
+func TestHubApplyLeavesASetInUseOnThePortsTheAppliedSetLeavesOut(t *testing.T) {
+	env := newHubEnv(t)
+	geosite, geoip := writeTestGeoSite(t), writeTestGeoIP(t)
+	env.api.geodataManager = geodat.NewGeodataManager(geosite, geoip)
+	local := hubStrategySet("local")
+	local.Id = "local"
+	local.Targets.GeoSiteCategories = []string{"youtube"}
+	env.update(func(cfg *config.Config) {
+		cfg.System.Geo.GeoSitePath, cfg.System.Geo.GeoIpPath = geosite, geoip
+		cfg.Sets = []*config.SetConfig{&local}
+		env.api.loadTargetsForSetCached(&local)
+	})
+
+	applied := ""
+	for i, step := range []struct {
+		name, category, tcp string
+		reported            bool
+		geosite             []string
+		idle                bool
+		https               string
+	}{
+		{name: "HTTPS stays with the local set", category: "youtube", tcp: "80", reported: true, geosite: []string{"youtube"}, https: "local"},
+		{name: "the update takes the last captured port", category: "youtube", tcp: "443", reported: true, idle: true, https: "applied"},
+		{name: "a port only the update captures is no news", category: "youtube", tcp: "443,8443", https: "applied"},
+		{name: "another category leaves the local set alone", category: "netflix", tcp: "443,8443", https: "local"},
+		{name: "a port captured only before the update does not count", category: "youtube", tcp: "443", reported: true, geosite: []string{"youtube"}, idle: true, https: "applied"},
+	} {
+		shared := hubStrategySet("video")
+		shared.Targets.GeoSiteCategories = []string{step.category}
+		shared.TCP.DPortFilter, shared.UDP.DPortFilter = step.tcp, "443"
+		cs, _ := hubtest.CatalogueSet(t, "vid-1", i+1, &shared, nil)
+		env.hub.Publish(t, &hubwire.Catalogue{Epoch: 1, Seq: int64(i + 1), Sets: []hubwire.CatalogueSet{cs}}, time.Now().Add(time.Hour))
+		if _, err := env.svc.Sync(context.Background()); err != nil {
+			t.Fatalf("sync: %v", err)
+		}
+		body := map[string]interface{}{}
+		if applied != "" {
+			body["replace"] = applied
+		}
+		resp := hubApplyOK(t, env, "vid-1", body)
+		applied = resp.ID
+
+		switch {
+		case !step.reported && len(resp.Covered) == 0:
+		case step.reported && len(resp.Covered) == 1 && slices.Equal(resp.Covered[0].GeoSite, step.geosite) && resp.Covered[0].Idle == step.idle:
+		default:
+			t.Errorf("%s: want reported %v with geosite %v and idle %v, got %+v", step.name, step.reported, step.geosite, step.idle, resp.Covered)
+		}
+		owner := applied
+		if step.https == "local" {
+			owner = "local"
+		}
+		if _, set := sni.NewSuffixSet(env.api.getCfg().Sets).MatchSNIOnPort("www.youtube.com", "", 0x0304, 4, sni.TakesTCPPort(443)); set == nil || set.Id != owner {
+			t.Errorf("%s: HTTPS must match the %s set, got %v", step.name, step.https, set)
+		}
+	}
+}
+
 func TestHubApplyReportsASetLeftWithoutTargets(t *testing.T) {
 	env := newHubEnv(t)
 	shared := hubStrategySet("Shared video", "youtube.com", "googlevideo.com")
@@ -813,6 +871,41 @@ func TestHubApplyDoesNotCallAnEscalationBackupIdle(t *testing.T) {
 	unlinked := apply(t, false)
 	if len(unlinked.Covered) != 1 || unlinked.Covered[0].SetId != "local-backup" || !unlinked.Covered[0].Idle {
 		t.Errorf("with the escalating set disabled nothing reaches the backup, so it is idle: %+v", unlinked.Covered)
+	}
+}
+
+func TestHubApplyDoesNotCallASetB4UsesItselfIdle(t *testing.T) {
+	for name, c := range map[string]struct {
+		choose func(*config.Config)
+		idle   bool
+	}{
+		"not chosen": {choose: func(*config.Config) {}, idle: true},
+		"Telegram":   {choose: func(cfg *config.Config) { cfg.System.MTProto.UpstreamSet = "local" }},
+		"AI Assistant": {choose: func(cfg *config.Config) {
+			cfg.System.AI.Enabled, cfg.System.AI.UpstreamSet = true, "local"
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newHubEnv(t)
+			shared := hubStrategySet("Video", "youtube.com")
+			cs, _ := hubtest.CatalogueSet(t, "set-video", 1, &shared, nil)
+			env.publish(t, cs)
+			local := hubStrategySet("Proxy", "youtube.com")
+			local.Id = "local"
+			local.Routing = config.RoutingConfig{Enabled: true, Mode: config.RoutingModeProxy, Upstream: config.UpstreamProxyConfig{Host: "192.0.2.1", Port: 1080}}
+			env.update(func(cfg *config.Config) {
+				c.choose(cfg)
+				cfg.Sets = []*config.SetConfig{&local}
+				env.api.loadTargetsForSetCached(&local)
+			})
+			resp := hubApplyOK(t, env, "set-video", map[string]interface{}{})
+			if len(resp.Moved) != 1 {
+				t.Fatalf("the only domain must move to the applied set: %+v", resp.Moved)
+			}
+			if idle := len(resp.Covered) == 1 && resp.Covered[0].Idle; idle != c.idle {
+				t.Errorf("want idle %v for the proxy set left without targets, got %+v", c.idle, resp.Covered)
+			}
+		})
 	}
 }
 

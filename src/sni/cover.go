@@ -41,8 +41,39 @@ func (c Cover) Since(before Cover) Cover {
 	}
 }
 
+type Ports struct {
+	tcp []config.PortRange
+	udp []config.PortRange
+}
+
+func CapturedPorts(cfg *config.Config) Ports {
+	return Ports{
+		tcp: config.ParsePortRanges(strings.Join(cfg.CollectTCPPorts(), ",")),
+		udp: config.ParsePortRanges(strings.Join(cfg.CollectUDPPorts(), ",")),
+	}
+}
+
+func (p Ports) left(set, owner *config.SetConfig) bool {
+	return anyPort(p.tcp, func(port uint16) bool { return set.MatchesTCPDPort(port) && !owner.MatchesTCPDPort(port) }) ||
+		anyPort(p.udp, func(port uint16) bool {
+			return port != config.DNSPort && set.MatchesUDPDPort(port) && !owner.MatchesUDPDPort(port)
+		})
+}
+
+func anyPort(ranges []config.PortRange, holds func(uint16) bool) bool {
+	for _, r := range ranges {
+		for port := int(r.Min); port <= int(r.Max); port++ {
+			if holds(uint16(port)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 type Coverage struct {
 	owner    *config.SetConfig
+	ports    Ports
 	geosite  map[string]bool
 	geoip    map[string]bool
 	asns     map[string]bool
@@ -53,12 +84,13 @@ type Coverage struct {
 
 var noCoverage = &Coverage{}
 
-func CoverageOf(owner *config.SetConfig) *Coverage {
+func CoverageOf(owner *config.SetConfig, captured Ports) *Coverage {
 	if owner == nil || !owner.Enabled || owner.HasSourceFilter() || owner.BlockRoutingScoped() {
 		return &Coverage{}
 	}
 	return &Coverage{
 		owner:   owner,
+		ports:   captured,
 		geosite: keySet(owner.Targets.GeoSiteCategories, categoryKey),
 		geoip:   keySet(owner.Targets.GeoIpCategories, categoryKey),
 		asns:    keySet(owner.Targets.ASNs, asnKey),
@@ -97,20 +129,21 @@ func actsByAddress(set *config.SetConfig) bool {
 	if !set.HasIPOrDomainTargets() {
 		return false
 	}
-	if _, stamps := set.DSCPStamp(); stamps || set.Routing.Enabled {
+	if _, stamps := set.DSCPStamp(); stamps || set.Routing.Enabled || set.TCP.WSSizeReuse.Enabled {
 		return true
 	}
 	return set.MSSClamp.Enabled && set.MSSClamp.Size > 0 && len(set.TargetIPs()) > 0
 }
 
 func (c *Coverage) leaves(set *config.SetConfig) bool {
-	if set.SelectsL7() || actsByAddress(set) {
+	if set.SelectsL7() || set.Targets.UseCollectedIPs || actsByAddress(set) {
 		return true
 	}
 	t := &set.Targets
 	if anyOutside(t.ASNs, c.asns, asnKey) ||
 		anyOutside(t.DomainsToMatch, c.domainKeys(), CanonicalDomainEntry) ||
-		c.keepsNetwork(t.IpsToMatch) {
+		c.keepsNetwork(t.IpsToMatch) ||
+		c.owner != nil && len(t.DomainsToMatch) > 0 && c.ports.left(set, c.owner) {
 		return true
 	}
 	if set.DeclaresDestinationTargets() {

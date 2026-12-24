@@ -173,14 +173,19 @@ type CoveredSet struct {
 	Idle    bool     `json:"idle"`
 }
 
-func escalationBackups(sets []*config.SetConfig) map[string]bool {
-	backups := make(map[string]bool)
-	for _, set := range sets {
-		if set != nil && set.Enabled && set.Escalate.Active() && set.Escalate.To != set.Id {
-			backups[set.Escalate.To] = true
+func setsInOtherUse(cfg *config.Config) map[string]bool {
+	used := make(map[string]bool)
+	for _, set := range []*config.SetConfig{cfg.TelegramUpstreamSet(), cfg.AIUpstreamSet()} {
+		if set != nil {
+			used[set.Id] = true
 		}
 	}
-	return backups
+	for _, set := range cfg.Sets {
+		if set != nil && set.Enabled && set.Escalate.Active() && set.Escalate.To != set.Id {
+			used[set.Escalate.To] = true
+		}
+	}
+	return used
 }
 
 type formerOwner struct {
@@ -188,15 +193,25 @@ type formerOwner struct {
 	place    int
 }
 
-func setsCoveredBy(before, after []*config.SetConfig, ownerId string, formerIds ...string) []CoveredSet {
+type coverScope struct {
+	sets  []*config.SetConfig
+	ports sni.Ports
+	used  map[string]bool
+}
+
+func coverScopeOf(cfg *config.Config) coverScope {
+	return coverScope{sets: cfg.Sets, ports: sni.CapturedPorts(cfg), used: setsInOtherUse(cfg)}
+}
+
+func setsCoveredBy(before, after coverScope, ownerId string, formerIds ...string) []CoveredSet {
 	covered := []CoveredSet{}
-	index := slices.IndexFunc(after, func(set *config.SetConfig) bool { return set != nil && set.Id == ownerId })
+	index := slices.IndexFunc(after.sets, func(set *config.SetConfig) bool { return set != nil && set.Id == ownerId })
 	if index < 0 {
 		return covered
 	}
-	previous := make(map[string]*config.SetConfig, len(before))
-	place := make(map[string]int, len(before))
-	for i, set := range before {
+	previous := make(map[string]*config.SetConfig, len(before.sets))
+	place := make(map[string]int, len(before.sets))
+	for i, set := range before.sets {
 		if set != nil {
 			previous[set.Id] = set
 			place[set.Id] = i
@@ -205,13 +220,12 @@ func setsCoveredBy(before, after []*config.SetConfig, ownerId string, formerIds 
 	var formers []formerOwner
 	for _, id := range formerIds {
 		if set := previous[id]; id != "" && set != nil {
-			formers = append(formers, formerOwner{coverage: sni.CoverageOf(set), place: place[id]})
+			formers = append(formers, formerOwner{coverage: sni.CoverageOf(set, before.ports), place: place[id]})
 		}
 	}
-	owner := after[index]
-	now, alone := sni.CoverageOf(owner), sni.CoverageOf(nil)
-	backups, formerBackups := escalationBackups(after), escalationBackups(before)
-	for _, set := range after[index+1:] {
+	owner := after.sets[index]
+	now, alone := sni.CoverageOf(owner, after.ports), sni.CoverageOf(nil, before.ports)
+	for _, set := range after.sets[index+1:] {
 		if set == nil {
 			continue
 		}
@@ -223,8 +237,8 @@ func setsCoveredBy(before, after []*config.SetConfig, ownerId string, formerIds 
 			}
 		}
 		taken := now.Of(set)
-		was.Idle = was.Idle && !formerBackups[set.Id]
-		taken.Idle = taken.Idle && !backups[set.Id]
+		was.Idle = was.Idle && !before.used[set.Id]
+		taken.Idle = taken.Idle && !after.used[set.Id]
 		cover := taken.Since(was)
 		if cover.Empty() {
 			continue

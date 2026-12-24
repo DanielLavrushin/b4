@@ -21,6 +21,7 @@ All notable changes to b4 are recorded in this file.
 - In a set with the **Combo** method, connections opened with a delay, or hung with a raised **TCP Connection Packets Limit**, when the **Overlap Length** made the first piece of the ClientHello larger than the link's MTU. ([#830](https://github.com/DanielLavrushin/b4/pull/830), thanks [@fazal-bhinder](https://github.com/fazal-bhinder); [#827](https://github.com/DanielLavrushin/b4/issues/827))
 - On routers with iptables where `ip6tables` cannot take b4's rules, the firewall monitor found them missing on every check, rebuilt the firewall rules each time and added to **Rules Restored by the Monitor**. ([#829](https://github.com/DanielLavrushin/b4/pull/829), thanks [@jeevanparajuli856](https://github.com/jeevanparajuli856); [#759](https://github.com/DanielLavrushin/b4/issues/759))
 - With a set limited to port 53 first in the list, HTTPS to its domains got no strategy from the other sets that list them, because the **Port Filter** was read only after the set had taken the domain. [#695](https://github.com/DanielLavrushin/b4/issues/695)
+- After a community set or group was applied, the **Other sets affected** window could offer to disable a set still in use: one with **Use collected IPs** or **Reuse WSSIZE connection** on, the **Telegram set**, the proxy set of the **AI Assistant**, or the escalation backup of a set in the group.
 
 ## [1.96.0] - 2026-12-22
 

@@ -34,7 +34,7 @@ description: Turning a published set or group into local sets, keeping them up t
 
 Between sets that list the same target, the one higher in the list handles it, see [Set order](../sets/index.md#set-order). The applied set is first, so it handles every geosite category, geoip category and ASN it shares with an enabled set below it. The **Other sets affected** window opens after applying and names each such set with the targets it lost.
 
-A set that has other targets keeps handling them. A set whose every target is also in the applied set, and that is not in use in another way, handles nothing, and the window offers two actions for it:
+A set that has other targets keeps handling them. When the applied set has a **Port Filter**, a set below it also keeps the shared geosite categories on the other ports b4 captures: 443 and the ports any set lists. A set whose every target is also in the applied set, and that is not in use in another way, handles nothing, and the window offers two actions for it:
 
 | Action | Result |
 | --- | --- |
@@ -43,7 +43,7 @@ A set that has other targets keeps handling them. A set whose every target is al
 
 **Close** keeps the sets as they are. **Undo** deletes the applied set and enables the sets disabled in this window again.
 
-A set limited to [source devices](../sets/targets.md#source-devices) or [source IP addresses](../sets/targets.md#source-ips) keeps the traffic of its clients and is not listed. A set that another enabled set uses as its [escalation](../sets/escalation.md) backup stays in use. A set that [routes](../sets/routing.md) its addresses, clamps their MSS or writes a [DSCP value](../sets/routing.md#dscp) stays in use as well: these work by address. The window offers no action for such sets.
+A set limited to [source devices](../sets/targets.md#source-devices) or [source IP addresses](../sets/targets.md#source-ips) keeps the traffic of its clients and is not listed. A set that another enabled set uses as its [escalation](../sets/escalation.md) backup stays in use. A set that [routes](../sets/routing.md) its addresses, clamps their MSS or writes a [DSCP value](../sets/routing.md#dscp) stays in use as well: these work by address. The same goes for a set with [**Use collected IPs**](../sets/targets.md#collected-ips) or **Reuse WSSIZE connection** on and for the set chosen as [**Telegram set**](../settings/mtproto.md#telegram-upstream) or for the [**AI Assistant**](../settings/integrations.md#ai-assistant). The window offers no action for such sets.
 
 ## Applied and edited {#applied-and-edited}
 

@@ -5025,9 +5025,9 @@
       "replace": "Replace",
       "covered": {
         "title": "Other sets affected",
-        "intro": "The applied set {{name}} is higher in the list, so it now handles these targets instead of the sets below.",
+        "intro": "The applied set {{name}} is higher in the list, so it now handles these targets instead of the sets below, on every port it takes.",
         "idle": "Handles nothing now: every target it lists is also in the applied set.",
-        "partial": "Still in use: for its other targets, or for routing, MSS clamping, DSCP or escalation.",
+        "partial": "Still in use: for its other targets or ports, or in another way, such as routing or escalation.",
         "switchedOff": "Disabled.",
         "disable": "Disable",
         "choices": "Replace puts the applied set in the place of the chosen set and removes the copy added at the top of the list. Disable keeps both sets and switches the chosen one off.",
@@ -5159,7 +5159,7 @@
         "confirmApplyTitle": "Apply the group",
         "takeOver_one": "Set {{sets}} is already on this router, so the published version replaces it and it moves into the group. Edits made to it on this router are lost.",
         "takeOver_other": "These sets are already on this router, so the published versions replace them and they move into the group: {{sets}}. Edits made to them on this router are lost.",
-        "coveredIntro": "The sets of the applied group {{name}} are higher in the list, so they now handle these targets instead of the sets below.",
+        "coveredIntro": "The sets of the applied group {{name}} are higher in the list, so they now handle these targets instead of the sets below, on every port they take.",
         "coveredIdle": "These sets now handle nothing, because the group's sets above them cover every target they list: {{sets}}."
       },
       "errors": {

@@ -694,26 +694,30 @@ func hubGroupJointOwner(sets []*config.SetConfig, ids map[string]bool, name stri
 		if !hubJointFilter(&t.TLSVersion, set.Targets.TLSVersion) || !hubJointFilter(&t.IPVersion, set.Targets.IPVersion) {
 			return sets, false
 		}
+		if len(set.Targets.DomainsToMatch) > 0 && (!hubJointFilter(&joint.TCP.DPortFilter, set.TCP.DPortFilter) || !hubJointFilter(&joint.UDP.DPortFilter, set.UDP.DPortFilter)) {
+			return sets, false
+		}
 		t.GeoSiteCategories = append(t.GeoSiteCategories, set.Targets.GeoSiteCategories...)
 		t.GeoIpCategories = append(t.GeoIpCategories, set.Targets.GeoIpCategories...)
 		t.ASNs = append(t.ASNs, set.Targets.ASNs...)
 		t.DomainsToMatch = append(t.DomainsToMatch, set.Targets.DomainsToMatch...)
 		t.IpsToMatch = append(t.IpsToMatch, set.TargetIPs()...)
 	}
+	joint.TCPPortRanges, joint.UDPPortRanges = config.ParsePortRanges(joint.TCP.DPortFilter), config.ParsePortRanges(joint.UDP.DPortFilter)
 	return out, true
 }
 
-func hubGroupJointIdle(before, after []*config.SetConfig, block []*config.SetConfig, name string) []CoveredSet {
+func hubGroupJointIdle(before, after coverScope, block []*config.SetConfig, name string) []CoveredSet {
 	ids := map[string]bool{}
 	for _, set := range block {
 		ids[set.Id] = true
 	}
-	now, ok := hubGroupJointOwner(after, ids, name)
-	if !ok {
+	var ok bool
+	if after.sets, ok = hubGroupJointOwner(after.sets, ids, name); !ok {
 		return nil
 	}
-	was, _ := hubGroupJointOwner(before, ids, name)
-	return slices.DeleteFunc(setsCoveredBy(was, now, hubGroupJointID, hubGroupJointID), func(c CoveredSet) bool { return !c.Idle })
+	before.sets, _ = hubGroupJointOwner(before.sets, ids, name)
+	return slices.DeleteFunc(setsCoveredBy(before, after, hubGroupJointID, hubGroupJointID), func(c CoveredSet) bool { return !c.Idle })
 }
 
 // @Summary Apply a hub set group
@@ -801,13 +805,14 @@ func (api *API) handleHubGroupApply(w http.ResponseWriter, r *http.Request) {
 	if resp.Ungrouped == nil {
 		resp.Ungrouped = []string{}
 	}
-	jointIdle := hubGroupJointIdle(oldCfg.Sets, newCfg.Sets, place.block, place.label)
+	before, after := coverScopeOf(oldCfg), coverScopeOf(newCfg)
+	jointIdle := hubGroupJointIdle(before, after, place.block, place.label)
 	idle, listed := map[string]bool{}, map[string]bool{}
 	for _, c := range jointIdle {
 		idle[c.SetId] = true
 	}
 	for i, set := range place.block {
-		covered := slices.DeleteFunc(setsCoveredBy(oldCfg.Sets, newCfg.Sets, set.Id, set.Id), func(c CoveredSet) bool {
+		covered := slices.DeleteFunc(setsCoveredBy(before, after, set.Id, set.Id), func(c CoveredSet) bool {
 			return slices.ContainsFunc(place.block, func(member *config.SetConfig) bool { return member.Id == c.SetId })
 		})
 		for j := range covered {

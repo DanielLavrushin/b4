@@ -502,7 +502,7 @@ func (api *API) handleHubApply(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, err)
 		return
 	}
-	covered := setsCoveredBy(oldCfg.Sets, newCfg.Sets, set.Id, set.Id, discard)
+	covered := setsCoveredBy(coverScopeOf(oldCfg), coverScopeOf(newCfg), set.Id, set.Id, discard)
 	if len(asnWarnings) > 0 {
 		config.RequestASNRefresh()
 	}

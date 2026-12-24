@@ -5,6 +5,7 @@ import (
 	"math/rand"
 	"net"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/daniellavrushin/b4/config"
@@ -57,6 +58,8 @@ func coverSet(id string, t coverTargets) *config.SetConfig {
 	return set
 }
 
+var defaultPorts = CapturedPorts(&config.Config{})
+
 func expectCover(t *testing.T, got Cover, geosite, geoip, asns []string, idle bool) {
 	t.Helper()
 	if !slices.Equal(got.GeoSite, geosite) || !slices.Equal(got.GeoIP, geoip) || !slices.Equal(got.ASNs, asns) || got.Idle != idle {
@@ -66,7 +69,7 @@ func expectCover(t *testing.T, got Cover, geosite, geoip, asns []string, idle bo
 
 func TestCoverNamesTheCategoriesAnEarlierSetTakes(t *testing.T) {
 	owner := coverSet("community", coverTargets{geosite: []string{"meta", "instagram"}, geoip: []string{"facebook"}, asns: []string{"AS32934"}})
-	coverage := CoverageOf(owner)
+	coverage := CoverageOf(owner, defaultPorts)
 
 	same := coverSet("local", coverTargets{geosite: []string{"Meta", " instagram "}, geoip: []string{"FACEBOOK"}, asns: []string{"32934"}})
 	expectCover(t, coverage.Of(same), []string{"Meta", "instagram"}, []string{"FACEBOOK"}, []string{"32934"}, true)
@@ -83,7 +86,7 @@ func TestCoverNamesTheCategoriesAnEarlierSetTakes(t *testing.T) {
 func TestCoverAgreesWithTheMatcher(t *testing.T) {
 	owner := coverSet("community", coverTargets{geosite: []string{"meta", "instagram"}, geoip: []string{"facebook"}})
 	local := coverSet("local", coverTargets{geosite: []string{"meta", "instagram"}, geoip: []string{"facebook"}})
-	if !CoverageOf(owner).Of(local).Idle {
+	if !CoverageOf(owner, defaultPorts).Of(local).Idle {
 		t.Fatalf("the later set lists nothing of its own, so it must read as idle")
 	}
 
@@ -102,7 +105,7 @@ func TestCoverAgreesWithTheMatcher(t *testing.T) {
 
 func TestCoverCountsManualEntriesTheOwnerExpandsTo(t *testing.T) {
 	owner := coverSet("community", coverTargets{geosite: []string{"instagram"}, geoip: []string{"facebook"}})
-	coverage := CoverageOf(owner)
+	coverage := CoverageOf(owner, defaultPorts)
 
 	listed := coverSet("listed", coverTargets{domains: []string{"Instagram.com.", "cdninstagram.com"}, ips: []string{"157.240.0.0/16"}})
 	expectCover(t, coverage.Of(listed), nil, nil, nil, true)
@@ -127,7 +130,7 @@ func TestCoverCountsManualEntriesTheOwnerExpandsTo(t *testing.T) {
 
 func TestCoverReadsIdlenessFromExpandedTargets(t *testing.T) {
 	owner := coverSet("community", coverTargets{geosite: []string{"social"}, geoip: []string{"meta-net"}})
-	coverage := CoverageOf(owner)
+	coverage := CoverageOf(owner, defaultPorts)
 
 	inside := coverSet("inside", coverTargets{geosite: []string{"social", "instagram"}, geoip: []string{"meta-net", "facebook"}})
 	expectCover(t, coverage.Of(inside), []string{"social"}, []string{"meta-net"}, nil, true)
@@ -168,7 +171,7 @@ func TestCoverCountsANetworkTiledBySmallerPrefixes(t *testing.T) {
 		"10.0.0.0/8",
 		"192.0.2.0/25",
 	}})
-	coverage := CoverageOf(owner)
+	coverage := CoverageOf(owner, defaultPorts)
 
 	tiled := coverSet("tiled", coverTargets{ips: []string{"203.0.113.0/24", "2001:db8::/32", "203.0.113.128/25"}})
 	expectCover(t, coverage.Of(tiled), nil, nil, nil, true)
@@ -181,7 +184,7 @@ func TestCoverCountsANetworkTiledBySmallerPrefixes(t *testing.T) {
 			t.Errorf("%s: keeps addresses of its own, so it must report nothing, got %+v", set.Name, got)
 		}
 	}
-	if got := CoverageOf(nil).Of(tiled); !got.Empty() {
+	if got := CoverageOf(nil, defaultPorts).Of(tiled); !got.Empty() {
 		t.Errorf("without an owner nothing is taken, got %+v", got)
 	}
 
@@ -240,7 +243,7 @@ func TestCoverAgreesWithTheMatcherOnRandomPrefixes(t *testing.T) {
 			}
 		}
 
-		got := CoverageOf(owner).Of(local).Idle
+		got := CoverageOf(owner, defaultPorts).Of(local).Idle
 		if got != (kept == 0) {
 			t.Fatalf("owner %v, local %s: the matcher leaves the local set %d of %d addresses, idle reported as %v", listed, entry, kept, size, got)
 		}
@@ -268,7 +271,7 @@ func TestCoverLeavesSetsTheOwnerCannotOutrank(t *testing.T) {
 	ipv6.Targets.IPVersion = "6"
 	plain := coverSet("plain", targets)
 
-	open := CoverageOf(coverSet("community", targets))
+	open := CoverageOf(coverSet("community", targets), defaultPorts)
 	for _, set := range []*config.SetConfig{scoped, disabled} {
 		if got := open.Of(set); !got.Empty() {
 			t.Errorf("%s: must report nothing, got %+v", set.Name, got)
@@ -280,7 +283,7 @@ func TestCoverLeavesSetsTheOwnerCannotOutrank(t *testing.T) {
 
 	narrow := coverSet("community", targets)
 	narrow.Targets.TLSVersion = "1.3"
-	narrowed := CoverageOf(narrow)
+	narrowed := CoverageOf(narrow, defaultPorts)
 	for _, set := range []*config.SetConfig{plain, tls12} {
 		if got := narrowed.Of(set); !got.Empty() {
 			t.Errorf("%s: an owner limited to TLS 1.3 leaves the other connections to it, got %+v", set.Name, got)
@@ -296,7 +299,7 @@ func TestCoverLeavesSetsTheOwnerCannotOutrank(t *testing.T) {
 	}
 
 	for name, owner := range map[string]*config.SetConfig{"nil": nil, "disabled": disabled, "scoped": scoped} {
-		if got := CoverageOf(owner).Of(plain); !got.Empty() {
+		if got := CoverageOf(owner, defaultPorts).Of(plain); !got.Empty() {
 			t.Errorf("%s owner: takes nothing, got %+v", name, got)
 		}
 	}
@@ -314,7 +317,7 @@ func TestCoverTakesNothingForABlockSetScopedToInterfaces(t *testing.T) {
 		t.Fatal("the fixture must be a block set scoped to source interfaces")
 	}
 
-	before := CoverageOf(scoped).Of(local)
+	before := CoverageOf(scoped, defaultPorts).Of(local)
 	if !before.Empty() {
 		t.Errorf("a block set scoped to interfaces leaves the other interfaces to the sets below, got %+v", before)
 	}
@@ -326,17 +329,17 @@ func TestCoverTakesNothingForABlockSetScopedToInterfaces(t *testing.T) {
 
 	reapplied := coverSet("community", targets)
 	reapplied.Routing = config.RoutingConfig{Enabled: true, Mode: config.RoutingModeBlock}
-	expectCover(t, CoverageOf(reapplied).Of(local).Since(before), []string{"instagram"}, nil, nil, true)
+	expectCover(t, CoverageOf(reapplied, defaultPorts).Of(local).Since(before), []string{"instagram"}, nil, nil, true)
 
 	routed := coverSet("community", targets)
 	routed.Routing = config.RoutingConfig{Enabled: true, Mode: config.RoutingModeInterface, SourceInterfaces: []string{"br1"}}
-	expectCover(t, CoverageOf(routed).Of(local), []string{"instagram"}, nil, nil, true)
+	expectCover(t, CoverageOf(routed, defaultPorts).Of(local), []string{"instagram"}, nil, nil, true)
 }
 
 func TestCoverKeepsSetsThatActByAddress(t *testing.T) {
 	targets := coverTargets{geosite: []string{"instagram"}, geoip: []string{"facebook"}}
 	owner := coverSet("community", targets)
-	coverage := CoverageOf(owner)
+	coverage := CoverageOf(owner, defaultPorts)
 
 	routed := coverSet("routed", targets)
 	routed.Routing = config.RoutingConfig{Enabled: true, Mode: config.RoutingModeInterface, EgressInterface: "wg0"}
@@ -347,7 +350,11 @@ func TestCoverKeepsSetsThatActByAddress(t *testing.T) {
 	clamped.MSSClamp.Size = 1200
 	marked := coverSet("marked", targets)
 	marked.DSCP = config.SetDSCPConfig{Enabled: true, Value: 31}
-	for _, set := range []*config.SetConfig{routed, blocked, clamped, marked} {
+	reusing := coverSet("reusing", targets)
+	reusing.TCP.WSSizeReuse.Enabled = true
+	collected := coverSet("collected", targets)
+	collected.Targets.UseCollectedIPs = true
+	for _, set := range []*config.SetConfig{routed, blocked, clamped, marked, reusing, collected} {
 		expectCover(t, coverage.Of(set), []string{"instagram"}, []string{"facebook"}, nil, false)
 	}
 
@@ -381,7 +388,7 @@ func TestCoverKeepsSetsThatActByAddress(t *testing.T) {
 
 func TestCoverKeepsSetsThatMatchWithoutDestinations(t *testing.T) {
 	owner := coverSet("community", coverTargets{geosite: []string{"instagram"}})
-	coverage := CoverageOf(owner)
+	coverage := CoverageOf(owner, defaultPorts)
 
 	voice := coverSet("voice", coverTargets{geosite: []string{"instagram"}})
 	voice.UDP.FilterL7 = []string{"stun"}
@@ -397,7 +404,7 @@ func TestCoverKeepsSetsThatMatchWithoutDestinations(t *testing.T) {
 	if got := coverage.Of(empty); !got.Idle {
 		t.Errorf("a set with no targets and no ports matches nothing, got %+v", got)
 	}
-	if got := coverage.Of(empty).Since(CoverageOf(nil).Of(empty)); !got.Empty() {
+	if got := coverage.Of(empty).Since(CoverageOf(nil, defaultPorts).Of(empty)); !got.Empty() {
 		t.Errorf("a set that matched nothing before is not news, got %+v", got)
 	}
 }
@@ -430,7 +437,7 @@ func TestCoverSinceSkipsASetThatWasAlreadyIdle(t *testing.T) {
 	newer := coverSet("community", coverTargets{geosite: []string{"social", "instagram", "youtube"}})
 
 	inside := coverSet("inside", coverTargets{geosite: []string{"social", "instagram"}})
-	before, after := CoverageOf(older).Of(inside), CoverageOf(newer).Of(inside)
+	before, after := CoverageOf(older, defaultPorts).Of(inside), CoverageOf(newer, defaultPorts).Of(inside)
 	if !before.Idle || !after.Idle {
 		t.Fatalf("the set must handle nothing under either version: before %+v, after %+v", before, after)
 	}
@@ -439,8 +446,132 @@ func TestCoverSinceSkipsASetThatWasAlreadyIdle(t *testing.T) {
 	}
 
 	wider := coverSet("wider", coverTargets{geosite: []string{"social", "youtube"}})
-	expectCover(t, CoverageOf(newer).Of(wider).Since(CoverageOf(older).Of(wider)), []string{"youtube"}, nil, nil, true)
+	expectCover(t, CoverageOf(newer, defaultPorts).Of(wider).Since(CoverageOf(older, defaultPorts).Of(wider)), []string{"youtube"}, nil, nil, true)
 
 	still := coverSet("still", coverTargets{geosite: []string{"social", "youtube"}, domains: []string{"example.org"}})
-	expectCover(t, CoverageOf(newer).Of(still).Since(CoverageOf(older).Of(still)), []string{"youtube"}, nil, nil, false)
+	expectCover(t, CoverageOf(newer, defaultPorts).Of(still).Since(CoverageOf(older, defaultPorts).Of(still)), []string{"youtube"}, nil, nil, false)
+}
+
+func portedSet(id, tcp, udp string, t coverTargets) *config.SetConfig {
+	set := coverSet(id, t)
+	set.TCP.DPortFilter, set.UDP.DPortFilter = tcp, udp
+	return set
+}
+
+func portedCoverage(sets ...*config.SetConfig) *Coverage {
+	cfg := &config.Config{Sets: sets}
+	cfg.BuildSetPortRanges()
+	return CoverageOf(sets[0], CapturedPorts(cfg))
+}
+
+func TestCoverKeepsASetThatTakesPortsTheOwnerLeavesOut(t *testing.T) {
+	names := coverTargets{geosite: []string{"youtube"}}
+	addresses := coverTargets{geoip: []string{"facebook"}}
+	type ports struct{ tcp, udp string }
+	for name, c := range map[string]struct {
+		owner, local ports
+		others       []ports
+		targets      coverTargets
+		idle         bool
+	}{
+		"a set for DNS":                                  {owner: ports{"53", "53"}, targets: names},
+		"a set for plain HTTP":                           {owner: ports{"80", ""}, targets: names},
+		"a set for QUIC leaves TLS":                      {owner: ports{"80", "443"}, targets: names},
+		"a set for TLS leaves QUIC":                      {owner: ports{"443", "53"}, targets: names},
+		"HTTP stays below a set for HTTPS":               {owner: ports{"443", ""}, local: ports{"80,443", ""}, targets: names},
+		"HTTP captured for a third set stays":            {owner: ports{"443", ""}, others: []ports{{"80", ""}}, targets: names},
+		"UDP captured for a third set stays":             {owner: ports{"", "443"}, others: []ports{{"", "3478"}}, targets: names},
+		"b4 captures no port but 443":                    {owner: ports{"443", "443"}, targets: names, idle: true},
+		"the owner's own ports are captured and taken":   {owner: ports{"443,2053,8443", "443,50000-50100"}, targets: names, idle: true},
+		"DNS captured for a third set goes by name only": {owner: ports{"443", "443"}, others: []ports{{"", "53"}}, targets: names, idle: true},
+		"a DNS set below gets no query":                  {owner: ports{"443", "443"}, local: ports{"443", "53"}, targets: names, idle: true},
+		"DNS over TCP can go to the set below":           {owner: ports{"443", "443"}, local: ports{"53", "53"}, targets: names},
+		"the same filter":                                {owner: ports{"80", "80"}, local: ports{"80", "80"}, targets: names, idle: true},
+		"a narrower filter below":                        {owner: ports{"80,443", ""}, local: ports{"443", ""}, targets: names, idle: true},
+		"addresses never pass to the next set":           {owner: ports{"80", "80"}, targets: addresses, idle: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			owner := portedSet("community", c.owner.tcp, c.owner.udp, c.targets)
+			local := portedSet("local", c.local.tcp, c.local.udp, c.targets)
+			sets := []*config.SetConfig{owner, local}
+			for i, o := range c.others {
+				sets = append(sets, portedSet(fmt.Sprintf("other-%d", i), o.tcp, o.udp, coverTargets{domains: []string{"other.example"}}))
+			}
+			expectCover(t, portedCoverage(sets...).Of(local), c.targets.geosite, c.targets.geoip, nil, c.idle)
+		})
+	}
+
+	calls := portedSet("calls", "", "50000-50100", coverTargets{})
+	calls.UDP.FilterL7 = []string{config.UDPL7STUN}
+	owner, local := portedSet("community", "", "443", names), portedSet("local", "", "", names)
+	expectCover(t, portedCoverage(owner, local, calls).Of(local), names.geosite, nil, nil, true)
+}
+
+func TestCoverAgreesWithTheMatcherOnRandomPorts(t *testing.T) {
+	random := rand.New(rand.NewSource(832))
+	pick := func(from []string) string { return from[random.Intn(len(from))] }
+	some := func(from []string) []string {
+		return slices.DeleteFunc(slices.Clone(from), func(string) bool { return random.Intn(3) == 0 })
+	}
+	filters := []string{"", "", "", "443", "53", "80", "80,443", "443,8000-8003", "8002-8005", "53,443"}
+	names := []string{"a.test", "www.a.test", "b.test"}
+	networks := []string{"198.18.0.0/24", "198.18.1.0/24"}
+
+	idle, live, byPort := 0, 0, 0
+	for trial := 0; trial < 20000; trial++ {
+		set := func(id string, listed []string) *config.SetConfig {
+			targets := coverTargets{domains: some(listed)}
+			if random.Intn(4) == 0 {
+				targets.ips = some(networks)
+			}
+			return portedSet(id, pick(filters), pick(filters), targets)
+		}
+		cfg := &config.Config{Sets: []*config.SetConfig{set("community", names), set("local", names), set("third", []string{"other.test"})}}
+		cfg.BuildSetPortRanges()
+		cfg.BuildTCPPortMap()
+		owner, local := cfg.Sets[0], cfg.Sets[1]
+		if !local.HasIPOrDomainTargets() {
+			continue
+		}
+		matcher := NewSuffixSet(cfg.Sets)
+
+		reaches := false
+		for _, addr := range networks {
+			ip, _, _ := net.ParseCIDR(addr)
+			_, set := matcher.MatchIPWithSource(ip, "")
+			reaches = reaches || set == local
+		}
+		for _, name := range local.Targets.DomainsToMatch {
+			_, set := matcher.MatchSNIWithSource(name, "")
+			reaches = reaches || set == local
+		}
+		onPort := false
+		udpPorts := config.ParsePortRanges(strings.Join(cfg.CollectUDPPorts(), ","))
+		for _, port := range []uint16{config.DNSPort, 80, 443, 8000, 8001, 8002, 8003, 8004, 8005} {
+			tcp := cfg.IsTCPPort(port)
+			udp := port != config.DNSPort && slices.ContainsFunc(udpPorts, func(r config.PortRange) bool { return r.Min <= port && port <= r.Max })
+			for _, name := range local.Targets.DomainsToMatch {
+				_, byTCP := matcher.MatchSNIOnPort(name, "", 0x0304, 4, TakesTCPPort(port))
+				_, byUDP := matcher.MatchSNIOnPort(name, "", 0x0304, 4, TakesUDPPort(port))
+				onPort = onPort || tcp && byTCP == local || udp && byUDP == local
+			}
+		}
+
+		got := CoverageOf(owner, CapturedPorts(cfg)).Of(local).Idle
+		if got == (reaches || onPort) {
+			t.Fatalf("owner tcp %q udp %q %v, local tcp %q udp %q %v, third tcp %q udp %q: the matcher leaves the local set something %v, by port %v, idle reported as %v",
+				owner.TCP.DPortFilter, owner.UDP.DPortFilter, owner.Targets.DomainsToMatch, local.TCP.DPortFilter, local.UDP.DPortFilter, local.Targets.DomainsToMatch, cfg.Sets[2].TCP.DPortFilter, cfg.Sets[2].UDP.DPortFilter, reaches, onPort, got)
+		}
+		switch {
+		case got:
+			idle++
+		case !reaches:
+			byPort++
+		default:
+			live++
+		}
+	}
+	if idle < 500 || live < 500 || byPort < 500 {
+		t.Fatalf("the trials must cover every outcome, got %d idle, %d live and %d live by port alone", idle, live, byPort)
+	}
 }
