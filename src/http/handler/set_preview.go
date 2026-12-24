@@ -112,13 +112,14 @@ func (api *API) handleSetPreview(w http.ResponseWriter, r *http.Request) {
 		hostMatch = ""
 	}
 	resp := SetPreviewResponse{Domain: domain, HostMatch: hostMatch, QUICHostMatch: quicHostMatch, Preview: p}
-	if from != nil {
-		resp.EscalatedFrom = from.Name
-		if quicTaker != nil && quicTaker.Id != set.Id && !nfq.PreviewEscalatesQUIC(quicTaker) {
-			resp.QUICTakenBy = quicTaker.Name
-		}
-	} else if drawn {
+	if drawn {
 		resp.TakenBy, resp.QUICTakenBy = api.previewTakenBy(cfg, &set, domain)
+	}
+	if from != nil {
+		resp.EscalatedFrom, resp.TakenBy = from.Name, ""
+	}
+	if nfq.PreviewEscalatesQUIC(quicTaker) {
+		resp.QUICTakenBy = ""
 	}
 	setJsonHeader(w)
 	_ = json.NewEncoder(w).Encode(resp)
@@ -244,7 +245,10 @@ func previewEscalationReaches(cfg *config.Config, from, set *config.SetConfig) b
 func (api *API) previewEscalatedBy(cfg *config.Config, set *config.SetConfig, host string) (from, quicTaker *config.SetConfig) {
 	for _, from := range previewEscalators(cfg, set) {
 		if owners := api.previewOwners(cfg, set, from); owners.takes(from, host) {
-			return from, owners.quicTaker(host)
+			if quicTaker = owners.quicTaker(host); quicTaker != nil && quicTaker.Id == set.Id {
+				quicTaker = nil
+			}
+			return from, quicTaker
 		}
 	}
 	return nil, nil

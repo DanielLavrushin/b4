@@ -762,6 +762,26 @@ func TestSetPreviewNamesATakerPerProtocolAndDrawsTheEscalationBelowASetForAnothe
 		t.Errorf("a backup that blocks QUIC itself: escalated from %q, quic_taken_by %q, QUIC route %q; want Primary, nobody and blocked", resp.EscalatedFrom, resp.QUICTakenBy, resp.QUIC.Route)
 	}
 
+	cfg = previewConfigOf(false, previewSet{"Primary", "youtube.com", func(s *config.SetConfig) {
+		ports("", "8443")(s)
+		toBackup(s)
+	}}, previewSet{"Backup", "youtube.com", nil})
+	_, resp = postSetPreviewHost(t, &API{cfgPtr: testCfgPtr(cfg)}, *cfg.Sets[1], "youtube.com")
+	if resp.EscalatedFrom != "Primary" || resp.HostMatch != nfq.HostMatchEscalated || resp.QUICHostMatch != "" || resp.QUICTakenBy != "" {
+		t.Errorf("a backup that takes the QUIC itself: escalated from %q (%q), quic_host_match %q, quic_taken_by %q; want Primary for TCP and nothing for QUIC", resp.EscalatedFrom, resp.HostMatch, resp.QUICHostMatch, resp.QUICTakenBy)
+	}
+
+	cfg = previewConfigOf(false, previewSet{"Backup", "", func(s *config.SetConfig) {
+		s.Targets.SNIDomains, s.Targets.IPs, s.Targets.IPPriority = nil, []string{"203.0.113.0/24"}, true
+	}}, previewSet{"Quic", "youtube.com", func(s *config.SetConfig) {
+		ports("53", "443")(s)
+		blocks(s)
+	}}, previewSet{"Primary", "youtube.com", toBackup})
+	_, resp = postSetPreviewHost(t, &API{cfgPtr: testCfgPtr(cfg)}, *cfg.Sets[0], "youtube.com")
+	if resp.EscalatedFrom != "Primary" || resp.QUICTakenBy != "" {
+		t.Errorf("a backup that keeps its own addresses: escalated from %q, quic_taken_by %q; want Primary and nobody", resp.EscalatedFrom, resp.QUICTakenBy)
+	}
+
 	cfg = previewConfigOf(false, previewSet{"Web", "youtube.com", ports("443", "53")}, previewSet{"Primary", "youtube.com", toBackup}, previewSet{"Backup", "backup.example", nil})
 	_, resp = postSetPreviewHost(t, &API{cfgPtr: testCfgPtr(cfg)}, *cfg.Sets[2], "youtube.com")
 	if resp.EscalatedFrom != "" || resp.TakenBy != "Web" {
