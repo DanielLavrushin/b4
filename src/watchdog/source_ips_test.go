@@ -42,7 +42,7 @@ func TestAWatchedURLBelongsToTheSetThatTakesItsPort(t *testing.T) {
 			t.Errorf("%s with ports %q next to a set with ports %q was marked %q: %s", c.url, c.watchedPorts, c.otherPorts, u.Status, u.LastError)
 		}
 		cfg.System.Checker.Watchdog.Domains = []string{c.url}
-		if owner := w.legacyOwners(&cfg)["example.com"]; owner == nil || owner.Id != "watched" {
+		if owner := w.legacyOwners(&cfg)[c.url]; owner == nil || owner.Id != "watched" {
 			t.Errorf("%s in the domain list belongs to %v, want watched", c.url, owner)
 		}
 	}
@@ -68,6 +68,40 @@ func TestAWatchedSetKeepsItsURLWhenASourceIPSetListsTheSameHost(t *testing.T) {
 		u := URLWatchStatus{URL: "https://example.com/", Host: "example.com"}
 		if !w.classifyOwnership("watched", &u) {
 			t.Errorf("%s listed first: the router's own check goes through the watched set, but the URL was marked %q: %s", sets[0].Name, u.Status, u.LastError)
+		}
+	}
+}
+
+func TestTwoWatchedURLsOfOneHostEachBelongToTheSetForTheirPort(t *testing.T) {
+	plain, tls := config.NewSetConfig(), config.NewSetConfig()
+	plain.Id, plain.Name, plain.Enabled, plain.TCP.DPortFilter = "plain", "Plain", true, "80"
+	tls.Id, tls.Name, tls.Enabled = "tls", "TLS", true
+	plain.Targets.DomainsToMatch, tls.Targets.DomainsToMatch = []string{"example.com"}, []string{"example.com"}
+	tls.Targets.SNIDomains = tls.Targets.DomainsToMatch
+	tls.Discovery.Watchdog, tls.Discovery.URLs = true, []string{"https://other.example/"}
+	for _, urls := range [][]string{{"http://example.com/", "https://example.com/"}, {"https://example.com/", "http://example.com/"}} {
+		cfg := config.NewConfig()
+		cfg.Sets = []*config.SetConfig{&plain, &tls}
+		cfg.System.Checker.Watchdog.Domains = urls
+		if err := cfg.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		cfg.BuildTCPPortMap()
+		cfg.BuildSetPortRanges()
+		var ptr atomic.Pointer[config.Config]
+		ptr.Store(&cfg)
+		domains := New(&ptr, nil, nil).GetState().Domains
+		if len(domains) != 2 {
+			t.Fatalf("%v: %d entries, want 2", urls, len(domains))
+		}
+		for _, d := range domains {
+			owner, watcher := "tls", "tls"
+			if d.Domain == "http://example.com/" {
+				owner, watcher = "plain", ""
+			}
+			if d.OwnerSetId != owner || d.WatchedBySetId != watcher {
+				t.Errorf("%v: %s belongs to %q and is watched by %q, want %q and %q", urls, d.Domain, d.OwnerSetId, d.WatchedBySetId, owner, watcher)
+			}
 		}
 	}
 }

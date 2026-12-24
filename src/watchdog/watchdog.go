@@ -145,10 +145,7 @@ func (w *Watchdog) legacyOwners(cfg *config.Config) map[string]*config.SetConfig
 		return owners
 	}
 	for _, d := range cfg.System.Checker.Watchdog.Domains {
-		host := normalizeHost(ExtractDomain(d))
-		if _, done := owners[host]; !done {
-			owners[host] = w.engine.Owner(host, uint16(utils.URLPort(checkedURL(d))))
-		}
+		owners[d] = w.engine.Owner(ExtractDomain(d), uint16(utils.URLPort(checkedURL(d))))
 	}
 	return owners
 }
@@ -193,7 +190,7 @@ func (w *Watchdog) GetState() WatchdogState {
 		domain := ExtractDomain(d)
 		copy.DisplayDomain = domain
 		copy.OwnerSetId, copy.OwnerSetName = "", ""
-		if owner := owners[normalizeHost(domain)]; owner != nil {
+		if owner := owners[d]; owner != nil {
 			copy.OwnerSetId, copy.OwnerSetName = owner.Id, owner.Name
 		}
 		copy.WatchedBySetId, copy.WatchedBySetName = "", ""

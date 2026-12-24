@@ -73,7 +73,7 @@ func legacyWatchers(cfg *config.Config, owners map[string]*config.SetConfig) map
 			watchers[d] = ref
 			continue
 		}
-		owner := owners[host]
+		owner := owners[d]
 		if owner == nil {
 			continue
 		}
