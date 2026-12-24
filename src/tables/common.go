@@ -32,6 +32,7 @@ var (
 	rulesMu             sync.Mutex
 	rulesAppliedCfg     *config.Config
 	rulesAppliedBackend string
+	keepManualRules     bool
 	addRulesFn          = addRules
 	clearRulesFn        = clearRules
 
@@ -62,13 +63,37 @@ func RefreshRules(cfg *config.Config) error {
 	return addRulesFn(cfg)
 }
 
-func ClearAppliedRules(fallback *config.Config) error {
+func ClearAppliedRules(current *config.Config) error {
 	rulesMu.Lock()
 	defer rulesMu.Unlock()
 	dscpSyncClosed.Store(true)
-	err := clearRulesFn(appliedOr(fallback))
+	recorded := rulesAppliedCfg != nil
+	if !recorded && current.System.Tables.SkipSetup {
+		return nil
+	}
+	if recorded {
+		log.Infof("Clearing iptables/nftables rules...")
+	}
+	err := clearRulesKeepingManual(appliedOr(current), current.System.Tables.SkipSetup)
 	rulesAppliedCfg = nil
+	if err == nil && recorded {
+		log.Infof("Tables rules cleared")
+	}
 	return err
+}
+
+func ClearInstalledRules(cfg *config.Config) error {
+	rulesMu.Lock()
+	defer rulesMu.Unlock()
+	installed := *cfg
+	installed.System.Tables.SkipSetup = false
+	return clearRulesKeepingManual(&installed, cfg.System.Tables.SkipSetup)
+}
+
+func clearRulesKeepingManual(cfg *config.Config, keep bool) error {
+	keepManualRules = keep
+	defer func() { keepManualRules = false }()
+	return clearRulesFn(cfg)
 }
 
 func appliedOr(cfg *config.Config) *config.Config {
@@ -172,12 +197,14 @@ func applyMasqueradeFor(cfg *config.Config, backend string) error {
 }
 
 func ApplyConntrackSysctls() {
+	conntrackSysctlsApplied.Store(true)
 	for _, s := range b4SysctlSettings() {
 		s.Apply()
 	}
 }
 
 func RevertConntrackSysctls() {
+	conntrackSysctlsApplied.Store(false)
 	for _, s := range b4SysctlSettings() {
 		s.RevertBack()
 	}

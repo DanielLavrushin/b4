@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -906,6 +907,8 @@ func tunDNSTCPSkipped(backend string) *config.Config {
 	cfg := tunDNSTCPConfig(backend)
 	cfg.System.Tables.SkipSetup = true
 	cfg.System.Tables.Masquerade.Enabled = true
+	cfg.System.Tables.DSCP = config.DSCPConfig{Enabled: true, Value: 7}
+	cfg.Queue.MSSClamp.Enabled, cfg.Queue.MSSClamp.Size = true, 1200
 	return cfg
 }
 
@@ -961,11 +964,80 @@ func TestStoppingAfterSkipSetupWasSwitchedOnRemovesTheTUNDNSOverTCPRedirect(t *t
 	}
 }
 
+func tunStopApplied(t *testing.T, cfg *config.Config) *config.Config {
+	t.Helper()
+	skipped := tunDNSTCPSkipped(cfg.System.Tables.Engine)
+	next := *skipped
+	next.System.Tables.SkipSetup = false
+	ApplyConntrackSysctls()
+	t.Cleanup(func() { conntrackSysctlsApplied.Store(false) })
+	if err := RefreshTUNFirewall(&next); err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	if masqApplied.Load() == nil || mssApplied.Load() == nil || dscpApplied.Load() == nil {
+		t.Fatal("the masquerade, the MSS clamp and the DSCP stamp were not all applied")
+	}
+	return skipped
+}
+
+func TestStoppingAfterSkipSetupWasSwitchedOnRemovesTheOtherTUNRules(t *testing.T) {
+	t.Run(backendIPTables, func(t *testing.T) {
+		h, cfg := tunDNSTCPRig(t, backendIPTables)
+		h.addManualRules(t)
+		before := h.firewallState()
+		ClearTUNFirewallAtStop(tunStopApplied(t, cfg))
+		if after := h.firewallState(); after != before {
+			t.Errorf("after a stop with the switch turned on the firewall is\n%s\nwant it as it was before b4 started\n%s", after, before)
+		}
+	})
+
+	t.Run(backendNFTables, func(t *testing.T) {
+		h, cfg := tunDNSTCPRig(t, backendNFTables)
+		nft := newTUNNftStub(t)
+		sysctls := maps.Clone(h.sysctls)
+		var deleted []string
+		run = func(args ...string) (string, error) {
+			line := strings.Join(args, " ")
+			switch {
+			case strings.HasSuffix(line, "list table inet "+nftTableName):
+				return "tcp dport 443 tcp option maxseg size set 1200\n", nil
+			case strings.HasPrefix(line, "nft -a list chain inet "+nftTableName+" "):
+				return "tcp dport 443 tcp option maxseg size set 1200 # handle 7\n", nil
+			case strings.HasPrefix(line, "nft delete rule inet "+nftTableName+" "):
+				deleted = append(deleted, args[5])
+				return "", nil
+			}
+			return h.run(args...)
+		}
+		skipped := tunStopApplied(t, cfg)
+		deleted = nil
+		if !nft.table("ip", nftNatTableName) || !nft.table("inet", nftTableName) || h.nft["inet "+dscpNftTable] == nil {
+			t.Fatal("the masquerade, MSS clamp and DSCP tables were not all built")
+		}
+		ClearTUNFirewallAtStop(skipped)
+		if nft.table("ip", nftNatTableName) {
+			t.Error("the masquerade table is still there after the stop")
+		}
+		if want := []string{"prerouting", "output", "forward"}; !slices.Equal(deleted, want) {
+			t.Errorf("the stop removed the MSS clamp from %q, want %q", deleted, want)
+		}
+		if h.nft["inet "+dscpNftTable] != nil {
+			t.Error("the DSCP table is still there after the stop")
+		}
+		if !maps.Equal(h.sysctls, sysctls) {
+			t.Errorf("after the stop the conntrack settings are %v, want %v", h.sysctls, sysctls)
+		}
+	})
+}
+
 func TestStoppingWithSkipSetupOnSinceStartRunsNoFirewallCommand(t *testing.T) {
 	for _, backend := range []string{backendIPTables, backendNFTables} {
 		t.Run(backend, func(t *testing.T) {
 			h, _ := tunDNSTCPRig(t, backend)
 			nft := newTUNNftStub(t)
+			if err := saveSysctlSnapshot(map[string]string{conntrackLiberalSysctl: "0"}); err != nil {
+				t.Fatal(err)
+			}
 			h.take()
 			nft.take()
 			ClearTUNFirewallAtStop(tunDNSTCPSkipped(backend))

@@ -1060,6 +1060,10 @@ func (manager *IPTablesManager) buildManifestFor(ipts []string, teardown bool) M
 				Spec: []string{"-j", preChainName}},
 			Rule{manager: manager, IPT: ipt, Table: "mangle", Chain: "OUTPUT", Action: "I", Spec: dnsResponseSpec},
 		)
+		if teardown && keepManualRules {
+			rules = append(rules, Rule{manager: manager, IPT: ipt, Table: "mangle", Chain: "OUTPUT", Action: "I",
+				Spec: append(dnsAnswerMatch(true), manager.buildNFQSpec(queueNum, threads)...)})
+		}
 		if placement == dnsHeldMangle {
 			rules = append(rules, Rule{manager: manager, IPT: ipt, Table: "mangle", Chain: "OUTPUT", Action: "I", Spec: dnsSpec})
 		}
@@ -1500,7 +1504,7 @@ func (ipt *IPTablesManager) clearB4JumpRules() {
 		// Clean FORWARD
 		iptDeleteListedLines(iptBin, "mangle", "FORWARD", func(line string) bool {
 			target := iptListLineTarget(line)
-			return target == "B4" || target == iptForwardChainName || (target == "RETURN" && strings.Contains(line, "MAC "))
+			return target == "B4" || target == iptForwardChainName || (!keepManualRules && target == "RETURN" && strings.Contains(line, "MAC "))
 		})
 
 		for {
@@ -1510,7 +1514,7 @@ func (ipt *IPTablesManager) clearB4JumpRules() {
 			}
 		}
 
-		for {
+		for !keepManualRules {
 			out, _ := run(iptBin, "-w", "-t", "mangle", "--line-numbers", "-nL", "PREROUTING")
 			lines := strings.Split(out, "\n")
 			removed := false
@@ -1534,7 +1538,7 @@ func (ipt *IPTablesManager) clearB4JumpRules() {
 
 		// Clean OUTPUT - parse and remove any B4 mark rules
 		iptDeleteListedLines(iptBin, "mangle", "OUTPUT", func(line string) bool {
-			return iptListLineTarget(line) == "ACCEPT" && strings.Contains(line, "mark match")
+			return !keepManualRules && iptListLineTarget(line) == "ACCEPT" && strings.Contains(line, "mark match")
 		})
 
 		for {
@@ -1544,7 +1548,7 @@ func (ipt *IPTablesManager) clearB4JumpRules() {
 			}
 		}
 
-		for {
+		for !keepManualRules {
 			out, _ := run(iptBin, "-w", "-t", "mangle", "--line-numbers", "-nL", "OUTPUT")
 			lines := strings.Split(out, "\n")
 			removed := false
@@ -1580,7 +1584,7 @@ func (ipt *IPTablesManager) clearB4JumpRules() {
 		// Clean MSS clamp rules (TCPMSS target) from OUTPUT, FORWARD, PREROUTING
 		for _, chain := range []string{"OUTPUT", "FORWARD", "PREROUTING"} {
 			iptDeleteListedLines(iptBin, "mangle", chain, func(line string) bool {
-				return iptListLineTarget(line) == "TCPMSS" && strings.Contains(line, "TCPMSS set ")
+				return iptListLineTarget(line) == "TCPMSS" && strings.Contains(line, "TCPMSS set ") && (!keepManualRules || strings.Contains(line, "match-set b4_mss_"))
 			})
 		}
 	}

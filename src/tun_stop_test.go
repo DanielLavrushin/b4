@@ -20,14 +20,14 @@ func mentionsSkipSetup(e ast.Expr) bool {
 	return found
 }
 
-func tunStopClearWiring(path string) error {
+func clearWiring(path, call string, funcs ...string) error {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, path, nil, 0)
 	if err != nil {
 		return err
 	}
 	var problems []string
-	for _, name := range []string{"runB4", "gracefulShutdown"} {
+	for _, name := range funcs {
 		var body *ast.BlockStmt
 		for _, decl := range file.Decls {
 			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == name {
@@ -45,20 +45,20 @@ func tunStopClearWiring(path string) error {
 				return true
 			}
 			stack = append(stack, n)
-			call, ok := n.(*ast.CallExpr)
-			if !ok || !isSelectorOf(call.Fun, "tables", "ClearTUNFirewallAtStop") {
+			c, ok := n.(*ast.CallExpr)
+			if !ok || !isSelectorOf(c.Fun, "tables", call) {
 				return true
 			}
 			found++
 			for _, outer := range stack {
 				if cond, ok := outer.(*ast.IfStmt); ok && mentionsSkipSetup(cond.Cond) {
-					problems = append(problems, fmt.Sprintf("%s: the TUN firewall clear at line %d depends on the live Skip IPTables/NFTables Setup switch, so the DNS over TCP redirect b4 installed stays after a stop with the switch turned on", name, fset.Position(call.Pos()).Line))
+					problems = append(problems, fmt.Sprintf("%s: tables.%s at line %d depends on the live Skip IPTables/NFTables Setup switch, so the rules b4 installed stay once the switch is turned on", name, call, fset.Position(c.Pos()).Line))
 				}
 			}
 			return true
 		})
 		if found == 0 {
-			problems = append(problems, fmt.Sprintf("%s stops the TUN engine without tables.ClearTUNFirewallAtStop", name))
+			problems = append(problems, fmt.Sprintf("%s does not call tables.%s", name, call))
 		}
 	}
 	if len(problems) > 0 {
@@ -68,7 +68,19 @@ func tunStopClearWiring(path string) error {
 }
 
 func TestEveryTUNStopReachesTheFirewallClearWhateverTheSkipSetupSwitch(t *testing.T) {
-	if err := tunStopClearWiring("main.go"); err != nil {
+	if err := clearWiring("main.go", "ClearTUNFirewallAtStop", "runB4", "gracefulShutdown"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEveryNFQUEUEStopReachesTheFirewallClearWhateverTheSkipSetupSwitch(t *testing.T) {
+	if err := clearWiring("main.go", "ClearAppliedRules", "runB4", "gracefulShutdown"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestClearTablesReachesTheFirewallClearWhateverTheSkipSetupSwitch(t *testing.T) {
+	if err := clearWiring("main.go", "ClearInstalledRules", "runB4"); err != nil {
 		t.Fatal(err)
 	}
 }

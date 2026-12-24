@@ -4,6 +4,10 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- When **Skip IPTables/NFTables Setup** was turned on while b4 was running, the firewall rules b4 had already added stayed on the router after b4 was stopped or removed. [#763](https://github.com/DanielLavrushin/b4/issues/763)
+
 ## [1.96.0] - 2026-12-22
 
 ### Added
