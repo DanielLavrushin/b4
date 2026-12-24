@@ -1030,6 +1030,53 @@ func TestStoppingAfterSkipSetupWasSwitchedOnRemovesTheOtherTUNRules(t *testing.T
 	})
 }
 
+func TestClearInstalledRulesWithSkipSetupOnRemovesTheTUNMSSClamp(t *testing.T) {
+	for _, backend := range []string{backendIPTables, backendIPTablesLegacy} {
+		for _, mode := range []string{"tun", "nfqueue"} {
+			t.Run(backend+"/"+mode, func(t *testing.T) {
+				h, _ := tunDNSTCPRig(t, backend)
+				h.addManualRules(t)
+				cfg := skipSetupStopConfig(backend)
+				cfg.Queue.Mode = mode
+				ipt := NewIPTablesManager(cfg, backend == backendIPTablesLegacy)
+				clamp := strings.Fields("-p tcp --sport 443 --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1200")
+				apply := RefreshTUNFirewall
+				if mode == "nfqueue" {
+					apply = AddRules
+					for _, bin := range ipt.teardownBinaries() {
+						if out, err := h.run(append([]string{bin, "-w", "-t", "mangle", "-A", "PREROUTING"}, clamp...)...); err != nil {
+							t.Fatalf("%s: %v %s", bin, err, out)
+						}
+					}
+				}
+				before := h.firewallState()
+
+				if err := apply(cfg); err != nil {
+					t.Fatalf("apply: %v", err)
+				}
+				for _, bin := range ipt.teardownBinaries() {
+					if !ipt.existsRule(bin, "mangle", "PREROUTING", clamp) {
+						t.Fatalf("%s: the global MSS clamp is not in PREROUTING", bin)
+					}
+				}
+				resetDSCPState(t)
+				rulesMu.Lock()
+				rulesAppliedCfg, rulesAppliedBackend = nil, ""
+				rulesMu.Unlock()
+				masqApplied.Store(nil)
+				mssApplied.Store(nil)
+
+				if err := ClearInstalledRules(skipSetupTurnedOn(cfg)); err != nil {
+					t.Fatalf("clear: %v", err)
+				}
+				if after := h.firewallState(); after != before {
+					t.Errorf("after --clear-tables with the switch on the firewall is\n%s\nwant it as it was before b4 started\n%s", after, before)
+				}
+			})
+		}
+	}
+}
+
 func TestStoppingWithSkipSetupOnSinceStartRunsNoFirewallCommand(t *testing.T) {
 	for _, backend := range []string{backendIPTables, backendNFTables} {
 		t.Run(backend, func(t *testing.T) {

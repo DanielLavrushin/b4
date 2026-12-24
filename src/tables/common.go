@@ -87,7 +87,11 @@ func ClearInstalledRules(cfg *config.Config) error {
 	defer rulesMu.Unlock()
 	installed := *cfg
 	installed.System.Tables.SkipSetup = false
-	return clearRulesKeepingManual(&installed, cfg.System.Tables.SkipSetup)
+	err := clearRulesKeepingManual(&installed, cfg.System.Tables.SkipSetup)
+	if cfg.System.Tables.SkipSetup && cfg.Queue.Mode == "tun" {
+		ClearMSSClampOnly(&installed)
+	}
+	return err
 }
 
 func clearRulesKeepingManual(cfg *config.Config, keep bool) error {
