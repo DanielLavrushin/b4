@@ -653,7 +653,12 @@ func (manager *IPTablesManager) usableApplyBinaries() ([]string, error) {
 	return usable, nil
 }
 
-var refusedBinaries map[string]bool
+const refusedProbeInterval = time.Minute
+
+var (
+	refusedBinaries map[string]bool
+	refusedProbedAt time.Time
+)
 
 func (manager *IPTablesManager) findRefusedBinaries() map[string]bool {
 	refused := map[string]bool{}

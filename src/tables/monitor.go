@@ -311,6 +311,21 @@ func nftListingQueues(listing, proto string) bool {
 	return false
 }
 
+func (m *Monitor) probeRefusedBinaries(cfg *config.Config, requested bool) {
+	if !requested && time.Since(refusedProbedAt) < refusedProbeInterval {
+		return
+	}
+	for bin, refused := range refusedBinaries {
+		if !refused {
+			continue
+		}
+		refusedProbedAt = time.Now()
+		loadKernelModuleList("nfnetlink_queue", "xt_NFQUEUE", "xt_connbytes")
+		im := NewIPTablesManager(cfg, m.firewallBackend() == backendIPTablesLegacy)
+		refusedBinaries[bin] = im.checkNFQueueSupport(bin) != nil || im.checkConnbytesSupport(bin) != nil
+	}
+}
+
 func (m *Monitor) checkIPTablesRules(cfg *config.Config) bool {
 	legacy := m.firewallBackend() == backendIPTablesLegacy
 	ipt4 := backendIPTables
@@ -609,6 +624,7 @@ func (m *Monitor) ensureRules(requested bool) (*config.Config, bool) {
 
 func (m *Monitor) ensureRulesLocked(requested bool) (*config.Config, bool) {
 	cfg := m.config()
+	m.probeRefusedBinaries(cfg, requested)
 	if m.checkRules(cfg) {
 		m.pendingApply = nil
 		m.recheckOwnPacketsShield()
