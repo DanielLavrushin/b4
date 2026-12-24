@@ -98,6 +98,7 @@ var Fields = map[string]Field{
 
 	"fragmentation.combo.first_byte_split":       {Class: Crosses},
 	"fragmentation.combo.extension_split":        {Class: Crosses},
+	"fragmentation.combo.label_split":            {Class: Crosses, Since: "1.96.1"},
 	"fragmentation.combo.shuffle_mode":           {Class: Crosses},
 	"fragmentation.combo.first_delay_ms":         {Class: Crosses},
 	"fragmentation.combo.first_delay_ms_max":     {Class: Crosses},

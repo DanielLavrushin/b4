@@ -23,11 +23,9 @@ func TestStrategyPresetsAreValidSetsAndNamedInBothLocales(t *testing.T) {
 		t.Fatal("no strategy presets")
 	}
 
-	var discovered *config.SetConfig
+	discovered := map[string]config.SetConfig{}
 	for _, p := range discovery.GetPhase1Presets() {
-		if p.Name == "fake-one-byte" {
-			discovered = &p.Config
-		}
+		discovered[p.Name] = p.Config
 	}
 	for _, preset := range presets {
 		requireKeysInBothLocales(t, []string{"sets.preset.name." + preset.Key, "sets.preset.note." + preset.Key})
@@ -59,14 +57,15 @@ func TestStrategyPresetsAreValidSetsAndNamedInBothLocales(t *testing.T) {
 		if after, _ := json.Marshal(set); !bytes.Equal(before, after) {
 			t.Errorf("%s: saving changes the preset, so the editor would not recognize it:\n%s\n%s", preset.Key, before, after)
 		}
-		if preset.Key == "oneByte" {
-			if discovered == nil {
-				t.Fatal("Discovery has no fake-one-byte preset")
+		if name := map[string]string{"oneByte": "fake-one-byte", "labels": "combo-labels"}[preset.Key]; name != "" {
+			found, ok := discovered[name]
+			if !ok {
+				t.Fatalf("Discovery has no %s preset", name)
 			}
-			if set.Fragmentation.Strategy != discovered.Fragmentation.Strategy || set.Faking.Strategy != discovered.Faking.Strategy ||
-				set.Faking.SNIType != discovered.Faking.SNIType || set.Faking.CustomPayload != discovered.Faking.CustomPayload ||
-				!reflect.DeepEqual(set.TCP.WSSize, discovered.TCP.WSSize) {
-				t.Error("the One-byte preset and Discovery's fake-one-byte are different strategies")
+			if set.Fragmentation.Strategy != found.Fragmentation.Strategy || set.Faking.Strategy != found.Faking.Strategy ||
+				set.Faking.SNIType != found.Faking.SNIType || set.Faking.CustomPayload != found.Faking.CustomPayload ||
+				set.Fragmentation.Combo != found.Fragmentation.Combo || !reflect.DeepEqual(set.TCP.WSSize, found.TCP.WSSize) {
+				t.Errorf("the preset %s and Discovery's %s are different strategies", preset.Key, name)
 			}
 		}
 	}

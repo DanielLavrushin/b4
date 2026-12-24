@@ -883,6 +883,7 @@ func (c *EscalateConfig) ResolvedDNSThreshold() int {
 type ComboFragConfig struct {
 	FirstByteSplit     bool   `json:"first_byte_split"`
 	ExtensionSplit     bool   `json:"extension_split"`
+	LabelSplit         bool   `json:"label_split"`
 	ShuffleMode        string `json:"shuffle_mode"` // "middle", "full", "reverse"
 	FirstDelayMs       int    `json:"first_delay_ms"`
 	FirstDelayMsMax    int    `json:"first_delay_ms_max"`

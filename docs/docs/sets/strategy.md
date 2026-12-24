@@ -26,6 +26,8 @@ The **Preset** menu, shown for **TCP**, replaces the set's TCP strategy with a r
 | --- | --- | --- |
 | **Combo (b4 default)** | **Combo** | **Preset: Google (classic)**, **Past Sequence** |
 | **Combo, TCP Check** | **Combo** | **Preset: Google (classic)**, **TCP Check** |
+| **Combo, name in pieces** | **Combo** with **SNI Label Split** | **Preset: Google (classic)**, **TCP Check** |
+| **Combo, name in pieces, small window** | **Combo** with **SNI Label Split**. The first packets carry a TCP window of 1 byte. | **Preset: Google (classic)**, **TCP Check** |
 | **Reversed segments** | **TCP Segmentation**, second piece first | **Preset: Google (classic)**, **TCP Check** |
 | **Disorder** | **Disorder** | **Preset: Google (classic)**, **TCP Check** |
 | **One-byte fake** | None | **One byte (0x16)**, **TCP Check** |
@@ -43,7 +45,7 @@ A preset returns the other TCP settings, such as **Packet Duplication** and **SY
 
 After a preset is picked, every setting can still be changed. Once the TCP strategy matches no preset, the menu shows **Own settings**. When a preset replaces such settings, **Own settings** brings them back until the editor is closed or, for a new set, until the set is created.
 
-**One-byte fake, small window** is meant for a separate set with video servers such as `googlevideo.com`. The connections of that set carry at most 64 KB per round trip in each direction, see [Real TCP window](./tcp/general.md#wssize). The preset cannot be picked while the set has traffic routing or **Reuse WSSIZE connection** on.
+The two presets with a small window are meant for a separate set with video servers such as `googlevideo.com`. The connections of that set carry at most 64 KB per round trip in each direction, see [Real TCP window](./tcp/general.md#wssize). These presets cannot be picked while the set has traffic routing or **Reuse WSSIZE connection** on.
 
 b4 does not check whether a site opens with the picked preset. [Discovery](../discovery.md) tests strategies on a site.
 

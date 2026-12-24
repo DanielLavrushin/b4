@@ -4,6 +4,8 @@ import type { B4SetConfig } from "./config";
 import { createDefaultSet } from "./defaults";
 import { STRATEGY_PRESETS, presetOf, withTcpStrategy } from "./strategyPresets";
 
+const presetSet = (key: string) => STRATEGY_PRESETS.find((preset) => preset.key === key)!.set;
+
 const tuned = (): B4SetConfig => {
   const set = createDefaultSet(0);
   set.targets.sni_domains = ["example.org"];
@@ -26,7 +28,7 @@ void test("every preset is recognized after it is applied, so no two are the sam
 
 void test("a preset replaces the TCP techniques and keeps the rest of the set", () => {
   const before = tuned();
-  const after = withTcpStrategy(before, STRATEGY_PRESETS[4].set);
+  const after = withTcpStrategy(before, presetSet("oneByte"));
   assert.equal(after.fragmentation.strategy, "none");
   assert.equal(after.faking.custom_payload, "\u0016");
   assert.equal(after.tcp.drop_sack, false);
@@ -41,7 +43,7 @@ void test("a preset replaces the TCP techniques and keeps the rest of the set", 
 void test("settings that fit no preset come back unchanged", () => {
   const own = tuned();
   assert.equal(presetOf(own), undefined);
-  const back = withTcpStrategy(withTcpStrategy(own, STRATEGY_PRESETS[2].set), own);
+  const back = withTcpStrategy(withTcpStrategy(own, presetSet("reversed")), own);
   assert.deepEqual(back, own);
 });
 

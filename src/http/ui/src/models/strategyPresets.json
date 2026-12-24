@@ -2,6 +2,18 @@
   { "key": "combo", "set": {} },
   { "key": "comboCheck", "set": { "faking": { "strategy": "tcp_check" } } },
   {
+    "key": "labels",
+    "set": { "fragmentation": { "combo": { "label_split": true } }, "faking": { "strategy": "tcp_check" } }
+  },
+  {
+    "key": "labelsWindow",
+    "set": {
+      "tcp": { "wssize": { "enabled": true, "window": 1, "strip_scale": true } },
+      "fragmentation": { "combo": { "label_split": true } },
+      "faking": { "strategy": "tcp_check" }
+    }
+  },
+  {
     "key": "reversed",
     "set": { "fragmentation": { "strategy": "tcp" }, "faking": { "strategy": "tcp_check" } }
   },

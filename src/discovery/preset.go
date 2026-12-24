@@ -621,6 +621,15 @@ func GetPhase1Presets() []ConfigPreset {
 			FixedPayload: true,
 			Config:       oneByteFake(),
 		},
+
+		{
+			Name:        "combo-labels",
+			Description: "Combo that also cuts every label of the server name but the last, fake with a bad TCP checksum",
+			Family:      FamilyCombo,
+			Phase:       PhaseBaseline,
+			Priority:    22,
+			Config:      comboLabels(),
+		},
 	}
 
 }
@@ -631,6 +640,13 @@ func oneByteFake() config.SetConfig {
 	set.Faking.Strategy = "tcp_check"
 	set.Faking.SNIType = config.FakePayloadCustom
 	set.Faking.CustomPayload = "\x16"
+	return set
+}
+
+func comboLabels() config.SetConfig {
+	set := baseConfig()
+	set.Fragmentation.Combo.LabelSplit = true
+	set.Faking.Strategy = "tcp_check"
 	return set
 }
 

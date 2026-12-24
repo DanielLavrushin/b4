@@ -1197,6 +1197,7 @@
       "text": "{{strategy}} fragmentation",
       "pool": "pool {{pool}}",
       "middle": "split inside the SNI",
+      "labels": "split inside every part of the SNI",
       "reverse": "reversed order"
     },
     "syn_fake": {

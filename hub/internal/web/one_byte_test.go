@@ -38,6 +38,18 @@ func TestOneByteFakeIsDescribedByItsByte(t *testing.T) {
 	}
 }
 
+func TestLabelSplitIsListedOnlyForCombo(t *testing.T) {
+	for strategy, listed := range map[string]bool{"combo": true, "disorder": false} {
+		set := testkit.SampleSet("Label split", "example.org")
+		set.Fragmentation.Strategy = strategy
+		set.Fragmentation.Combo.LabelSplit = true
+		frag := termOf(Techniques(&set, nil), TechFrag)
+		if frag == nil || (frag.Params["label_split"] == true) != listed {
+			t.Errorf("%s: want the label split listed %v, got %+v", strategy, listed, frag)
+		}
+	}
+}
+
 func TestSharedOneByteSetShowsItsPayloadInTheConsole(t *testing.T) {
 	f := newFixture(t, password)
 	id, _ := f.shareAs(testkit.Identity(t), setWithCustomFake("\x16", ""), authorAddress)

@@ -130,6 +130,9 @@ func Techniques(set *config.SetConfig, payloads []hubwire.BlobRef) []Term {
 		if set.Fragmentation.MiddleSNI {
 			p["middle_sni"] = true
 		}
+		if strategy == "combo" && set.Fragmentation.Combo.LabelSplit {
+			p["label_split"] = true
+		}
 		if set.Fragmentation.ReverseOrder {
 			p["reverse"] = true
 		}
