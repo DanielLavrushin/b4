@@ -12,6 +12,7 @@ import (
 
 	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/netprobe"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 func checkDomain(parent context.Context, input, network string, mark uint, timeout time.Duration) CheckResult {
@@ -25,8 +26,10 @@ func checkedURL(input string) string {
 	return "https://" + input + "/"
 }
 
-func guardedCheck(parent context.Context, input, network string, mark uint, timeout time.Duration, guard *dialGuard) CheckResult {
+func guardedCheck(parent context.Context, input, network string, mark uint, timeout time.Duration, guard *dialGuard) (res CheckResult) {
 	checkURL := checkedURL(input)
+	port := utils.URLPort(checkURL)
+	defer func() { res.port = uint16(port) }()
 	if parent == nil {
 		parent = context.Background()
 	}
@@ -61,6 +64,7 @@ func guardedCheck(parent context.Context, input, network string, mark uint, time
 				return refusal
 			}
 			guard.nextHop()
+			port = utils.URLPort(req.URL.String())
 			return nil
 		},
 	}
