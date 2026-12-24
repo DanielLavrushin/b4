@@ -37,6 +37,7 @@ import {
   PayloadInspection,
   PayloadProtocol,
 } from "@b4.capture";
+import { FakeNameField } from "../sets/FakeNameField";
 import { ApiError } from "@api/apiClient";
 import { colors, radius } from "@design";
 import { copyText, describeApiError } from "@utils";
@@ -622,18 +623,25 @@ export const CaptureSettings = () => {
             learnMore="settings/payloads#generating-a-payload"
           >
             <Stack spacing={2}>
-              <B4TextField
+              <FakeNameField
                 label={t("settings.Capture.domain")}
                 value={probeForm.domain}
-                onChange={(e: { target: { value: string } }) =>
-                  setProbeForm({ domain: e.target.value.toLowerCase() })
+                onChange={(name) =>
+                  setProbeForm({ domain: name.toLowerCase() })
                 }
-                onKeyDown={(e: { key: string }) => {
-                  if (e.key === "Enter" && !generating && probeForm.domain) {
+                onKeyDown={(e) => {
+                  const picking = (e.target as HTMLElement).getAttribute(
+                    "aria-activedescendant",
+                  );
+                  if (
+                    e.key === "Enter" &&
+                    !picking &&
+                    !generating &&
+                    probeForm.domain
+                  ) {
                     void generateCapture();
                   }
                 }}
-                placeholder="max.ru"
                 helperText={t("settings.Capture.domainHelp")}
                 info={t("settings.Capture.domainInfo")}
                 disabled={generating}

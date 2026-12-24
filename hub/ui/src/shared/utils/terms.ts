@@ -10,6 +10,7 @@ const extras: Record<string, [string, string][]> = {
   frag: [
     ["pool", "technique.frag.pool"],
     ["middle_sni", "technique.frag.middle"],
+    ["label_split", "technique.frag.labels"],
     ["reverse", "technique.frag.reverse"],
   ],
   desync: [["count", "technique.desync.count"]],

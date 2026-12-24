@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"net"
 	"sort"
+	"strings"
 	"syscall"
 	"time"
 
@@ -266,7 +267,28 @@ func GetComboSplitPoints(payload []byte, payloadLen int, combo *config.ComboFrag
 		}
 	}
 
+	if combo.LabelSplit {
+		splits = append(splits, labelSplitPoints(payload)...)
+	}
+
 	return splits
+}
+
+func labelSplitPoints(payload []byte) []int {
+	start, end, ok := locateSNI(payload)
+	if !ok {
+		return nil
+	}
+	labels := strings.Split(string(payload[start:end]), ".")
+	if len(labels) > 1 {
+		labels = labels[:len(labels)-1]
+	}
+	cuts := make([]int, 0, len(labels))
+	for _, label := range labels {
+		cuts = append(cuts, start+(len(label)+1)/2)
+		start += len(label) + 1
+	}
+	return cuts
 }
 
 func GetDisorderJitter(disorder *config.DisorderFragConfig) (minJitter, maxJitter int) {

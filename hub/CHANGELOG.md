@@ -4,6 +4,18 @@ All notable changes to the b4hub community hub service are recorded in this file
 
 ## [Unreleased]
 
+### Added
+
+- Sets with **SNI Label Split**, which b4 1.97.0 can share, keep `fragmentation.combo.label_split` through the hub and are marked as needing b4 1.97.0. The console lists it as a split inside every part of the SNI.
+
+### Changed
+
+- A set whose fake packet is the single byte 0x16 is listed with the payload **one byte (0x16)** and no server name, not as a custom payload whose server name cannot be read.
+
+### Fixed
+
+- In the comparison of two versions, a custom payload made of control bytes, such as the single byte 0x16, could not be read.
+
 ## [1.13.0] - 2026-12-22
 
 ### Added
