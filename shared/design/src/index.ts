@@ -10,6 +10,7 @@ export {
   FACET_COLORS,
   FACET_ORDER,
   FACET_SECTIONS,
+  ONE_BYTE_PAYLOAD,
   STRATEGY_LABELS,
   buildRouteSummary,
   buildSetFacets,
@@ -20,6 +21,7 @@ export {
   hasTargets,
   resolveRoutingMode,
   routesViaPins,
+  sendsOneByte,
 } from "./sets/facets";
 export type {
   EditorSection,

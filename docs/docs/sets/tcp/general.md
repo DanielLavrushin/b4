@@ -6,7 +6,7 @@ description: The General sub-tab of a set's TCP settings, with the segment delay
 
 The **General** sub-tab holds the [TCP](./index.md) settings that apply whatever splitting or faking method the set uses.
 
-![The top of the General sub-tab](/img/general/20261222000600.png)
+![The top of the General sub-tab](/img/general/20261223160600.png)
 
 ## Delay, ports and headers
 
