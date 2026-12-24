@@ -901,7 +901,7 @@ func TestPreviewLeavesTheLogAlone(t *testing.T) {
 		s.Fragmentation.Combo.DecoyEnabled, s.Faking.SNIType, s.Faking.PayloadData = true, config.FakePayloadCustom, []byte("a")
 	}}, previewCase{"IP fragments without a split position", func(s *config.SetConfig) {
 		s.Fragmentation.Strategy, s.Fragmentation.MiddleSNI, s.Fragmentation.SNIPosition = "ip", false, 0
-	}})
+	}}, previewCase{"an overlap that does not fit the MTU", previewComboOverlap(config.MaxSeqOverlapLength)})
 	for _, c := range cases {
 		for _, sample := range []string{UDPSampleGame, UDPSampleSTUN, UDPSampleDiscord} {
 			set := previewAddressSet(c.mod)
@@ -931,6 +931,29 @@ func TestPreviewLeavesTheLogAlone(t *testing.T) {
 	for _, want := range []string{"Using fake SNI payload of", "Sending fake SNI packet 1/1 to 203.0.113.10"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("the live engine no longer logs %q:\n%s", want, buf.String())
+		}
+	}
+}
+
+func previewComboOverlap(length int) func(*config.SetConfig) {
+	return func(s *config.SetConfig) {
+		s.Fragmentation.Strategy, s.Fragmentation.Combo.FirstByteSplit = "combo", true
+		s.Fragmentation.SeqOverlapPattern, s.Fragmentation.SeqOverlapLength = []string{"0x16", "0x03", "0x03"}, length
+	}
+}
+
+func TestPreviewDrawsAnOverlapOnlyWhenTheSegmentFitsTheMTU(t *testing.T) {
+	const longest = 1500 - 20 - previewTCPh - 1
+	for overlap, want := range map[int]int{longest: longest, longest + 1: 0} {
+		set := previewAddressSet(previewComboOverlap(overlap))
+		first := PreviewPacket{Seq: 1}
+		for _, p := range RunPreview(&set, previewHello(t), PreviewOptions{}).Hello {
+			if p.Step == stepSegment && p.Seq < first.Seq {
+				first = p
+			}
+		}
+		if first.Seq != -want || first.Overlap != want || first.Len != want+1 {
+			t.Errorf("overlap %d: the first piece is drawn as %d bytes at %d with an overlap of %d, want %d bytes at %d with %d", overlap, first.Len, first.Seq, first.Overlap, want+1, -want, want)
 		}
 	}
 }
