@@ -104,7 +104,7 @@ func EmittedNames(set *config.SetConfig, payloads []hubwire.BlobRef) []EmittedNa
 		case config.FakePayloadCustom:
 			if name := builtinName([]byte(set.Faking.CustomPayload)); name != "" {
 				add(name, EmitCustom)
-			} else if set.Faking.CustomPayload != "" {
+			} else if set.Faking.CustomPayload != "" && !sendsOneByte(&set.Faking) {
 				names = append(names, EmittedName{Source: EmitCustom, Unreadable: true})
 			}
 		}

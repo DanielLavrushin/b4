@@ -4,6 +4,13 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Preset**, on a set's **Strategy** tab, switches the set between ten ready TCP strategies, from **Combo (b4 default)** to **OOB, no fake**. **Own settings** brings back what the set had before a preset was picked.
+- **Fake Payload Type** offers **One byte (0x16)**: the fake packet carries only the first byte of a TLS record. **Discovery** tries this fake too.
+- **SNI Label Split**, a split point of **Combo**, cuts the site name inside every part between the dots except the last: `yout|ubei.googl|eapis.com`. The preset **Combo, name in pieces** uses it, and **Discovery** tries it.
+- The **Domain** field for a generated fake payload suggests site names, in a set and under **Settings, Payloads**.
+
 ### Fixed
 
 - Connections to the router's public address on a forwarded port hung, from the home network or from the internet, when a set in **Network interface** mode covered that address, for example with **Match any IP address** on: the set sent them into its interface.

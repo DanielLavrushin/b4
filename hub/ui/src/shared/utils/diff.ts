@@ -16,7 +16,7 @@ const isString = (value: unknown): value is string => typeof value === "string";
 
 const show = (value: unknown): string => {
   if (value === undefined) return "";
-  if (typeof value === "string") return value;
+  if (typeof value === "string" && !/\p{Cc}/u.test(value)) return value;
   return JSON.stringify(value);
 };
 
