@@ -35,7 +35,7 @@ Fake ClientHello packets sent before the real one, for DPI to read in its place.
 | **My own Payload File** | A TLS payload from [Settings > Payloads](../../settings/payloads.md), chosen in **Generated Payload**, see below. |
 | **All Zeros** | Zero bytes. |
 | **Inverted Original** | The real ClientHello with every bit inverted. |
-| **Generated from Domain** | A ClientHello generated for the domain entered in **Domain**. |
+| **Generated from Domain** | A ClientHello generated for the domain entered in **Domain**. The field suggests several names and takes any other. |
 | **Custom** | The text in **Custom Payload**, byte for byte. Listed only for a set that already has such text. |
 
 With **My own Payload File**, the **Generated Payload** list offers the TLS payloads from **Settings > Payloads** whose file is present and not empty, sorted by name. A line under each name gives its origin, kind and size, and the number of malformed fields when there are any. QUIC payloads are for [UDP](../udp.md) and are not listed.

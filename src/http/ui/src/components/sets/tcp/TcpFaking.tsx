@@ -26,6 +26,7 @@ import { Link as RouterLink } from "react-router";
 import { Trans, useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useChangedFields } from "@context/ChangedFieldsContext";
+import { FakeNameField } from "../FakeNameField";
 import {
   byPayloadName,
   chosenPayloadFile,
@@ -464,13 +465,11 @@ export const FakePayloadFields = ({
             />
           )}
           {config.faking.sni_type === FakingPayloadType.DOMAIN && (
-            <B4TextField
+            <FakeNameField
               label={t("sets.faking.fakeSni.payloadDomainLabel")}
               value={config.faking.payload_domain}
               path="faking.payload_domain"
-              onChange={(e) =>
-                onChange("faking.payload_domain", e.target.value)
-              }
+              onChange={(name) => onChange("faking.payload_domain", name)}
               helperText={t("sets.faking.fakeSni.payloadDomainHelper")}
               message={
                 payloadDomainNotGiven ? (
@@ -480,7 +479,6 @@ export const FakePayloadFields = ({
                 ) : undefined
               }
               disabled={disabled}
-              placeholder="example.com"
             />
           )}
           {config.faking.sni_type === FakingPayloadType.CAPTURE && (

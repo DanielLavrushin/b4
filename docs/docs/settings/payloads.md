@@ -33,7 +33,7 @@ While **My own Payload File** has no payload picked or its file is missing or em
 
 ## Generate Payload {#generating-a-payload}
 
-The card builds a TLS ClientHello with the name in **Domain** as its server name. Typing a name, such as `youtube.com`, and clicking **Generate** or pressing Enter adds the payload to **Payload Files**.
+The card builds a TLS ClientHello with the name in **Domain** as its server name. Typing a name, such as `youtube.com`, or picking one from the list under the field, and clicking **Generate** or pressing Enter adds the payload to **Payload Files**.
 
 The ClientHello is built on the router. No connection is made, and the name is not resolved. A scheme such as `https://`, a path and a port are dropped, and the name is lowercased. An internationalized name is written in its punycode form: `пример.рф` becomes `xn--e1afmkfd.xn--p1ai`. An IP address, or text that is not a host name, is refused.
 
