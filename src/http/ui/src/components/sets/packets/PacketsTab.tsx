@@ -20,7 +20,7 @@ import { B4Alert, B4Section } from "@b4.elements";
 import { B4Switch } from "@common/B4Switch";
 import { B4TextField } from "@b4.fields";
 import { PacketsIcon, RefreshIcon } from "@b4.icons";
-import { colors } from "@design";
+import { colors, sendsOneByte } from "@design";
 import { setsApi } from "@api/sets";
 import { payloadFileName } from "@api/capture";
 import { FakingPayloadType, type B4SetConfig } from "@models/config";
@@ -432,7 +432,7 @@ export const PacketsTab = ({
     (faking.sni_type === FakingPayloadType.DOMAIN && !faking.payload_domain?.trim())
       ? FakingPayloadType.DEFAULT
       : faking.sni_type;
-  const payloadKey = PAYLOAD_KEY[payloadType];
+  const payloadKey = sendsOneByte(faking) ? "payloadOneByte" : PAYLOAD_KEY[payloadType];
   const fakePayload = t("sets.packets.badge.payload", {
     name:
       payloadType === FakingPayloadType.CAPTURE

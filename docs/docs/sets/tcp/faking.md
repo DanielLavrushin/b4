@@ -22,7 +22,7 @@ Fake ClientHello packets sent before the real one, for DPI to read in its place.
 | Field | What it does | Default |
 | --- | --- | --- |
 | **Fake Payload Type** | What the fake carries, see the table below. | **Preset: Google (classic)** |
-| **Match Fake Size** | Builds the fake from the real ClientHello with the payload's domain fitted to the length of the real name, so both have the same size. A payload that is not a ClientHello is repeated or cut to that size. On a 1500-byte link, one packet with TCP timestamps carries 1448 bytes. A larger payload file is not sent unless this switch is on, and the editor shows a warning for it. | Off |
+| **Match Fake Size** | Builds the fake from the real ClientHello with the payload's domain fitted to the length of the real name, so both have the same size. A payload that is not a ClientHello is repeated or cut to that size. On a 1500-byte link, one packet with TCP timestamps carries 1448 bytes. A larger payload file is not sent unless this switch is on, and the editor shows a warning for it. The switch is hidden for **One byte (0x16)**. | Off |
 | **Randomize TLS Random** | Replaces the 32-byte Random field and the Session ID of each fake with random values. | Off |
 | **Duplicate Session ID** | Copies the Session ID of the real ClientHello into the fake. It takes precedence over the random Session ID of **Randomize TLS Random**. | Off |
 
@@ -31,10 +31,11 @@ Fake ClientHello packets sent before the real one, for DPI to read in its place.
 | **Random** | Random bytes. |
 | **Preset: Google (classic)**, **Preset: VK** | A ClientHello for that site. |
 | **Preset: STUN** | A STUN request. |
+| **One byte (0x16)** | The byte `0x16`, the first byte of a TLS record, and nothing after it. |
 | **My own Payload File** | A TLS payload from [Settings > Payloads](../../settings/payloads.md), chosen in **Generated Payload**, see below. |
 | **All Zeros** | Zero bytes. |
 | **Inverted Original** | The real ClientHello with every bit inverted. |
-| **Generated from Domain** | A ClientHello generated for the domain entered in **Domain**. |
+| **Generated from Domain** | A ClientHello generated for the domain entered in **Domain**. The field suggests several names and takes any other. |
 | **Custom** | The text in **Custom Payload**, byte for byte. Listed only for a set that already has such text. |
 
 With **My own Payload File**, the **Generated Payload** list offers the TLS payloads from **Settings > Payloads** whose file is present and not empty, sorted by name. A line under each name gives its origin, kind and size, and the number of malformed fields when there are any. QUIC payloads are for [UDP](../udp.md) and are not listed.
@@ -49,7 +50,7 @@ A file the set names that is gone from the router stays selected, with (file mis
 - with **My own Payload File**, when the chosen payload is a TLS ClientHello or the set sends **Preset: Google (classic)** in its place;
 - with **Inverted Original**, only while the set also sends **SYN Fake Packets** with a **SYN Fake Payload Length** above `0`, or the decoy of a **Combo** or **Hybrid** split with **Enable Decoy** on.
 
-It is hidden for **Random**, **Preset: STUN**, **All Zeros** and **Custom**.
+It is hidden for **Random**, **Preset: STUN**, **One byte (0x16)**, **All Zeros** and **Custom**.
 
 ### Fake strategy {#fake-strategy}
 
