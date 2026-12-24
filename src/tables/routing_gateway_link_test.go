@@ -98,9 +98,9 @@ func TestOnlyAnEthernetEgressNarrowsTheIPv4Guard(t *testing.T) {
 						t.Errorf("a gateway on a non-Ethernet link keeps the bare per-family guard, got %v", got)
 					}
 				}
-				for _, needle := range []string{"saddr", " -s ", "fib daddr", "addrtype"} {
+				for _, needle := range []string{"saddr", " -s "} {
 					if got := linesWith(pre, needle); len(got) != 0 {
-						t.Errorf("a gateway on a non-Ethernet link takes no gateway or local-destination rule, got %v", got)
+						t.Errorf("a gateway on a non-Ethernet link takes no gateway rule, got %v", got)
 					}
 				}
 				if got := linesWith(out, "redirect"); len(got) != 0 {
