@@ -22,6 +22,7 @@ The **Fake Payload Type** field of a set, under **Strategy > TCP > Faking > Fake
 | **Preset: Google (classic)** | A recorded TLS ClientHello for `www.google.com`. A new set starts with this type |
 | **Preset: VK** | A 517-byte TLS ClientHello for `vk.com` |
 | **Preset: STUN** | A STUN Binding Request, with no TLS in it |
+| **One byte (0x16)** | The byte `0x16`, the first byte of a TLS record |
 | **My own Payload File** | A payload from this tab, picked in the **Generated Payload** field |
 | **All Zeros** | 1200 zero bytes |
 | **Inverted Original** | The data of the real packet with every bit inverted |

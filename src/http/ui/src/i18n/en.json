@@ -1655,6 +1655,32 @@
     }
   },
   "sets": {
+    "preset": {
+      "label": "Preset",
+      "own": "Own settings",
+      "ownNote": "Settings that match none of the presets.",
+      "info": "A preset sets the split, the fake and the other TCP techniques of this set at once. The Port Filter, RST Injection Protection, IP Block Detection, MSS Clamping, Reuse WSSIZE connection, Fake TTL and the UDP settings stay as they are.\n\nEvery setting can be changed afterwards. Own settings brings back what the set had before a preset was picked.",
+      "name": {
+        "combo": "Combo (b4 default)",
+        "comboCheck": "Combo, TCP Check",
+        "reversed": "Reversed segments",
+        "disorder": "Disorder",
+        "oneByte": "One-byte fake",
+        "oneByteWindow": "One-byte fake, small window",
+        "reversedNoFake": "Reversed segments, no fake",
+        "oobNoFake": "OOB, no fake"
+      },
+      "note": {
+        "combo": "Combo split. Fake: Google, Past Sequence.",
+        "comboCheck": "Combo split. Fake: Google, TCP Check.",
+        "reversed": "TCP Segmentation, second piece first. Fake: Google, TCP Check.",
+        "disorder": "Disorder split. Fake: Google, TCP Check.",
+        "oneByte": "No split. Fake: One byte (0x16), TCP Check.",
+        "oneByteWindow": "The same with a real TCP window of 1 byte. Meant for a separate set with video servers such as googlevideo.com.",
+        "reversedNoFake": "TCP Segmentation, second piece first.",
+        "oobNoFake": "An out-of-band byte in the middle of the site name."
+      }
+    },
     "setCreated": "Set created",
     "setUpdated": "Set updated",
     "manager": {
@@ -2457,6 +2483,8 @@
         "payloadRandomNote": "Random bytes.",
         "payloadPresetNote": "A ClientHello for that site.",
         "payloadStunNote": "A STUN request.",
+        "payloadOneByte": "One byte (0x16)",
+        "payloadOneByteNote": "The first byte of a TLS record and nothing after it.",
         "payloadFileNote": "A TLS payload from Settings > Payloads, chosen in Generated Payload.",
         "payloadZerosNote": "Zero bytes.",
         "payloadInvertedNote": "The real ClientHello with every bit inverted.",

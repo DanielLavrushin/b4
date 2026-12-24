@@ -25,7 +25,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 
 import { B4Tab, B4TabPanel, B4Tabs, B4TextField } from "@b4.elements";
 
-import { colors } from "@design";
+import { ONE_BYTE_PAYLOAD, colors } from "@design";
 import { portFilterCovers, rebaseDraft, setByPath } from "@utils";
 import { ChangedFieldsProvider } from "@context/ChangedFieldsContext";
 import { useUnsavedChangesGuard } from "@hooks/useUnsavedChangesGuard";
@@ -39,6 +39,7 @@ import {
 } from "@common/useChangeDialog";
 import { B4Config, B4SetConfig, SystemConfig } from "@models/config";
 import { dscpEnvironment } from "@utils";
+import { presetOf, withTcpStrategy } from "@models/strategyPresets";
 import { telegramSetId, telegramSetProblem } from "@models/telegramSet";
 import { readChoice, writeChoice } from "@components/dashboard/panels/storage";
 import { DiscoveryTab } from "./DiscoveryTab";
@@ -56,6 +57,7 @@ import {
 import { EscalationSettings } from "./Escalation";
 import { ImportExportSettings } from "./ImportExport";
 import { ProtocolBar, SETTINGS_VIEW_ID } from "./ProtocolBar";
+import { StrategyPreset } from "./StrategyPreset";
 import { SetStats } from "./Manager";
 import { RoutingSettings, ROUTING_SUB_TABS } from "./Routing";
 import { TargetSettings, TARGET_SUB_TABS } from "./Target";
@@ -68,6 +70,8 @@ import { CallsSession } from "./udpL7";
 import { useTranslation } from "react-i18next";
 
 const VIEW_STORAGE_KEY = "b4_set_editor_view";
+
+const ONE_BYTE_LABEL = new Map([[ONE_BYTE_PAYLOAD, "0x16"]]);
 
 const EDITOR_TABS: Record<EditorTabKey, { labelKey: string; icon: ReactElement; prefixes: string[] }> = {
   targets: { labelKey: "sets.editor.tabs.targets", icon: <DomainIcon />, prefixes: ["targets"] },
@@ -127,6 +131,7 @@ export const SetEditorPage = ({
   const [editedSet, setEditedSet] = useState<B4SetConfig | null>(initialSet);
   const [baseSet, setBaseSet] = useState(initialSet);
   const [saveInFlight, setSaveInFlight] = useState(false);
+  const [ownStrategy, setOwnStrategy] = useState(() => (presetOf(initialSet) ? undefined : initialSet));
   if (!saveInFlight && baseSet !== initialSet) {
     setBaseSet(initialSet);
     setEditedSet((prev) =>
@@ -165,6 +170,12 @@ export const SetEditorPage = ({
       | undefined,
   ) => {
     setEditedSet((prev) => (prev ? setByPath(prev, field, value) : prev));
+  };
+
+  const handlePreset = (from: B4SetConfig) => {
+    if (!editedSet) return;
+    if (!presetOf(editedSet)) setOwnStrategy(editedSet);
+    setEditedSet(withTcpStrategy(editedSet, from));
   };
 
   const handleSave = () => {
@@ -271,7 +282,10 @@ export const SetEditorPage = ({
     changedLeaves,
     registry: changeProviderProps.registry,
     valueRegistry: changeProviderProps.valueRegistry,
-    extraValueLabels: [["escalate.to", setNameById]],
+    extraValueLabels: [
+      ["escalate.to", setNameById],
+      ["faking.custom_payload", ONE_BYTE_LABEL],
+    ],
     groups: SET_EDITOR_CHANGE_GROUPS,
     subDefs: tabSubDefs,
     dialogsOpen,
@@ -453,7 +467,9 @@ export const SetEditorPage = ({
                 setProtocolView(next);
                 writeChoice(VIEW_STORAGE_KEY, next);
               }}
-            />
+            >
+              {protocol === "tcp" && <StrategyPreset config={editedSet} own={ownStrategy} onPick={handlePreset} />}
+            </ProtocolBar>
             {protocolView === "drawing" && (
               <PacketsTab
                 config={editedSet}

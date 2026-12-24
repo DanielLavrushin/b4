@@ -1739,6 +1739,32 @@
     }
   },
   "sets": {
+    "preset": {
+      "label": "Пресет",
+      "own": "Свои настройки",
+      "ownNote": "Настройки, которые не совпадают ни с одним пресетом.",
+      "info": "Пресет сразу задаёт разделение, фейк и остальные техники TCP в этом сете. Фильтр портов, защита от RST-инъекций, обнаружение блокировки по IP, MSS Clamping, повторное использование соединения WSSIZE, TTL фейка и настройки UDP не меняются.\n\nПотом можно изменить любую настройку. Пункт «Свои настройки» возвращает то, что было в сете до выбора пресета.",
+      "name": {
+        "combo": "Combo (по умолчанию)",
+        "comboCheck": "Combo, TCP Check",
+        "reversed": "Сегменты в обратном порядке",
+        "disorder": "Disorder",
+        "oneByte": "Фейк из одного байта",
+        "oneByteWindow": "Фейк из одного байта, малое окно",
+        "reversedNoFake": "Сегменты в обратном порядке, без фейка",
+        "oobNoFake": "OOB, без фейка"
+      },
+      "note": {
+        "combo": "Разделение Combo. Фейк: Google, Past Sequence.",
+        "comboCheck": "Разделение Combo. Фейк: Google, TCP Check.",
+        "reversed": "TCP Segmentation, вторая часть уходит первой. Фейк: Google, TCP Check.",
+        "disorder": "Разделение Disorder. Фейк: Google, TCP Check.",
+        "oneByte": "Без разделения. Фейк: один байт (0x16), TCP Check.",
+        "oneByteWindow": "То же с окном реальных TCP-пакетов в 1 байт. Для отдельного сета с видеосерверами, например googlevideo.com.",
+        "reversedNoFake": "TCP Segmentation, вторая часть уходит первой.",
+        "oobNoFake": "Байт out-of-band в середине имени сайта."
+      }
+    },
     "setCreated": "Сет создан",
     "setUpdated": "Сет обновлён",
     "manager": {
@@ -2563,6 +2589,8 @@
         "payloadRandomNote": "Случайные байты.",
         "payloadPresetNote": "ClientHello для этого сайта.",
         "payloadStunNote": "Запрос STUN.",
+        "payloadOneByte": "Один байт (0x16)",
+        "payloadOneByteNote": "Первый байт TLS-записи, после него ничего.",
         "payloadFileNote": "TLS payload из «Настройки > Payloads», выбранный в поле «Сгенерированный payload».",
         "payloadZerosNote": "Нулевые байты.",
         "payloadInvertedNote": "Настоящий ClientHello с инвертированными битами.",

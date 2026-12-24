@@ -1,0 +1,38 @@
+[
+  { "key": "combo", "set": {} },
+  { "key": "comboCheck", "set": { "faking": { "strategy": "tcp_check" } } },
+  {
+    "key": "reversed",
+    "set": { "fragmentation": { "strategy": "tcp" }, "faking": { "strategy": "tcp_check" } }
+  },
+  {
+    "key": "disorder",
+    "set": { "fragmentation": { "strategy": "disorder" }, "faking": { "strategy": "tcp_check" } }
+  },
+  {
+    "key": "oneByte",
+    "set": {
+      "fragmentation": { "strategy": "none" },
+      "faking": { "strategy": "tcp_check", "sni_type": 1, "custom_payload": "\u0016" }
+    }
+  },
+  {
+    "key": "oneByteWindow",
+    "set": {
+      "tcp": { "wssize": { "enabled": true, "window": 1, "strip_scale": true } },
+      "fragmentation": { "strategy": "none" },
+      "faking": { "strategy": "tcp_check", "sni_type": 1, "custom_payload": "\u0016" }
+    }
+  },
+  {
+    "key": "reversedNoFake",
+    "set": { "fragmentation": { "strategy": "tcp" }, "faking": { "sni": false } }
+  },
+  {
+    "key": "oobNoFake",
+    "set": {
+      "fragmentation": { "strategy": "oob", "reverse_order": false, "middle_sni": true },
+      "faking": { "sni": false }
+    }
+  }
+]

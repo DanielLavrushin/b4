@@ -611,8 +611,27 @@ func GetPhase1Presets() []ConfigPreset {
 				Faking: mirrorFaking("tcp_check"),
 			},
 		},
+
+		{
+			Name:         "fake-one-byte",
+			Description:  "One 0x16 byte with a bad TCP checksum before the whole ClientHello, no fragmentation",
+			Family:       FamilyFakeSNI,
+			Phase:        PhaseBaseline,
+			Priority:     21,
+			FixedPayload: true,
+			Config:       oneByteFake(),
+		},
 	}
 
+}
+
+func oneByteFake() config.SetConfig {
+	set := baseConfig()
+	set.Fragmentation.Strategy = config.ConfigNone
+	set.Faking.Strategy = "tcp_check"
+	set.Faking.SNIType = config.FakePayloadCustom
+	set.Faking.CustomPayload = "\x16"
+	return set
 }
 
 func mirrorFaking(strategy string) config.FakingConfig {

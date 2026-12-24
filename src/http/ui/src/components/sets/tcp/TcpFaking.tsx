@@ -21,6 +21,7 @@ import {
 } from "@models/config";
 import { Box, Grid, Link, Stack, Typography } from "@mui/material";
 import { useState } from "react";
+import { ONE_BYTE_PAYLOAD, sendsOneByte } from "@design";
 import { Link as RouterLink } from "react-router";
 import { Trans, useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -48,6 +49,7 @@ interface TcpFakingProps {
   ) => void;
 }
 const ONE_PACKET_TCP_PAYLOAD = 1448;
+const ONE_BYTE_OPTION = "0x16";
 
 export const FAKING_ACCORDIONS: { labelKey: string; prefixes: string[] }[] = [
   { labelKey: "sets.faking.fakeSni.title", prefixes: ["faking.sni", "faking.sni_seq_length", "faking.sni_type", "faking.custom_payload", "faking.payload_domain", "faking.fake_len_mode", "faking.payload_file", "faking.strategy", "faking.seq_offset", "faking.timestamp_decrease", "faking.tls_mod", "faking.ttl", "faking.apply_ttl", "faking.md5_on_fake"] },
@@ -186,6 +188,7 @@ export const FakePayloadFields = ({
     resolvedFile,
   );
 
+  const oneByte = sendsOneByte(config.faking);
   const FAKE_PAYLOAD_TYPES = [
     {
       value: 0,
@@ -208,6 +211,11 @@ export const FakePayloadFields = ({
       note: t("sets.faking.fakeSni.payloadStunNote"),
     },
     {
+      value: oneByte ? FakingPayloadType.CUSTOM : ONE_BYTE_OPTION,
+      label: t("sets.faking.fakeSni.payloadOneByte"),
+      note: t("sets.faking.fakeSni.payloadOneByteNote"),
+    },
+    {
       value: 4,
       label: t("sets.faking.fakeSni.payloadFile"),
       note: t("sets.faking.fakeSni.payloadFileNote"),
@@ -227,8 +235,9 @@ export const FakePayloadFields = ({
       label: t("sets.faking.fakeSni.payloadDomainOption"),
       note: t("sets.faking.fakeSni.payloadDomainNote"),
     },
-    ...(config.faking.sni_type === FakingPayloadType.CUSTOM ||
-    config.faking.custom_payload !== ""
+    ...(!oneByte &&
+    (config.faking.sni_type === FakingPayloadType.CUSTOM ||
+      config.faking.custom_payload !== "")
       ? [
           {
             value: 1,
@@ -238,6 +247,19 @@ export const FakePayloadFields = ({
         ]
       : []),
   ];
+
+  const pickPayload = (type: string | number) => {
+    if (type === ONE_BYTE_OPTION) {
+      onChange("faking.custom_payload", ONE_BYTE_PAYLOAD);
+      onChange("faking.fake_len_mode", "");
+    } else if (oneByte && type !== FakingPayloadType.CUSTOM) {
+      onChange("faking.custom_payload", "");
+    }
+    onChange(
+      "faking.sni_type",
+      type === ONE_BYTE_OPTION ? FakingPayloadType.CUSTOM : Number(type),
+    );
+  };
 
   const selectedCapture =
     chosenFile.state === "listed" ? chosenFile.capture : undefined;
@@ -396,15 +418,14 @@ export const FakePayloadFields = ({
             value={config.faking.sni_type}
             options={FAKE_PAYLOAD_TYPES}
             path="faking.sni_type"
-            onChange={(e) =>
-              onChange("faking.sni_type", Number(e.target.value))
-            }
+            onChange={(e) => pickPayload(e.target.value)}
             helperText={t(
               {
                 [FakingPayloadType.RANDOM]:
                   "sets.faking.fakeSni.payloadRandomNote",
-                [FakingPayloadType.CUSTOM]:
-                  "sets.faking.fakeSni.payloadCustomNote",
+                [FakingPayloadType.CUSTOM]: oneByte
+                  ? "sets.faking.fakeSni.payloadOneByteNote"
+                  : "sets.faking.fakeSni.payloadCustomNote",
                 [FakingPayloadType.DEFAULT]:
                   "sets.faking.fakeSni.payloadPresetNote",
                 [FakingPayloadType.DEFAULT2]:
@@ -429,7 +450,7 @@ export const FakePayloadFields = ({
             }}
           />
 
-          {config.faking.sni_type === FakingPayloadType.CUSTOM && (
+          {config.faking.sni_type === FakingPayloadType.CUSTOM && !oneByte && (
             <B4TextField
               value={config.faking.custom_payload}
               path="faking.custom_payload"
@@ -484,7 +505,7 @@ export const FakePayloadFields = ({
           )}
         </Stack>
       </Grid>
-      {lengthMode && (
+      {lengthMode && !oneByte && (
         <Grid size={{ xs: 12, md: 6 }}>
           <B4Switch
             label={t("sets.faking.fakeSni.matchLength")}

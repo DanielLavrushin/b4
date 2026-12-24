@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Stack, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { ChangeDot } from "@common/B4Tabs";
@@ -11,9 +12,10 @@ interface ProtocolBarProps {
   view: ProtocolView;
   onProtocol: (protocol: Protocol) => void;
   onView: (view: ProtocolView) => void;
+  children?: ReactNode;
 }
 
-export const ProtocolBar = ({ protocol, view, onProtocol, onView }: ProtocolBarProps) => {
+export const ProtocolBar = ({ protocol, view, onProtocol, onView, children }: ProtocolBarProps) => {
   const { t } = useTranslation();
   const { changedPaths } = useChangedFields();
   return (
@@ -37,6 +39,7 @@ export const ProtocolBar = ({ protocol, view, onProtocol, onView }: ProtocolBarP
           </ToggleButton>
         ))}
       </ToggleButtonGroup>
+      {children}
       <ToggleButtonGroup
         size="small"
         exclusive

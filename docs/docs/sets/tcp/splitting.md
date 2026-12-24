@@ -6,7 +6,7 @@ description: The Splitting sub-tab of a set's TCP settings, which decides how b4
 
 The **Splitting** sub-tab decides how b4 splits the first data packet of a connection, the TLS ClientHello, so that DPI cannot read the server name in it. [Discovery](../../discovery.md) tests the methods against a blocked site, and the method it suggests is the first one to try. Manual changes are for tuning.
 
-![The Splitting sub-tab with the Combo method](/img/splitting/20261222001000.png)
+![The Splitting sub-tab with the Combo method](/img/splitting/20261223161000.png)
 
 ## Method and pool {#splitting-strategy}
 
