@@ -91,9 +91,9 @@ func (w *Worker) sendComboFragments(cfg *config.SetConfig, packet []byte, dst ne
 
 	for i, seg := range segments {
 		sendFake := (fakePerSeg || i == 0) && seqovlLen > 0
-		if sendFake {
+		w.sendOverlapped(cfg, seg, dst, func(seg Segment) error {
 			payloadLen := len(seg.Data) - pi.PayloadStart
-			if seqovlLen <= payloadLen {
+			if sendFake && seqovlLen <= payloadLen {
 				seqOffset := seg.Seq - pi.Seq0
 				for f := 0; f < fakePerSegCount; f++ {
 					fakeSeg := BuildFakeOverlapSegmentV4(packet, pi, payloadLen, seqOffset, seqovlPattern, cfg.Faking.TTL)
@@ -103,9 +103,8 @@ func (w *Worker) sendComboFragments(cfg *config.SetConfig, packet []byte, dst ne
 					}
 				}
 			}
-		}
-
-		w.sendOverlapped(cfg, seg, dst, w.sock.SendIPv4)
+			return w.sock.SendIPv4(seg.Data, dst)
+		})
 
 		if i == 0 {
 			jitter := r.Intn(firstDelayMs/3 + 1)

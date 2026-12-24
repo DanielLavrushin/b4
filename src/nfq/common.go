@@ -231,13 +231,13 @@ func SetMaxSeqPSH(segments []Segment, ipHdrLen int, fixChecksum func([]byte)) {
 	}
 }
 
-func (w *Worker) sendOverlapped(cfg *config.SetConfig, seg Segment, dst net.IP, send func([]byte, net.IP) error) {
-	err := send(seg.Data, dst)
+func (w *Worker) sendOverlapped(cfg *config.SetConfig, seg Segment, dst net.IP, send func(Segment) error) {
+	err := send(seg)
 	if seg.Plain == nil || !errors.Is(err, syscall.EMSGSIZE) {
 		return
 	}
 	w.warnOverlapSend(cfg, len(seg.Data), dst, err)
-	_ = send(seg.Plain, dst)
+	_ = send(Segment{Data: seg.Plain, Seq: seg.Seq + uint32(len(seg.Data)-len(seg.Plain))})
 }
 
 func GetComboSplitPoints(payload []byte, payloadLen int, combo *config.ComboFragConfig, middleSNI bool) []int {

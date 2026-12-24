@@ -2,10 +2,13 @@ package nfq
 
 import (
 	"bytes"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/sock"
 )
 
@@ -66,6 +69,50 @@ func TestComboSendsASegmentOverTheMTUWithoutItsOverlap(t *testing.T) {
 				}
 				if got := joined[seq-c.want:]; !bytes.Equal(got, payload) {
 					t.Fatalf("the pieces rebuild other bytes than the packet held:\n got %x\nwant %x", got, payload)
+				}
+			})
+		}
+	}
+}
+
+func TestComboSendsARefusedOverlapAsIfTheSetHadNone(t *testing.T) {
+	const seq = uint32(1_000_000)
+	hello := setOrderClientHello(netnsOverlapPad(1000), buildSNIExtension("overlap.example.org"))
+	for _, family := range comboFamilies() {
+		for _, perSegment := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, Fake Per Segment %v", family.name, perSegment), func(t *testing.T) {
+				buf := captureLog(t)
+				cfg := config.NewConfig()
+				w := newTestWorker(t, &cfg)
+				sentWith := func(overlap int) []string {
+					var sent []string
+					w.sock = sock.NewRecordingSender(func(p []byte) {
+						info, ok := family.parse(p)
+						if !ok {
+							t.Fatalf("an injected packet does not parse: %x", p)
+						}
+						sent = append(sent, fmt.Sprintf("TTL %d, %d bytes at %d", p[family.ttlAt], info.PayloadLen, info.Seq0-seq))
+					})
+					set := overlapTestSet(overlap, []byte{0x16, 0x03, 0x03, 0x00, 0x00})
+					set.Name = "refused-overlap"
+					set.Fragmentation.Combo.FirstByteSplit = false
+					set.Fragmentation.Combo.ExtensionSplit = false
+					set.Fragmentation.Combo.ShuffleMode = "none"
+					set.Fragmentation.Combo.FakePerSegment = perSegment
+					openComboStream(t, w, family.packet, family.parse, seq)
+					family.combo(w, &set, family.packet(hello, seq), family.dst, false)
+					return sent
+				}
+
+				want := sentWith(0)
+				for range 2 {
+					if got := sentWith(681); !slices.Equal(got, want) {
+						t.Fatalf("a refused overlap changes what else is sent:\n got %q\nwant %q", got, want)
+					}
+				}
+				log.Flush()
+				if got := strings.Count(buf.String(), `Overlapped segment for set "refused-overlap" not sent`); got != 1 {
+					t.Fatalf("two refusals in a row wrote %d warnings, want 1:\n%s", got, buf.String())
 				}
 			})
 		}
