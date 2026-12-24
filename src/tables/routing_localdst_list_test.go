@@ -158,9 +158,7 @@ func TestARemovedSetsAddressListDoesNotKeepTheMonitorRebuilding(t *testing.T) {
 	RoutingSyncConfig(cfg)
 
 	without := familyTestConfig(true, false)
-	plain := gwTestSet("stays", "lo", "")
-	plain.Routing.FWMark, plain.Routing.Table = 0x7e20, 233
-	without.Sets = []*config.SetConfig{plain}
+	without.Sets = []*config.SetConfig{orderTestSet("stays", config.RoutingModeBlock, nil)}
 	RoutingSyncConfig(without)
 
 	m, _ := newLockTestMonitor(t)
@@ -185,7 +183,7 @@ func TestTheAddressListWarningIsNotAboutProxySetsOnly(t *testing.T) {
 		t.Fatalf("the rejection was not reported:\n%s", got)
 	}
 	if strings.Contains(got, "proxy set") {
-		t.Errorf("gateway sets use the same list, so the warning must not speak of proxy sets alone:\n%s", got)
+		t.Errorf("interface sets use the same list, so the warning must not speak of proxy sets alone:\n%s", got)
 	}
 	if !strings.Contains(got, "while the tables monitor runs") {
 		t.Errorf("with monitor_interval at 0 nothing watches the addresses, so the warning must not promise a rebuild on every address change:\n%s", got)
@@ -230,14 +228,12 @@ func TestTheAddressListIsWatchedForTheRulesTheChainStillCarries(t *testing.T) {
 		t.Fatal("the failed rebuild left the previous rules and their list of router addresses in place, yet an address change no longer counts")
 	}
 
-	addrs.set(testCIDR(t, "192.168.1.1/24"))
 	fw.refuseRules("")
 	if err := routeEnsureRule(be, cfg, plain, without, nil); err != nil {
 		t.Fatalf("routeEnsureRule: %v", err)
 	}
-	addrs.set(testCIDR(t, "192.168.1.7/24"))
 	if routeLocalGuardListsMoved() {
-		t.Fatal("the set was rebuilt without the address list, yet a change of the router's addresses still rebuilds all routing")
+		t.Fatal("the rebuilt chain lists the router's current addresses, yet the list still counts as stale")
 	}
 }
 

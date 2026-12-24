@@ -337,34 +337,35 @@ replies get no mark. The set's chain for packets entering the router, `b4r_<set>
 this order:
 
 1. Returns packets that carry the queue mark, bit `0x40000`, or any bit under `0x27fff`.
-2. Returns packets that arrive on the output interface itself, narrowed for a set with a
+2. Returns packets to local, broadcast, multicast and IPv6 link-local addresses, whatever
+   interface they arrive on. A port forwarded on the router's public address is reached this
+   way also when that address is one of the set's destinations.
+3. Returns packets that arrive on the output interface itself, narrowed for a set with a
    gateway as described below.
-3. Restores the mark from the connection mark on later packets of claimed connections that
+4. Restores the mark from the connection mark on later packets of claimed connections that
    travel in the direction of the first packet.
-4. Marks new connections to the set's destinations and saves the mark with the claim.
+5. Marks new connections to the set's destinations and saves the mark with the claim.
 
-A set with **Use collected IPs** has one more return between steps 3 and 4; see
+A set with **Use collected IPs** has one more return between steps 4 and 5; see
 [Collected addresses](#collected-addresses). A set limited to source IP addresses has one
 more return right after step 1, for packets from addresses outside them; see
 [Source IP addresses](#source-ip-guards).
 
 With an IPv4 [gateway](../internals/routing.md#gateway) that b4 uses, on an output interface
-of the Ethernet type (Ethernet, bridge, VLAN, Wi-Fi, TAP), step 2 is narrower. The set first
-returns packets to local, broadcast, multicast and IPv6 link-local addresses, whatever
-interface they arrive on. It then returns the IPv4 packets that arrive on the output
-interface from the usable IPv4 gateway of any set routed through that interface, its own
-included, and every IPv6 packet that arrives on it. Other IPv4 packets from the output
-interface go on to steps 3 and 4. A refused gateway, an IPv6 gateway and an interface of
-another type leave step 2 as it is.
+of the Ethernet type (Ethernet, bridge, VLAN, Wi-Fi, TAP), step 3 is narrower. The set
+returns the IPv4 packets that arrive on the output interface from the usable IPv4 gateway of
+any set routed through that interface, its own included, and every IPv6 packet that arrives
+on it. Other IPv4 packets from the output interface go on to steps 4 and 5. A refused
+gateway, an IPv6 gateway and an interface of another type leave step 3 as it is.
 
 A set that excludes source devices returns their packets before step 2, only the packets of
 its devices enter the chain of a set limited to source devices, and a set limited to source
-interfaces applies steps 3 and 4 only to packets arriving on them.
+interfaces applies steps 4 and 5 only to packets arriving on them.
 [Device filtering](../settings/core.md#device-filtering) under **Settings, Core, Devices** narrows the
 chain the same way. `b4r_<set>_out` does the same for the router's own connections when the
 set carries them, and gives the set's mark to b4's own queue-marked packets addressed to the
 set; a set limited to source devices that are all given by IP address does this only for
-packets from those addresses. With the narrower step 2, `b4r_<set>_out` drops the IPv4 ICMP
+packets from those addresses. With the narrower step 3, `b4r_<set>_out` drops the IPv4 ICMP
 redirects that leave through the output interface, whatever their mark and whether or not
 the set carries the router's own traffic. That drop is its first rule, or, in a set with
 **Use collected IPs**, the first rule below the collected returns; the returns of a set

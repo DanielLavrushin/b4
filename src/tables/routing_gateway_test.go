@@ -549,9 +549,9 @@ func TestAGatewayLessSetEmitsTheGuardItHadBefore(t *testing.T) {
 					t.Errorf("the guard must be the bare per-family rules it was before, got %v", got)
 				}
 			}
-			for _, needle := range []string{"saddr", " -s ", "fib daddr", "addrtype"} {
+			for _, needle := range []string{"saddr", " -s "} {
 				if got := linesWith(pre, needle); len(got) != 0 {
-					t.Errorf("a set without a gateway takes no gateway or local-destination rule, got %v", got)
+					t.Errorf("a set without a gateway takes no gateway rule, got %v", got)
 				}
 			}
 			if got := linesWith(out, "redirect"); len(got) != 0 {
@@ -604,9 +604,9 @@ func TestAGatewayOfADisabledFamilyCountsAsNoGateway(t *testing.T) {
 				if got := linesWith(pre, needle); !slices.Equal(got, guards) {
 					t.Errorf("the set must keep the bare guard it has without a gateway, got %v", got)
 				}
-				for _, n := range []string{"saddr", " -s ", "fib daddr", "addrtype"} {
+				for _, n := range []string{"saddr", " -s "} {
 					if got := linesWith(pre, n); len(got) != 0 {
-						t.Errorf("an ignored gateway adds no gateway or local-destination rule, got %v", got)
+						t.Errorf("an ignored gateway adds no gateway rule, got %v", got)
 					}
 				}
 				if got := linesWith(chainRuleLines(cmds.lines, st.chainOut), "redirect"); len(got) != 0 {
@@ -945,7 +945,7 @@ func TestIPv6KeepsTheFullGuardWhateverTheGateway(t *testing.T) {
 				t.Fatalf("routeEnsureRule: %v", err)
 			}
 			pre6 := chainRuleLines(cmds.lines, st6.chainPre)
-			for _, needle := range []string{"saddr", " -s ", "fib daddr", "addrtype"} {
+			for _, needle := range []string{"saddr", " -s "} {
 				if got := linesWith(pre6, needle); len(got) != 0 {
 					t.Errorf("an IPv6 gateway changes only the IPv6 route and keeps the guard full, got %v", got)
 				}

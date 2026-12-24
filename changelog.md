@@ -11,6 +11,10 @@ All notable changes to b4 are recorded in this file.
 - **SNI Label Split**, a split point of **Combo**, cuts the site name inside every part between the dots except the last: `yout|ubei.googl|eapis.com`. The preset **Combo, name in pieces** uses it, and **Discovery** tries it.
 - The **Domain** field for a generated fake payload suggests site names, in a set and under **Settings, Payloads**.
 
+### Fixed
+
+- Connections to the router's public address on a forwarded port hung, from the home network or from the internet, when a set in **Network interface** mode covered that address, for example with **Match any IP address** on: the set sent them into its interface.
+
 ## [1.96.0] - 2026-12-22
 
 ### Added
