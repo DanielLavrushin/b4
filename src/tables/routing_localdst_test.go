@@ -369,7 +369,7 @@ func TestProxyLocalGuardIsEmittedForMTProtoWSSets(t *testing.T) {
 	}
 }
 
-func TestInterfaceAndBlockChainsCarryNoLocalGuard(t *testing.T) {
+func TestTheInterfaceChainCarriesTheLocalGuardAndTheBlockChainDoesNot(t *testing.T) {
 	localGuardReset(t)
 	emitted := captureProxyRuleArgv(t)
 	stubBinaries(t, backendIPTables)
@@ -391,10 +391,19 @@ func TestInterfaceAndBlockChainsCarryNoLocalGuard(t *testing.T) {
 	if err := routeEnsureBlockRule(&routeIptBackend{}, cfg, block, blockSt, nil); err != nil {
 		t.Fatalf("routeEnsureBlockRule: %v", err)
 	}
-	for _, line := range *emitted {
-		if strings.Contains(line, "addrtype") || strings.Contains(line, "fib daddr") {
-			t.Errorf("only the tproxy chains divert into a listener, so no other mode needs the guard: %q", line)
+	guard, mark := -1, -1
+	for i, line := range *emitted {
+		switch {
+		case strings.Contains(line, "addrtype") && strings.Contains(line, blockSt.chainPre):
+			t.Errorf("a block chain sits in filter FORWARD, past any port forward, so it needs no guard: %q", line)
+		case strings.Contains(line, "addrtype") && strings.Contains(line, "-A "+ifaceSt.chainPre) && guard < 0:
+			guard = i
+		case strings.Contains(line, "MARK --set-xmark") && strings.Contains(line, "-A "+ifaceSt.chainPre) && mark < 0:
+			mark = i
 		}
+	}
+	if guard < 0 || mark < 0 || guard > mark {
+		t.Errorf("the interface chain marks ahead of any port forward, so router-addressed packets must return above the mark rule, guard at %d, mark at %d:\n%s", guard, mark, strings.Join(*emitted, "\n"))
 	}
 }
 
