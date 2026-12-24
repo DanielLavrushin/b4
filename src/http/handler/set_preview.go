@@ -92,10 +92,10 @@ func (api *API) handleSetPreview(w http.ResponseWriter, r *http.Request) {
 	if !drawn && !set.DeclaresIPTargets() {
 		host, drawn = api.previewEscalatedSample(cfg, &set)
 	}
-	var from *config.SetConfig
+	var from, quicTaker *config.SetConfig
 	if drawn {
 		domain = host
-		hostMatch, quicHostMatch, from = api.previewHostMatch(cfg, &set, host)
+		hostMatch, quicHostMatch, from, quicTaker = api.previewHostMatch(cfg, &set, host)
 	}
 	hello, err := tlsgen.GenerateTLSClientHello(domain)
 	if err != nil {
@@ -104,7 +104,7 @@ func (api *API) handleSetPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	set.EscalatedTo = from != nil
 	addressKnown := req.AddressKnown || hostMatch == nfq.HostMatchAddress || hostMatch == nfq.HostMatchLearned || hostMatch == nfq.HostMatchTLSFilter
-	p := nfq.RunPreview(&set, hello, nfq.PreviewOptions{AddressKnown: addressKnown, TUN: config.RunningEngineTUN(), HelloOutsideTLSFilter: hostMatch == nfq.HostMatchTLSFilter, EscalatedFrom: from, UDPSample: req.UDPSample, Seed: req.Seed})
+	p := nfq.RunPreview(&set, hello, nfq.PreviewOptions{AddressKnown: addressKnown, TUN: config.RunningEngineTUN(), HelloOutsideTLSFilter: hostMatch == nfq.HostMatchTLSFilter, EscalatedFrom: from, QUICTaker: quicTaker, UDPSample: req.UDPSample, Seed: req.Seed})
 	switch {
 	case invalid:
 		hostMatch = previewHostInvalid
@@ -114,6 +114,9 @@ func (api *API) handleSetPreview(w http.ResponseWriter, r *http.Request) {
 	resp := SetPreviewResponse{Domain: domain, HostMatch: hostMatch, QUICHostMatch: quicHostMatch, Preview: p}
 	if from != nil {
 		resp.EscalatedFrom = from.Name
+		if quicTaker != nil && quicTaker.Id != set.Id && !nfq.PreviewEscalatesQUIC(quicTaker) {
+			resp.QUICTakenBy = quicTaker.Name
+		}
 	} else if drawn {
 		resp.TakenBy, resp.QUICTakenBy = api.previewTakenBy(cfg, &set, domain)
 	}
@@ -174,23 +177,21 @@ func notHostNameByte(r rune) bool {
 	return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' && r != '_'
 }
 
-func (api *API) previewHostMatch(cfg *config.Config, set *config.SetConfig, host string) (string, string, *config.SetConfig) {
-	tcp, quic := "", ""
+func (api *API) previewHostMatch(cfg *config.Config, set *config.SetConfig, host string) (tcp, quic string, from, quicTaker *config.SetConfig) {
 	if t := &set.Targets; (len(t.SNIDomains) > 0 || len(t.GeoSiteCategories) > 0) && !api.previewListsHost(set, host) {
 		tcp, quic = nfq.PreviewUnlistedHost(set)
 	}
-	from := api.previewEscalatedBy(cfg, set, host)
+	from, quicTaker = api.previewEscalatedBy(cfg, set, host)
 	if from == nil {
-		return tcp, quic, nil
+		return tcp, quic, nil, nil
 	}
-	escTCP, escQUIC := nfq.PreviewTakes443(from)
-	if escTCP {
+	if previewTakesHTTPS(from) {
 		tcp = nfq.HostMatchEscalated
 	}
-	if escQUIC {
+	if nfq.PreviewEscalatesQUIC(quicTaker) {
 		quic = nfq.HostMatchEscalated
 	}
-	return tcp, quic, from
+	return tcp, quic, from, quicTaker
 }
 
 func (api *API) previewListsHost(set *config.SetConfig, host string) bool {
@@ -240,13 +241,13 @@ func previewEscalationReaches(cfg *config.Config, from, set *config.SetConfig) b
 	return false
 }
 
-func (api *API) previewEscalatedBy(cfg *config.Config, set *config.SetConfig, host string) *config.SetConfig {
+func (api *API) previewEscalatedBy(cfg *config.Config, set *config.SetConfig, host string) (from, quicTaker *config.SetConfig) {
 	for _, from := range previewEscalators(cfg, set) {
-		if api.previewOwners(cfg, set, from).takes(from, host) {
-			return from
+		if owners := api.previewOwners(cfg, set, from); owners.takes(from, host) {
+			return from, owners.quicTaker(host)
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 type previewOwners struct {
@@ -275,6 +276,16 @@ func (o previewOwners) takes(from *config.SetConfig, host string) bool {
 		first, https := o.owner(host, version, nil), o.owner(host, version, previewTakesHTTPS)
 		return first != nil && first.Id == from.Id || https != nil && https.Id == from.Id
 	})
+}
+
+func (o previewOwners) quicTaker(host string) *config.SetConfig {
+	var taker *config.SetConfig
+	for _, version := range o.versions {
+		if owner := o.owner(host, version, previewTakesQUIC); owner != nil && !nfq.PreviewEscalatesQUIC(taker) {
+			taker = owner
+		}
+	}
+	return taker
 }
 
 func (api *API) previewOwners(cfg *config.Config, draft, from *config.SetConfig) previewOwners {

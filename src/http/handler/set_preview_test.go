@@ -724,10 +724,42 @@ func TestSetPreviewNamesATakerPerProtocolAndDrawsTheEscalationBelowASetForAnothe
 		t.Errorf("escalated from %q (%s), want Primary", resp.EscalatedFrom, resp.HostMatch)
 	}
 
-	cfg = previewConfigOf(false, previewSet{"Quic", "youtube.com", ports("53", "443")}, previewSet{"Primary", "youtube.com", toBackup}, previewSet{"Backup", "backup.example", nil})
-	_, resp = postSetPreviewHost(t, &API{cfgPtr: testCfgPtr(cfg)}, *cfg.Sets[2], "youtube.com")
-	if resp.EscalatedFrom != "Primary" || resp.HostMatch != nfq.HostMatchEscalated {
-		t.Errorf("with another set for QUIC: escalated from %q (%s), want Primary", resp.EscalatedFrom, resp.HostMatch)
+	blocks := func(s *config.SetConfig) { s.Routing.Enabled, s.Routing.Mode = true, config.RoutingModeBlock }
+	for _, block := range []bool{false, true} {
+		for _, below := range []bool{false, true} {
+			quic := previewSet{"Quic", "youtube.com", func(s *config.SetConfig) {
+				ports("53", "443")(s)
+				if block {
+					blocks(s)
+				}
+			}}
+			sets := []previewSet{quic, {"Primary", "youtube.com", toBackup}, {"Backup", "backup.example", nil}}
+			if below {
+				sets = []previewSet{{"Primary", "youtube.com", func(s *config.SetConfig) {
+					ports("", "8443")(s)
+					toBackup(s)
+				}}, quic, {"Backup", "backup.example", nil}}
+			}
+			cfg = previewConfigOf(false, sets...)
+			_, resp = postSetPreviewHost(t, &API{cfgPtr: testCfgPtr(cfg)}, *cfg.Sets[2], "youtube.com")
+			quicMatch, quicTaker := nfq.HostMatchEscalated, ""
+			if block {
+				quicMatch, quicTaker = nfq.HostMatchQUICBySNI, "Quic"
+			}
+			if resp.EscalatedFrom != "Primary" || resp.HostMatch != nfq.HostMatchEscalated || resp.QUICHostMatch != quicMatch || resp.QUICTakenBy != quicTaker {
+				t.Errorf("another set for QUIC, below %v, blocking %v: escalated from %q (%q), quic_host_match %q, quic_taken_by %q; want Primary, %q and %q",
+					below, block, resp.EscalatedFrom, resp.HostMatch, resp.QUICHostMatch, resp.QUICTakenBy, quicMatch, quicTaker)
+			}
+		}
+	}
+
+	cfg = previewConfigOf(false, previewSet{"Backup", "youtube.com", func(s *config.SetConfig) {
+		ports("53", "443")(s)
+		blocks(s)
+	}}, previewSet{"Primary", "youtube.com", toBackup})
+	_, resp = postSetPreviewHost(t, &API{cfgPtr: testCfgPtr(cfg)}, *cfg.Sets[0], "youtube.com")
+	if resp.EscalatedFrom != "Primary" || resp.QUICTakenBy != "" || resp.QUIC.Route != "blocked" {
+		t.Errorf("a backup that blocks QUIC itself: escalated from %q, quic_taken_by %q, QUIC route %q; want Primary, nobody and blocked", resp.EscalatedFrom, resp.QUICTakenBy, resp.QUIC.Route)
 	}
 
 	cfg = previewConfigOf(false, previewSet{"Web", "youtube.com", ports("443", "53")}, previewSet{"Primary", "youtube.com", toBackup}, previewSet{"Backup", "backup.example", nil})
