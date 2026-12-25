@@ -26,8 +26,8 @@ func TestSharedHosts_ASetIsDisabledOnlyWhenNothingIsLeftForIt(t *testing.T) {
 		{"two sets take the ports together", "zapret", []string{"--filter-tcp=80" + x, "--filter-tcp=443" + x, "--filter-tcp=80,443" + x}, []string{"", "", "zapret #1"}},
 		{"the set named is one that takes a port", "zapret", []string{"--filter-tcp=80" + x, "--filter-tcp=443" + x, "--filter-tcp=443" + x}, []string{"", "", "zapret #2"}},
 		{"a disabled set takes nothing", "zapret", []string{"--filter-tcp=443" + x, "--filter-tcp=443 --hostlist-domains=x.com,y.com --hostcase", "--filter-tcp=443 --hostlist-domains=y.com --dpi-desync=fake"}, []string{"", "-", ""}},
-		{"QUIC after a TCP profile", "zapret", []string{"--filter-tcp=80" + x, "--filter-tcp=443" + x, "--filter-udp=443" + x}, []string{"", "", "zapret #1"}},
-		{"TCP after a QUIC profile", "zapret", []string{"--filter-udp=443" + x, "--filter-tcp=80" + x, "--filter-tcp=443" + x}, []string{"", "zapret #1", "zapret #1"}},
+		{"QUIC after TCP profiles with a longer list", "zapret", []string{"--filter-tcp=80 --hostlist-domains=x.com,y.com --dpi-desync=fake", "--filter-udp=443" + x}, []string{"", "zapret #1"}},
+		{"TCP after a QUIC profile with a longer list", "zapret", []string{"--filter-udp=443 --hostlist-domains=x.com,y.com --dpi-desync=fake", "--filter-tcp=80" + x, "--filter-tcp=443" + x}, []string{"", "zapret #1", "zapret #1"}},
 		{"UDP is left over, but the profile handles only TCP", "zapret", []string{"--filter-tcp=443 --filter-udp=443" + x, "--filter-tcp=443" + x}, []string{"", "zapret #1"}},
 		{"UDP is left over, and the profile handles both", "zapret", []string{"--filter-tcp=443 --filter-udp=443" + x, "--filter-tcp=443 --filter-udp=50000" + x}, []string{"", ""}},
 		{"a domain of its own", "zapret", []string{"--filter-tcp=443" + x, "--filter-tcp=443 --hostlist-domains=x.com,y.com --dpi-desync=fake"}, []string{"", ""}},
@@ -84,20 +84,14 @@ func TestSharedHosts_ASetIsDisabledOnlyWhenNothingIsLeftForIt(t *testing.T) {
 	}
 }
 
-type sharedHostsProfile struct {
-	line     string
-	tcp, udp bool
-}
-
-func randomSharedHostsProfile(r *rand.Rand) sharedHostsProfile {
+func randomSharedHostsProfile(r *rand.Rand) string {
 	pick := func(options ...string) string { return options[r.Intn(len(options))] }
-	p := sharedHostsProfile{tcp: r.Intn(4) > 0}
-	p.udp = !p.tcp || r.Intn(4) == 0
+	tcp := r.Intn(4) > 0
 	var opts []string
-	if p.tcp {
+	if tcp {
 		opts = append(opts, "--filter-tcp="+pick("80", "443", "443", "80,443", "400-500", "1-65535"))
 	}
-	if p.udp {
+	if !tcp || r.Intn(4) == 0 {
 		opts = append(opts, "--filter-udp="+pick("443", "443", "443,50000-50100", "50000"))
 	}
 	if r.Intn(3) == 0 {
@@ -107,8 +101,7 @@ func randomSharedHostsProfile(r *rand.Rand) sharedHostsProfile {
 		opts = append(opts, "--ipset-ip="+pick("192.0.2.0/24", "198.51.100.0/24", "192.0.2.0/24,198.51.100.0/24"))
 	}
 	opts = append(opts, "--hostlist-domains="+pick("x.com", "x.com", "y.com", "x.com,y.com", "www.x.com", "www.x.com,x.com"))
-	p.line = strings.Join(append(opts, "--dpi-desync=fake"), " ")
-	return p
+	return strings.Join(append(opts, "--dpi-desync=fake"), " ")
 }
 
 func matchedConfig(sets []config.SetConfig) *config.Config {
@@ -123,8 +116,11 @@ func matchedConfig(sets []config.SetConfig) *config.Config {
 	return cfg
 }
 
-func getsAConnection(sets []config.SetConfig, i int, p sharedHostsProfile) bool {
-	cfg := matchedConfig(sets)
+func getsAConnection(res *Result, i int) bool {
+	handles := func(option string) bool {
+		return slices.ContainsFunc(res.Notes, func(n Note) bool { return n.Profile == i && strings.HasPrefix(n.Token, option) })
+	}
+	cfg := matchedConfig(res.Sets)
 	set := cfg.Sets[i]
 	set.Enabled = true
 	matcher := sni.NewSuffixSet(cfg.Sets)
@@ -138,12 +134,12 @@ func getsAConnection(sets []config.SetConfig, i int, p sharedHostsProfile) bool 
 	for _, host := range set.Targets.SNIDomains {
 		for _, version := range []uint8{4, 6} {
 			for _, port := range []uint16{80, 400, 443, 500, 8443, 50000, 50050} {
-				if p.tcp {
+				if handles("--filter-tcp") {
 					if _, got := matcher.MatchSNIOnPort(host, "", 0x0304, version, sni.TakesTCPPort(port)); got == set {
 						return true
 					}
 				}
-				if p.udp {
+				if handles("--filter-udp") {
 					if _, got := matcher.MatchSNIOnPort(host, "", 0x0304, version, sni.TakesUDPPort(port)); got == set {
 						return true
 					}
@@ -156,36 +152,32 @@ func getsAConnection(sets []config.SetConfig, i int, p sharedHostsProfile) bool 
 
 func TestSharedHosts_TheVerdictAgreesWithTheMatcher(t *testing.T) {
 	r := rand.New(rand.NewSource(1))
-	enabled, disabled := 0, 0
+	enabled, disabled, folded := 0, 0, 0
 	for range 4000 {
-		profiles := make([]sharedHostsProfile, 2+r.Intn(4))
-		lines := make([]string, len(profiles))
-		for i := range profiles {
-			profiles[i] = randomSharedHostsProfile(r)
-			lines[i] = profiles[i].line
+		lines := make([]string, 2+r.Intn(4))
+		for i := range lines {
+			lines[i] = randomSharedHostsProfile(r)
 		}
 		text := strings.Join(lines, " --new ")
 		res, err := Analyze(text, Options{Tool: "zapret"})
 		if err != nil {
 			t.Fatalf("Analyze(%q): %v", text, err)
 		}
-		if len(res.Sets) != len(profiles) {
-			t.Fatalf("%q gives %d sets, want %d", text, len(res.Sets), len(profiles))
-		}
+		folded += len(lines) - len(res.Sets)
 		for i, set := range res.Sets {
 			if set.Enabled {
 				enabled++
 			} else {
 				disabled++
 			}
-			if gets := getsAConnection(res.Sets, i, profiles[i]); gets != set.Enabled {
+			if gets := getsAConnection(res, i); gets != set.Enabled {
 				t.Fatalf("set %d enabled=%v, but the matcher gives it a connection: %v\n%s", i+1, set.Enabled, gets,
 					strings.Join(lines, "\n"))
 			}
 		}
 	}
-	if enabled < 1000 || disabled < 1000 {
-		t.Fatalf("too few cases of one kind to check anything: %d enabled, %d disabled", enabled, disabled)
+	if enabled < 1000 || disabled < 1000 || folded < 200 {
+		t.Fatalf("too few cases of one kind to check anything: %d enabled, %d disabled, %d folded", enabled, disabled, folded)
 	}
 }
 

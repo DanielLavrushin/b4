@@ -15,7 +15,7 @@ All notable changes to b4 are recorded in this file.
 
 - When a domain in one set and a `regexp:` entry in another match the same site, the set higher in the list handles it, instead of always the set with the domain. A set with **Match any domain** on gets only the sites that no other set takes.
 - A domain that a set with a **Port Filter** gets from **Discovery**, the **DPI Detector**, a community set, an imported command line, the browser extension or **MCP** stays in the other sets that handle it on other ports.
-- When a zapret or byedpi command line is imported, profiles that share a host list but handle different TCP ports all become enabled sets, not only the first one.
+- When a zapret or byedpi command line is imported, profiles that share a host list but handle different TCP ports all become enabled sets, not only the first one, and a UDP profile with the same list as a TCP one becomes part of its set.
 
 ### Fixed
 

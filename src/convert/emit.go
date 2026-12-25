@@ -95,26 +95,17 @@ func emit(prog *Program, tokens []Token, notes *noteSet, opts emitOpts) ([]confi
 	sharedGiven := false
 	sets := make([]config.SetConfig, 0, len(prog.Profiles))
 	for _, prof := range prog.Profiles {
-		set := config.NewSetConfig()
+		name := fmt.Sprintf("%s #%d", prefix, prof.Index+1)
+		set := emitProfile(prog, prof, name, ti, notes, opts)
 		set.Id = fmt.Sprintf("p%d", prof.Index)
-		set.Name = fmt.Sprintf("%s #%d", prefix, prof.Index+1)
-
-		udpOnly := prof.UDPOnly()
-
-		emitFilters(&set, prof, ti, notes, udpOnly)
-		emitUDP(&set, prog.Tool, prof, ti, notes, udpOnly)
-		noteAnyProtocol(prof, ti, notes, udpOnly)
-		noteDefaultUDPFakes(&set, prof, notes)
-		emitL7Decoy(&set, prof, ti, notes)
-		if !udpOnly {
-			emitSplits(&set, prof, ti, notes, opts)
-			emitFake(&set, prog, prof, ti, notes, opts.Defaults)
-		} else {
-			set.Fragmentation.Strategy = config.ConfigNone
-			set.Faking.SNI = false
-			emitUDPFake(prof, ti, notes)
+		onUDP := prof
+		if prof.JoinedUDP != nil {
+			onUDP = prof.JoinedUDP
+			udp := emitProfile(prog, onUDP, name, ti, notes, opts)
+			joinUDP(&set, &udp, prof, ti, notes, opts.BreakKeys)
 		}
-		if udpOnly && len(prog.Profiles) > 1 && !prof.scopedByL7() {
+		noteDefaultUDPFakes(&set, onUDP, notes)
+		if prof.UDPOnly() && len(prog.Profiles) > 1 && !prof.scopedByL7() {
 			notes.extra = append(notes.extra, Note{
 				Token:     set.Name,
 				Profile:   prof.Index,
@@ -123,15 +114,7 @@ func emit(prog *Program, tokens []Token, notes *noteSet, opts emitOpts) ([]confi
 				Synthetic: true,
 			})
 		}
-		emitMisc(&set, prog, prof, ti, notes)
-		runToolEmitter(prog.Tool, &set, prof, ti, notes)
-		noteBreakTokens(prof, ti, notes, opts.BreakKeys, opts.ProfileModel)
-
 		set.Targets.SNIDomains = append(set.Targets.SNIDomains, opts.domainsFor(prof, &sharedGiven)...)
-		for _, idx := range prof.FoldedProtoTokens {
-			notes.set(tokenByIndex(ti, prof.Index, idx), StatusApproximated, "udpFoldedIntoSet",
-				"udp.mode="+set.UDP.Mode, "udp.filter_quic="+set.UDP.FilterQUIC)
-		}
 		sets = append(sets, set)
 	}
 
@@ -142,6 +125,74 @@ func emit(prog *Program, tokens []Token, notes *noteSet, opts emitOpts) ([]confi
 	}
 	finalize(sets, prog, ti, notes)
 	return sets, len(opts.Domains) > 0 && !sharedGiven
+}
+
+func emitProfile(prog *Program, prof *Profile, name string, ti tokenIndex, notes *noteSet, opts emitOpts) config.SetConfig {
+	set := config.NewSetConfig()
+	set.Name = name
+	udpOnly := prof.UDPOnly()
+
+	emitFilters(&set, prof, ti, notes, udpOnly)
+	emitUDP(&set, prog.Tool, prof, ti, notes)
+	noteAnyProtocol(prof, ti, notes, udpOnly)
+	emitL7Decoy(&set, prof, ti, notes)
+	if !udpOnly {
+		emitSplits(&set, prof, ti, notes, opts)
+		emitFake(&set, prog, prof, ti, notes, opts.Defaults)
+	} else {
+		set.Fragmentation.Strategy = config.ConfigNone
+		set.Faking.SNI = false
+		emitUDPFake(prof, ti, notes)
+	}
+	emitMisc(&set, prog, prof, ti, notes)
+	runToolEmitter(prog.Tool, &set, prof, ti, notes)
+	noteBreakTokens(prof, ti, notes, opts.BreakKeys, opts.ProfileModel)
+	return set
+}
+
+func joinUDP(set, udp *config.SetConfig, prof *Profile, ti tokenIndex, notes *noteSet, breakKeys []string) {
+	src := prof.JoinedUDP
+	ports := set.UDP.DPortFilter
+	set.UDP = udp.UDP
+	if ports != "" && !src.hasOwnTargets() {
+		set.UDP.DPortFilter = ports
+	}
+
+	if src.UDP.fakes() && src.UDP.TTLSet && src.UDP.TTL > 0 && set.Faking.TTL != udp.Faking.TTL {
+		if !tcpUsesFakeTTL(set) {
+			set.Faking.TTL = udp.Faking.TTL
+		} else if tok, ok := ti.first(src.Index, "desync_ttl"); ok {
+			notes.set(tok, StatusApproximated, "udpFakeTTLShared", "faking.ttl="+strconv.Itoa(int(set.Faking.TTL)))
+		}
+	}
+
+	ti.each(prof.Index, "udp_fake", func(tok Token) {
+		notes.set(tok, StatusDegenerate, "udpFakeUnused")
+	})
+	named := false
+	fields := []string{"udp.mode=" + set.UDP.Mode, "udp.dport_filter=" + set.UDP.DPortFilter}
+	for _, key := range append([]string{"proto"}, breakKeys...) {
+		ti.each(src.Index, key, func(tok Token) {
+			named = true
+			notes.set(tok, StatusApproximated, "udpFoldedIntoSet", fields...)
+		})
+	}
+	if !named {
+		notes.extra = append(notes.extra, Note{
+			Token:     set.Name,
+			Profile:   src.Index,
+			Status:    StatusApproximated,
+			Reason:    "udpFoldedIntoSet",
+			Fields:    fields,
+			Synthetic: true,
+		})
+	}
+}
+
+func tcpUsesFakeTTL(set *config.SetConfig) bool {
+	frag := &set.Fragmentation
+	return set.Faking.SNI && (set.Faking.ApplyTTL || set.Faking.Strategy == "ttl") ||
+		frag.SeqOverlapLength > 0 || frag.Strategy == "combo" && frag.Combo.DecoyEnabled
 }
 
 func emitFilters(set *config.SetConfig, prof *Profile, ti tokenIndex, notes *noteSet, udpOnly bool) {
@@ -207,14 +258,8 @@ func emitFilters(set *config.SetConfig, prof *Profile, ti tokenIndex, notes *not
 		noteL7Filter(prof, tok, notes, l7, udpOnly)
 	}
 
-	portFilter := ""
-	if f.PortMin > 0 {
-		if f.PortMax > f.PortMin {
-			portFilter = fmt.Sprintf("%d-%d", f.PortMin, f.PortMax)
-		} else {
-			portFilter = strconv.Itoa(f.PortMin)
-		}
-	} else if len(f.Protos) > 0 {
+	portFilter := f.portRange()
+	if portFilter == "" && len(f.Protos) > 0 {
 		var ports []string
 		if f.HasProto("http") {
 			ports = append(ports, "80")
@@ -319,16 +364,7 @@ func emitL7Decoy(set *config.SetConfig, prof *Profile, ti tokenIndex, notes *not
 	})
 }
 
-const udpFoldPrefix = "udpfold:"
-
-func udpKey(prof *Profile, key string) string {
-	if prof.UDP.Folded {
-		return udpFoldPrefix + key
-	}
-	return key
-}
-
-func emitUDP(set *config.SetConfig, tool string, prof *Profile, ti tokenIndex, notes *noteSet, udpOnly bool) {
+func emitUDP(set *config.SetConfig, tool string, prof *Profile, ti tokenIndex, notes *noteSet) {
 	if !prof.ownsUDPSide() {
 		emitSharedUDP(set, tool, prof, ti, notes)
 		return
@@ -339,37 +375,33 @@ func emitUDP(set *config.SetConfig, tool string, prof *Profile, ti tokenIndex, n
 	if len(prof.UDP.Ports) > 0 && set.UDP.DPortFilter == "" {
 		set.UDP.DPortFilter = strings.Join(prof.UDP.Ports, ",")
 	}
-	if prof.UDP.Folded {
-		noteUDPFakesUnused(prof, ti, notes, udpPayloadKeys...)
-	}
 	if prof.UDP.fakes() {
-		emitOwnUDPFakes(set, tool, prof, ti, notes, udpOnly)
-	} else {
-		noteUDPFakesUnused(prof, ti, notes, udpKey(prof, udpPayloadKeys[0]), udpKey(prof, udpPayloadKeys[1]))
-		for _, key := range []string{"repeats", "desync_ttl", "ttl"} {
-			ti.each(prof.Index, udpKey(prof, key), func(tok Token) {
-				notes.set(tok, StatusDegenerate, "requiresFake")
-			})
-		}
+		emitOwnUDPFakes(set, tool, prof, ti, notes)
+		return
 	}
-	noteFoldedTokens(prof, ti, notes, set)
+	noteUDPFakesUnused(prof, ti, notes, udpPayloadKeys...)
+	for _, key := range []string{"repeats", "desync_ttl", "ttl"} {
+		ti.each(prof.Index, key, func(tok Token) {
+			notes.set(tok, StatusDegenerate, "requiresFake")
+		})
+	}
 }
 
-func emitOwnUDPFakes(set *config.SetConfig, tool string, prof *Profile, ti tokenIndex, notes *noteSet, udpOnly bool) {
+func emitOwnUDPFakes(set *config.SetConfig, tool string, prof *Profile, ti tokenIndex, notes *noteSet) {
 	if prof.UDP.FakeCount > 0 {
 		set.UDP.FakeSeqLength = prof.UDP.FakeCount
-		if tok, ok := ti.first(prof.Index, udpKey(prof, "udp_fake")); ok {
+		if tok, ok := ti.first(prof.Index, "udp_fake"); ok {
 			notes.set(tok, StatusApproximated, "udpFakeCount", "udp.mode=fake", "udp.fake_seq_length")
 		}
 	}
 	if prof.UDP.Repeats > 0 {
 		set.UDP.FakeSeqLength = prof.UDP.Repeats
-		if tok, ok := ti.first(prof.Index, udpKey(prof, "repeats")); ok {
+		if tok, ok := ti.first(prof.Index, "repeats"); ok {
 			notes.set(tok, StatusMapped, "udpFakeRepeatsMapped", "udp.fake_seq_length")
 		}
 	}
 	emitUDPPayload(set, tool, prof, ti, notes)
-	emitUDPFakeTTL(set, prof, ti, notes, udpOnly)
+	emitUDPFakeTTL(set, prof, ti, notes)
 }
 
 func emitSharedUDP(set *config.SetConfig, tool string, prof *Profile, ti tokenIndex, notes *noteSet) {
@@ -383,25 +415,20 @@ func emitSharedUDP(set *config.SetConfig, tool string, prof *Profile, ti tokenIn
 	emitUDPPayload(set, tool, prof, ti, notes)
 }
 
-func emitUDPFakeTTL(set *config.SetConfig, prof *Profile, ti tokenIndex, notes *noteSet, udpOnly bool) {
+func emitUDPFakeTTL(set *config.SetConfig, prof *Profile, ti tokenIndex, notes *noteSet) {
 	if !prof.UDP.TTLSet {
 		return
 	}
-	tok, ok := ti.first(prof.Index, udpKey(prof, "desync_ttl"), udpKey(prof, "ttl"))
-	switch {
-	case prof.UDP.TTL <= 0:
+	tok, ok := ti.first(prof.Index, "desync_ttl", "ttl")
+	if prof.UDP.TTL <= 0 {
 		if ok {
 			notes.set(tok, StatusMapped, "udpFakeTTLOriginal", "udp.faking_strategy=none")
 		}
-	case !udpOnly && prof.Fake.Present:
-		if ok {
-			notes.set(tok, StatusApproximated, "udpFakeTTLShared", "faking.ttl")
-		}
-	default:
-		set.Faking.TTL = uint8(clamp(prof.UDP.TTL, 1, 255))
-		if ok {
-			notes.set(tok, StatusMapped, "udpFakeTTLMapped", "faking.ttl="+strconv.Itoa(int(set.Faking.TTL)))
-		}
+		return
+	}
+	set.Faking.TTL = uint8(clamp(prof.UDP.TTL, 1, 255))
+	if ok {
+		notes.set(tok, StatusMapped, "udpFakeTTLMapped", "faking.ttl="+strconv.Itoa(int(set.Faking.TTL)))
 	}
 }
 
@@ -415,13 +442,6 @@ func noteAnyProtocol(prof *Profile, ti tokenIndex, notes *noteSet, udpOnly bool)
 		default:
 			notes.set(tok, StatusUnsupported, "anyProtocol")
 		}
-	})
-	ti.each(prof.Index, udpFoldPrefix+"any_protocol", func(tok Token) {
-		if prof.UDP.AnyProtocol {
-			notes.set(tok, StatusApproximated, "anyProtocolUDP")
-			return
-		}
-		notes.set(tok, StatusMapped, "anyProtocolOff")
 	})
 }
 
@@ -455,7 +475,7 @@ func noteDefaultUDPFakes(set *config.SetConfig, prof *Profile, notes *noteSet) {
 }
 
 func emitUDPPayload(set *config.SetConfig, tool string, prof *Profile, ti tokenIndex, notes *noteSet) {
-	keys := []string{udpKey(prof, udpPayloadKeys[0]), udpKey(prof, udpPayloadKeys[1])}
+	keys := udpPayloadKeys
 	if prof.UDP.QUICRef != "" {
 		set.UDP.FakePayloadFile = config.FakePayloadAutoQUIC
 		if tok, ok := ti.first(prof.Index, keys[0]); ok {
@@ -481,21 +501,6 @@ func emitUDPPayload(set *config.SetConfig, tool string, prof *Profile, ti tokenI
 		set.UDP.FakePayloadData = prof.UDP.QUICData
 	}
 	noteUDPHexFakes(set, prof, ti, notes, keys)
-}
-
-func noteFoldedTokens(prof *Profile, ti tokenIndex, notes *noteSet, set *config.SetConfig) {
-	for key, list := range ti[prof.Index] {
-		if !strings.HasPrefix(key, udpFoldPrefix) {
-			continue
-		}
-		for _, tok := range list {
-			if _, done := notes.byToken[tok.Index]; done {
-				continue
-			}
-			notes.set(tok, StatusApproximated, "udpFoldedIntoSet",
-				"udp.mode="+set.UDP.Mode, "udp.dport_filter="+set.UDP.DPortFilter)
-		}
-	}
 }
 
 func emitUDPFake(prof *Profile, ti tokenIndex, notes *noteSet) {
@@ -1336,7 +1341,7 @@ func takerOfEveryPort(s *config.SetConfig, prof *Profile, earlier []*config.SetC
 		if !prof.UDPOnly() {
 			tcp = portsTaken(s.TCP.DPortFilter)
 		}
-		if prof.ownsUDPSide() || prof.UDP.Shared {
+		if prof.ownsUDPSide() || prof.UDP.Shared || prof.JoinedUDP != nil {
 			udp = portsTaken(s.UDP.DPortFilter)
 		}
 		for _, e := range earlier {
@@ -1445,7 +1450,7 @@ func noteFakeOptionsUnused(prof *Profile, ti tokenIndex, notes *noteSet) {
 }
 
 func noteEmptyProfile(prof *Profile, notes *noteSet) {
-	if len(prof.Splits) > 0 || prof.Fake.Present || prof.UDP.FakeCount > 0 ||
+	if len(prof.Splits) > 0 || prof.Fake.Present || prof.udpSide().FakeCount > 0 ||
 		prof.DropSACK || prof.OOBSet || len(prof.HTTPMod) > 0 || !prof.Filters.Empty() {
 		return
 	}

@@ -194,7 +194,6 @@ func applyTargetValue(prog *Program, prof *Profile, tok Token, v Value, notes *n
 		prog.Globals.AutoMode = strings.Join(v.List, ",")
 
 	case "filters.proto":
-		prof.ProtoTokens = append(prof.ProtoTokens, tok.Index)
 		for _, c := range v.List {
 			if name, ok := protoNames[c]; ok {
 				prof.Filters.Protos = append(prof.Filters.Protos, name)
@@ -203,17 +202,20 @@ func applyTargetValue(prog *Program, prof *Profile, tok Token, v Value, notes *n
 	case "filters.hosts":
 		if v.Ref != "" {
 			prof.Filters.HostsRef = v.Ref
+			prof.Filters.TargetFiles = append(prof.Filters.TargetFiles, tok.Key+"="+v.Ref)
 		} else {
 			prof.Filters.Hosts = append(prof.Filters.Hosts, v.List...)
 		}
 	case "filters.ips":
 		if v.Ref != "" {
 			prof.Filters.IPsRef = v.Ref
+			prof.Filters.TargetFiles = append(prof.Filters.TargetFiles, tok.Key+"="+v.Ref)
 		} else {
 			prof.Filters.IPs = append(prof.Filters.IPs, v.List...)
 		}
 	case "filters.hosts_ref":
 		prof.Filters.HostsRef = v.Str
+		prof.Filters.TargetFiles = append(prof.Filters.TargetFiles, tok.Key+"="+v.Str)
 	case "filters.hosts_list":
 		prof.Filters.Hosts = append(prof.Filters.Hosts, v.List...)
 	case "filters.hosts_exclude":
@@ -222,6 +224,7 @@ func applyTargetValue(prog *Program, prof *Profile, tok Token, v Value, notes *n
 		prof.Filters.Excluded = append(prof.Filters.Excluded, v.Str)
 	case "filters.ips_ref":
 		prof.Filters.IPsRef = v.Str
+		prof.Filters.TargetFiles = append(prof.Filters.TargetFiles, tok.Key+"="+v.Str)
 	case "filters.ips_list":
 		prof.Filters.IPs = append(prof.Filters.IPs, v.List...)
 	case "filters.ports":
@@ -424,9 +427,33 @@ func dropTrailing(prog *Program, tokens []Token, model string) []Token {
 	return tokens
 }
 
-func foldUDPProfiles(prog *Program, tokens []Token, notes *noteSet) []Token {
+func udpJoins(profiles []*Profile) map[*Profile]*Profile {
+	into := map[*Profile]*Profile{}
+	join := func(src, dst *Profile) {
+		dst.JoinedUDP = src
+		into[src] = dst
+	}
+
+	takers := map[string][]*Profile{}
+	for _, p := range profiles {
+		if p.IsEntry() && !p.Skip && !p.UDPOnly() && p.hasOwnTargets() && p.carriesStrategy() {
+			key := p.Filters.targetsKey()
+			takers[key] = append(takers[key], p)
+		}
+	}
+	for i, src := range profiles {
+		leadsAChain := i+1 < len(profiles) && !profiles[i+1].IsEntry()
+		if src.Skip || !src.IsEntry() || !src.foldsUDP() || !src.hasOwnTargets() || !src.carriesStrategy() || leadsAChain {
+			continue
+		}
+		list := takers[src.Filters.targetsKey()]
+		if j := slices.IndexFunc(list, func(dst *Profile) bool { return dst.takesUDPOf(src) }); j >= 0 {
+			join(src, list[j])
+		}
+	}
+
 	var carriers, foldable []*Profile
-	for _, p := range prog.Profiles {
+	for _, p := range profiles {
 		switch {
 		case p.Skip:
 		case p.canFold():
@@ -435,62 +462,74 @@ func foldUDPProfiles(prog *Program, tokens []Token, notes *noteSet) []Token {
 			carriers = append(carriers, p)
 		}
 	}
-	if len(carriers) != 1 || len(foldable) != 1 || carriers[0].handlesUDPItself() {
-		return tokens
+	if len(carriers) == 1 && len(foldable) == 1 && carriers[0].takesUDPOf(foldable[0]) {
+		join(foldable[0], carriers[0])
 	}
+	return into
+}
 
-	dst, src := carriers[0], foldable[0]
-	dst.UDP = src.UDP
-	dst.UDP.Shared = false
-	dst.UDP.Folded = true
-	dst.FoldedProtoTokens = append(dst.FoldedProtoTokens, src.ProtoTokens...)
-	dst.FoldedTokens = append(dst.FoldedTokens, src.Tokens...)
-	folded := map[int]bool{src.Index: true}
+func chainOf(profiles []*Profile, entry *Profile) []*Profile {
+	end := entry.Index + 1
+	for end < len(profiles) && !profiles[end].IsEntry() {
+		end++
+	}
+	return profiles[entry.Index:end]
+}
 
-	remap := make(map[int]int, len(prog.Profiles))
-	kept := make([]*Profile, 0, len(prog.Profiles))
+func joinUDPProfiles(prog *Program, tokens []Token, notes *noteSet) {
+	into := udpJoins(prog.Profiles)
+	var kept, joined []*Profile
 	for _, p := range prog.Profiles {
-		if folded[p.Index] {
-			continue
+		dst, joins := into[p]
+		if joins {
+			joined = append(joined, p)
 		}
-		remap[p.Index] = len(kept)
-		p.Index = len(kept)
-		kept = append(kept, p)
+		switch {
+		case joins && dst.Index > p.Index && p.hasOwnTargets():
+			kept = append(kept, chainOf(prog.Profiles, dst)...)
+		case !joins && !slices.Contains(kept, p):
+			kept = append(kept, p)
+		}
 	}
-	for old := range folded {
-		remap[old] = carriers[0].Index
+	moved := map[int]int{}
+	for i, p := range slices.Concat(kept, joined) {
+		moved[p.Index] = i
+	}
+	for _, p := range prog.Profiles {
+		p.Index = moved[p.Index]
 	}
 	prog.Profiles = kept
 
 	for i := range tokens {
-		if to, ok := remap[tokens[i].Profile]; ok {
+		if to, ok := moved[tokens[i].Profile]; ok {
 			tokens[i].Profile = to
 		}
 	}
 	for _, note := range notes.byToken {
-		if to, ok := remap[note.Profile]; ok {
+		if to, ok := moved[note.Profile]; ok {
 			note.Profile = to
 		}
 	}
+}
+
+func moveJoinedNotes(prog *Program, notes *noteSet) {
+	into := map[int]int{}
 	for _, p := range prog.Profiles {
-		moved := map[int]bool{}
-		for _, idx := range p.FoldedTokens {
-			moved[idx] = true
-		}
-		for _, idx := range p.FoldedProtoTokens {
-			moved[idx] = true
-		}
-		for i := range tokens {
-			if !moved[tokens[i].Index] {
-				continue
-			}
-			tokens[i].Profile = p.Index
-			if tokens[i].Key != "" {
-				tokens[i].Key = udpFoldPrefix + tokens[i].Key
-			}
+		if p.JoinedUDP != nil {
+			into[p.JoinedUDP.Index] = p.Index
 		}
 	}
-	return tokens
+	move := func(n *Note) {
+		if to, ok := into[n.Profile]; ok {
+			n.Profile = to
+		}
+	}
+	for _, note := range notes.byToken {
+		move(note)
+	}
+	for i := range notes.extra {
+		move(&notes.extra[i])
+	}
 }
 
 func isTemplatePlaceholder(raw string) bool {

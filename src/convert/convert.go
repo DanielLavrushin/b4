@@ -222,7 +222,7 @@ func Analyze(input string, opts Options) (*Result, error) {
 	prog, resolved := buildProgram(spec, version, tokens, notes)
 	runNormalizer(spec.Normalize, prog, resolved, notes)
 	resolved = dropTrailing(prog, resolved, spec.ProfileModel)
-	resolved = foldUDPProfiles(prog, resolved, notes)
+	joinUDPProfiles(prog, resolved, notes)
 	sets, sharedUnused := emit(prog, resolved, notes, emitOpts{
 		NamePrefix:     opts.NamePrefix,
 		Domains:        opts.Domains,
@@ -233,6 +233,7 @@ func Analyze(input string, opts Options) (*Result, error) {
 	})
 	reconcileRepeats(resolved, notes)
 	noteUnaccounted(resolved, notes)
+	moveJoinedNotes(prog, notes)
 
 	res := &Result{
 		Tool:            spec.Tool,

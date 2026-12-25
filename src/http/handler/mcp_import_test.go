@@ -197,9 +197,14 @@ func TestMCPImportStrategyGivesReasonsAndWarningsInEnglish(t *testing.T) {
 		t.Fatalf("unresolved_files = %+v, want the host list and the address list once each", out.UnresolvedFiles)
 	}
 	for _, f := range out.UnresolvedFiles {
-		if f.Path == "" || f.Kind == "" || len(f.Sets) != 2 {
-			t.Errorf("unresolved file %+v must carry its path, kind and both sets", f)
+		if f.Path == "" || f.Kind == "" || len(f.Sets) != 1 {
+			t.Errorf("unresolved file %+v must carry its path, kind and the set that joins its TCP and QUIC profiles", f)
 		}
+	}
+	shared := decodeImport(t, callImport(t, session, ctx, map[string]any{"text": "--filter-tcp=80 --hostlist=/l.txt --dpi-desync=fake " +
+		"--new --filter-tcp=443 --hostlist=/l.txt --dpi-desync=multisplit"}))
+	if len(shared.UnresolvedFiles) != 1 || len(shared.UnresolvedFiles[0].Sets) != 2 {
+		t.Errorf("a file that two sets use is listed once with both: %+v", shared.UnresolvedFiles)
 	}
 	if !strings.Contains(out.Note, "b4 cannot read the files") || !strings.Contains(out.Note, "b4_edit_set_targets") {
 		t.Errorf("the note must say b4 cannot read the list files and how to add their contents: %q", out.Note)
