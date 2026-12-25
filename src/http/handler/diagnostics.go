@@ -1221,6 +1221,15 @@ func quicDropPersistenceRow(cfg *config.Config) DiagCapability {
 	return tunQUICDropPersistenceCapability(st, ct, ctnl.Stats())
 }
 
+func (c *DiagCapability) markConntrackMissing(ct ctnl.Status) {
+	c.Missing = []string{conntrackNetlinkModule}
+	c.Packages = tables.KernelModulePackages(c.Missing)
+	c.Reasons = tables.KernelModuleReasons(c.Missing)
+	if ct.Reason != "" {
+		c.Reasons = append(c.Reasons, "conntrack netlink: "+ct.Reason)
+	}
+}
+
 func tunQUICDropPersistenceCapability(st b4tun.QUICDropPersistence, ct ctnl.Status, counts ctnl.Counters) DiagCapability {
 	c := DiagCapability{Name: "quic_drop_persistence"}
 	if st.FirstN {
@@ -1242,12 +1251,7 @@ func tunQUICDropPersistenceCapability(st b4tun.QUICDropPersistence, ct ctnl.Stat
 		return c
 	}
 	if !ct.Available {
-		c.Missing = []string{conntrackNetlinkModule}
-		c.Packages = tables.KernelModulePackages(c.Missing)
-		c.Reasons = tables.KernelModuleReasons(c.Missing)
-		if ct.Reason != "" {
-			c.Reasons = append(c.Reasons, "conntrack netlink: "+ct.Reason)
-		}
+		c.markConntrackMissing(ct)
 	}
 	c.Detail = "Conntrack netlink is unavailable: a QUIC connection that a set drops, rejects or blocks is dropped for the first datagrams steered into the TUN device, and its later datagrams reach the server" + tally
 	return c
@@ -1289,12 +1293,7 @@ func quicDropPersistenceCapability(cfg *config.Config, st nfq.QUICDropPersistenc
 	case ct.Available:
 		c.Detail = "A QUIC connection that a set drops, rejects or blocks stays dropped: b4 deletes its conntrack entry, so its later datagrams reach b4 again" + tally
 	default:
-		c.Missing = []string{conntrackNetlinkModule}
-		c.Packages = tables.KernelModulePackages(c.Missing)
-		c.Reasons = tables.KernelModuleReasons(c.Missing)
-		if ct.Reason != "" {
-			c.Reasons = append(c.Reasons, "conntrack netlink: "+ct.Reason)
-		}
+		c.markConntrackMissing(ct)
 		c.Detail = "Conntrack netlink is unavailable"
 		if len(bySet) > 0 {
 			c.Detail += fmt.Sprintf(" and b4's nftables drop set holds %s connections only", strings.Join(bySet, " and "))
@@ -1390,6 +1389,14 @@ func markKeeneticHints(caps []DiagCapability, keenetic bool) {
 	}
 }
 
+func diagTool(versions *toolVersions, name, missing string) DiagTool {
+	path, ok := config.LookupTool(name)
+	if !ok {
+		return DiagTool{Name: name, Detail: missing}
+	}
+	return DiagTool{Name: name, Found: true, Detail: path, Version: versions.of(name, path)}
+}
+
 func collectTools() DiagTools {
 	firewallTools := []string{"iptables", "iptables-legacy", "nft"}
 
@@ -1422,37 +1429,15 @@ func collectTools() DiagTools {
 	versions := newToolVersions()
 
 	for _, name := range firewallTools {
-		dt := DiagTool{Name: name}
-		if path, ok := config.LookupTool(name); ok {
-			dt.Found = true
-			dt.Detail = path
-			dt.Version = versions.of(name, path)
-		}
-		result.Firewall = append(result.Firewall, dt)
+		result.Firewall = append(result.Firewall, diagTool(versions, name, ""))
 	}
 
 	for _, t := range required {
-		dt := DiagTool{Name: t.name}
-		if path, ok := config.LookupTool(t.name); ok {
-			dt.Found = true
-			dt.Detail = path
-			dt.Version = versions.of(t.name, path)
-		} else {
-			dt.Detail = t.missing
-		}
-		result.Required = append(result.Required, dt)
+		result.Required = append(result.Required, diagTool(versions, t.name, t.missing))
 	}
 
 	for _, t := range optional {
-		dt := DiagTool{Name: t.name}
-		if path, ok := config.LookupTool(t.name); ok {
-			dt.Found = true
-			dt.Detail = path
-			dt.Version = versions.of(t.name, path)
-		} else {
-			dt.Detail = t.missing
-		}
-		result.Optional = append(result.Optional, dt)
+		result.Optional = append(result.Optional, diagTool(versions, t.name, t.missing))
 	}
 
 	return result

@@ -193,11 +193,11 @@ func (api *API) handleUpdateUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if serviceManager == "docker" {
-		writeUploadRefusal(w, serviceManager, "Cannot update: B4 is running inside Docker. Pull the latest image and recreate your container to update.")
+		writeUploadRefusal(w, serviceManager, updateRefusedInDocker)
 		return
 	}
 	if serviceManager == "standalone" {
-		writeUploadRefusal(w, serviceManager, "Cannot update: B4 is not running as a service. Please update manually.")
+		writeUploadRefusal(w, serviceManager, updateRefusedStandalone)
 		return
 	}
 
@@ -332,6 +332,11 @@ func stageUploadedArchive(r *http.Request) (path, filename string, size int64, s
 
 	return path, filename, size, hex.EncodeToString(digest.Sum(nil)), want, nil
 }
+
+const (
+	updateRefusedInDocker   = "Cannot update: B4 is running inside Docker. Pull the latest image and recreate your container to update."
+	updateRefusedStandalone = "Cannot update: B4 is not running as a service. Please update manually."
+)
 
 func writeUploadRefusal(w http.ResponseWriter, serviceManager, message string) {
 	setJsonHeader(w)

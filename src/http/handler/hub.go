@@ -496,19 +496,14 @@ func (api *API) handleHubApply(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		if !isRefusal(err) {
-			log.Errorf("Hub apply: failed to save config: %v", err)
-		}
-		writeAPIError(w, err)
+		writeEditError(w, err, "Hub apply: failed to save config")
 		return
 	}
 	covered := setsCoveredBy(oldCfg.Sets, newCfg.Sets, set.Id, set.Id, discard)
 	if len(asnWarnings) > 0 {
 		config.RequestASNRefresh()
 	}
-	if api.PerformSoftRestart(newCfg, oldCfg) {
-		log.Infof("Soft restart completed successfully")
-	}
+	api.softRestartAndLog(newCfg, oldCfg)
 	if discard != "" {
 		log.Infof("Hub: replaced set '%s' with %s v%d and removed the copy %s applied before it", set.Name, cs.ID, cs.Version, discard)
 	} else if replaced {
@@ -517,9 +512,7 @@ func (api *API) handleHubApply(w http.ResponseWriter, r *http.Request) {
 		log.Infof("Hub: applied set %s v%d as '%s'", cs.ID, cs.Version, set.Name)
 	}
 
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(HubApplyResponse{ID: set.Id, Name: set.Name, Moved: moved, Covered: covered, Warnings: warnings, Payloads: installed})
+	writeJSON(w, http.StatusAccepted, HubApplyResponse{ID: set.Id, Name: set.Name, Moved: moved, Covered: covered, Warnings: warnings, Payloads: installed})
 }
 
 type hubPreparedSet struct {
@@ -581,14 +574,7 @@ func (api *API) openHubSet(ctx context.Context, svc *hub.Service, cs *hubwire.Ca
 	if set.Name == "" {
 		set.Name = cs.ID
 	}
-	if len(set.Targets.GeoSiteCategories) > 0 && !api.geodataManager.IsGeositeConfigured() {
-		log.Warnf("Set '%s': dropping geosite categories %v, no geosite database is installed", set.Name, set.Targets.GeoSiteCategories)
-		set.Targets.GeoSiteCategories = []string{}
-	}
-	if len(set.Targets.GeoIpCategories) > 0 && !api.geodataManager.IsGeoipConfigured() {
-		log.Warnf("Set '%s': dropping geoip categories %v, no geoip database is installed", set.Name, set.Targets.GeoIpCategories)
-		set.Targets.GeoIpCategories = []string{}
-	}
+	api.dropUninstalledGeoCategories(&set)
 	if len(set.Targets.SNIDomains) == 0 && len(set.Targets.IPs) == 0 && len(set.Targets.GeoSiteCategories) == 0 && len(set.Targets.GeoIpCategories) == 0 && len(set.Targets.ASNs) == 0 {
 		switch {
 		case !config.SelectsKnownL7(set.UDP.FilterL7):
@@ -699,9 +685,7 @@ func (api *API) handleHubVote(w http.ResponseWriter, r *http.Request) {
 	}
 	api.stampHubVote(id, kind)
 	log.Infof("Hub: %s vote for %s v%d %s", kind, id, local.Hub.Version, map[bool]string{true: "sent", false: "queued"}[sent])
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(HubVoteResponse{Queued: queued, Sent: sent})
+	writeJSON(w, http.StatusAccepted, HubVoteResponse{Queued: queued, Sent: sent})
 }
 
 // @Summary Report a hub set to the moderators
@@ -759,9 +743,7 @@ func (api *API) handleHubReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Infof("Hub: report on %s v%d %s", id, version, map[bool]string{true: "sent", false: "queued"}[sent])
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(HubReportResponse{Queued: queued, Sent: sent})
+	writeJSON(w, http.StatusAccepted, HubReportResponse{Queued: queued, Sent: sent})
 }
 
 // @Summary Share a saved set with the hub
@@ -793,13 +775,7 @@ func (api *API) handleHubShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := api.getCfg()
-	var set *config.SetConfig
-	for _, candidate := range cfg.Sets {
-		if candidate != nil && candidate.Id == req.SetID {
-			set = candidate
-			break
-		}
-	}
+	set := hubSetByLocalID(cfg, req.SetID)
 	if set == nil {
 		writeAPIError(w, ErrNotFound("Set not found"))
 		return
@@ -831,9 +807,7 @@ func (api *API) handleHubShare(w http.ResponseWriter, r *http.Request) {
 		status = "duplicate"
 	}
 	log.Infof("Hub: set '%s' shared as %s v%d (%s)", set.Name, resp.SetID, resp.Version, status)
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(HubShareResponse{HubID: resp.SetID, Version: resp.Version, Status: status})
+	writeJSON(w, http.StatusAccepted, HubShareResponse{HubID: resp.SetID, Version: resp.Version, Status: status})
 }
 
 func (api *API) stampHubVote(hubID, kind string) {

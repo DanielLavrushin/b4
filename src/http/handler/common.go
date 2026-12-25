@@ -75,9 +75,7 @@ func setJsonHeader(w http.ResponseWriter) {
 }
 
 func writeJsonError(w http.ResponseWriter, status int, message string) {
-	setJsonHeader(w)
-	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(map[string]string{"error": message})
+	writeJSON(w, status, map[string]string{"error": message})
 }
 
 func keepBodyOutOfLog(w http.ResponseWriter) {

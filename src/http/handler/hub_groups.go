@@ -230,27 +230,12 @@ func hubFoldedSets(groups []HubGroup) map[string]bool {
 	return folded
 }
 
-func hubAPIErrorOf(err error) *APIError {
-	var ae *APIError
-	if errors.As(err, &ae) {
-		return ae
-	}
-	var ve *config.ValidationError
-	if errors.As(err, &ve) {
-		return fromValidationError(ve)
-	}
-	log.Errorf("internal API error: %v", err)
-	return ErrInternal("Internal server error")
-}
-
 func writeHubMemberError(w http.ResponseWriter, e HubMemberError) {
-	setJsonHeader(w)
-	w.WriteHeader(e.Status)
-	_ = json.NewEncoder(w).Encode(e)
+	writeJSON(w, e.Status, e)
 }
 
 func hubMemberErrorOf(member int, err error) HubMemberError {
-	ae := hubAPIErrorOf(err)
+	ae := apiErrorOf(err)
 	return HubMemberError{Status: ae.Status, Code: ae.Code, Message: ae.Message, Fields: ae.Fields, Member: member}
 }
 
@@ -455,9 +440,7 @@ func (api *API) handleHubGroupShare(w http.ResponseWriter, r *http.Request) {
 		out.Members = append(out.Members, HubGroupShareMember{SetID: set.Id, Name: set.Name, HubID: m.SetID, Version: m.Version, Status: m.Status, Linked: m.Linked, Result: hubGroupShareResult(m)})
 	}
 	log.Infof("Hub: group '%s' shared as %s v%d (%s) with %d sets", label, resp.GroupID, resp.Version, resp.Status, len(members))
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(out)
+	writeJSON(w, http.StatusAccepted, out)
 }
 
 // @Summary Vote on an applied hub set group
@@ -564,9 +547,7 @@ func (api *API) handleHubGroupVote(w http.ResponseWriter, r *http.Request) {
 		log.Errorf("Hub: %s vote for group %s could not be remembered: %v", kind, g.ID, err)
 	}
 	log.Infof("Hub: %s vote for group %s v%d %s", kind, g.ID, g.Version, map[bool]string{true: "sent", false: "queued"}[sent])
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(HubVoteResponse{Queued: queued, Sent: sent})
+	writeJSON(w, http.StatusAccepted, HubVoteResponse{Queued: queued, Sent: sent})
 }
 
 type hubGroupPlacement struct {
@@ -788,10 +769,7 @@ func (api *API) handleHubGroupApply(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		if !isRefusal(err) {
-			log.Errorf("Hub group apply: failed to save config: %v", err)
-		}
-		writeAPIError(w, err)
+		writeEditError(w, err, "Hub group apply: failed to save config")
 		return
 	}
 	resp := HubGroupApplyResponse{Group: place.label, Sets: make([]HubGroupAppliedSet, 0, len(place.block)), Created: place.created, Ungrouped: place.ungrouped}
@@ -834,15 +812,11 @@ func (api *API) handleHubGroupApply(w http.ResponseWriter, r *http.Request) {
 	if asnRefresh {
 		config.RequestASNRefresh()
 	}
-	if api.PerformSoftRestart(newCfg, oldCfg) {
-		log.Infof("Soft restart completed successfully")
-	}
+	api.softRestartAndLog(newCfg, oldCfg)
 	verb := "applied"
 	if req.Replace {
 		verb = "updated"
 	}
 	log.Infof("Hub: %s group %s v%d as '%s' (%d sets, %d new, %d taken out of the group)", verb, g.ID, g.Version, place.label, len(place.block), len(place.created), len(place.ungrouped))
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(resp)
+	writeJSON(w, http.StatusAccepted, resp)
 }
