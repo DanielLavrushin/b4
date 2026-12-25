@@ -12,6 +12,7 @@ import (
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 const (
@@ -46,10 +47,7 @@ func (c *prefixConn) Read(p []byte) (int, error) {
 }
 
 func (c *prefixConn) CloseWrite() error {
-	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
-		return cw.CloseWrite()
-	}
-	return nil
+	return utils.CloseWrite(c.Conn)
 }
 
 func (c *prefixConn) NetConn() net.Conn {

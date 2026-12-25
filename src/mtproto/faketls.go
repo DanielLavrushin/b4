@@ -17,7 +17,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/cryptobyte"
-	"golang.org/x/sys/unix"
+
+	"github.com/daniellavrushin/b4/utils"
 )
 
 const (
@@ -242,13 +243,7 @@ func markedDialer(timeout time.Duration, mark uint) *net.Dialer {
 	dialer := &net.Dialer{Timeout: timeout}
 	if mark > 0 {
 		dialer.Control = func(network, address string, c syscall.RawConn) error {
-			var sErr error
-			if err := c.Control(func(fd uintptr) {
-				sErr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, unix.SO_MARK, int(mark))
-			}); err != nil {
-				return err
-			}
-			return sErr
+			return utils.SetSocketMark(c, int(mark))
 		}
 	}
 	return dialer

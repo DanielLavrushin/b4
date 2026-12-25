@@ -1,6 +1,9 @@
 package asnorigin
 
-import "testing"
+import (
+	"net"
+	"testing"
+)
 
 const (
 	wide   = "64500 | 203.0.112.0/22 | US | arin | 2010-01-01"
@@ -32,5 +35,14 @@ func TestPick(t *testing.T) {
 				t.Fatalf("Pick() = %q, %q; want %q, %q", asn, cc, tt.wantASN, tt.wantCC)
 			}
 		})
+	}
+}
+
+func TestCymruNames(t *testing.T) {
+	if n := CymruName(net.ParseIP("8.8.8.8")); n != "8.8.8.8.origin.asn.cymru.com" {
+		t.Errorf("v4 name %s", n)
+	}
+	if n := CymruName(net.ParseIP("2001:db8::1")); n != "1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.origin6.asn.cymru.com" {
+		t.Errorf("v6 name %s", n)
 	}
 }

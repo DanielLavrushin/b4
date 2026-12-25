@@ -13,6 +13,7 @@ import (
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 const (
@@ -241,14 +242,7 @@ func wsAddressFailed(ip string) {
 }
 
 func wsEndpointTTL(base time.Duration, fails int) time.Duration {
-	ttl := base
-	for i := 0; i < fails && ttl < wsEndpointFailMaxTTL; i++ {
-		ttl *= 2
-	}
-	if ttl > wsEndpointFailMaxTTL {
-		ttl = wsEndpointFailMaxTTL
-	}
-	return ttl
+	return utils.Backoff(base, wsEndpointFailMaxTTL, fails+1)
 }
 
 func wsMarkEndpoint(k string, base time.Duration) {
@@ -607,14 +601,7 @@ func (p *wsPool) idleCount(k wsKey) int {
 }
 
 func wsRefillBackoff(fails int) time.Duration {
-	d := wsRefillBackoffBase
-	for i := 1; i < fails && d < wsRefillBackoffMax; i++ {
-		d *= 2
-	}
-	if d > wsRefillBackoffMax {
-		d = wsRefillBackoffMax
-	}
-	return d
+	return utils.Backoff(wsRefillBackoffBase, wsRefillBackoffMax, fails)
 }
 
 func (p *wsPool) close() {

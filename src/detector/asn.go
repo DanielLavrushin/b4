@@ -27,21 +27,6 @@ var (
 	asnCacheMu  sync.Mutex
 )
 
-func cymruName(ip net.IP) string {
-	if v4 := ip.To4(); v4 != nil {
-		return fmt.Sprintf("%d.%d.%d.%d.origin.asn.cymru.com", v4[3], v4[2], v4[1], v4[0])
-	}
-	hex := make([]byte, 0, 32)
-	for _, b := range ip.To16() {
-		hex = append(hex, "0123456789abcdef"[b>>4], "0123456789abcdef"[b&0x0f])
-	}
-	parts := make([]string, 0, 32)
-	for i := len(hex) - 1; i >= 0; i-- {
-		parts = append(parts, string(hex[i]))
-	}
-	return strings.Join(parts, ".") + ".origin6.asn.cymru.com"
-}
-
 func cymruTXT(ctx context.Context, mark uint, name string) ([]string, error) {
 	client := netprobe.HTTPClient(int(mark), 5*time.Second)
 	defer client.CloseIdleConnections()
@@ -82,7 +67,7 @@ func lookupASN(ctx context.Context, mark uint, ipStr string) asnInfo {
 	}
 
 	if !cached {
-		if origins, err := cymruTXT(ctx, mark, cymruName(ip)); err == nil {
+		if origins, err := cymruTXT(ctx, mark, asnorigin.CymruName(ip)); err == nil {
 			info.ASN, info.Country = asnorigin.Pick(origins)
 		}
 	}
