@@ -242,6 +242,26 @@ func (w *Worker) sendOverlapped(cfg *config.SetConfig, seg Segment, dst net.IP, 
 	_ = send(Segment{Data: seg.Plain, Seq: seg.Seq + uint32(len(seg.Data)-len(seg.Plain))})
 }
 
+const maxFakesPerSegment = 11
+
+func fakesPerSegment(count, countMax int) int {
+	return min(max(config.ResolveRange(count, countMax), 1), maxFakesPerSegment)
+}
+
+func (w *Worker) sendOverlapFakes(ip *tcpFamily, cfg *config.SetConfig, packet []byte, pi PacketInfo, seg Segment, dst net.IP, count int) {
+	pattern := cfg.Fragmentation.SeqOverlapBytes
+	payloadLen := len(seg.Data) - pi.PayloadStart
+	if len(pattern) == 0 || len(pattern) > payloadLen {
+		return
+	}
+	for range count {
+		if fake := ip.fakeOverlap(packet, pi, payloadLen, seg.Seq-pi.Seq0, pattern, cfg.Faking.TTL); fake != nil {
+			_ = ip.send(w, fake, dst)
+			w.sleep(50 * time.Microsecond)
+		}
+	}
+}
+
 func GetComboSplitPoints(payload []byte, payloadLen int, combo *config.ComboFragConfig, middleSNI bool) []int {
 	splits := []int{}
 
