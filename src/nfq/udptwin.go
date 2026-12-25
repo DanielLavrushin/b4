@@ -73,7 +73,9 @@ func (c *udpTwinCache) NoteConfirmed(connKey string, now time.Time) {
 		return
 	}
 	if _, ok := c.flows[connKey]; !ok && len(c.flows) >= maxUDPTwinEntries {
-		c.evictLocked(now)
+		evictOldest(c.flows, maxUDPTwinEntries, func(v *udpTwinFlow) (time.Time, bool) {
+			return v.lastSeen, now.Sub(v.lastSeen) > udpTwinFlowTTL
+		})
 	}
 	c.flows[connKey] = &udpTwinFlow{confirmedAt: now, lastSeen: now}
 }
@@ -103,22 +105,6 @@ func (c *udpTwinCache) Cleanup(now time.Time) {
 		if now.Sub(v.lastSeen) > udpTwinFlowTTL {
 			delete(c.flows, k)
 		}
-	}
-}
-
-func (c *udpTwinCache) evictLocked(now time.Time) {
-	var oldestKey string
-	var oldestAt time.Time
-	for k, v := range c.flows {
-		if now.Sub(v.lastSeen) > udpTwinFlowTTL {
-			delete(c.flows, k)
-		} else if oldestKey == "" || v.lastSeen.Before(oldestAt) {
-			oldestKey = k
-			oldestAt = v.lastSeen
-		}
-	}
-	if len(c.flows) >= maxUDPTwinEntries && oldestKey != "" {
-		delete(c.flows, oldestKey)
 	}
 }
 

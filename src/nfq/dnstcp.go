@@ -308,7 +308,7 @@ func (s *dnsTCPServer) handle(client net.Conn) {
 		if qtype, _ := dns.QuestionType(query); cfg.Queue.IsDiscovery || !standardQuery(query) || qtype == dnsTypeAXFR || qtype == dnsTypeIXFR {
 			inflight.Wait()
 			upstream.close()
-			s.passthrough(client, origIP, origPort, origErr, query)
+			s.passthrough(client, upstream, query)
 			return false
 		}
 		relayOne(cfg, set, domain, query, scope)
@@ -360,7 +360,7 @@ func (s *dnsTCPServer) handle(client net.Conn) {
 			set = escSet
 		}
 
-		if set.Routing.Enabled && config.RoutingIsBlock(set.Routing.Mode) && !cfg.Queue.IsDiscovery {
+		if routingBlocks(set) && !cfg.Queue.IsDiscovery {
 			if resp := dns.BuildBlockResponse(query); resp != nil {
 				s.logEvent(set, domain, clientIP, origIP, clientPort, srcMac, dnsActionSinkhole)
 				recordBlockedDNS(cfg, set, domain, srcMac)
@@ -443,7 +443,7 @@ func (s *dnsTCPServer) handle(client net.Conn) {
 				break
 			}
 
-			forwarded := s.forwardOneQuery(origIP, origPort, origErr, query)
+			forwarded := s.forwardOneQuery(upstream, query)
 			if s.ctx.Err() != nil {
 				return
 			}
@@ -547,14 +547,10 @@ var dialDNSTCPUpstream = func(ctx context.Context, cfg *config.Config, addr stri
 	return d.DialContext(ctx, "tcp", addr)
 }
 
-func (s *dnsTCPServer) forwardOneQuery(origIP net.IP, origPort int, origErr error, query []byte) []byte {
-	if origErr != nil || origIP == nil || origPort == 0 || origPort == s.port {
-		return nil
-	}
+func (s *dnsTCPServer) forwardOneQuery(asked *dnsTCPUpstream, query []byte) []byte {
 	cfg := s.worker.getConfig()
-	upstream, err := dialDNSTCPUpstream(s.ctx, cfg, net.JoinHostPort(origIP.String(), fmt.Sprintf("%d", origPort)))
-	if err != nil {
-		log.Tracef("DNS TCP: fallback dial %s:%d failed: %v", origIP, origPort, err)
+	upstream := asked.dial(cfg, "fallback")
+	if upstream == nil {
 		return nil
 	}
 	defer upstream.Close()
@@ -570,7 +566,7 @@ func (s *dnsTCPServer) forwardOneQuery(origIP net.IP, origPort int, origErr erro
 	defer stop()
 	resp, err := readDNSTCPMessage(upstream)
 	if err != nil {
-		log.Tracef("DNS TCP: fallback read from %s:%d failed: %v", origIP, origPort, err)
+		log.Tracef("DNS TCP: fallback read from %s:%d failed: %v", asked.ip, asked.port, err)
 		return nil
 	}
 	return resp
@@ -589,6 +585,18 @@ type dnsTCPUpstream struct {
 	idle   []net.Conn
 }
 
+func (u *dnsTCPUpstream) dial(cfg *config.Config, purpose string) net.Conn {
+	if u.err != nil || u.ip == nil || u.port == 0 || u.port == u.server.port {
+		return nil
+	}
+	conn, err := dialDNSTCPUpstream(u.server.ctx, cfg, net.JoinHostPort(u.ip.String(), fmt.Sprintf("%d", u.port)))
+	if err != nil {
+		log.Tracef("DNS TCP: %s dial %s:%d failed: %v", purpose, u.ip, u.port, err)
+		return nil
+	}
+	return conn
+}
+
 func (u *dnsTCPUpstream) exchange(cfg *config.Config, query []byte) []byte {
 	if u.err != nil || u.ip == nil || u.port == 0 || u.port == u.server.port {
 		return nil
@@ -597,12 +605,9 @@ func (u *dnsTCPUpstream) exchange(cfg *config.Config, query []byte) []byte {
 		conn := u.take()
 		fresh := conn == nil
 		if fresh {
-			dialed, err := dialDNSTCPUpstream(u.server.ctx, cfg, net.JoinHostPort(u.ip.String(), fmt.Sprintf("%d", u.port)))
-			if err != nil {
-				log.Tracef("DNS TCP: relay dial %s:%d failed: %v", u.ip, u.port, err)
+			if conn = u.dial(cfg, "relay"); conn == nil {
 				return nil
 			}
-			conn = dialed
 		}
 		resp, err := u.roundTrip(cfg, conn, query)
 		if err == nil {
@@ -665,14 +670,10 @@ func (u *dnsTCPUpstream) close() {
 	}
 }
 
-func (s *dnsTCPServer) passthrough(client net.Conn, origIP net.IP, origPort int, origErr error, firstQuery []byte) {
-	if origErr != nil || origIP == nil || origPort == 0 || origPort == s.port {
-		return
-	}
+func (s *dnsTCPServer) passthrough(client net.Conn, asked *dnsTCPUpstream, firstQuery []byte) {
 	cfg := s.worker.getConfig()
-	upstream, err := dialDNSTCPUpstream(s.ctx, cfg, net.JoinHostPort(origIP.String(), fmt.Sprintf("%d", origPort)))
-	if err != nil {
-		log.Tracef("DNS TCP: passthrough dial %s:%d failed: %v", origIP, origPort, err)
+	upstream := asked.dial(cfg, "passthrough")
+	if upstream == nil {
 		return
 	}
 	defer upstream.Close()

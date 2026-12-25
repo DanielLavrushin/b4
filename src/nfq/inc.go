@@ -2,7 +2,6 @@ package nfq
 
 import (
 	"encoding/binary"
-	"fmt"
 	"math/rand"
 	"net"
 	"time"
@@ -27,7 +26,7 @@ var incomingBursts = map[string]incomingBurst{
 
 func (w *Worker) HandleIncoming(vc *verdictCtx, v byte, raw []byte, ihl int, src net.IP, dstStr string, dport uint16, srcStr string, sport uint16, payload []byte) int {
 	if w.destState.CollectWatching() && len(raw) >= ihl+TCPHeaderMinLen {
-		key := fmt.Sprintf(connKeyFormat, dstStr, dport, srcStr, sport)
+		key := connKeyOf(dstStr, dport, srcStr, sport)
 		w.destState.NoteCollectedServerPacket(key, raw[ihl:], len(payload), len(raw))
 	}
 
@@ -66,7 +65,7 @@ func (w *Worker) HandleIncoming(vc *verdictCtx, v byte, raw []byte, ihl int, src
 			drop, reason := w.connTracker.CheckRST(dstStr, dport, srcStr, sport, pktTTL, hasOpts, hasACK, tolerance)
 			if drop {
 				if canEscalate && w.destState != nil {
-					outKey := fmt.Sprintf(connKeyFormat, dstStr, dport, srcStr, sport)
+					outKey := connKeyOf(dstStr, dport, srcStr, sport)
 					host, tlsVersion, _ := w.tlsCache.Lookup(outKey)
 					esc := &incomingSet.Escalate
 					if host != "" && w.destState.RecordRSTKill(host, esc.ResolvedRstThreshold(), esc.ResolvedRstWindow()) {
