@@ -303,17 +303,11 @@ func (s *ecsScanner) servesDomain(ctx context.Context, domain, ip string) bool {
 	dialCtx, cancel := context.WithTimeout(ctx, altScanTCPTimeout*2)
 	defer cancel()
 
-	conn, err := s.probe.DialContext(dialCtx, "tcp", tlsAddress(ip, s.port))
+	conn, err := tlsHandshake(dialCtx, s.probe.DialContext, "tcp", tlsAddress(ip, s.port), &tls.Config{ServerName: domain, InsecureSkipVerify: true})
 	if err != nil {
 		return false
 	}
-	defer conn.Close()
-
-	tlsConn := tls.Client(conn, &tls.Config{ServerName: domain, InsecureSkipVerify: true})
-	if err := tlsConn.HandshakeContext(dialCtx); err != nil {
-		return false
-	}
-	tlsConn.Close()
+	conn.Close()
 	return true
 }
 

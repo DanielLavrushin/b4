@@ -486,9 +486,7 @@ func mergeURLResults(st *setState, results map[string]URLWatchStatus) {
 	}
 }
 
-func (w *Watchdog) healSucceeded(id, preset string, results map[string]URLWatchStatus) {
-	wdCfg := w.cfgPtr.Load().System.Checker.Watchdog
-	now := w.clock()
+func (w *Watchdog) settleHeal(id string, apply func(st *setState)) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	st := w.setStates[id]
@@ -496,22 +494,30 @@ func (w *Watchdog) healSucceeded(id, preset string, results map[string]URLWatchS
 		return
 	}
 	defer st.settleURLChange()
-	mergeURLResults(st, results)
-	st.Status = SetStatusHealthy
-	st.Reason = ""
-	st.LastError = ""
-	st.LastHeal = now
-	st.LastHealPreset = preset
-	st.LastCheck = now
-	st.ConsecutiveFailures = 0
-	st.clearGiveUp()
-	st.queuedRevision = ""
-	st.Interval = intervalOr(wdCfg.IntervalSec, 300)
-	st.CooldownUntil = now.Add(time.Duration(wdCfg.Cooldown) * time.Second)
-	log.Infof("[WATCHDOG] set %q: healed with %q, verified on every URL", st.SetName, preset)
-	metrics.GetMetricsCollector().Event(metrics.LevelInfo, metrics.EventWatchdogHealed,
-		map[string]string{"set_id": id, "set": st.SetName, "preset": preset},
-		fmt.Sprintf("Watchdog healed set %q with %q", st.SetName, preset))
+	apply(st)
+}
+
+func (w *Watchdog) healSucceeded(id, preset string, results map[string]URLWatchStatus) {
+	wdCfg := w.cfgPtr.Load().System.Checker.Watchdog
+	now := w.clock()
+	w.settleHeal(id, func(st *setState) {
+		mergeURLResults(st, results)
+		st.Status = SetStatusHealthy
+		st.Reason = ""
+		st.LastError = ""
+		st.LastHeal = now
+		st.LastHealPreset = preset
+		st.LastCheck = now
+		st.ConsecutiveFailures = 0
+		st.clearGiveUp()
+		st.queuedRevision = ""
+		st.Interval = intervalOr(wdCfg.IntervalSec, 300)
+		st.CooldownUntil = now.Add(time.Duration(wdCfg.Cooldown) * time.Second)
+		log.Infof("[WATCHDOG] set %q: healed with %q, verified on every URL", st.SetName, preset)
+		metrics.GetMetricsCollector().Event(metrics.LevelInfo, metrics.EventWatchdogHealed,
+			map[string]string{"set_id": id, "set": st.SetName, "preset": preset},
+			fmt.Sprintf("Watchdog healed set %q with %q", st.SetName, preset))
+	})
 }
 
 func (w *Watchdog) healFailed(id, reason, detail string) {
@@ -521,36 +527,31 @@ func (w *Watchdog) healFailed(id, reason, detail string) {
 func (w *Watchdog) healFailedWithResults(id, reason, detail string, results map[string]URLWatchStatus) {
 	wdCfg := w.cfgPtr.Load().System.Checker.Watchdog
 	now := w.clock()
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	st := w.setStates[id]
-	if st == nil {
-		return
-	}
-	defer st.settleURLChange()
-	mergeURLResults(st, results)
-	st.HealFailures++
-	st.Reason = reason
-	st.LastError = detail
-	st.ConsecutiveFailures = 0
-	st.queuedRevision = ""
-	st.Interval = intervalOr(wdCfg.FailureInterval, 60)
-	st.CooldownUntil = now.Add(time.Duration(wdCfg.Cooldown) * time.Second)
-	if st.HealFailures >= maxHealFailures {
-		entered := !st.gaveUp
-		st.gaveUp = true
-		st.Status = SetStatusGaveUp
-		log.Warnf("[WATCHDOG] set %q: heal failed (%s: %s); %d heals failed in a row, no more automatic heals until it loads again or a check is forced",
-			st.SetName, reason, detail, st.HealFailures)
-		if entered {
-			metrics.GetMetricsCollector().Event(metrics.LevelWarning, metrics.EventWatchdogGaveUp,
-				map[string]string{"set_id": id, "set": st.SetName, "reason": reason},
-				fmt.Sprintf("Watchdog gave up on set %q after %d failed heals (%s)", st.SetName, st.HealFailures, reason))
+	w.settleHeal(id, func(st *setState) {
+		mergeURLResults(st, results)
+		st.HealFailures++
+		st.Reason = reason
+		st.LastError = detail
+		st.ConsecutiveFailures = 0
+		st.queuedRevision = ""
+		st.Interval = intervalOr(wdCfg.FailureInterval, 60)
+		st.CooldownUntil = now.Add(time.Duration(wdCfg.Cooldown) * time.Second)
+		if st.HealFailures >= maxHealFailures {
+			entered := !st.gaveUp
+			st.gaveUp = true
+			st.Status = SetStatusGaveUp
+			log.Warnf("[WATCHDOG] set %q: heal failed (%s: %s); %d heals failed in a row, no more automatic heals until it loads again or a check is forced",
+				st.SetName, reason, detail, st.HealFailures)
+			if entered {
+				metrics.GetMetricsCollector().Event(metrics.LevelWarning, metrics.EventWatchdogGaveUp,
+					map[string]string{"set_id": id, "set": st.SetName, "reason": reason},
+					fmt.Sprintf("Watchdog gave up on set %q after %d failed heals (%s)", st.SetName, st.HealFailures, reason))
+			}
+			return
 		}
-		return
-	}
-	st.Status = SetStatusCooldown
-	log.Warnf("[WATCHDOG] set %q: heal failed (%s: %s), cooldown %ds", st.SetName, reason, detail, wdCfg.Cooldown)
+		st.Status = SetStatusCooldown
+		log.Warnf("[WATCHDOG] set %q: heal failed (%s: %s), cooldown %ds", st.SetName, reason, detail, wdCfg.Cooldown)
+	})
 }
 
 func tunRefusal(err error) string {
@@ -591,30 +592,25 @@ func blockedSetting(reason string) string {
 func (w *Watchdog) healImpossible(id, reason string, cause error) {
 	wdCfg := w.cfgPtr.Load().System.Checker.Watchdog
 	now := w.clock()
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	st := w.setStates[id]
-	if st == nil {
-		return
-	}
-	defer st.settleURLChange()
-	entered := !st.gaveUp
-	st.gaveUp = true
-	st.blockReason = reason
-	st.Status = SetStatusGaveUp
-	st.Reason = reason
-	st.LastError = fmt.Sprintf("discovery could not start: %v", cause)
-	st.ConsecutiveFailures = 0
-	st.queuedRevision = ""
-	st.Interval = intervalOr(wdCfg.FailureInterval, 60)
-	st.CooldownUntil = now.Add(time.Duration(wdCfg.Cooldown) * time.Second)
-	log.Infof("[WATCHDOG] set %q: no heal can run for it under the TUN engine (%v); checks go on, and automatic heals resume once its %s changes or b4 runs the NFQUEUE engine",
-		st.SetName, cause, blockedSetting(reason))
-	if entered {
-		metrics.GetMetricsCollector().Event(metrics.LevelWarning, metrics.EventWatchdogGaveUp,
-			map[string]string{"set_id": id, "set": st.SetName, "reason": reason},
-			fmt.Sprintf("Watchdog gave up on set %q: its heals cannot run under the TUN engine (%s)", st.SetName, reason))
-	}
+	w.settleHeal(id, func(st *setState) {
+		entered := !st.gaveUp
+		st.gaveUp = true
+		st.blockReason = reason
+		st.Status = SetStatusGaveUp
+		st.Reason = reason
+		st.LastError = fmt.Sprintf("discovery could not start: %v", cause)
+		st.ConsecutiveFailures = 0
+		st.queuedRevision = ""
+		st.Interval = intervalOr(wdCfg.FailureInterval, 60)
+		st.CooldownUntil = now.Add(time.Duration(wdCfg.Cooldown) * time.Second)
+		log.Infof("[WATCHDOG] set %q: no heal can run for it under the TUN engine (%v); checks go on, and automatic heals resume once its %s changes or b4 runs the NFQUEUE engine",
+			st.SetName, cause, blockedSetting(reason))
+		if entered {
+			metrics.GetMetricsCollector().Event(metrics.LevelWarning, metrics.EventWatchdogGaveUp,
+				map[string]string{"set_id": id, "set": st.SetName, "reason": reason},
+				fmt.Sprintf("Watchdog gave up on set %q: its heals cannot run under the TUN engine (%s)", st.SetName, reason))
+		}
+	})
 }
 
 func carrierRetryAfter(cooldownSec int) time.Duration {
@@ -627,25 +623,20 @@ func carrierRetryAfter(cooldownSec int) time.Duration {
 func (w *Watchdog) healWaitsForCarrier(id string, cause error) {
 	wdCfg := w.cfgPtr.Load().System.Checker.Watchdog
 	now := w.clock()
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	st := w.setStates[id]
-	if st == nil {
-		return
-	}
-	defer st.settleURLChange()
-	retry := carrierRetryAfter(wdCfg.Cooldown)
-	st.Status = SetStatusCooldown
-	st.Reason = ReasonTUNCarrierUnavailable
-	st.LastError = fmt.Sprintf("discovery could not start: %v", cause)
-	st.ConsecutiveFailures = 0
-	st.queuedRevision = ""
-	st.Interval = intervalOr(wdCfg.FailureInterval, 60)
-	st.CooldownUntil = now.Add(retry)
-	if !st.carrierWaitLogged {
-		st.carrierWaitLogged = true
-		log.Infof("[WATCHDOG] set %q: the heal waits, %v; checks resume after %ds and a heal is queued again while the set still fails", st.SetName, cause, int(retry/time.Second))
-	}
+	w.settleHeal(id, func(st *setState) {
+		retry := carrierRetryAfter(wdCfg.Cooldown)
+		st.Status = SetStatusCooldown
+		st.Reason = ReasonTUNCarrierUnavailable
+		st.LastError = fmt.Sprintf("discovery could not start: %v", cause)
+		st.ConsecutiveFailures = 0
+		st.queuedRevision = ""
+		st.Interval = intervalOr(wdCfg.FailureInterval, 60)
+		st.CooldownUntil = now.Add(retry)
+		if !st.carrierWaitLogged {
+			st.carrierWaitLogged = true
+			log.Infof("[WATCHDOG] set %q: the heal waits, %v; checks resume after %ds and a heal is queued again while the set still fails", st.SetName, cause, int(retry/time.Second))
+		}
+	})
 }
 
 func (w *Watchdog) carrierWaitEnded(id string) {
@@ -659,69 +650,44 @@ func (w *Watchdog) carrierWaitEnded(id string) {
 func (w *Watchdog) healEdited(id string) {
 	wdCfg := w.cfgPtr.Load().System.Checker.Watchdog
 	now := w.clock()
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	st := w.setStates[id]
-	if st == nil {
-		return
-	}
-	defer st.settleURLChange()
-	st.Status = SetStatusCooldown
-	st.Reason = ReasonEdited
-	st.LastError = "the set was edited during the heal, the result was not written"
-	st.ConsecutiveFailures = 0
-	st.queuedRevision = ""
-	st.CooldownUntil = now.Add(time.Duration(wdCfg.Cooldown) * time.Second)
-	log.Infof("[WATCHDOG] set %q was edited during the heal, the result was not written", st.SetName)
+	w.settleHeal(id, func(st *setState) {
+		st.Status = SetStatusCooldown
+		st.Reason = ReasonEdited
+		st.LastError = "the set was edited during the heal, the result was not written"
+		st.ConsecutiveFailures = 0
+		st.queuedRevision = ""
+		st.CooldownUntil = now.Add(time.Duration(wdCfg.Cooldown) * time.Second)
+		log.Infof("[WATCHDOG] set %q was edited during the heal, the result was not written", st.SetName)
+	})
 }
 
 func (w *Watchdog) healRequeuedEdited(id string) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	st := w.setStates[id]
-	if st == nil {
-		return
-	}
-	defer st.settleURLChange()
-	st.resetToQueued(ReasonEdited)
-	log.Infof("[WATCHDOG] set %q was edited after it was queued to heal, checking it again first", st.SetName)
+	w.settleHeal(id, func(st *setState) {
+		st.resetToQueued(ReasonEdited)
+		log.Infof("[WATCHDOG] set %q was edited after it was queued to heal, checking it again first", st.SetName)
+	})
 }
 
 func (w *Watchdog) healInterrupted(id string) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	st := w.setStates[id]
-	if st == nil {
-		return
-	}
-	defer st.settleURLChange()
-	st.resetToQueued("")
-	log.Infof("[WATCHDOG] set %q: shutting down during verification, the adopted strategy is kept and the set is checked again on the next start", st.SetName)
+	w.settleHeal(id, func(st *setState) {
+		st.resetToQueued("")
+		log.Infof("[WATCHDOG] set %q: shutting down during verification, the adopted strategy is kept and the set is checked again on the next start", st.SetName)
+	})
 }
 
 func (w *Watchdog) healAborted(id, why string) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	st := w.setStates[id]
-	if st == nil {
-		return
-	}
-	defer st.settleURLChange()
-	st.resetToQueued("")
-	log.Infof("[WATCHDOG] set %q: heal canceled, %s", st.SetName, why)
+	w.settleHeal(id, func(st *setState) {
+		st.resetToQueued("")
+		log.Infof("[WATCHDOG] set %q: heal canceled, %s", st.SetName, why)
+	})
 }
 
 func (w *Watchdog) healUnverifiable(id, reason string) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	st := w.setStates[id]
-	if st == nil {
-		return
-	}
-	defer st.settleURLChange()
-	st.Status = SetStatusUnverifiable
-	st.Reason = reason
-	st.ConsecutiveFailures = 0
-	st.queuedRevision = ""
-	log.Warnf("[WATCHDOG] set %q: no URL it owns can be checked (%s), nothing to heal", st.SetName, reason)
+	w.settleHeal(id, func(st *setState) {
+		st.Status = SetStatusUnverifiable
+		st.Reason = reason
+		st.ConsecutiveFailures = 0
+		st.queuedRevision = ""
+		log.Warnf("[WATCHDOG] set %q: no URL it owns can be checked (%s), nothing to heal", st.SetName, reason)
+	})
 }

@@ -17,24 +17,7 @@ func round1(v float64) float64 {
 }
 
 func fetchText(ctx context.Context, mark uint, url string, timeout time.Duration) string {
-	client := netprobe.HTTPClient(int(mark), timeout)
-	defer client.CloseIdleConnections()
-	rctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(rctx, http.MethodGet, url, nil)
-	if err != nil {
-		return ""
-	}
-	req.Header.Set("User-Agent", "curl/8.0")
-	resp, err := client.Do(req)
-	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return ""
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 256))
+	body, err := fetchBytes(ctx, mark, url, timeout, 256)
 	if err != nil {
 		return ""
 	}

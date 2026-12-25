@@ -144,12 +144,7 @@ func (ds *DiscoverySuite) confirmPresetConfig(preset string, stored *config.SetC
 		}
 	}
 
-	return &config.Config{
-		ConfigPath: ds.cfg.ConfigPath,
-		Queue:      ds.cfg.Queue,
-		System:     ds.cfg.System,
-		Sets:       []*config.SetConfig{&set},
-	}
+	return withSet(ds.cfg, &set)
 }
 
 func (ds *DiscoverySuite) confirmPreset(presetName string, stored *config.SetConfig, domains []string) (map[string]int, bool) {
@@ -163,10 +158,9 @@ func (ds *DiscoverySuite) confirmPreset(presetName string, stored *config.SetCon
 		log.DiscoveryLogf("Confirmation: could not rebuild '%s' as it would be deployed", presetName)
 		return passes, true
 	}
-	ds.applyPoolConfig(confirmCfg)
-	time.Sleep(time.Duration(ds.cfg.System.Checker.ConfigPropagateMs) * time.Millisecond)
+	ds.deployConfig(confirmCfg)
 
-	timeout := time.Duration(ds.cfg.System.Checker.DiscoveryTimeoutSec) * time.Second
+	timeout := ds.checkTimeout()
 	inputs := ds.confirmInputs(presetName, domains)
 
 	var mu sync.Mutex

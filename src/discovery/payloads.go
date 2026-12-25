@@ -129,9 +129,7 @@ func (ds *DiscoverySuite) detectWorkingPayloads(presets []ConfigPreset) {
 		}
 
 		if i > 0 {
-			ds.CheckSuite.mu.Lock()
-			ds.TotalChecks++
-			ds.CheckSuite.mu.Unlock()
+			ds.addChecks(1)
 		}
 
 		testPreset := *basePreset
@@ -268,33 +266,25 @@ func (ds *DiscoverySuite) getPayloadName(payloadType int) string {
 }
 
 func (ds *DiscoverySuite) applyBestPayload(faking *config.FakingConfig) {
-	if isCustomPayload(ds.bestPayload) {
+	ds.applyPayload(faking, ds.bestPayload)
+}
+
+func (ds *DiscoverySuite) applyPayload(faking *config.FakingConfig, payload int) {
+	if isCustomPayload(payload) {
 		faking.SNIType = config.FakePayloadCapture
-		idx := ds.bestPayload - customPayloadBase
+		idx := payload - customPayloadBase
 		if idx < len(ds.customPayloads) {
 			faking.PayloadFile = ds.customPayloads[idx].Filepath
 			faking.PayloadData = ds.customPayloads[idx].Data
 		}
 	} else {
-		faking.SNIType = ds.bestPayload
+		faking.SNIType = payload
 	}
 }
 
 func (ds *DiscoverySuite) testPresetWithPayload(preset ConfigPreset, payloadType int) CheckResult {
-	modifiedPreset := preset
-
-	if isCustomPayload(payloadType) {
-		modifiedPreset.Config.Faking.SNIType = config.FakePayloadCapture
-		idx := payloadType - customPayloadBase
-		if idx < len(ds.customPayloads) {
-			modifiedPreset.Config.Faking.PayloadFile = ds.customPayloads[idx].Filepath
-			modifiedPreset.Config.Faking.PayloadData = ds.customPayloads[idx].Data
-		}
-	} else {
-		modifiedPreset.Config.Faking.SNIType = payloadType
-	}
-
-	return ds.testPresetInternal(modifiedPreset)
+	ds.applyPayload(&preset.Config.Faking, payloadType)
+	return ds.testPresetInternal(preset)
 }
 
 func (ds *DiscoverySuite) updatePayloadKnowledge(payload int, speed float64) {
