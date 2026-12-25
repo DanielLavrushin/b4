@@ -22,14 +22,7 @@ const (
 )
 
 func bridgeWait(cfg *config.Config) time.Duration {
-	switch n := cfg.System.MTProto.BridgeWaitSec; {
-	case n < 0:
-		return 0
-	case n == 0:
-		return defaultBridgeWait
-	default:
-		return time.Duration(n) * time.Second
-	}
+	return secondsOr(cfg.System.MTProto.BridgeWaitSec, defaultBridgeWait)
 }
 
 type prefixConn struct {
@@ -419,10 +412,7 @@ func (b *TransparentBridge) FailOpenViaWorker(client net.Conn, origIP net.IP, or
 }
 
 func validTransparentDC(dc int) bool {
-	a := dc
-	if a < 0 {
-		a = -a
-	}
+	a := dcAbs(dc)
 	return (a >= 1 && a <= 5) || a == 203
 }
 

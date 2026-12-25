@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -114,19 +116,11 @@ const (
 )
 
 func DirectAddresses() map[int]string {
-	out := make(map[int]string, len(dcAddressesV4))
-	for k, v := range dcAddressesV4 {
-		out[k] = v
-	}
-	return out
+	return maps.Clone(dcAddressesV4)
 }
 
 func DirectAddressesV6() map[int]string {
-	out := make(map[int]string, len(dcAddressesV6))
-	for k, v := range dcAddressesV6 {
-		out[k] = v
-	}
-	return out
+	return maps.Clone(dcAddressesV6)
 }
 
 func DCSnapshot() map[int]string {
@@ -246,20 +240,11 @@ func RefreshDCs(fallbackEnabled bool, fallbackURL string) error {
 		if err != nil {
 			continue
 		}
-		if id < 0 {
-			id = -id
-		}
+		id = dcAbs(id)
 		if _, _, err := net.SplitHostPort(f[2]); err != nil {
 			continue
 		}
-		dup := false
-		for _, existing := range next[id] {
-			if existing == f[2] {
-				dup = true
-				break
-			}
-		}
-		if dup {
+		if slices.Contains(next[id], f[2]) {
 			continue
 		}
 		next[id] = append(next[id], f[2])
@@ -284,10 +269,7 @@ func ResolveDC(dc int, preferV6 bool, relay string) (string, error) {
 }
 
 func ResolveDCAll(dc int, preferV6 bool, relay string) ([]string, error) {
-	absDC := dc
-	if absDC < 0 {
-		absDC = -absDC
-	}
+	absDC := dcAbs(dc)
 
 	if relay != "" {
 		host, portStr, err := net.SplitHostPort(relay)

@@ -259,9 +259,7 @@ func (s *webSession) streamData(id uint32, payload []byte) error {
 	s.recvCred[id] = cred - int64(len(payload))
 	s.mu.Unlock()
 
-	buf := make([]byte, len(payload))
-	copy(buf, payload)
-	st.deliver(buf)
+	st.deliver(payload)
 	return nil
 }
 

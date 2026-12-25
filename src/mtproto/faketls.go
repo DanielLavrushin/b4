@@ -72,15 +72,20 @@ func (c *FakeTLSConn) Read(p []byte) (int, error) {
 			return 0, fmt.Errorf("unexpected TLS record type 0x%02x", hdr[0])
 		}
 
+		if payloadLen <= len(p) {
+			if _, err := io.ReadFull(c.Conn, p[:payloadLen]); err != nil {
+				return 0, err
+			}
+			return payloadLen, nil
+		}
+
 		payload := make([]byte, payloadLen)
 		if _, err := io.ReadFull(c.Conn, payload); err != nil {
 			return 0, err
 		}
 
 		n := copy(p, payload)
-		if n < len(payload) {
-			c.readBuf = payload[n:]
-		}
+		c.readBuf = payload[n:]
 		return n, nil
 	}
 }

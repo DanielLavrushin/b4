@@ -169,15 +169,19 @@ func (s *Server) udpRelay(bindLn *net.UDPConn, tcpConn net.Conn, expectedClientI
 func (s *Server) handleUDPPacket(bindLn *net.UDPConn, srcAddr *net.UDPAddr, dest string, data []byte, conns *sync.Map) {
 	connKey := srcAddr.String() + "--" + dest
 
+	send := func(target net.Conn) {
+		if _, err := target.Write(data); err != nil {
+			log.Errorf("SOCKS5 UDP write to %s failed: %v", dest, err)
+			target.Close()
+			conns.Delete(connKey)
+		}
+	}
+
 	log.Debugf("SOCKS5 UDP handling: client=%s, dest=%s, data_len=%d", srcAddr, dest, len(data))
 
 	// Fast path: reuse existing connection
 	if target, ok := conns.Load(connKey); ok {
-		if _, err := target.(net.Conn).Write(data); err != nil {
-			log.Errorf("SOCKS5 UDP write to %s failed: %v", dest, err)
-			target.(net.Conn).Close()
-			conns.Delete(connKey)
-		}
+		send(target.(net.Conn))
 		return
 	}
 
@@ -192,11 +196,7 @@ func (s *Server) handleUDPPacket(bindLn *net.UDPConn, srcAddr *net.UDPAddr, dest
 	if existing, loaded := conns.LoadOrStore(connKey, targetNew); loaded {
 		// Another goroutine created the connection first; use theirs
 		targetNew.Close()
-		if _, err := existing.(net.Conn).Write(data); err != nil {
-			log.Errorf("SOCKS5 UDP write to %s failed: %v", dest, err)
-			existing.(net.Conn).Close()
-			conns.Delete(connKey)
-		}
+		send(existing.(net.Conn))
 		return
 	}
 
@@ -212,11 +212,7 @@ func (s *Server) handleUDPPacket(bindLn *net.UDPConn, srcAddr *net.UDPAddr, dest
 	metrics.GetMetricsCollector().CountRelayedConnection(from, destHost)
 
 	// Send initial data
-	if _, err := targetNew.Write(data); err != nil {
-		log.Errorf("SOCKS5 UDP write to %s failed: %v", dest, err)
-		targetNew.Close()
-		conns.Delete(connKey)
-	}
+	send(targetNew)
 }
 
 // udpReadFromTarget reads responses from target server and sends back to client.
@@ -236,6 +232,8 @@ func (s *Server) udpReadFromTarget(bindLn *net.UDPConn, target net.Conn, srcAddr
 	buf := *bufPtr
 	defer s.bufferPool.Put(bufPtr)
 
+	header := buildUDPHeader(destAddr)
+
 	for {
 		target.SetReadDeadline(time.Now().Add(readTimeout))
 
@@ -251,8 +249,6 @@ func (s *Server) udpReadFromTarget(bindLn *net.UDPConn, target net.Conn, srcAddr
 
 		log.Debugf("SOCKS5 UDP received %d bytes from target %s", n, destAddr)
 
-		// Build SOCKS5 UDP response header
-		header := buildUDPHeader(destAddr)
 		respLen := len(header) + n
 
 		// Bounds check: ensure response fits in buffer
@@ -280,43 +276,51 @@ func (s *Server) udpReadFromTarget(bindLn *net.UDPConn, target net.Conn, srcAddr
 // parseUDPAddress extracts the destination address from a SOCKS5 UDP packet.
 // Returns the address string and the offset where payload data begins.
 func parseUDPAddress(pkt []byte) (addr string, dataOffset int, err error) {
+	end, err := udpPayloadOffset(pkt)
+	if err != nil {
+		return "", 0, err
+	}
+	var host string
+	if pkt[3] == atypDomain {
+		host = string(pkt[5 : end-2])
+	} else {
+		host = net.IP(pkt[4 : end-2]).String()
+	}
+	port := binary.BigEndian.Uint16(pkt[end-2 : end])
+	return net.JoinHostPort(host, strconv.Itoa(int(port))), end, nil
+}
+
+func udpPayloadOffset(pkt []byte) (int, error) {
 	if len(pkt) < 4 {
-		return "", 0, fmt.Errorf("packet too short")
+		return 0, fmt.Errorf("packet too short")
 	}
 
 	atyp := pkt[3]
 	switch atyp {
 	case atypIPv4:
 		if len(pkt) < 10 {
-			return "", 0, fmt.Errorf("packet too short for IPv4")
+			return 0, fmt.Errorf("packet too short for IPv4")
 		}
-		ip := net.IP(pkt[4:8])
-		port := binary.BigEndian.Uint16(pkt[8:10])
-		return net.JoinHostPort(ip.String(), strconv.Itoa(int(port))), 10, nil
+		return 10, nil
 
 	case atypIPv6:
 		if len(pkt) < 22 {
-			return "", 0, fmt.Errorf("packet too short for IPv6")
+			return 0, fmt.Errorf("packet too short for IPv6")
 		}
-		ip := net.IP(pkt[4:20])
-		port := binary.BigEndian.Uint16(pkt[20:22])
-		return net.JoinHostPort(ip.String(), strconv.Itoa(int(port))), 22, nil
+		return 22, nil
 
 	case atypDomain:
 		if len(pkt) < 5 {
-			return "", 0, fmt.Errorf("packet too short for domain length")
+			return 0, fmt.Errorf("packet too short for domain length")
 		}
-		dlen := int(pkt[4])
-		end := 5 + dlen + 2
+		end := 5 + int(pkt[4]) + 2
 		if len(pkt) < end {
-			return "", 0, fmt.Errorf("packet too short for domain")
+			return 0, fmt.Errorf("packet too short for domain")
 		}
-		domain := string(pkt[5 : 5+dlen])
-		port := binary.BigEndian.Uint16(pkt[5+dlen : end])
-		return net.JoinHostPort(domain, strconv.Itoa(int(port))), end, nil
+		return end, nil
 
 	default:
-		return "", 0, fmt.Errorf("unsupported address type %d", atyp)
+		return 0, fmt.Errorf("unsupported address type %d", atyp)
 	}
 }
 

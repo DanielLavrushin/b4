@@ -361,51 +361,7 @@ func (l *Listener) serve(client net.Conn, given *sniffResult) {
 	}
 
 	if l.MTProtoWS {
-		src := ""
-		if r := client.RemoteAddr(); r != nil {
-			src = r.String()
-		}
-		dest := net.JoinHostPort(origIP.String(), strconv.Itoa(origPort))
-		if peer := l.ownDialUpstream(client, tcpAddr); peer != nil {
-			log.LogConnectionStr("TCP", "", "", src, l.SetName, dest, from.MAC, "", "direct")
-			peer.relayDirect(client, dest, nil)
-			return
-		}
-		log.LogConnectionStr("TCP", "", "", src, l.SetName, dest, from.MAC, "", "mtproto-ws")
-		if l.Bridge == nil {
-			l.failOpenDirect(client, origIP, origPort)
-			return
-		}
-		if handled, failover := l.Bridge.Handle(client, origIP, origPort); handled {
-			return
-		} else if failover != nil {
-			client = failover
-		}
-		rest, passed := l.passOnToSet(client, origIP, origPort, from)
-		if passed {
-			return
-		}
-		client = rest
-		untrack := l.Bridge.Track(client)
-		defer untrack()
-		directFirst, workerFallback := l.Bridge.FailOpenOrder(origIP, origPort)
-		if directFirst {
-			timeout := failOpenDirectTimeout
-			if workerFallback {
-				timeout = failOpenDirectFirstTimeout
-			}
-			dialed, received := l.relayDirectCounted(client, dest, nil, timeout)
-			l.Bridge.NoteFailOpenDirect(origIP, dialed, received)
-			if !dialed && workerFallback {
-				l.Bridge.FailOpenViaWorker(client, origIP, origPort)
-			}
-			return
-		}
-		if l.Bridge.FailOpenViaWorker(client, origIP, origPort) {
-			return
-		}
-		dialed, received := l.relayDirectCounted(client, dest, nil, failOpenDirectTimeout)
-		l.Bridge.NoteFailOpenDirect(origIP, dialed, received)
+		l.serveMTProtoWS(client, tcpAddr, from)
 		return
 	}
 
@@ -515,6 +471,56 @@ func (l *Listener) serve(client net.Conn, given *sniffResult) {
 		return
 	}
 	pipe(client, replies)
+}
+
+func (l *Listener) serveMTProtoWS(client net.Conn, tcpAddr *net.TCPAddr, from metrics.Device) {
+	origIP := tcpAddr.IP
+	origPort := tcpAddr.Port
+	src := ""
+	if r := client.RemoteAddr(); r != nil {
+		src = r.String()
+	}
+	dest := net.JoinHostPort(origIP.String(), strconv.Itoa(origPort))
+	if peer := l.ownDialUpstream(client, tcpAddr); peer != nil {
+		log.LogConnectionStr("TCP", "", "", src, l.SetName, dest, from.MAC, "", "direct")
+		peer.relayDirect(client, dest, nil)
+		return
+	}
+	log.LogConnectionStr("TCP", "", "", src, l.SetName, dest, from.MAC, "", "mtproto-ws")
+	if l.Bridge == nil {
+		l.failOpenDirect(client, origIP, origPort)
+		return
+	}
+	if handled, failover := l.Bridge.Handle(client, origIP, origPort); handled {
+		return
+	} else if failover != nil {
+		client = failover
+	}
+	rest, passed := l.passOnToSet(client, origIP, origPort, from)
+	if passed {
+		return
+	}
+	client = rest
+	untrack := l.Bridge.Track(client)
+	defer untrack()
+	directFirst, workerFallback := l.Bridge.FailOpenOrder(origIP, origPort)
+	if directFirst {
+		timeout := failOpenDirectTimeout
+		if workerFallback {
+			timeout = failOpenDirectFirstTimeout
+		}
+		dialed, received := l.relayDirectCounted(client, dest, nil, timeout)
+		l.Bridge.NoteFailOpenDirect(origIP, dialed, received)
+		if !dialed && workerFallback {
+			l.Bridge.FailOpenViaWorker(client, origIP, origPort)
+		}
+		return
+	}
+	if l.Bridge.FailOpenViaWorker(client, origIP, origPort) {
+		return
+	}
+	dialed, received := l.relayDirectCounted(client, dest, nil, failOpenDirectTimeout)
+	l.Bridge.NoteFailOpenDirect(origIP, dialed, received)
 }
 
 type answeredConn struct {

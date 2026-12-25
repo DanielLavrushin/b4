@@ -31,6 +31,13 @@ func (s *Secret) Label() string {
 	return "unnamed"
 }
 
+func (s *Secret) idOrLabel() string {
+	if s.ID != "" {
+		return s.ID
+	}
+	return s.Label()
+}
+
 func sanitizeLabel(v string) string {
 	cleaned := strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
