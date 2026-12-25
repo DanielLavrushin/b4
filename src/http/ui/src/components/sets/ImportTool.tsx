@@ -623,6 +623,7 @@ function ProfileHeader({
 }: Readonly<ProfileHeaderProps>) {
   const { t } = useTranslation();
   const entry = plan?.role !== "fallback";
+  const reached = entry || (plan?.fallback_for ?? -1) >= 0;
   const acceptsTargets = plan?.accepts_targets ?? true;
   const protocols = (plan?.filter_l7 ?? [])
     .map((p) => udpL7Label(t, p))
@@ -634,7 +635,7 @@ function ProfileHeader({
         <Typography variant="subtitle2">
           {t("sets.convert.profileHeading", { index: index + 1, name })}
         </Typography>
-        {plan && (
+        {plan && reached && (
           <Chip
             size="small"
             label={t(`sets.convert.role.${plan.role}`, {
@@ -680,13 +681,15 @@ function ProfileHeader({
         />
       ) : (
         <Typography variant="caption" sx={{ color: colors.text.secondary }}>
-          {!entry
-            ? t("sets.convert.fallbackNoTargets", {
-                index: (plan?.fallback_for ?? 0) + 1,
-              })
-            : protocols
-              ? t("sets.convert.l7NoTargets", { protocols })
-              : t("sets.convert.l7NeedsPortsNoTargets")}
+          {!reached
+            ? t("sets.convert.fallbackUnreached")
+            : !entry
+              ? t("sets.convert.fallbackNoTargets", {
+                  index: (plan?.fallback_for ?? 0) + 1,
+                })
+              : protocols
+                ? t("sets.convert.l7NoTargets", { protocols })
+                : t("sets.convert.l7NeedsPortsNoTargets")}
         </Typography>
       )}
     </Stack>

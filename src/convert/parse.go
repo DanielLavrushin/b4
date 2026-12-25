@@ -2,6 +2,7 @@ package convert
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -373,13 +374,15 @@ func applyTargetValue(prog *Program, prof *Profile, tok Token, v Value, notes *n
 		}
 		prof.Filters.UDPPorts = append(prof.Filters.UDPPorts, v.List...)
 	case "filters.l3":
-		for _, l3 := range v.List {
-			switch l3 {
-			case "ipv4":
-				prof.Filters.IPVersion = "4"
-			case "ipv6":
-				prof.Filters.IPVersion = "6"
-			}
+		v4, v6 := slices.Contains(v.List, "ipv4"), slices.Contains(v.List, "ipv6")
+		prof.Filters.IPVersion = ""
+		switch {
+		case v4 && v6:
+			notes.set(tok, StatusMapped, "bothIPVersions", "targets.ip_version=")
+		case v4:
+			prof.Filters.IPVersion = "4"
+		case v6:
+			prof.Filters.IPVersion = "6"
 		}
 
 	case "profile.oob_byte":

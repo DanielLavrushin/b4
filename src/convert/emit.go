@@ -3,8 +3,10 @@ package convert
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"net/url"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -89,6 +91,7 @@ func emit(prog *Program, tokens []Token, notes *noteSet, opts emitOpts) ([]confi
 		prefix = prog.Tool
 	}
 
+	dropFallbackLists(prog, ti, notes)
 	sharedGiven := false
 	sets := make([]config.SetConfig, 0, len(prog.Profiles))
 	for _, prof := range prog.Profiles {
@@ -137,7 +140,7 @@ func emit(prog *Program, tokens []Token, notes *noteSet, opts emitOpts) ([]confi
 	for _, prof := range prog.Profiles {
 		noteEmptyProfile(prof, notes)
 	}
-	finalize(sets, prog, notes)
+	finalize(sets, prog, ti, notes)
 	return sets, len(opts.Domains) > 0 && !sharedGiven
 }
 
@@ -1104,51 +1107,75 @@ func chainEscalation(sets []config.SetConfig, prog *Program, ti tokenIndex, note
 }
 
 func dropIdenticalEscalations(sets []config.SetConfig, notes *noteSet) {
-	byID := map[string]int{}
-	for i := range sets {
-		byID[sets[i].Id] = i
-	}
-	for i := range sets {
-		to := sets[i].Escalate.To
-		if to == "" {
+	for i := len(sets) - 1; i >= 0; i-- {
+		j := escalatesTo(sets, i)
+		if j < 0 || !reflect.DeepEqual(sets[i].Fragmentation, sets[j].Fragmentation) ||
+			!reflect.DeepEqual(sets[i].Faking, sets[j].Faking) || sets[i].TCP.DropSACK != sets[j].TCP.DropSACK {
 			continue
 		}
-		j, ok := byID[to]
-		if !ok {
-			continue
-		}
-		if !reflect.DeepEqual(sets[i].Fragmentation, sets[j].Fragmentation) ||
-			!reflect.DeepEqual(sets[i].Faking, sets[j].Faking) {
-			continue
-		}
-		sets[i].Escalate.To = ""
-		notes.extra = append(notes.extra, Note{
-			Token:     sets[i].Name,
-			Synthetic: true,
-			Profile:   i,
-			Status:    StatusDegenerate,
-			Reason:    "escalationTargetIdentical",
-			Fields:    []string{"escalate.to="},
-			Params:    map[string]any{"other": sets[j].Name},
-		})
+		escalatePast(sets, i, j, "escalationTargetIdentical", notes)
 	}
 }
 
-func finalize(sets []config.SetConfig, prog *Program, notes *noteSet) {
+func skipDeadFallbacks(prog *Program, sets []config.SetConfig, notes *noteSet) {
+	for i := len(sets) - 1; i >= 0; i-- {
+		j := escalatesTo(sets, i)
+		if j >= 0 && (!sets[j].Enabled || idleOnTCP(prog.Profiles[j], &sets[j])) {
+			escalatePast(sets, i, j, "escalationTargetSkipped", notes)
+		}
+	}
+}
+
+func idleOnTCP(prof *Profile, s *config.SetConfig) bool {
+	return prof.carriesStrategy() && s.Fragmentation.Strategy == config.ConfigNone && !s.Faking.SNI && !s.TCP.DropSACK
+}
+
+func escalatesTo(sets []config.SetConfig, i int) int {
+	return slices.IndexFunc(sets, func(s config.SetConfig) bool { return s.Id == sets[i].Escalate.To })
+}
+
+func escalatePast(sets []config.SetConfig, i, j int, reason string, notes *noteSet) {
+	sets[i].Escalate.To = sets[j].Escalate.To
+	next := ""
+	if k := escalatesTo(sets, i); k >= 0 {
+		next = sets[k].Name
+	}
+	notes.extra = append(notes.extra, Note{
+		Token:     sets[i].Name,
+		Synthetic: true,
+		Profile:   i,
+		Status:    StatusDegenerate,
+		Reason:    reason,
+		Fields:    []string{"escalate.to=" + next},
+		Params:    map[string]any{"other": sets[j].Name},
+	})
+}
+
+func finalize(sets []config.SetConfig, prog *Program, ti tokenIndex, notes *noteSet) {
 	escalationTarget := map[string]bool{}
 	for _, s := range sets {
 		if s.Escalate.To != "" {
 			escalationTarget[s.Escalate.To] = true
 		}
 	}
+	listed := map[string]bool{}
 	for i := range sets {
 		s := &sets[i]
+		if prog.Profiles[i].IsEntry() {
+			listed = map[string]bool{}
+		} else {
+			dropCoveredTargets(s, prog.Profiles[i], listed, ti, notes)
+		}
 		hasTargets := len(s.Targets.SNIDomains) > 0 || len(s.Targets.IPs) > 0
 		carries := prog.Profiles[i].carriesStrategy()
 		if s.SelectsL7() {
 			carries = prog.Profiles[i].UDP.Present
 		}
 		if escalationTarget[s.Id] && !hasTargets {
+			if idleOnTCP(prog.Profiles[i], s) {
+				s.Enabled = false
+				continue
+			}
 			if s.TCP.DPortFilter != "" || s.UDP.DPortFilter != "" {
 				notes.extra = append(notes.extra, Note{
 					Token:     s.Name,
@@ -1165,45 +1192,176 @@ func finalize(sets []config.SetConfig, prog *Program, notes *noteSet) {
 			continue
 		}
 		s.Enabled = (hasTargets || s.SelectsL7()) && carries && !prog.Profiles[i].Skip
+		if s.Enabled {
+			for _, target := range slices.Concat(s.Targets.SNIDomains, s.Targets.IPs) {
+				listed[target] = true
+			}
+		}
 	}
-	disableShadowedSets(sets, notes)
+	shareSubdomains(sets)
+	disableShadowedSets(sets, prog, notes)
 }
 
-func disableShadowedSets(sets []config.SetConfig, notes *noteSet) {
-	owner := map[string]int{}
+func dropFallbackLists(prog *Program, ti tokenIndex, notes *noteSet) {
+	entry, workingBefore := prog.Profiles[0], false
+	for _, prof := range prog.Profiles {
+		if prof.IsEntry() {
+			entry, workingBefore = prof, false
+		} else if workingBefore && entry.hasOwnTargets() {
+			prof.Filters.Hosts, prof.Filters.HostsRef = nil, ""
+			prof.Filters.IPs, prof.Filters.IPsRef = nil, ""
+			noteTargetsLeftOut(prof, ti, notes, "hosts", "ipset")
+		}
+		workingBefore = workingBefore || prof.carriesStrategy() && (prof.IsEntry() || prof.hasOwnTargets())
+	}
+}
+
+func dropCoveredTargets(s *config.SetConfig, prof *Profile, listed map[string]bool, ti tokenIndex, notes *noteSet) {
+	covered := func(target string) bool {
+		return listed[target] || slices.ContainsFunc(parentDomains(target), func(d string) bool { return listed[d] })
+	}
+	domains, ips := len(s.Targets.SNIDomains), len(s.Targets.IPs)
+	s.Targets.SNIDomains = slices.DeleteFunc(s.Targets.SNIDomains, covered)
+	s.Targets.IPs = slices.DeleteFunc(s.Targets.IPs, covered)
+	if len(s.Targets.SNIDomains) < domains {
+		noteTargetsLeftOut(prof, ti, notes, "hosts")
+	}
+	if len(s.Targets.IPs) < ips {
+		noteTargetsLeftOut(prof, ti, notes, "ipset")
+	}
+}
+
+func noteTargetsLeftOut(prof *Profile, ti tokenIndex, notes *noteSet, keys ...string) {
+	for _, key := range keys {
+		ti.each(prof.Index, key, func(tok Token) {
+			notes.set(tok, StatusApproximated, "targetsDroppedOnFallback")
+		})
+	}
+}
+
+func parentDomains(domain string) []string {
+	var out []string
+	for _, parent, more := strings.Cut(domain, "."); more; _, parent, more = strings.Cut(parent, ".") {
+		out = append(out, parent)
+	}
+	return out
+}
+
+func shareSubdomains(sets []config.SetConfig) {
+	listing := map[string][]*config.SetConfig{}
 	for i := range sets {
 		s := &sets[i]
 		if !s.Enabled {
 			continue
 		}
-		var stolenBy int
-		var stolen string
 		for _, d := range s.Targets.SNIDomains {
-			if first, seen := owner[d]; seen {
-				stolenBy, stolen = first, d
-				break
+			if !slices.Contains(listing[d], s) {
+				listing[d] = append(listing[d], s)
 			}
 		}
-		if stolen == "" {
-			for _, d := range s.Targets.SNIDomains {
-				owner[d] = i
+	}
+	var candidates []string
+	for i := range sets {
+		domains := sets[i].Targets.SNIDomains
+		if sets[i].Enabled && slices.ContainsFunc(domains, func(d string) bool { return len(listing[d]) > 1 }) {
+			candidates = append(candidates, domains...)
+		}
+	}
+	for _, d := range candidates {
+		for _, parent := range parentDomains(d) {
+			for _, s := range listing[parent] {
+				if !slices.Contains(listing[d], s) {
+					listing[d] = append(listing[d], s)
+					s.Targets.SNIDomains = append(s.Targets.SNIDomains, d)
+				}
 			}
+		}
+	}
+}
+
+func disableShadowedSets(sets []config.SetConfig, prog *Program, notes *noteSet) {
+	listing := map[string][]*config.SetConfig{}
+	addresses := map[string]bool{}
+	for i := range sets {
+		s := &sets[i]
+		if !s.Enabled {
 			continue
 		}
-		s.Enabled = false
-		notes.extra = append(notes.extra, Note{
-			Token:     s.Name,
-			Profile:   i,
-			Status:    StatusUnsupported,
-			Reason:    "shadowedByEarlierSet",
-			Synthetic: true,
-			Fields:    []string{"enabled=false"},
-			Params: map[string]any{
-				"domain": stolen,
-				"other":  sets[stolenBy].Name,
-			},
-		})
+		if first := shadowedBy(s, prog.Profiles[i], listing, addresses); first != nil {
+			s.Enabled = false
+			notes.extra = append(notes.extra, Note{
+				Token:     s.Name,
+				Profile:   i,
+				Status:    StatusUnsupported,
+				Reason:    "shadowedByEarlierSet",
+				Synthetic: true,
+				Fields:    []string{"enabled=false"},
+				Params:    map[string]any{"other": first.Name},
+			})
+			continue
+		}
+		for _, d := range s.Targets.SNIDomains {
+			listing[d] = append(listing[d], s)
+		}
+		for _, ip := range s.Targets.IPs {
+			addresses[ip] = true
+		}
 	}
+}
+
+func shadowedBy(s *config.SetConfig, prof *Profile, listing map[string][]*config.SetConfig, addresses map[string]bool) *config.SetConfig {
+	if slices.ContainsFunc(s.Targets.IPs, func(ip string) bool { return !addresses[ip] }) {
+		return nil
+	}
+	var first *config.SetConfig
+	for _, d := range s.Targets.SNIDomains {
+		taker := takerOfEveryPort(s, prof, listing[d])
+		if taker == nil {
+			return nil
+		}
+		if first == nil {
+			first = taker
+		}
+	}
+	return first
+}
+
+func takerOfEveryPort(s *config.SetConfig, prof *Profile, earlier []*config.SetConfig) *config.SetConfig {
+	var first *config.SetConfig
+	for _, version := range []uint8{4, 6} {
+		if !s.MatchesIPVersion(version) {
+			continue
+		}
+		var tcp, udp []config.PortRange
+		if !prof.UDPOnly() {
+			tcp = portsTaken(s.TCP.DPortFilter)
+		}
+		if prof.ownsUDPSide() || prof.UDP.Shared {
+			udp = portsTaken(s.UDP.DPortFilter)
+		}
+		for _, e := range earlier {
+			if !e.MatchesIPVersion(version) {
+				continue
+			}
+			leftTCP := config.SubtractPortRanges(tcp, portsTaken(e.TCP.DPortFilter))
+			leftUDP := config.SubtractPortRanges(udp, portsTaken(e.UDP.DPortFilter))
+			if first == nil && !(slices.Equal(leftTCP, tcp) && slices.Equal(leftUDP, udp)) {
+				first = e
+			}
+			tcp, udp = leftTCP, leftUDP
+		}
+		if len(tcp)+len(udp) > 0 {
+			return nil
+		}
+	}
+	return first
+}
+
+func portsTaken(filter string) []config.PortRange {
+	if ranges := config.ParsePortRanges(filter); len(ranges) > 0 {
+		return ranges
+	}
+	return []config.PortRange{{Min: 1, Max: math.MaxUint16}}
 }
 
 var foolingToStrategy = map[string]string{
