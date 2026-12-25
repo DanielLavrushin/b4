@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
 )
 
@@ -112,7 +113,6 @@ var (
 
 const (
 	officialProxyConfigURL = "https://core.telegram.org/getProxyConfig"
-	DefaultDCFallbackURL   = "https://proxy.b4core.app/telegram/getProxyConfig"
 )
 
 func DirectAddresses() map[int]string {
@@ -187,7 +187,7 @@ func RefreshDCs(fallbackEnabled bool, fallbackURL string) error {
 	urls := []string{officialProxyConfigURL}
 	if fallbackEnabled {
 		if fallbackURL == "" {
-			fallbackURL = DefaultDCFallbackURL
+			fallbackURL = config.TGDCFallbackURL
 		}
 		urls = append(urls, fallbackURL)
 	}

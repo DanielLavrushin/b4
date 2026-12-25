@@ -124,15 +124,8 @@ func tproxyMissingIpt(legacy bool) (missing []string, probed bool) {
 // (used by proxy and mtproto-ws routing modes) is usable on the active firewall
 // backend, along with any missing kernel modules and the packages providing them.
 func ProbeTProxyCapability(cfg *config.Config) (available bool, missing []string, packages []string) {
-	var miss []string
-	var probed bool
-	backend := detectFirewallBackend(cfg)
-	if backend == backendNFTables {
-		miss, probed = tproxyMissingNft()
-	} else {
-		miss, probed = tproxyMissingIpt(backend == backendIPTablesLegacy)
-	}
-	return probed && len(miss) == 0, miss, kmodPkgsFor(miss)
+	missing, probed := missingOnBackend(cfg, tproxyMissingNft, tproxyMissingIpt)
+	return probed && len(missing) == 0, missing, kmodPkgsFor(missing)
 }
 
 func connmarkMissingNft() (missing []string, probed bool) {
@@ -212,15 +205,8 @@ func connmarkMissingIpt(legacy bool) (missing []string, probed bool) {
 // connections, e.g. the MTProto WS bridge upstream) is usable on the active
 // firewall backend.
 func ProbeConnmarkCapability(cfg *config.Config) (available bool, missing []string, packages []string) {
-	var miss []string
-	var probed bool
-	backend := detectFirewallBackend(cfg)
-	if backend == backendNFTables {
-		miss, probed = connmarkMissingNft()
-	} else {
-		miss, probed = connmarkMissingIpt(backend == backendIPTablesLegacy)
-	}
-	return probed && len(miss) == 0, miss, kmodPkgsFor(miss)
+	missing, probed := missingOnBackend(cfg, connmarkMissingNft, connmarkMissingIpt)
+	return probed && len(missing) == 0, missing, kmodPkgsFor(missing)
 }
 
 func proxyNftPreflight() {
@@ -1012,15 +998,10 @@ func deleteProxyInputAcceptsNft(op string, match func(mark uint32) bool) {
 		if err != nil {
 			continue
 		}
-		for _, line := range strings.Split(out, "\n") {
+		for _, handle := range nftRuleHandles(out, func(line string) bool {
 			m, verb, ok := nftParseMarkRule(line)
-			if !ok || verb != "accept" || !match(m) {
-				continue
-			}
-			handle := nftHandleFromLine(line)
-			if handle == "" {
-				continue
-			}
+			return ok && verb == "accept" && match(m)
+		}) {
 			runLogged(op, "nft", "delete", "rule", "inet", table, chain, "handle", handle)
 		}
 	}

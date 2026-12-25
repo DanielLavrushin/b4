@@ -51,7 +51,7 @@ func (ds *DiscoverySuite) optimizeFakeSNI() ConfigPreset {
 		preset.Name = fmt.Sprintf("fake-%s-ttl%d", strat, optimalTTL)
 		preset.Config.Faking.Strategy = strat
 		if strat == "timestamp" {
-			preset.Config.Faking.TimestampDecrease = 600000
+			preset.Config.Faking.TimestampDecrease = config.DefaultTimestampDecrease
 		}
 
 		result := ds.testPresetWithBestPayload(preset)
@@ -65,7 +65,7 @@ func (ds *DiscoverySuite) optimizeFakeSNI() ConfigPreset {
 
 	basePreset.Config.Faking.Strategy = bestStrategy
 	if bestStrategy == "timestamp" {
-		basePreset.Config.Faking.TimestampDecrease = 600000
+		basePreset.Config.Faking.TimestampDecrease = config.DefaultTimestampDecrease
 	}
 	basePreset.Name = fmt.Sprintf("fake-%s-ttl%d-optimized", bestStrategy, optimalTTL)
 
@@ -113,7 +113,7 @@ func (ds *DiscoverySuite) optimizeCombo() ConfigPreset {
 	bestStrategy, bestSpeed := ds.optimizeComboStrategy(basePreset, optimalTTL, speed)
 	basePreset.Config.Faking.Strategy = bestStrategy
 	if bestStrategy == "timestamp" {
-		basePreset.Config.Faking.TimestampDecrease = 600000
+		basePreset.Config.Faking.TimestampDecrease = config.DefaultTimestampDecrease
 	}
 
 	// Step 3: Test shuffle modes and delays with best strategy + TTL
@@ -144,7 +144,7 @@ func (ds *DiscoverySuite) optimizeComboStrategy(basePreset ConfigPreset, optimal
 		preset.Name = fmt.Sprintf("combo-%s-ttl%d", strat, optimalTTL)
 		preset.Config.Faking.Strategy = strat
 		if strat == "timestamp" {
-			preset.Config.Faking.TimestampDecrease = 600000
+			preset.Config.Faking.TimestampDecrease = config.DefaultTimestampDecrease
 		}
 
 		result := ds.testPresetWithBestPayload(preset)

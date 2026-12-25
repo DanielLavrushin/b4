@@ -67,11 +67,11 @@ func (s *Service) vote(ctx context.Context, entry record) Response {
 		return fail(http.StatusBadRequest, CodeFingerprint, "the fingerprint does not match this set version")
 	}
 	domain := sni.NormalizeDomain(body.Domain)
-	if domain != "" && !domainTargeted(domain, store.TargetList(v.Projection, "sni_domains")) {
+	if domain != "" && !hubwire.DomainTargeted(domain, store.TargetList(v.Projection, "sni_domains")) {
 		domain = ""
 	}
-	vote := uploadVote(entry, v, hints{ASN: body.ASNHint, Country: body.CountryHint, Engine: body.Engine, B4Version: body.B4Version})
-	vote.Kind, vote.Weight, vote.Domain = kind, score.Weights[kind], domain
+	vote := newVote(entry, v, kind, hints{ASN: body.ASNHint, Country: body.CountryHint, Engine: body.Engine, B4Version: body.B4Version})
+	vote.Domain = domain
 	if err := s.Store.UpsertVote(ctx, vote); err != nil {
 		return internalError(err)
 	}

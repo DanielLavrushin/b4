@@ -12,8 +12,6 @@ func BuildFakeSNIPacketV6(original []byte, cfg *config.SetConfig) []byte {
 		return nil
 	}
 
-	// IPv6 header is fixed 40 bytes
-	ipv6HdrLen := 40
 	tcpHdrLen := int((original[ipv6HdrLen+12] >> 4) * 4)
 
 	var originalTLS []byte
@@ -56,7 +54,6 @@ func FixTCPChecksumV6(packet []byte) {
 		return
 	}
 
-	ipv6HdrLen := 40
 	tcpOffset := ipv6HdrLen
 
 	// Clear existing checksum
@@ -76,7 +73,6 @@ func FixUDPChecksumV6(packet []byte) {
 		return
 	}
 
-	ipv6HdrLen := 40
 	udpOffset := ipv6HdrLen
 
 	// Clear existing checksum

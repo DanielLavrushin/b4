@@ -415,7 +415,7 @@ func (api *API) handleHubGroupShare(w http.ResponseWriter, r *http.Request) {
 
 	if _, _, err := api.editConfig(func(next *config.Config) error {
 		for i, local := range members {
-			set := hubSetByLocalID(next, local.Id)
+			set := next.GetSetById(local.Id)
 			if set == nil {
 				continue
 			}

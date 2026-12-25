@@ -200,15 +200,6 @@ func hubAppliedIndex(svc *hub.Service, cfg *config.Config) map[string]*HubApplie
 	return index
 }
 
-func hubSetByLocalID(cfg *config.Config, id string) *config.SetConfig {
-	for _, set := range cfg.Sets {
-		if set != nil && set.Id == id {
-			return set
-		}
-	}
-	return nil
-}
-
 func hubLocalSet(cfg *config.Config, hubID string) *config.SetConfig {
 	var first *config.SetConfig
 	for _, set := range cfg.Sets {

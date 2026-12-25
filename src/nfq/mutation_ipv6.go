@@ -7,7 +7,7 @@ import (
 	"github.com/daniellavrushin/b4/log"
 )
 
-const ipv6HdrLen = 40
+const ipv6HdrLen = IPv6HeaderLen
 
 func (w *Worker) MutateClientHelloV6(cfg *config.SetConfig, packet []byte, dst net.IP) []byte {
 	if cfg == nil || cfg.Faking.SNIMutation.Mode == config.ConfigOff {

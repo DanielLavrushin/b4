@@ -354,7 +354,7 @@ func (api *API) handleUpdate(w http.ResponseWriter, r *http.Request) {
 
 	if req.Version != "" && !releaseTagPattern.MatchString(req.Version) {
 		log.Warnf("Update refused: %q is not a release tag", req.Version)
-		writeUploadRefusal(w, "", fmt.Sprintf("Cannot update: %q is not a release tag such as v1.84.0", req.Version))
+		writeUpdateRefusal(w, "", fmt.Sprintf("Cannot update: %q is not a release tag such as v1.84.0", req.Version))
 		return
 	}
 
@@ -377,13 +377,13 @@ func (api *API) handleUpdate(w http.ResponseWriter, r *http.Request) {
 
 	if serviceManager == "docker" {
 		writeUpdateLog(logPath, "ABORTED: running inside Docker — update via image pull")
-		writeUploadRefusal(w, serviceManager, updateRefusedInDocker)
+		writeUpdateRefusal(w, serviceManager, updateRefusedInDocker)
 		return
 	}
 
 	if serviceManager == "standalone" {
 		writeUpdateLog(logPath, "ABORTED: B4 is not running as a service (standalone) — manual update required")
-		writeUploadRefusal(w, serviceManager, updateRefusedStandalone)
+		writeUpdateRefusal(w, serviceManager, updateRefusedStandalone)
 		return
 	}
 

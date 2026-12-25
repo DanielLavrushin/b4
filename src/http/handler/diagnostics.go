@@ -182,8 +182,7 @@ func collectB4Info(configPath, serviceManager string) DiagB4 {
 			fields := strings.Fields(string(data))
 			if len(fields) > 21 {
 				startTicks, _ := strconv.ParseUint(fields[21], 10, 64)
-				clkTck := getClkTck()
-				startSec := btime + int64(startTicks/clkTck)
+				startSec := btime + int64(startTicks/metrics.ClockTicks())
 				runningSecs := time.Now().Unix() - startSec
 				if runningSecs > 0 {
 					if runningSecs < 3600 {
@@ -217,38 +216,6 @@ func readBootTime() int64 {
 		}
 	}
 	return 0
-}
-
-func getClkTck() uint64 {
-	data, err := os.ReadFile("/proc/self/auxv")
-	if err != nil {
-		return 100
-	}
-	const atClkTck = 17
-	wordSize := 8
-	if runtime.GOARCH == "arm" || runtime.GOARCH == "mipsle" || runtime.GOARCH == "mips" || runtime.GOARCH == "386" {
-		wordSize = 4
-	}
-	entrySize := wordSize * 2
-	for i := 0; i+entrySize <= len(data); i += entrySize {
-		var tag, val uint64
-		if wordSize == 8 {
-			tag = uint64(data[i]) | uint64(data[i+1])<<8 | uint64(data[i+2])<<16 | uint64(data[i+3])<<24 |
-				uint64(data[i+4])<<32 | uint64(data[i+5])<<40 | uint64(data[i+6])<<48 | uint64(data[i+7])<<56
-			val = uint64(data[i+8]) | uint64(data[i+9])<<8 | uint64(data[i+10])<<16 | uint64(data[i+11])<<24 |
-				uint64(data[i+12])<<32 | uint64(data[i+13])<<40 | uint64(data[i+14])<<48 | uint64(data[i+15])<<56
-		} else {
-			tag = uint64(data[i]) | uint64(data[i+1])<<8 | uint64(data[i+2])<<16 | uint64(data[i+3])<<24
-			val = uint64(data[i+4]) | uint64(data[i+5])<<8 | uint64(data[i+6])<<16 | uint64(data[i+7])<<24
-		}
-		if tag == atClkTck && val > 0 {
-			return val
-		}
-		if tag == 0 {
-			break
-		}
-	}
-	return 100
 }
 
 func collectPaths(configPath, errorLog, geositePath, geoipPath string) DiagPaths {

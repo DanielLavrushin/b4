@@ -8,7 +8,9 @@ import (
 	"github.com/daniellavrushin/b4/sock"
 )
 
-func (w *Worker) oobPlan(frag *config.FragmentationConfig, payload []byte, label string) (pos int, char byte) {
+const oobFakeTTL = 3
+
+func (w *Worker) oobPlan(frag *config.FragmentationConfig, payload []byte, label any) (pos int, char byte) {
 	pos = config.ResolveRange(frag.OOBPosition, frag.OOBPositionMax)
 	if pos <= 0 {
 		pos = 1
@@ -54,7 +56,7 @@ func (w *Worker) sendOOBFragments(cfg *config.SetConfig, packet []byte, dst net.
 	binary.BigEndian.PutUint16(fake[pi.IPHdrLen+18:pi.IPHdrLen+20], 1)
 	fake[8] = cfg.Faking.TTL
 	if fake[8] == 0 {
-		fake[8] = 3
+		fake[8] = oobFakeTTL
 	}
 	sock.SetDistinctIPID(fake, packet)
 	sock.FixIPv4Checksum(fake[:pi.IPHdrLen])
@@ -99,7 +101,7 @@ func (w *Worker) sendOOBFragmentsV6(cfg *config.SetConfig, packet []byte, dst ne
 	binary.BigEndian.PutUint16(fake[pi.IPHdrLen+18:pi.IPHdrLen+20], 1)
 	fake[7] = cfg.Faking.TTL
 	if fake[7] == 0 {
-		fake[7] = 3
+		fake[7] = oobFakeTTL
 	}
 	sock.FixTCPChecksumV6(fake)
 

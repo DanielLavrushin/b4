@@ -123,13 +123,3 @@ func Family(set *config.SetConfig) string {
 	}
 	return strings.Join(parts, "+")
 }
-
-func domainTargeted(domain string, entries []string) bool {
-	for _, entry := range entries {
-		rel, _ := sni.MatchDomainEntry(entry, domain)
-		if rel == sni.RelationExact || rel == sni.RelationCovered || rel == sni.RelationRegexp {
-			return true
-		}
-	}
-	return false
-}

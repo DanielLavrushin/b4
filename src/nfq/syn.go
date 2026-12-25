@@ -1,9 +1,9 @@
 package nfq
 
 import (
-	"bytes"
 	"encoding/binary"
 	"net"
+	"slices"
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
@@ -48,14 +48,14 @@ func applySynFakeStrategy(fake []byte, ipHdrLen int, faking *config.FakingConfig
 	case "timestamp":
 		decrease := faking.TimestampDecrease
 		if decrease == 0 {
-			decrease = 600000 // Default value matching youtubeUnblock
+			decrease = config.DefaultTimestampDecrease
 		}
 		sock.DecreaseTCPTimestamp(fake, decrease, fake[0]>>4 == IPv6)
 	}
 }
 
 func (w *Worker) sendFakeSyn(set *config.SetConfig, raw []byte, ipHdrLen, tcpHdrLen int) {
-	fakePkt := append(bytes.Clone(raw[:ipHdrLen+tcpHdrLen]), synFakePayload(set)...)
+	fakePkt := slices.Concat(raw[:ipHdrLen+tcpHdrLen], synFakePayload(set))
 	sock.SetDistinctIPID(fakePkt, raw)
 	applySynFakeStrategy(fakePkt, ipHdrLen, &set.Faking)
 	sealFakeV4(fakePkt, ipHdrLen, dynamicTTL(raw, false, synFakeTTL(set)))
@@ -70,7 +70,7 @@ func (w *Worker) sendFakeSynV6(set *config.SetConfig, raw []byte, ipHdrLen, tcpH
 		return
 	}
 
-	fakePkt := append(bytes.Clone(raw[:ipHdrLen+tcpHdrLen]), synFakePayload(set)...)
+	fakePkt := slices.Concat(raw[:ipHdrLen+tcpHdrLen], synFakePayload(set))
 	applySynFakeStrategy(fakePkt, ipHdrLen, &set.Faking)
 	sealFakeV6(fakePkt, dynamicTTL(raw, true, synFakeTTL(set)))
 

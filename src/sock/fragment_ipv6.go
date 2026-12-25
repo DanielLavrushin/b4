@@ -13,7 +13,6 @@ func IPv6FragmentPacket(packet []byte, splitPos int) ([][]byte, bool) {
 		return nil, false
 	}
 
-	ipv6HdrLen := 40
 	nextHeader := packet[6]
 
 	// Only handle plain TCP/UDP (no extension headers for now)
@@ -39,17 +38,23 @@ func IPv6FragmentPacket(packet []byte, splitPos int) ([][]byte, bool) {
 	return [][]byte{first, second}, true
 }
 
+const (
+	ipv6FragmentHeader = 44
+	ipv6FragmentHdrLen = 8
+)
+
 func ipv6Fragments(packet []byte, payloadLen, split int) (first, second []byte) {
 	identification := utils.RandUint32()
 	fragment := func(from, to int, more uint16) []byte {
-		frag := make([]byte, 40+8+to-from)
-		copy(frag, packet[:40])
-		binary.BigEndian.PutUint16(frag[4:6], uint16(8+to-from))
-		frag[6] = 44
-		frag[40] = packet[6]
-		binary.BigEndian.PutUint16(frag[42:44], uint16(from)&^7|more)
-		binary.BigEndian.PutUint32(frag[44:48], identification)
-		copy(frag[48:], packet[40+from:40+to])
+		frag := make([]byte, ipv6HdrLen+ipv6FragmentHdrLen+to-from)
+		copy(frag, packet[:ipv6HdrLen])
+		binary.BigEndian.PutUint16(frag[4:6], uint16(ipv6FragmentHdrLen+to-from))
+		frag[6] = ipv6FragmentHeader
+		hdr := frag[ipv6HdrLen:]
+		hdr[0] = packet[6]
+		binary.BigEndian.PutUint16(hdr[2:4], uint16(from)&^7|more)
+		binary.BigEndian.PutUint32(hdr[4:8], identification)
+		copy(hdr[ipv6FragmentHdrLen:], packet[ipv6HdrLen+from:ipv6HdrLen+to])
 		return frag
 	}
 	return fragment(0, split, 1), fragment(split, payloadLen, 0)

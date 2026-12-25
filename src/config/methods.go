@@ -412,7 +412,7 @@ func CarriesTelegram(set *SetConfig) bool {
 
 func (c *Config) GetSetById(id string) *SetConfig {
 	for _, set := range c.Sets {
-		if set.Id == id {
+		if set != nil && set.Id == id {
 			return set
 		}
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/daniellavrushin/b4/hubwire"
 	"github.com/daniellavrushin/b4hub/internal/hubdata"
+	"github.com/daniellavrushin/b4hub/internal/score"
 	"github.com/daniellavrushin/b4hub/internal/store"
 )
 
@@ -186,7 +187,7 @@ func (s *Service) fileGroup(ctx context.Context, t *store.Tx, entry record, body
 	for i, v := range versions {
 		gv.Members[i] = store.GroupMember{SetID: v.SetID, SetVersion: v.Version, Brought: !linked[i], Escalate: body.Members[i].Escalate}
 		results[i] = hubwire.GroupMemberResult{SetID: v.SetID, Version: v.Version, Status: v.Status, Linked: linked[i]}
-		if err := t.UpsertVote(ctx, uploadVote(entry, v, h)); err != nil {
+		if err := t.UpsertVote(ctx, newVote(entry, v, score.KindUpload, h)); err != nil {
 			return Response{}, err
 		}
 	}
@@ -209,7 +210,7 @@ func (s *Service) fileGroup(ctx context.Context, t *store.Tx, entry record, body
 			return Response{}, err
 		}
 	}
-	upload := uploadVote(entry, &store.Version{SetID: gv.GroupID, Version: gv.Version, FP: gv.GFP}, h)
+	upload := newVote(entry, &store.Version{SetID: gv.GroupID, Version: gv.Version, FP: gv.GFP}, score.KindUpload, h)
 	if err := t.UpsertGroupVote(ctx, upload); err != nil {
 		return Response{}, err
 	}

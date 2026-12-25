@@ -42,7 +42,6 @@ func udpChecksumIPv6(pkt []byte) {
 		return
 	}
 
-	ipv6HdrLen := 40
 	udpOffset := ipv6HdrLen
 	udpLen := int(binary.BigEndian.Uint16(pkt[udpOffset+4 : udpOffset+6]))
 
@@ -57,7 +56,6 @@ func BuildFakeUDPFromOriginalV6(orig []byte, fakeLen int, hopLimit uint8, payloa
 		return nil, false
 	}
 
-	ipv6HdrLen := 40
 	if len(orig) < ipv6HdrLen+8 || orig[6] != 17 || fakeLen < 0 {
 		return nil, false
 	}
@@ -89,7 +87,6 @@ func IPv6FragmentUDP(orig []byte, split int) ([][]byte, bool) {
 		return nil, false
 	}
 
-	ipv6HdrLen := 40
 	if len(orig) < ipv6HdrLen+8 || orig[6] != 17 {
 		return nil, false
 	}

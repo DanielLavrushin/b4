@@ -74,7 +74,7 @@ func applyFakeStrategy(fake, original []byte, ipHdrLen, payloadStart int, faking
 	case "timestamp":
 		decrease := faking.TimestampDecrease
 		if decrease == 0 {
-			decrease = 600000
+			decrease = config.DefaultTimestampDecrease
 		}
 		return !DecreaseTCPTimestamp(fake, decrease, original[0]>>4 == 6)
 	case "tcp_check":

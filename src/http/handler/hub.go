@@ -441,7 +441,7 @@ func (api *API) handleHubApply(w http.ResponseWriter, r *http.Request) {
 	}
 	replace := strings.TrimSpace(req.Replace)
 	discard := strings.TrimSpace(req.Discard)
-	if replace != "" && hubSetByLocalID(api.getCfg(), replace) == nil {
+	if replace != "" && api.getCfg().GetSetById(replace) == nil {
 		writeAPIError(w, ErrNotFound("Set not found"))
 		return
 	}
@@ -611,7 +611,7 @@ func hubDiscardRefusal(cfg *config.Config, replace, discard, hubID string) *APIE
 	if replace == "" || discard == replace {
 		return ErrBadRequest("discard needs a replace id that names another set")
 	}
-	copied := hubSetByLocalID(cfg, discard)
+	copied := cfg.GetSetById(discard)
 	if copied == nil {
 		return ErrNotFound("Set not found")
 	}
@@ -775,7 +775,7 @@ func (api *API) handleHubShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := api.getCfg()
-	set := hubSetByLocalID(cfg, req.SetID)
+	set := cfg.GetSetById(req.SetID)
 	if set == nil {
 		writeAPIError(w, ErrNotFound("Set not found"))
 		return

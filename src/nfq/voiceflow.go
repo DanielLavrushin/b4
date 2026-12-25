@@ -36,8 +36,8 @@ func (c *voiceFlowCache) Store(connKey, setID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if _, exists := c.flows[connKey]; !exists && len(c.flows) >= maxVoiceFlowEntries {
-		evictOldest(c.flows, maxVoiceFlowEntries, func(v *voiceFlow) (time.Time, bool) {
-			return v.lastSeen, now.Sub(v.lastSeen) > voiceFlowIdle
+		evictOldest(c.flows, maxVoiceFlowEntries, func(v *voiceFlow) (time.Duration, time.Duration) {
+			return now.Sub(v.lastSeen), voiceFlowIdle
 		})
 	}
 	c.flows[connKey] = &voiceFlow{setID: setID, lastSeen: now}

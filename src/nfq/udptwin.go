@@ -73,8 +73,8 @@ func (c *udpTwinCache) NoteConfirmed(connKey string, now time.Time) {
 		return
 	}
 	if _, ok := c.flows[connKey]; !ok && len(c.flows) >= maxUDPTwinEntries {
-		evictOldest(c.flows, maxUDPTwinEntries, func(v *udpTwinFlow) (time.Time, bool) {
-			return v.lastSeen, now.Sub(v.lastSeen) > udpTwinFlowTTL
+		evictOldest(c.flows, maxUDPTwinEntries, func(v *udpTwinFlow) (time.Duration, time.Duration) {
+			return now.Sub(v.lastSeen), udpTwinFlowTTL
 		})
 	}
 	c.flows[connKey] = &udpTwinFlow{confirmedAt: now, lastSeen: now}

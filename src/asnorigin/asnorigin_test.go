@@ -39,7 +39,7 @@ func TestPick(t *testing.T) {
 }
 
 func TestCymruNames(t *testing.T) {
-	if n := CymruName(net.ParseIP("8.8.8.8")); n != "8.8.8.8.origin.asn.cymru.com" {
+	if n := CymruName(net.ParseIP("192.0.2.1")); n != "1.2.0.192.origin.asn.cymru.com" {
 		t.Errorf("v4 name %s", n)
 	}
 	if n := CymruName(net.ParseIP("2001:db8::1")); n != "1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.origin6.asn.cymru.com" {

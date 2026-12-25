@@ -564,7 +564,7 @@ func (api *API) handleReplaceStrategy(w http.ResponseWriter, r *http.Request) {
 	var moved []DomainReassignment
 	var name string
 	oldCfg, newCfg, err := api.editConfig(func(next *config.Config) error {
-		target := hubSetByLocalID(next, req.SetId)
+		target := next.GetSetById(req.SetId)
 		if target == nil {
 			return ErrNotFound("Set not found")
 		}

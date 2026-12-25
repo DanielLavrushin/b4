@@ -2,6 +2,7 @@ package nfq
 
 import (
 	"fmt"
+	"math"
 	"math/rand"
 	"net"
 	"strconv"
@@ -48,16 +49,15 @@ type tlsInfo struct {
 	laned           bool
 }
 
-func evictOldest[V any](entries map[string]V, limit int, age func(V) (at time.Time, expired bool)) {
+func evictOldest[V any](entries map[string]V, limit int, age func(V) (idle, ttl time.Duration)) {
 	var oldestKey string
-	var oldestTime time.Time
+	longest := time.Duration(math.MinInt64)
 	for k, v := range entries {
-		at, expired := age(v)
-		if expired {
+		idle, ttl := age(v)
+		if idle > ttl {
 			delete(entries, k)
-		} else if oldestTime.IsZero() || at.Before(oldestTime) {
-			oldestKey = k
-			oldestTime = at
+		} else if idle > longest {
+			oldestKey, longest = k, idle
 		}
 	}
 	if len(entries) >= limit && oldestKey != "" {
@@ -75,14 +75,16 @@ type tlsInfoCache struct {
 
 const maxTLSCacheEntries = 20000
 
+const connEntryTTL = 120 * time.Second
+
 func (c *tlsInfoCache) Store(connKey string, host string, tlsVersion uint16, helloSeq uint32, helloID uint64, helloLen uint32) uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if len(c.conns) >= maxTLSCacheEntries {
 		now := time.Now()
-		evictOldest(c.conns, maxTLSCacheEntries, func(v *tlsInfo) (time.Time, bool) {
-			return v.lastSeen, now.Sub(v.lastSeen) > 120*time.Second
+		evictOldest(c.conns, maxTLSCacheEntries, func(v *tlsInfo) (time.Duration, time.Duration) {
+			return now.Sub(v.lastSeen), connEntryTTL
 		})
 	}
 
@@ -315,7 +317,7 @@ func (c *tlsInfoCache) Cleanup() {
 	defer c.mu.Unlock()
 	now := time.Now()
 	for k, v := range c.conns {
-		if now.Sub(v.lastSeen) > 120*time.Second {
+		if now.Sub(v.lastSeen) > connEntryTTL {
 			delete(c.conns, k)
 		}
 	}
@@ -426,7 +428,7 @@ func (t *destStateTracker) RecordClientHello(connKey, host string, ack uint32) (
 	if len(t.conns) >= maxIPBlockEntries {
 		now := time.Now()
 		for k, v := range t.conns {
-			if now.Sub(v.firstSeen) > 120*time.Second {
+			if now.Sub(v.firstSeen) > connEntryTTL {
 				delete(t.conns, k)
 			}
 		}
@@ -518,7 +520,7 @@ func (t *destStateTracker) Cleanup(cacheTTL time.Duration) {
 	defer t.mu.Unlock()
 	now := time.Now()
 	for k, v := range t.conns {
-		if now.Sub(v.firstSeen) > 120*time.Second {
+		if now.Sub(v.firstSeen) > connEntryTTL {
 			delete(t.conns, k)
 		}
 	}
@@ -577,8 +579,8 @@ func (t *destStateTracker) SetEscalation(host, setId, reason string, ttl time.Du
 	defer t.mu.Unlock()
 	if len(t.escalations) >= maxEscalationCacheEntries {
 		now := time.Now()
-		evictOldest(t.escalations, maxEscalationCacheEntries, func(v *escalationEntry) (time.Time, bool) {
-			return v.setAt, now.Sub(v.setAt) > v.ttl
+		evictOldest(t.escalations, maxEscalationCacheEntries, func(v *escalationEntry) (time.Duration, time.Duration) {
+			return now.Sub(v.setAt), v.ttl
 		})
 	}
 	prev := t.escalations[host]
@@ -797,8 +799,8 @@ func recordFailureLocked(entries map[string]*failEntry, host string, threshold i
 	now := time.Now()
 
 	if len(entries) >= maxRSTKillEntries {
-		evictOldest(entries, maxRSTKillEntries, func(v *failEntry) (time.Time, bool) {
-			return v.firstAt, now.Sub(v.firstAt) > v.window
+		evictOldest(entries, maxRSTKillEntries, func(v *failEntry) (time.Duration, time.Duration) {
+			return now.Sub(v.firstAt), v.window
 		})
 	}
 
@@ -888,8 +890,8 @@ func (t *connStateTracker) RegisterOutgoing(connKey string, set *config.SetConfi
 
 	if len(t.conns) >= maxConnStateEntries {
 		now := time.Now()
-		evictOldest(t.conns, maxConnStateEntries, func(v *connInfo) (time.Time, bool) {
-			return v.lastSeen, now.Sub(v.lastSeen) > 120*time.Second
+		evictOldest(t.conns, maxConnStateEntries, func(v *connInfo) (time.Duration, time.Duration) {
+			return now.Sub(v.lastSeen), connEntryTTL
 		})
 	}
 
@@ -1102,7 +1104,7 @@ func (t *connStateTracker) Cleanup() {
 	defer t.mu.Unlock()
 	now := time.Now()
 	for k, v := range t.conns {
-		if now.Sub(v.lastSeen) > 120*time.Second {
+		if now.Sub(v.lastSeen) > connEntryTTL {
 			delete(t.conns, k)
 		}
 	}

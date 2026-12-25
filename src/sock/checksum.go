@@ -2,6 +2,8 @@ package sock
 
 import "encoding/binary"
 
+const ipv6HdrLen = 40
+
 func addWords(sum uint32, b []byte) uint32 {
 	for len(b) >= 4 {
 		v := binary.BigEndian.Uint32(b)

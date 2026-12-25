@@ -140,7 +140,7 @@ func (s *Service) share(ctx context.Context, entry record) Response {
 	h := hints{ASN: body.ASNHint, Country: body.CountryHint, Engine: body.Engine, B4Version: body.B4Version}
 
 	if existing, err := s.Store.FindDuplicate(ctx, m.fp, m.targetsKey); err == nil {
-		if err := s.Store.UpsertVote(ctx, uploadVote(entry, existing, h)); err != nil {
+		if err := s.Store.UpsertVote(ctx, newVote(entry, existing, score.KindUpload, h)); err != nil {
 			return internalError(err)
 		}
 		if err := s.remember(ctx, entry, existing.SetID, existing.Version); err != nil {
@@ -225,7 +225,7 @@ func (s *Service) authorSibling(ctx context.Context, authorHMAC string, version 
 }
 
 func (s *Service) accepted(ctx context.Context, entry record, version *store.Version, h hints) Response {
-	if err := s.Store.UpsertVote(ctx, uploadVote(entry, version, h)); err != nil {
+	if err := s.Store.UpsertVote(ctx, newVote(entry, version, score.KindUpload, h)); err != nil {
 		return internalError(err)
 	}
 	if err := s.remember(ctx, entry, version.SetID, version.Version); err != nil {
@@ -240,15 +240,15 @@ func (s *Service) accepted(ctx context.Context, entry record, version *store.Ver
 	}}
 }
 
-func uploadVote(entry record, version *store.Version, h hints) store.Vote {
+func newVote(entry record, version *store.Version, kind string, h hints) store.Vote {
 	return store.Vote{
 		RecordID:        entry.id,
 		SetID:           version.SetID,
 		Version:         version.Version,
 		FP:              version.FP,
 		KeyHMAC:         entry.keyHMAC,
-		Kind:            score.KindUpload,
-		Weight:          score.Weights[score.KindUpload],
+		Kind:            kind,
+		Weight:          score.Weights[kind],
 		ASNObserved:     entry.origin.ASN,
 		CountryObserved: entry.origin.Country,
 		ASNHint:         hubdata.CleanText(h.ASN, MaxHintRunes),

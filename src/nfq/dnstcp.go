@@ -598,9 +598,6 @@ func (u *dnsTCPUpstream) dial(cfg *config.Config, purpose string) net.Conn {
 }
 
 func (u *dnsTCPUpstream) exchange(cfg *config.Config, query []byte) []byte {
-	if u.err != nil || u.ip == nil || u.port == 0 || u.port == u.server.port {
-		return nil
-	}
 	for {
 		conn := u.take()
 		fresh := conn == nil
