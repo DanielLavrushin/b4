@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/daniellavrushin/b4/hubwire"
+	"github.com/daniellavrushin/b4hub/internal/hubdata"
 	"github.com/daniellavrushin/b4hub/internal/store"
 )
 
@@ -25,7 +26,7 @@ func (s *Service) Mirror(ctx context.Context, a Actor, id int64, action, reason 
 	if !IsMirrorAction(action) {
 		return Result{}, nil, fail(CodeUnknownAction, "mirrors can be approved, rejected or removed", nil)
 	}
-	reason = CleanText(reason, MaxReasonRunes)
+	reason = hubdata.CleanText(reason, MaxReasonRunes)
 	if action == ActionReject && reason == "" {
 		return Result{}, nil, fail(CodeReasonRequired, "a rejection needs a reason", nil)
 	}

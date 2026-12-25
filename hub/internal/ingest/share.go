@@ -53,7 +53,7 @@ func openMember(env *hubwire.Envelope, now time.Time) (*member, *Response) {
 	}
 	for _, address := range imp.Set.Targets.IPs {
 		if _, ok := config.CanonicalIPTarget(address); !ok {
-			return refuse(CodeInvalidSet, fmt.Sprintf("the target %q is neither an IP address nor a CIDR range", clip(address, MaxHintRunes)))
+			return refuse(CodeInvalidSet, fmt.Sprintf("the target %q is neither an IP address nor a CIDR range", hubdata.CleanText(address, MaxHintRunes)))
 		}
 	}
 	projection, report, err := hubwire.Scrub(&imp.Set)
@@ -91,23 +91,23 @@ func (s *Service) newVersion(entry record, m *member, h hints) (*store.Version, 
 	return &store.Version{
 		FP:              m.fp,
 		TargetsKey:      m.targetsKey,
-		Title:           clip(m.imp.Set.Name, MaxTitleRunes),
-		Description:     clip(m.env.Description, MaxDescriptionRunes),
+		Title:           hubdata.CleanText(m.imp.Set.Name, MaxTitleRunes),
+		Description:     hubdata.CleanText(m.env.Description, MaxDescriptionRunes),
 		Projection:      m.projection,
 		Payloads:        payloads,
 		Flags:           Flags(m.projection, payloads),
 		Geo:             hubwire.BuiltInGeo(m.env.Geo),
 		B4Min:           hubwire.MinVersion(m.projection),
-		B4Version:       clip(b4Version, MaxHintRunes),
-		Engine:          clip(engine, MaxHintRunes),
+		B4Version:       hubdata.CleanText(b4Version, MaxHintRunes),
+		Engine:          hubdata.CleanText(engine, MaxHintRunes),
 		Family:          Family(&m.imp.Set),
 		Status:          hubwire.SetStatusPending,
 		RecordID:        entry.id,
 		UploaderHMAC:    entry.keyHMAC,
 		ASNObserved:     entry.origin.ASN,
 		CountryObserved: entry.origin.Country,
-		ASNHint:         clip(h.ASN, MaxHintRunes),
-		CountryHint:     strings.ToUpper(clip(h.Country, 2)),
+		ASNHint:         hubdata.CleanText(h.ASN, MaxHintRunes),
+		CountryHint:     strings.ToUpper(hubdata.CleanText(h.Country, 2)),
 		CreatedAt:       entry.now,
 		UpdatedAt:       entry.now,
 	}, nil
@@ -251,11 +251,11 @@ func uploadVote(entry record, version *store.Version, h hints) store.Vote {
 		Weight:          score.Weights[score.KindUpload],
 		ASNObserved:     entry.origin.ASN,
 		CountryObserved: entry.origin.Country,
-		ASNHint:         clip(h.ASN, MaxHintRunes),
-		CountryHint:     strings.ToUpper(clip(h.Country, 2)),
+		ASNHint:         hubdata.CleanText(h.ASN, MaxHintRunes),
+		CountryHint:     strings.ToUpper(hubdata.CleanText(h.Country, 2)),
 		OriginVerified:  entry.origin.verified(),
-		B4Version:       clip(h.B4Version, MaxHintRunes),
-		Engine:          clip(h.Engine, MaxHintRunes),
+		B4Version:       hubdata.CleanText(h.B4Version, MaxHintRunes),
+		Engine:          hubdata.CleanText(h.Engine, MaxHintRunes),
 		Bucket:          score.BucketOf(entry.now),
 		ReceivedAt:      entry.now,
 	}

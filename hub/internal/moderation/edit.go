@@ -19,7 +19,7 @@ const (
 
 func (s *Service) Edit(ctx context.Context, a Actor, r Ref, edit store.VersionEdit, approve bool) (Result, error) {
 	edit.Approve = false
-	edit.Note = CleanText(edit.Note, MaxReasonRunes)
+	edit.Note = hubdata.CleanText(edit.Note, MaxReasonRunes)
 	var title string
 	err := s.Store.Update(ctx, func(t *store.Tx) error {
 		before, err := t.Version(ctx, r.SetID, r.Version)
@@ -152,9 +152,9 @@ type TextEdit struct {
 }
 
 func (s *Service) EditText(ctx context.Context, a Actor, r Ref, e TextEdit) (Result, error) {
-	title := CleanText(e.Title, hubdata.MaxTitleRunes)
-	description := CleanText(e.Description, hubdata.MaxDescriptionRunes)
-	note := CleanText(e.Note, MaxReasonRunes)
+	title := hubdata.CleanText(e.Title, hubdata.MaxTitleRunes)
+	description := hubdata.CleanText(e.Description, hubdata.MaxDescriptionRunes)
+	note := hubdata.CleanText(e.Note, MaxReasonRunes)
 	if title == "" {
 		return Result{}, fail(CodeTitleRequired, "a set needs a title", nil)
 	}

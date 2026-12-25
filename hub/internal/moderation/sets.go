@@ -170,10 +170,7 @@ func (s *Service) plan(ctx context.Context, t *store.Tx, action string, r Ref, o
 	case ActionHide:
 		eff.To = hubwire.SetStatusHidden
 	case ActionRestore:
-		eff.To = hubwire.SetStatusActive
-		if v.HiddenFrom == hubwire.SetStatusPending {
-			eff.To = hubwire.SetStatusPending
-		}
+		eff.To = store.RestoredStatus(v.HiddenFrom)
 	}
 	if eff.To == hubwire.SetStatusActive && !opts.edited && hubwire.HasPersonalResolver(v.Projection) {
 		return eff, v, fail(CodePersonalResolver, "the resolver address of "+ref(r.SetID, r.Version)+" holds a personal path, a query or a login", params)
@@ -295,7 +292,7 @@ func (s *Service) Moderate(ctx context.Context, a Actor, action string, refs []R
 	if len(refs) > MaxBatch {
 		return Result{}, fail(CodeTooMany, "at most 200 versions at once", map[string]interface{}{"max": MaxBatch})
 	}
-	reason := CleanText(opts.Reason, MaxReasonRunes)
+	reason := hubdata.CleanText(opts.Reason, MaxReasonRunes)
 	opts.Reason = reason
 	batchID := ""
 	if len(refs) > 1 {
@@ -369,7 +366,7 @@ func (s *Service) Moderate(ctx context.Context, a Actor, action string, refs []R
 }
 
 func (s *Service) Withdraw(ctx context.Context, a Actor, setID, reason string) (Result, error) {
-	reason = CleanText(reason, MaxReasonRunes)
+	reason = hubdata.CleanText(reason, MaxReasonRunes)
 	var title string
 	err := s.Store.Update(ctx, func(t *store.Tx) error {
 		set, err := t.Set(ctx, setID)

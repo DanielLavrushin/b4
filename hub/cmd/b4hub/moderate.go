@@ -308,12 +308,7 @@ var moderateWithdrawCmd = &cobra.Command{
 	Short: "Take a whole set out of the catalogue; versions keep their states",
 	Args:  cobra.MinimumNArgs(1),
 	RunE: withModeration(func(ctx context.Context, svc *services, mod *moderation.Service, args []string) error {
-		res, err := mod.Withdraw(ctx, cliActor(), args[0], strings.Join(args[1:], " "))
-		if err != nil {
-			return err
-		}
-		fmt.Println(res.Notice)
-		return nil
+		return printNotice(mod.Withdraw(ctx, cliActor(), args[0], strings.Join(args[1:], " ")))
 	}),
 }
 
@@ -322,12 +317,7 @@ var moderateReinstateCmd = &cobra.Command{
 	Short: "Undo a withdrawal; the set is listed as it was before",
 	Args:  cobra.ExactArgs(1),
 	RunE: withModeration(func(ctx context.Context, svc *services, mod *moderation.Service, args []string) error {
-		res, err := mod.Reinstate(ctx, cliActor(), args[0])
-		if err != nil {
-			return err
-		}
-		fmt.Println(res.Notice)
-		return nil
+		return printNotice(mod.Reinstate(ctx, cliActor(), args[0]))
 	}),
 }
 
@@ -336,13 +326,16 @@ var moderateDeleteCmd = &cobra.Command{
 	Short: "Delete a set with all its versions, votes and reports permanently",
 	Args:  cobra.ExactArgs(1),
 	RunE: withModeration(func(ctx context.Context, svc *services, mod *moderation.Service, args []string) error {
-		res, err := mod.Delete(ctx, cliActor(), args[0], moderateFlags.confirm)
-		if err != nil {
-			return err
-		}
-		fmt.Println(res.Notice)
-		return nil
+		return printNotice(mod.Delete(ctx, cliActor(), args[0], moderateFlags.confirm))
 	}),
+}
+
+func printNotice(res moderation.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	fmt.Println(res.Notice)
+	return nil
 }
 
 func printImpact(impact *store.KeyImpact) {
@@ -364,12 +357,7 @@ var moderateBanCmd = &cobra.Command{
 		if impact, err := mod.KeyImpact(ctx, key); err == nil {
 			printImpact(impact)
 		}
-		res, err := mod.Key(ctx, cliActor(), key, moderation.ActionBan, moderation.KeyOptions{Reason: strings.Join(args[1:], " "), Create: moderateFlags.create})
-		if err != nil {
-			return err
-		}
-		fmt.Println(res.Notice)
-		return nil
+		return printNotice(mod.Key(ctx, cliActor(), key, moderation.ActionBan, moderation.KeyOptions{Reason: strings.Join(args[1:], " "), Create: moderateFlags.create}))
 	}),
 }
 
@@ -379,12 +367,7 @@ func moderateKeyCmd(action, short string) *cobra.Command {
 		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: withModeration(func(ctx context.Context, svc *services, mod *moderation.Service, args []string) error {
-			res, err := mod.Key(ctx, cliActor(), args[0], action, moderation.KeyOptions{})
-			if err != nil {
-				return err
-			}
-			fmt.Println(res.Notice)
-			return nil
+			return printNotice(mod.Key(ctx, cliActor(), args[0], action, moderation.KeyOptions{}))
 		}),
 	}
 }
@@ -429,12 +412,7 @@ func moderateReportCmd(action, short string) *cobra.Command {
 				}
 				ids = append(ids, id)
 			}
-			res, err := mod.Reports(ctx, cliActor(), ids, action, moderateFlags.note)
-			if err != nil {
-				return err
-			}
-			fmt.Println(res.Notice)
-			return nil
+			return printNotice(mod.Reports(ctx, cliActor(), ids, action, moderateFlags.note))
 		}),
 	}
 }
@@ -474,11 +452,7 @@ func moderateMirror(action string) func(ctx context.Context, svc *services, mod 
 			return err
 		}
 		res, _, err := mod.Mirror(ctx, cliActor(), id, action, strings.Join(args[1:], " "))
-		if err != nil {
-			return err
-		}
-		fmt.Println(res.Notice)
-		return nil
+		return printNotice(res, err)
 	}
 }
 
@@ -531,12 +505,7 @@ var moderateRevokeCmd = &cobra.Command{
 	Short: "Revoke a hub signing key; routers never forget a revocation",
 	Args:  cobra.ExactArgs(1),
 	RunE: withModeration(func(ctx context.Context, svc *services, mod *moderation.Service, args []string) error {
-		res, err := mod.Revoke(ctx, cliActor(), args[0], moderation.RevokeOptions{Confirm: moderateFlags.confirm, AllowBuiltin: moderateFlags.builtin})
-		if err != nil {
-			return err
-		}
-		fmt.Println(res.Notice)
-		return nil
+		return printNotice(mod.Revoke(ctx, cliActor(), args[0], moderation.RevokeOptions{Confirm: moderateFlags.confirm, AllowBuiltin: moderateFlags.builtin}))
 	}),
 }
 
@@ -545,12 +514,7 @@ var moderateEpochCmd = &cobra.Command{
 	Short: "Start a new catalogue epoch",
 	Args:  cobra.NoArgs,
 	RunE: withModeration(func(ctx context.Context, svc *services, mod *moderation.Service, args []string) error {
-		res, err := mod.NewEpoch(ctx, cliActor())
-		if err != nil {
-			return err
-		}
-		fmt.Println(res.Notice)
-		return nil
+		return printNotice(mod.NewEpoch(ctx, cliActor()))
 	}),
 }
 

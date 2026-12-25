@@ -70,26 +70,9 @@ func (s *Service) vote(ctx context.Context, entry record) Response {
 	if domain != "" && !domainTargeted(domain, store.TargetList(v.Projection, "sni_domains")) {
 		domain = ""
 	}
-	err := s.Store.UpsertVote(ctx, store.Vote{
-		RecordID:        entry.id,
-		SetID:           v.SetID,
-		Version:         v.Version,
-		FP:              v.FP,
-		KeyHMAC:         entry.keyHMAC,
-		Kind:            kind,
-		Weight:          score.Weights[kind],
-		ASNObserved:     entry.origin.ASN,
-		CountryObserved: entry.origin.Country,
-		ASNHint:         clip(body.ASNHint, MaxHintRunes),
-		CountryHint:     strings.ToUpper(clip(body.CountryHint, 2)),
-		OriginVerified:  entry.origin.verified(),
-		Domain:          domain,
-		B4Version:       clip(body.B4Version, MaxHintRunes),
-		Engine:          clip(body.Engine, MaxHintRunes),
-		Bucket:          score.BucketOf(entry.now),
-		ReceivedAt:      entry.now,
-	})
-	if err != nil {
+	vote := uploadVote(entry, v, hints{ASN: body.ASNHint, Country: body.CountryHint, Engine: body.Engine, B4Version: body.B4Version})
+	vote.Kind, vote.Weight, vote.Domain = kind, score.Weights[kind], domain
+	if err := s.Store.UpsertVote(ctx, vote); err != nil {
 		return internalError(err)
 	}
 	if err := s.remember(ctx, entry, v.SetID, v.Version); err != nil {
@@ -113,7 +96,7 @@ func (s *Service) report(ctx context.Context, entry record) Response {
 		Version:     v.Version,
 		KeyHMAC:     entry.keyHMAC,
 		ASNObserved: entry.origin.ASN,
-		Reason:      clip(body.Reason, MaxReasonRunes),
+		Reason:      hubdata.CleanText(body.Reason, MaxReasonRunes),
 		ReceivedAt:  entry.now,
 	})
 	if err != nil {

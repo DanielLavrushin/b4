@@ -34,7 +34,7 @@ func (s *Service) Key(ctx context.Context, a Actor, key, action string, opts Key
 	if !IsKeyAction(action) {
 		return Result{}, fail(CodeUnknownAction, "keys can be banned, unbanned, trusted or untrusted", nil)
 	}
-	reason := CleanText(opts.Reason, MaxReasonRunes)
+	reason := hubdata.CleanText(opts.Reason, MaxReasonRunes)
 	label := hubdata.AuthorLabel(key)
 	err := s.Store.Update(ctx, func(t *store.Tx) error {
 		k, err := t.Key(ctx, key)
@@ -108,8 +108,8 @@ func (s *Service) KeyProfile(ctx context.Context, a Actor, key string, p store.K
 	if !store.ValidTag(p.Tag) {
 		return Result{}, fail(CodeBadTag, "a tag is staff, test or empty", nil)
 	}
-	p.Name = CleanText(p.Name, store.MaxKeyNameRunes)
-	p.Note = CleanText(p.Note, store.MaxKeyNoteRunes)
+	p.Name = hubdata.CleanText(p.Name, store.MaxKeyNameRunes)
+	p.Note = hubdata.CleanText(p.Note, store.MaxKeyNoteRunes)
 	label := hubdata.AuthorLabel(key)
 	rescore := false
 	err := s.Store.Update(ctx, func(t *store.Tx) error {

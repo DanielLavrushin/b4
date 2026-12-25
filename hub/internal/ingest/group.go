@@ -35,7 +35,7 @@ func (s *Service) group(ctx context.Context, entry record) Response {
 	case len(body.Members) > hubwire.MaxGroupMembers:
 		return fail(http.StatusBadRequest, CodeTooManyMembers, "a group holds at most "+strconv.Itoa(hubwire.MaxGroupMembers)+" sets")
 	}
-	title := clip(body.Title, MaxTitleRunes)
+	title := hubdata.CleanText(body.Title, MaxTitleRunes)
 	if title == "" {
 		return fail(http.StatusBadRequest, CodeInvalidGroup, "the group has no title")
 	}
@@ -74,7 +74,7 @@ func (s *Service) group(ctx context.Context, entry record) Response {
 }
 
 func (s *Service) fileGroup(ctx context.Context, t *store.Tx, entry record, body *hubwire.GroupBody, title string, members []*member) (Response, error) {
-	description := clip(body.Description, MaxDescriptionRunes)
+	description := hubdata.CleanText(body.Description, MaxDescriptionRunes)
 	h := hints{ASN: body.ASNHint, Country: body.CountryHint, Engine: body.Engine, B4Version: body.B4Version}
 	taken := make(map[string]bool, len(members))
 	versions := make([]*store.Version, len(members))
@@ -175,8 +175,8 @@ func (s *Service) fileGroup(ctx context.Context, t *store.Tx, entry record, body
 		UploaderHMAC:    entry.keyHMAC,
 		ASNObserved:     entry.origin.ASN,
 		CountryObserved: entry.origin.Country,
-		ASNHint:         clip(h.ASN, MaxHintRunes),
-		CountryHint:     strings.ToUpper(clip(h.Country, 2)),
+		ASNHint:         hubdata.CleanText(h.ASN, MaxHintRunes),
+		CountryHint:     strings.ToUpper(hubdata.CleanText(h.Country, 2)),
 		GFP:             groupFingerprintOf(versions, body.Members),
 		CreatedAt:       entry.now,
 		UpdatedAt:       entry.now,

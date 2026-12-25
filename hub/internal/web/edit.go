@@ -207,10 +207,8 @@ func sameJSON(a, b interface{}) bool {
 }
 
 func (s *Server) versionFromPath(w http.ResponseWriter, r *http.Request) (*store.Version, bool) {
-	id := r.PathValue("id")
-	version, err := strconv.Atoi(r.PathValue("version"))
-	if !hubdata.ValidSetID(id) || err != nil || version <= 0 {
-		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a set version")
+	id, version, ok := setVersionPath(w, r)
+	if !ok {
 		return nil, false
 	}
 	v, err := s.Store.GetVersion(r.Context(), id, version)
@@ -311,8 +309,8 @@ func (s *Server) prepareEdit(ctx context.Context, v *store.Version, req EditRequ
 	}
 	env := hubwire.Envelope{
 		Format:      hubwire.Format,
-		Title:       clipRunes(req.Title, ingest.MaxTitleRunes),
-		Description: clipRunes(req.Description, ingest.MaxDescriptionRunes),
+		Title:       hubdata.CleanText(req.Title, ingest.MaxTitleRunes),
+		Description: hubdata.CleanText(req.Description, ingest.MaxDescriptionRunes),
 		Set:         req.Projection,
 	}
 	for _, ref := range v.Payloads {
@@ -351,7 +349,7 @@ func (s *Server) prepareEdit(ctx context.Context, v *store.Version, req EditRequ
 	warnings := addressWarnings(imp.Warnings, store.TargetList(projection, "ip"))
 	warnings = append(warnings, domainWarnings(store.TargetList(projection, "sni_domains"))...)
 	warnings = append(warnings, s.categoryWarnings(projection)...)
-	title := clipRunes(imp.Set.Name, ingest.MaxTitleRunes)
+	title := hubdata.CleanText(imp.Set.Name, ingest.MaxTitleRunes)
 	preview := EditPreview{
 		Title:       title,
 		Description: env.Description,
@@ -452,9 +450,5 @@ func (s *Server) setEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	res, err := s.Moderation.Edit(ctx, s.actor(r), moderation.Ref{SetID: v.SetID, Version: v.Version}, edit, req.Approve)
-	if err != nil {
-		s.failModeration(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, s.result(ctx, res))
+	s.finish(w, r, res, err)
 }

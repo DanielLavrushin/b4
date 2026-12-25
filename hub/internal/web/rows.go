@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/hubwire"
+	"github.com/daniellavrushin/b4hub/internal/catalogue"
 	"github.com/daniellavrushin/b4hub/internal/hubdata"
 	"github.com/daniellavrushin/b4hub/internal/score"
 	"github.com/daniellavrushin/b4hub/internal/store"
@@ -171,6 +172,20 @@ func rowMatches(row SetRowView, v store.Version, needle string) bool {
 	return strings.Contains(strings.ToLower(strings.Join(hay, "\n")), needle)
 }
 
+func rowPasses(row SetRowView, filter string) bool {
+	switch filter {
+	case "grouped":
+		return len(row.Groups) > 0
+	case "attention":
+		return len(row.Attention) > 0
+	case "reports":
+		return row.OpenReports > 0
+	case "edited":
+		return row.EditedAt != nil
+	}
+	return true
+}
+
 func rowSortKey(row SetRowView, by string) (float64, string, bool) {
 	switch by {
 	case "created":
@@ -213,14 +228,9 @@ func (s *Server) setRows(w http.ResponseWriter, r *http.Request) {
 	}
 	offset, _ := strconv.Atoi(q.Get("offset"))
 	offset = max(offset, 0)
-	limit := rowsDefault
-	if raw := q.Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n <= 0 {
-			writeError(w, http.StatusBadRequest, codeBadRequest, "limit must be a positive number")
-			return
-		}
-		limit = min(n, rowsMax)
+	limit, ok := limitParam(w, q, rowsDefault, rowsMax)
+	if !ok {
+		return
 	}
 	ctx := r.Context()
 	g, err := s.tabs(ctx)
@@ -248,21 +258,7 @@ func (s *Server) setRows(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	var versions []store.Version
-	switch tab {
-	case TabPending:
-		versions = g.pending
-	case TabListed:
-		versions = g.listed
-	case TabSuperseded:
-		versions = g.superseded
-	case TabWithheld:
-		versions = g.withheld
-	case TabHidden:
-		versions = g.hidden
-	case TabRejected:
-		versions = g.rejected
-	}
+	versions := g.of(tab)
 	latest := s.latest()
 	at, now := s.rowClock()
 	needle := strings.ToLower(strings.TrimSpace(q.Get("q")))
@@ -285,26 +281,8 @@ func (s *Server) setRows(w http.ResponseWriter, r *http.Request) {
 			row.SupersededBy, row.SupersededAt = g.supersededBy(v)
 		}
 		row.Groups = rowGroups(memberships[v.SetID])
-		if !rowMatches(row, v, needle) {
+		if !rowMatches(row, v, needle) || !rowPasses(row, filter) {
 			continue
-		}
-		switch filter {
-		case "grouped":
-			if len(row.Groups) == 0 {
-				continue
-			}
-		case "attention":
-			if len(row.Attention) == 0 {
-				continue
-			}
-		case "reports":
-			if row.OpenReports == 0 {
-				continue
-			}
-		case "edited":
-			if row.EditedAt == nil {
-				continue
-			}
 		}
 		projections[v.SetID+"/"+strconv.Itoa(v.Version)] = v.Projection
 		rows = append(rows, row)
@@ -386,11 +364,7 @@ func (s *Server) setRow(v store.Version, ec *entryContext, pool map[string][]sto
 		row.DecodeError = true
 	}
 	votes := pool[v.FP]
-	scoreVotes := make([]score.Vote, 0, len(votes))
-	for _, vote := range votes {
-		scoreVotes = append(scoreVotes, vote.ScoreVote())
-	}
-	row.Live = scoreView(score.Aggregate(scoreVotes, now).Global)
+	row.Live = scoreView(score.Aggregate(catalogue.ScoreVotes(votes), now).Global)
 	row.Evidence = evidenceOf(votes, v.SetID, author, at)
 	if reports := ec.reports[v.SetID][v.Version]; len(reports) > 0 {
 		row.Reports = len(reports)
