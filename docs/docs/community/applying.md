@@ -39,7 +39,7 @@ A set that has other targets keeps handling them. When the applied set has a **P
 | Action | Result |
 | --- | --- |
 | **Disable** | Both sets stay. The local set is switched off and keeps its settings. |
-| **Replace** | The applied set takes the local set's place in the list, as in [Updating and reapplying](#updating-and-reapplying). The copy added at the top is deleted. |
+| **Replace** | The applied set takes the local set's place in the list, as in [Updating and reapplying](#updating-and-reapplying). The copy added at the top is deleted. Not offered when an enabled set above the local one could take some of the applied set's targets back, for example because it lists the same geosite category. |
 
 **Close** keeps the sets as they are. **Undo** deletes the applied set and enables the sets disabled in this window again.
 

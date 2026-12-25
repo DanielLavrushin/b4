@@ -78,6 +78,7 @@ void test("the targets a set lost are named in full, and nothing is said when no
     geoip: [],
     asns: [],
     idle: true,
+    replaceable: true,
   };
   const domains = ["a.test", "b.test", "c.test", "d.test", "e.test"];
   assert.equal(lostTargets(t, none), "");

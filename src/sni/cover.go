@@ -139,6 +139,24 @@ func (c *Coverage) Before(set, next *config.SetConfig) Cover {
 	return out
 }
 
+func (c *Coverage) YieldsTo(set *config.SetConfig) bool {
+	if set == nil || !set.Enabled || !c.outranks(set) {
+		return false
+	}
+	own, other := &c.owner.Targets, &set.Targets
+	if len(own.DomainsToMatch) > 0 {
+		if set.IPPriorityApplies() && set.HasTargetIPs() {
+			return true
+		}
+		if len(other.DomainsToMatch) > 0 && (anyPattern(own.SNIDomains) || anyPattern(other.SNIDomains)) {
+			return true
+		}
+	}
+	return anyInside(set.Targets.DomainsToMatch, c.domainKeys(), CanonicalDomainEntry) ||
+		anyInside(set.TargetIPs(), c.networkKeys(), networkKey) ||
+		anyInside(set.Targets.ASNs, c.asns, asnKey)
+}
+
 func (c *Coverage) outranks(set *config.SetConfig) bool {
 	return c != nil && c.owner != nil && set.Id != c.owner.Id && !set.HasSourceFilter()
 }
@@ -283,6 +301,17 @@ func anyOutside(entries []string, keys map[string]bool, key func(string) string)
 		}
 	}
 	return false
+}
+
+func anyPattern(entries []string) bool {
+	return slices.ContainsFunc(entries, func(entry string) bool {
+		_, isRegex := ParseDomainEntry(entry)
+		return isRegex
+	})
+}
+
+func anyInside(entries []string, keys map[string]bool, key func(string) string) bool {
+	return slices.ContainsFunc(entries, func(entry string) bool { return keys[key(entry)] })
 }
 
 func inside(entries []string, keys map[string]bool, key func(string) string) []string {

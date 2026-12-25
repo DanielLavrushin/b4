@@ -528,6 +528,70 @@ func TestCoverBeforeForgetsDomainsTheNextOwnerTakesMoreOf(t *testing.T) {
 	}
 }
 
+func TestCoverageYieldsToASetThatCouldTakeItsTargets(t *testing.T) {
+	owner := coverSet("community", coverTargets{geosite: []string{"instagram"}, domains: []string{"Video.example"}, asns: []string{"AS32934"}, ips: []string{"192.0.2.0/24"}})
+	owner.Targets.ASNs = append(owner.Targets.ASNs, "AS13335")
+	coverage := CoverageOf(owner, defaultPorts)
+	unresolved := coverSet("unresolved", coverTargets{})
+	unresolved.Targets.ASNs = []string{"13335"}
+	collected := coverSet("collected", coverTargets{})
+	collected.Targets.UseCollectedIPs, collected.Targets.CollectedIPs = true, []string{"192.0.2.0/24"}
+	disabled := coverSet("disabled", coverTargets{domains: []string{"video.example"}})
+	disabled.Enabled = false
+	scoped := coverSet("scoped", coverTargets{domains: []string{"video.example"}})
+	scoped.Targets.SourceDevices = []string{"aa:bb:cc:dd:ee:ff"}
+	priority := func(change func(*config.SetConfig)) *config.SetConfig {
+		set := coverSet("priority", coverTargets{ips: []string{"198.51.100.0/24"}})
+		set.Targets.IPPriority = true
+		change(set)
+		return set
+	}
+	fromCategory := coverSet("category", coverTargets{domains: []string{"b.test"}})
+	fromCategory.Targets.DomainsToMatch = append(fromCategory.Targets.DomainsToMatch, `regexp:^cdn\d\.b\.test$`)
+	for name, c := range map[string]struct {
+		set  *config.SetConfig
+		want bool
+	}{
+		"a domain":                       {coverSet("local", coverTargets{domains: []string{"b.test", "video.EXAMPLE"}}), true},
+		"a domain of its category":       {coverSet("local", coverTargets{domains: []string{"instagram.com"}}), true},
+		"a network":                      {coverSet("local", coverTargets{ips: []string{"192.0.2.0/24"}}), true},
+		"an ASN without addresses":       {unresolved, true},
+		"a collected network":            {collected, true},
+		"nothing in common":              {coverSet("local", coverTargets{domains: []string{"b.test"}, ips: []string{"198.51.100.0/24"}}), false},
+		"a more specific domain":         {coverSet("local", coverTargets{domains: []string{"www.video.example"}}), false},
+		"a pattern":                      {coverSet("local", coverTargets{domains: []string{`regexp:^rr[1-8]\.video\.example$`}}), true},
+		"a pattern of a category":        {fromCategory, false},
+		"IP priority":                    {priority(func(*config.SetConfig) {}), true},
+		"IP priority without addresses":  {priority(func(set *config.SetConfig) { set.Targets.IpsToMatch = nil }), false},
+		"IP priority with a TLS version": {priority(func(set *config.SetConfig) { set.Targets.TLSVersion = "1.3" }), false},
+		"a set that is off":              {disabled, false},
+		"a set limited to a device":      {scoped, false},
+		"the set itself":                 {owner, false},
+		"no set":                         {nil, false},
+		"a set with an unreadable entry": {coverSet("local", coverTargets{domains: []string{" "}, ips: []string{"nonsense"}}), false},
+	} {
+		if got := coverage.YieldsTo(c.set); got != c.want {
+			t.Errorf("%s: could take a target = %v, want %v", name, got, c.want)
+		}
+	}
+	pattern := CoverageOf(coverSet("community", coverTargets{domains: []string{`regexp:^cdn\d\.`}}), defaultPorts)
+	if !pattern.YieldsTo(coverSet("local", coverTargets{domains: []string{"b.test"}})) {
+		t.Error("a set with domains could take names the owner lists by a pattern")
+	}
+	if pattern.YieldsTo(coverSet("local", coverTargets{ips: []string{"192.0.2.0/24"}})) {
+		t.Error("a set without domains takes no names")
+	}
+	addresses := CoverageOf(coverSet("community", coverTargets{ips: []string{"192.0.2.0/24"}}), defaultPorts)
+	for _, set := range []*config.SetConfig{priority(func(*config.SetConfig) {}), coverSet("local", coverTargets{domains: []string{`regexp:.*`}})} {
+		if addresses.YieldsTo(set) {
+			t.Errorf("an owner without domains has no names for %s to take", set.Id)
+		}
+	}
+	if CoverageOf(nil, defaultPorts).YieldsTo(owner) {
+		t.Error("no owner loses nothing")
+	}
+}
+
 func TestCoverSinceSkipsASetThatWasAlreadyIdle(t *testing.T) {
 	older := coverSet("community", coverTargets{geosite: []string{"social"}})
 	newer := coverSet("community", coverTargets{geosite: []string{"social", "instagram", "youtube"}})

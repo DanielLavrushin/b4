@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -813,6 +814,83 @@ func TestHubApplyWithAPortFilterLeavesDomainsInTheOtherSets(t *testing.T) {
 	}
 	if got := owner("video.example", 443); got != "only" || !slices.Contains(env.localSet("wider").Targets.SNIDomains, "video.example") {
 		t.Errorf("undo gives the moved domain back to both sets, HTTPS matches %q", got)
+	}
+}
+
+func TestHubApplyOffersReplaceOnlyWhereTheSetKeepsItsTargets(t *testing.T) {
+	geosite, geoip := writeTestGeoSite(t), writeTestGeoIP(t)
+	idle := func() *config.SetConfig {
+		set := hubStrategySet("idle", "b.example")
+		set.Id = "idle"
+		return &set
+	}
+	other := func(change func(*config.SetConfig)) *config.SetConfig {
+		set := hubStrategySet("other", "kept.example")
+		set.Id = "other"
+		change(&set)
+		return &set
+	}
+	domain := func(set *config.SetConfig) { set.Targets.SNIDomains = append(set.Targets.SNIDomains, "A.example") }
+	for name, c := range map[string]struct {
+		sets        []*config.SetConfig
+		ports       string
+		replaceable bool
+	}{
+		"nothing above":                {sets: []*config.SetConfig{idle()}, ports: "443", replaceable: true},
+		"an unrelated set above":       {sets: []*config.SetConfig{other(func(*config.SetConfig) {}), idle()}, ports: "443", replaceable: true},
+		"a shared domain above":        {sets: []*config.SetConfig{other(domain), idle()}, ports: "443"},
+		"a shared domain below":        {sets: []*config.SetConfig{idle(), other(domain)}, ports: "443", replaceable: true},
+		"a domain moved out of above":  {sets: []*config.SetConfig{other(domain), idle()}, replaceable: true},
+		"a shared category above":      {sets: []*config.SetConfig{other(func(set *config.SetConfig) { set.Targets.GeoSiteCategories = []string{"youtube"} }), idle()}},
+		"a domain of the category":     {sets: []*config.SetConfig{other(func(set *config.SetConfig) { set.Targets.SNIDomains = append(set.Targets.SNIDomains, "youtube.com") }), idle()}, ports: "443"},
+		"a switched-off set above":     {sets: []*config.SetConfig{other(func(set *config.SetConfig) { domain(set); set.Enabled = false }), idle()}, ports: "443", replaceable: true},
+		"a set limited to a device":    {sets: []*config.SetConfig{other(func(set *config.SetConfig) { domain(set); set.Targets.SourceDevices = []string{"aa:bb:cc:dd:ee:ff"} }), idle()}, ports: "443", replaceable: true},
+		"a shared domain further away": {sets: []*config.SetConfig{other(domain), other(func(set *config.SetConfig) { set.Id, set.Name = "between", "between" }), idle()}, ports: "443"},
+		"a pattern above":              {sets: []*config.SetConfig{other(func(set *config.SetConfig) { set.Targets.SNIDomains = []string{`regexp:(^|\.)a\.example$`} }), idle()}, ports: "443"},
+		"unrelated addresses above":    {sets: []*config.SetConfig{other(func(set *config.SetConfig) { set.Targets.IPs = []string{"192.0.2.0/24"} }), idle()}, ports: "443", replaceable: true},
+		"IP priority above": {sets: []*config.SetConfig{other(func(set *config.SetConfig) {
+			set.Targets.IPs, set.Targets.IPPriority = []string{"192.0.2.0/24"}, true
+		}), idle()}, ports: "443"},
+		"a shared domain right above": {sets: []*config.SetConfig{other(func(set *config.SetConfig) { set.Id, set.Name = "first", "first" }), other(domain), idle()}, ports: "443"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newHubEnv(t)
+			env.api.geodataManager = geodat.NewGeodataManager(geosite, geoip)
+			env.update(func(cfg *config.Config) {
+				cfg.System.Geo.GeoSitePath, cfg.System.Geo.GeoIpPath = geosite, geoip
+				cfg.Sets = c.sets
+				for _, set := range cfg.Sets {
+					env.api.loadTargetsForSetCached(set)
+				}
+			})
+			shared := hubStrategySet("video", "a.example", "b.example")
+			shared.Targets.GeoSiteCategories = []string{"youtube"}
+			shared.TCP.DPortFilter, shared.UDP.DPortFilter = c.ports, c.ports
+			cs, _ := hubtest.CatalogueSet(t, "vid-1", 1, &shared, nil)
+			env.publish(t, cs)
+
+			copied := hubApplyOK(t, env, "vid-1", nil)
+			row := slices.IndexFunc(copied.Covered, func(c CoveredSet) bool { return c.SetId == "idle" })
+			if row < 0 || !copied.Covered[row].Idle || copied.Covered[row].Replaceable != c.replaceable {
+				t.Fatalf("want the idle set reported with replaceable %v, got %+v", c.replaceable, copied.Covered)
+			}
+			for _, got := range copied.Covered {
+				if got.Replaceable && !got.Idle {
+					t.Errorf("a set in use is never replaceable, got %+v", got)
+				}
+			}
+
+			replaced := hubApplyOK(t, env, "vid-1", map[string]interface{}{"replace": "idle", "discard": copied.ID})
+			kept, matcher := true, sni.NewSuffixSet(env.api.getCfg().Sets)
+			_, byAddress, prefix := matcher.MatchIPWithSourceDetail(net.ParseIP("192.0.2.5"), "")
+			for _, host := range []string{"a.example", "b.example", "www.youtube.com"} {
+				_, set := matcher.MatchSNIOnPort(host, "", 0x0304, 4, sni.TakesTCPPort(443))
+				kept = kept && set != nil && set.Id == replaced.ID && !matcher.AddressHolds(byAddress, prefix, set, "")
+			}
+			if kept != c.replaceable {
+				t.Errorf("after Replace the community set keeps its targets: %v, the dialog said %v", kept, c.replaceable)
+			}
+		})
 	}
 }
 

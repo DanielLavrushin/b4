@@ -37,4 +37,5 @@ export interface CoveredSet {
   geoip: string[];
   asns: string[];
   idle: boolean;
+  replaceable: boolean;
 }

@@ -165,13 +165,14 @@ func (api *API) releaseDomainsFromOtherSets(sets []*config.SetConfig, keepSetId 
 }
 
 type CoveredSet struct {
-	SetId   string   `json:"set_id"`
-	SetName string   `json:"set_name"`
-	Domains []string `json:"domains"`
-	GeoSite []string `json:"geosite"`
-	GeoIP   []string `json:"geoip"`
-	ASNs    []string `json:"asns"`
-	Idle    bool     `json:"idle"`
+	SetId       string   `json:"set_id"`
+	SetName     string   `json:"set_name"`
+	Domains     []string `json:"domains"`
+	GeoSite     []string `json:"geosite"`
+	GeoIP       []string `json:"geoip"`
+	ASNs        []string `json:"asns"`
+	Idle        bool     `json:"idle"`
+	Replaceable bool     `json:"replaceable"`
 }
 
 func setsInOtherUse(cfg *config.Config) map[string]bool {
@@ -226,7 +227,8 @@ func setsCoveredBy(before, after coverScope, ownerId string, formerIds ...string
 	}
 	owner := after.sets[index]
 	now, alone := sni.CoverageOf(owner, after.ports), sni.CoverageOf(nil, before.ports)
-	for _, set := range after.sets[index+1:] {
+	below := after.sets[index+1:]
+	for i, set := range below {
 		if set == nil {
 			continue
 		}
@@ -245,13 +247,14 @@ func setsCoveredBy(before, after coverScope, ownerId string, formerIds ...string
 			continue
 		}
 		covered = append(covered, CoveredSet{
-			SetId:   set.Id,
-			SetName: set.Name,
-			Domains: append([]string{}, cover.Domains...),
-			GeoSite: append([]string{}, cover.GeoSite...),
-			GeoIP:   append([]string{}, cover.GeoIP...),
-			ASNs:    append([]string{}, cover.ASNs...),
-			Idle:    cover.Idle,
+			SetId:       set.Id,
+			SetName:     set.Name,
+			Domains:     append([]string{}, cover.Domains...),
+			GeoSite:     append([]string{}, cover.GeoSite...),
+			GeoIP:       append([]string{}, cover.GeoIP...),
+			ASNs:        append([]string{}, cover.ASNs...),
+			Idle:        cover.Idle,
+			Replaceable: cover.Idle && !slices.ContainsFunc(below[:i], now.YieldsTo),
 		})
 		if len(cover.Domains)+len(cover.GeoSite)+len(cover.GeoIP)+len(cover.ASNs) > 0 {
 			log.Infof("Set '%s': set '%s' is earlier in the list and now matches its domains %v, geosite %v, geoip %v, ASNs %v", set.Name, owner.Name, cover.Domains, cover.GeoSite, cover.GeoIP, cover.ASNs)

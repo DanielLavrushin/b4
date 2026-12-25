@@ -40,8 +40,9 @@ export const CoveredDialog = ({
   const name = report?.name ?? "";
   const covered = report?.covered ?? [];
   const undoable = (report?.undo.length ?? 0) > 0;
-  const replaceable = undoable && Boolean(report?.set);
-  const offered = covered.some(
+  const replaceable = (c: CoveredSet) =>
+    undoable && Boolean(report?.set) && c.replaceable;
+  const offered = covered.filter(
     (c) => c.idle && !report?.disabled.includes(c.set_id),
   );
 
@@ -131,7 +132,7 @@ export const CoveredDialog = ({
                   >
                     {t("hub.apply.covered.disable")}
                   </Button>
-                  {replaceable && (
+                  {replaceable(c) && (
                     <Button
                       size="small"
                       variant="outlined"
@@ -146,9 +147,9 @@ export const CoveredDialog = ({
             </Stack>
           );
         })}
-        {offered && (
+        {offered.length > 0 && (
           <Typography variant="body2" sx={{ color: colors.text.secondary }}>
-            {replaceable
+            {offered.some(replaceable)
               ? t("hub.apply.covered.choices")
               : t("hub.apply.covered.choiceDisable")}
           </Typography>
