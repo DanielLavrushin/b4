@@ -267,6 +267,12 @@ func TestNameListedAbove(t *testing.T) {
 	if owner, _ := r.NameListedAbove("tor", "www.formula1.com", "", 0, nil, net.ParseIP("203.0.113.9"), 80); owner != nil {
 		t.Errorf("a set above whose port filter leaves the port out is named: %v", owner.Id)
 	}
+	dnsOnly := proxySetFor("dns-only", []string{"www.formula1.com"}, nil)
+	dnsOnly.TCPPortRanges = []config.PortRange{{Min: 53, Max: 53}}
+	r.Set(sni.NewSuffixSet([]*config.SetConfig{dnsOnly, pt, tor}))
+	if owner, _ := r.NameListedAbove("tor", "www.formula1.com", "", 0, nil, net.ParseIP("203.0.113.9"), 443); owner == nil || owner.Id != "pt" {
+		t.Errorf("below a set for port 53 with the same name: %v, want pt", owner)
+	}
 }
 
 func TestTheHintSaysWhichNameTheAddressWasLearnedFor(t *testing.T) {

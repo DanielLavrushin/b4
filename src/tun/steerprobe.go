@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"net"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/tables"
 )
 
 const steerProbeDst = "198.51.100.1"
@@ -23,7 +23,7 @@ func (r *routeManager) pickCapturePriority() int {
 		if !ok || prio <= capturePrioFloor || prio >= defaultCapturePrio {
 			continue
 		}
-		if markMatches(ruleFieldValue(line, "fwmark"), defaultSteerMark) {
+		if markMatches(extractField(line, "fwmark"), defaultSteerMark) {
 			continue
 		}
 		if lowest == 0 || prio < lowest {
@@ -40,15 +40,7 @@ func (r *routeManager) pickCapturePriority() int {
 }
 
 func rulePriority(line string) (int, bool) {
-	fields := strings.Fields(line)
-	if len(fields) == 0 {
-		return 0, false
-	}
-	prio, err := strconv.Atoi(strings.TrimSuffix(fields[0], ":"))
-	if err != nil {
-		return 0, false
-	}
-	return prio, true
+	return tables.RulePriority(line)
 }
 
 func steerProbeMark() string {
@@ -109,23 +101,7 @@ func (r *routeManager) lanProbeTargets() map[string]string {
 	}
 	targets := make(map[string]string)
 	for _, line := range strings.Split(out, "\n") {
-		fields := strings.Fields(line)
-		iface, cidr := "", ""
-		for i, f := range fields {
-			switch f {
-			case "inet":
-				if i+1 < len(fields) {
-					cidr = fields[i+1]
-				}
-			case "dev":
-				if i+1 < len(fields) {
-					iface = fields[i+1]
-				}
-			}
-		}
-		if iface == "" && len(fields) > 1 {
-			iface = fields[1]
-		}
+		iface, cidr := addrLineFields(line)
 		if cidr == "" || iface == "" || iface == r.tunName || iface == r.outIface {
 			continue
 		}

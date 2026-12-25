@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/hubwire"
+	"github.com/daniellavrushin/b4/utils"
 	"github.com/daniellavrushin/b4hub/internal/catalogue"
 	"github.com/daniellavrushin/b4hub/internal/hubdata"
 	"github.com/daniellavrushin/b4hub/internal/ingest"
@@ -287,10 +288,10 @@ func (s *Service) refresh(ctx context.Context) error {
 		}
 	}
 	public := s.opts.Layout.Public()
-	if err := hubdata.WriteFileAtomic(filepath.Join(public, m.Catalogue.File), gz, 0o644); err != nil {
+	if err := utils.WriteFileAtomic(filepath.Join(public, m.Catalogue.File), gz, 0o644); err != nil {
 		return err
 	}
-	if err := hubdata.WriteFileAtomic(filepath.Join(public, catalogue.ManifestFile), raw, 0o644); err != nil {
+	if err := utils.WriteFileAtomic(filepath.Join(public, catalogue.ManifestFile), raw, 0o644); err != nil {
 		return err
 	}
 	catalogue.Prune(public, m.Catalogue.File, catalogue.DefaultKeep)

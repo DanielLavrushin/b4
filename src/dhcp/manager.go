@@ -2,6 +2,7 @@ package dhcp
 
 import (
 	"context"
+	"maps"
 	"net"
 	"os"
 	"strings"
@@ -187,10 +188,7 @@ func (m *Manager) OnUpdate(cb LeaseUpdateCallback) {
 
 func (m *Manager) notifyCallbacks() {
 	m.mu.RLock()
-	snapshot := make(map[string]string, len(m.ipToMAC))
-	for k, v := range m.ipToMAC {
-		snapshot[k] = v
-	}
+	snapshot := maps.Clone(m.ipToMAC)
 	m.mu.RUnlock()
 
 	for _, cb := range m.callbacks {
@@ -213,11 +211,7 @@ func (m *Manager) GetIPForMAC(mac string) string {
 func (m *Manager) GetAllMappings() map[string]string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	result := make(map[string]string, len(m.ipToMAC))
-	for k, v := range m.ipToMAC {
-		result[k] = v
-	}
-	return result
+	return maps.Clone(m.ipToMAC)
 }
 
 func (m *Manager) GetDeviceMappings() map[string]string {
@@ -272,11 +266,7 @@ func (m *Manager) GetHostnameForMAC(mac string) string {
 func (m *Manager) GetAllHostnames() map[string]string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	result := make(map[string]string, len(m.hostnames))
-	for k, v := range m.hostnames {
-		result[k] = v
-	}
-	return result
+	return maps.Clone(m.hostnames)
 }
 
 func (m *Manager) SetRouterNames(source func() map[string]string) {

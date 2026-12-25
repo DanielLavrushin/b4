@@ -122,15 +122,8 @@ func dscpNftScript(value int, ifaces []string) (string, int) {
 	fmt.Fprintf(&b, "add rule inet %s %s oifname \"lo\" return\n", dscpNftTable, dscpNftChain)
 	fmt.Fprintf(&b, "add rule inet %s %s meta mark & 0x%x == 0x%x return\n", dscpNftTable, dscpNftChain, engine.ClientMark, engine.ClientMark)
 	fmt.Fprintf(&b, "add rule inet %s %s ct direction reply return\n", dscpNftTable, dscpNftChain)
-	scopes := []string{""}
-	if len(ifaces) > 0 {
-		scopes = scopes[:0]
-		for _, iface := range ifaces {
-			scopes = append(scopes, fmt.Sprintf("oifname %q ", iface))
-		}
-	}
 	stamps := 0
-	for _, scope := range scopes {
+	for _, scope := range dscpNftScopes(ifaces) {
 		fmt.Fprintf(&b, "add rule inet %s %s %smeta nfproto ipv4 ip dscp set %d\n", dscpNftTable, dscpNftChain, scope, value)
 		fmt.Fprintf(&b, "add rule inet %s %s %smeta nfproto ipv6 ip6 dscp set %d\n", dscpNftTable, dscpNftChain, scope, value)
 		stamps += 2
@@ -240,7 +233,7 @@ func applyDSCPNft(cfg *config.Config, value int, ifaces []string) error {
 	if out, err := runNftStdin(script); err != nil {
 		if dscpTransient(out, err) {
 			dscpApplied.Store(&dscpState{cfg: cfg, backend: backendNFTables, stamps: stamps, pending: true})
-			return fmt.Errorf("nftables did not answer while loading the %s table, the firewall monitor tries again: %w", dscpNftTable, err)
+			return dscpNftBusy(err)
 		}
 		if gone, _ := removeDSCPNft(); !gone {
 			dscpStale.Store(&dscpState{cfg: cfg, backend: backendNFTables})

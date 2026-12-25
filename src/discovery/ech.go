@@ -206,7 +206,7 @@ func tlsHandshake(ctx context.Context, dial func(context.Context, string, string
 }
 
 func (ds *DiscoverySuite) noteECHOnlyBlocks(baseline map[string]CheckResult) {
-	timeout := time.Duration(ds.cfg.System.Checker.DiscoveryTimeoutSec) * time.Second
+	timeout := ds.checkTimeout()
 	for _, di := range ds.Domains {
 		key, ok := ds.echFor(di.Domain)
 		if !ok || ds.interrupted() {

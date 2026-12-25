@@ -2,6 +2,7 @@ package convert
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -295,29 +296,8 @@ func shellUnquote(s string) string {
 	for i < len(s) {
 		c := s[i]
 		switch c {
-		case '\'':
-			i++
-			for i < len(s) && s[i] != '\'' {
-				out.WriteByte(s[i])
-				i++
-			}
-			if i < len(s) {
-				i++
-			}
-		case '"':
-			i++
-			for i < len(s) && s[i] != '"' {
-				if s[i] == '\\' && i+1 < len(s) && (s[i+1] == '"' || s[i+1] == '\\' || s[i+1] == '$' || s[i+1] == '`') {
-					out.WriteByte(s[i+1])
-					i += 2
-					continue
-				}
-				out.WriteByte(s[i])
-				i++
-			}
-			if i < len(s) {
-				i++
-			}
+		case '\'', '"':
+			i = readQuoted(s, i, &out)
 		default:
 			out.WriteByte(c)
 			i++
@@ -495,21 +475,11 @@ func (s *Source) group(g SourceGroup) ([]string, []string) {
 }
 
 func (ss SpecSources) carries(name string) bool {
-	for _, v := range ss.Vars {
-		if v == name {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(ss.Vars, name)
 }
 
 func (ss SpecSources) foreign(name string) bool {
-	for _, v := range ss.Foreign {
-		if v == name {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(ss.Foreign, name)
 }
 
 func (ss SpecSources) substitute(argv []string) []string {

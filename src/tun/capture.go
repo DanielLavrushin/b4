@@ -113,11 +113,7 @@ func (r *routeManager) setupCaptureTable() error {
 	if r.capturePrio != defaultCapturePrio {
 		log.Infof("TUN: capture moved to ip rule priority %d to sit ahead of policy routing this router already had", r.capturePrio)
 	}
-	for {
-		if _, err := run("ip", "rule", "del", "fwmark", steer, "lookup", tableStr); err != nil {
-			break
-		}
-	}
+	runUntilFails("ip", "rule", "del", "fwmark", steer, "lookup", tableStr)
 	r.ensureLocalGuard()
 	if _, err := run("ip", "rule", "add", "fwmark", steer, "lookup", tableStr, "priority", strconv.Itoa(r.capturePrio)); err != nil {
 		return routingError("ip rule add (capture steer; needs kernel policy routing)", r.captureTable, err)
@@ -185,11 +181,7 @@ func (r *routeManager) ensureJump(base string, spec ...string) bool {
 }
 
 func (r *routeManager) removeJump(base string, spec ...string) {
-	for {
-		if _, err := run(append([]string{"iptables", "-t", "mangle", "-D", base}, spec...)...); err != nil {
-			return
-		}
-	}
+	runUntilFails(append([]string{"iptables", "-t", "mangle", "-D", base}, spec...)...)
 }
 
 func (r *routeManager) ensureCaptureJumps() int {
@@ -236,17 +228,17 @@ func (r *routeManager) ensureGateChain() bool {
 }
 
 func gateRuleKey(rule string) string {
-	source := strings.ToUpper(ruleFieldValue(rule, "--mac-source"))
+	source := strings.ToUpper(extractField(rule, "--mac-source"))
 	if source == "" {
-		source = strings.TrimSuffix(ruleFieldValue(rule, "-s"), "/32")
+		source = strings.TrimSuffix(extractField(rule, "-s"), "/32")
 	}
 	return strings.Join([]string{
-		ruleFieldValue(rule, "-p"),
-		ruleFieldValue(rule, "--sport") + ruleFieldValue(rule, "--sports"),
-		ruleFieldValue(rule, "--tcp-flags"),
-		ruleFieldValue(rule, "--ctdir"),
+		extractField(rule, "-p"),
+		extractField(rule, "--sport") + extractField(rule, "--sports"),
+		extractField(rule, "--tcp-flags"),
+		extractField(rule, "--ctdir"),
 		source,
-		ruleFieldValue(rule, "-j"),
+		extractField(rule, "-j"),
 	}, " ")
 }
 
@@ -513,6 +505,14 @@ func (r *routeManager) noteDupCapture(viaSet bool, reason string) {
 	log.Infof("%s", msg)
 }
 
+func dropCaptureChains() {
+	run("iptables", "-t", "mangle", "-F", tunGateChain)
+	run("iptables", "-t", "mangle", "-X", tunGateChain)
+	run("iptables", "-t", "mangle", "-F", tunCaptureChain)
+	run("iptables", "-t", "mangle", "-X", tunCaptureChain)
+	destroyDupSet()
+}
+
 func destroyDupSet() {
 	if _, err := lookPath("ipset"); err != nil {
 		return
@@ -529,28 +529,31 @@ func (r *routeManager) desiredLocalNets() ([]string, bool) {
 	return parseLocalNets(out, r.tunName), true
 }
 
+func addrLineFields(line string) (iface, cidr string) {
+	fields := strings.Fields(line)
+	for i, f := range fields {
+		switch f {
+		case "inet":
+			if i+1 < len(fields) {
+				cidr = fields[i+1]
+			}
+		case "dev":
+			if i+1 < len(fields) {
+				iface = fields[i+1]
+			}
+		}
+	}
+	if iface == "" && len(fields) > 1 {
+		iface = fields[1]
+	}
+	return iface, cidr
+}
+
 func parseLocalNets(out, skipIface string) []string {
 	seen := make(map[string]bool)
 	var nets []string
 	for _, line := range strings.Split(out, "\n") {
-		fields := strings.Fields(line)
-		iface := ""
-		cidr := ""
-		for i, f := range fields {
-			switch f {
-			case "inet":
-				if i+1 < len(fields) {
-					cidr = fields[i+1]
-				}
-			case "dev":
-				if i+1 < len(fields) {
-					iface = fields[i+1]
-				}
-			}
-		}
-		if iface == "" && len(fields) > 1 {
-			iface = fields[1]
-		}
+		iface, cidr := addrLineFields(line)
 		if cidr == "" || iface == skipIface {
 			continue
 		}
@@ -590,20 +593,28 @@ func (r *routeManager) ctdirMatch(dir string) []string {
 	return []string{"-m", "conntrack", "--ctdir", dir}
 }
 
+func (r *routeManager) portMatchArgs(flag string, ports []string) [][]string {
+	var matches [][]string
+	if r.multiport {
+		for _, chunk := range chunkPorts(ports, 15) {
+			matches = append(matches, []string{"-m", "multiport", flag + "s", strings.Join(chunk, ",")})
+		}
+		return matches
+	}
+	for _, p := range ports {
+		matches = append(matches, []string{flag, p})
+	}
+	return matches
+}
+
 func (r *routeManager) replyMatches() [][]string {
 	if !r.replyCapture {
 		return nil
 	}
 	reply := r.ctdirMatch("REPLY")
 	var matches [][]string
-	if r.multiport {
-		for _, chunk := range chunkPorts(r.tcpPorts, 15) {
-			matches = append(matches, slices.Concat([]string{"-p", "tcp", "-m", "multiport", "--sports", strings.Join(chunk, ","), "--tcp-flags", "RST", "RST"}, reply))
-		}
-		return matches
-	}
-	for _, p := range r.tcpPorts {
-		matches = append(matches, slices.Concat([]string{"-p", "tcp", "--sport", p, "--tcp-flags", "RST", "RST"}, reply))
+	for _, ports := range r.portMatchArgs("--sport", r.tcpPorts) {
+		matches = append(matches, slices.Concat([]string{"-p", "tcp"}, ports, []string{"--tcp-flags", "RST", "RST"}, reply))
 	}
 	return matches
 }
@@ -632,26 +643,11 @@ func (r *routeManager) steerSpecs() [][]string {
 		return []string{"-m", "connbytes", "--connbytes-dir", "original", "--connbytes-mode", "packets", "--connbytes", portRange}
 	}
 
-	if r.multiport {
-		for _, chunk := range chunkPorts(r.tcpPorts, 15) {
-			spec := append([]string{"-p", "tcp", "-m", "multiport", "--dports", strings.Join(chunk, ",")}, cb(tcpRange)...)
-			spec = append(spec, original...)
-			specs = append(specs, append(spec, mark...))
-		}
-		for _, chunk := range chunkPorts(r.udpPorts, 15) {
-			spec := append([]string{"-p", "udp", "-m", "multiport", "--dports", strings.Join(chunk, ",")}, cb(udpRange)...)
-			specs = append(specs, append(spec, mark...))
-		}
-	} else {
-		for _, p := range r.tcpPorts {
-			spec := append([]string{"-p", "tcp", "--dport", p}, cb(tcpRange)...)
-			spec = append(spec, original...)
-			specs = append(specs, append(spec, mark...))
-		}
-		for _, p := range r.udpPorts {
-			spec := append([]string{"-p", "udp", "--dport", p}, cb(udpRange)...)
-			specs = append(specs, append(spec, mark...))
-		}
+	for _, ports := range r.portMatchArgs("--dport", r.tcpPorts) {
+		specs = append(specs, slices.Concat([]string{"-p", "tcp"}, ports, cb(tcpRange), original, mark))
+	}
+	for _, ports := range r.portMatchArgs("--dport", r.udpPorts) {
+		specs = append(specs, slices.Concat([]string{"-p", "udp"}, ports, cb(udpRange), mark))
 	}
 
 	return append(specs, r.dupSteerSpecs(mark)...)
@@ -673,18 +669,8 @@ func (r *routeManager) dupSteerSpecs(mark []string) [][]string {
 	original := r.ctdirMatch("ORIGINAL")
 	var specs [][]string
 	for _, dst := range dests {
-		if r.multiport {
-			for _, chunk := range chunkPorts(r.tcpPorts, 15) {
-				spec := append(append([]string{"-p", "tcp"}, dst...), "-m", "multiport", "--dports", strings.Join(chunk, ","))
-				spec = append(spec, original...)
-				specs = append(specs, append(spec, mark...))
-			}
-		} else {
-			for _, p := range r.tcpPorts {
-				spec := append(append([]string{"-p", "tcp"}, dst...), "--dport", p)
-				spec = append(spec, original...)
-				specs = append(specs, append(spec, mark...))
-			}
+		for _, ports := range r.portMatchArgs("--dport", r.tcpPorts) {
+			specs = append(specs, slices.Concat([]string{"-p", "tcp"}, dst, ports, original, mark))
 		}
 	}
 	return specs
@@ -695,7 +681,7 @@ func (r *routeManager) ensurePortCapture() {
 	steer := r.steerMarkStr()
 
 	r.ensureLocalGuard()
-	if !r.steerRulePresent(steer, tableStr) {
+	if !markRulePresent(steer, tableStr) {
 		if _, err := run("ip", "rule", "add", "fwmark", steer, "lookup", tableStr, "priority", strconv.Itoa(r.capturePrio)); err == nil {
 			log.Infof("TUN: reconcile restored capture steer rule (mark %s -> table %s)", steer, tableStr)
 		}
@@ -759,24 +745,6 @@ func (r *routeManager) ensurePortCapture() {
 	}
 }
 
-func (r *routeManager) steerRulePresent(steer, tableStr string) bool {
-	out, err := run("ip", "rule", "show")
-	if err != nil {
-		return false
-	}
-	bare := strings.SplitN(steer, "/", 2)[0]
-	for _, line := range strings.Split(out, "\n") {
-		if !tables.RouteLookupMatchesTable(ruleFieldValue(line, "lookup"), tableStr) {
-			continue
-		}
-		fw := ruleFieldValue(line, "fwmark")
-		if fw == steer || fw == bare || strings.HasPrefix(fw, bare+"/") {
-			return true
-		}
-	}
-	return false
-}
-
 func (r *routeManager) teardownPortCapture() {
 	if !r.captureRulesAdded {
 		if r.localGuardAdded {
@@ -787,25 +755,12 @@ func (r *routeManager) teardownPortCapture() {
 	tableStr := strconv.Itoa(r.captureTable)
 	steer := r.steerMarkStr()
 
-	for _, base := range []string{"PREROUTING", "OUTPUT"} {
-		for {
-			if _, err := run("iptables", "-t", "mangle", "-D", base, "-j", tunCaptureChain); err != nil {
-				break
-			}
-		}
-	}
+	r.removeJump("PREROUTING", "-j", tunCaptureChain)
+	r.removeJump("OUTPUT", "-j", tunCaptureChain)
 	r.removeJump("PREROUTING", "-j", tunGateChain)
-	run("iptables", "-t", "mangle", "-F", tunGateChain)
-	run("iptables", "-t", "mangle", "-X", tunGateChain)
-	run("iptables", "-t", "mangle", "-F", tunCaptureChain)
-	run("iptables", "-t", "mangle", "-X", tunCaptureChain)
-	destroyDupSet()
+	dropCaptureChains()
 
-	for {
-		if _, err := run("ip", "rule", "del", "fwmark", steer, "lookup", tableStr); err != nil {
-			break
-		}
-	}
+	runUntilFails("ip", "rule", "del", "fwmark", steer, "lookup", tableStr)
 	if r.localGuardAdded {
 		r.removeLocalGuard()
 	}

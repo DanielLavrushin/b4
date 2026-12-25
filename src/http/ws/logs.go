@@ -103,7 +103,7 @@ func (w *broadcastWriter) Write(p []byte) (int, error) {
 		start = end + 1
 	}
 	if start > 0 {
-		w.buf = append([]byte{}, w.buf[start:]...)
+		w.buf = w.buf[:copy(w.buf, w.buf[start:])]
 	}
 	w.mu.Unlock()
 	return len(p), nil

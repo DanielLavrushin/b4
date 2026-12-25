@@ -21,7 +21,6 @@ const (
 	fetchReadTimeout    = 12 * time.Second
 	gatewayProbeTimeout = 2 * time.Second
 	fetchMaxBody        = 100 * 1024
-	fetchUserAgent      = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
 )
 
 var (
@@ -78,7 +77,7 @@ func (s *Suite) fetchSite(ctx context.Context, domain, rawURL, ip string, mark u
 
 	deadline := time.Now().Add(fetchReadTimeout)
 	tlsConn.SetDeadline(deadline)
-	req := fmt.Sprintf("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\nAccept: */*\r\nConnection: close\r\n\r\n", path, u.Host, fetchUserAgent)
+	req := fmt.Sprintf("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\nAccept: */*\r\nConnection: close\r\n\r\n", path, u.Host, netprobe.BrowserUserAgent)
 	if _, err := tlsConn.Write([]byte(req)); err != nil {
 		st, detail := netprobe.ClassifyTLSErrorStaged(err, netprobe.StageRead, 0)
 		return Fetch{Status: st, Detail: detail, LatencyMs: latency}
@@ -208,7 +207,7 @@ func (s *Suite) probePlainHTTP(ctx context.Context, domain, ip string, mark uint
 	if err != nil {
 		return netprobe.DomainError, err.Error()
 	}
-	req.Header.Set("User-Agent", fetchUserAgent)
+	req.Header.Set("User-Agent", netprobe.BrowserUserAgent)
 	resp, err := client.Do(req)
 	if err != nil {
 		st, detail := netprobe.ClassifyTLSErrorStaged(err, netprobe.StageConnect, 0)

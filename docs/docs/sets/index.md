@@ -23,7 +23,7 @@ Guides that start here: [Unblocking a site](../guides/unblock.md), [Adding sites
 
 ## Set order
 
-The handle at the top left of a card, or at the start of a row in the [table view](#table-view), drags the set to another position, and the handle on a group's header drags the whole group. When several sets could match the same traffic, b4 picks the most specific match, not the first set in the list. The order decides only between matches that are equally specific. Among sets with the same domain entry, a set limited to source devices or source IP addresses comes first. Among sets that cover the same address, it comes first too, whatever the length of the range.
+The handle at the top left of a card, or at the start of a row in the [table view](#table-view), drags the set to another position, and the handle on a group's header drags the whole group. When several sets could match the same traffic, b4 picks the most specific match, not the first set in the list. The order decides between matches that are equally specific, and between a domain and a `regexp:` entry. For a match by domain, a set whose **Port Filter** leaves out the port of the connection is passed over. A set with [**Match any domain**](./targets.md#domains) on gets only the domains that no other set takes. Among sets with the same domain entry, a set limited to source devices or source IP addresses comes first. Among sets that cover the same address, it comes first too, whatever the length of the range.
 
 Between a set with the domain and a set with the address, neither the order nor source devices or source IP addresses give priority. The packet with the server name goes to the set with the domain. The rest of a TCP connection follows it, unless that set has [Domain-only matching](./targets.md#domains) on. QUIC packets without a server name go to the set with the address. A set with the address keeps its TCP connections when it has [Packet Duplication](./tcp/general.md#packet-duplication) on and b4 has not learned the address for the set with the domain.
 
@@ -32,6 +32,12 @@ The order also matters for a set with [IP priority](./targets.md#ip-addresses) o
 Routing is the exception: it goes by address alone, before the domain is known. A set with [Traffic Routing](./routing.md) takes the connections to its addresses even when a set without routing has the domain, wherever the two stand in the list. Between routing sets, the length of the range plays no part: sets limited to source devices, source IP addresses or source interfaces come first, and among sets of the same kind the one higher in the list wins.
 
 [How sets match traffic](../internals/matching.md) describes the full order of checks.
+
+### Moving a domain between sets {#moving-domains}
+
+When **Discovery**, the **DPI Detector** or the [browser extension](../guides/companion.md) adds a site to a set, b4 removes its domain from the other enabled sets that list it. An [imported command line](./import.md) does the same with the domains of its sets.
+
+When the set that gets the domain has a **Port Filter**, the domain can stay in the other sets too, and the [set order](#set-order) decides which set takes a connection. The domain leaves another set only when that set is higher in the list and the filter covers every port b4 captures for it. A set with [Traffic Routing](./routing.md) handles every port, so it keeps the domain.
 
 ## Groups {#groups}
 

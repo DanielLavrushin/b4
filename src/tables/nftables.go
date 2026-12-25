@@ -533,43 +533,47 @@ func traceNftRules() {
 	log.Tracef("Current nftables rules:\n%s", out)
 }
 
+type nftFamily struct {
+	v6      bool
+	enabled bool
+	nfproto string
+	addr    string
+}
+
+func nftFamilies(cfg *config.Config) []nftFamily {
+	return []nftFamily{{false, cfg.Queue.IPv4Enabled, "ipv4", "ip"}, {true, cfg.Queue.IPv6Enabled, "ipv6", "ip6"}}
+}
+
 func (n *NFTablesManager) addDuplicateQueueRules(tcpPortExpr string) error {
 	cfg := n.cfg
 	dupIPv4, dupIPv6 := cfg.CollectDuplicateIPs()
 	queueAction := strings.Fields(n.buildNFQueueAction())
-	if len(dupIPv4) > 0 && cfg.Queue.IPv4Enabled {
-		if err := n.createSet("b4_dup_v4", "ipv4_addr", nftIntervalSetFlags); err != nil {
-			return err
-		}
-		if err := n.addSetElements("b4_dup_v4", dupIPv4); err != nil {
-			return err
-		}
-		args := append(queueMatchInDirection([]string{"meta", "nfproto", "ipv4", "ip", "daddr", "@b4_dup_v4", "tcp", "dport", tcpPortExpr}, "original", n.ctDirectionSupported), queueAction...)
-		if err := n.addRule(nftChainName, args...); err != nil {
-			return err
-		}
+	queueSet := func(family nftFamily, setName string) error {
+		args := append(queueMatchInDirection([]string{"meta", "nfproto", family.nfproto, family.addr, "daddr", "@" + setName, "tcp", "dport", tcpPortExpr}, "original", n.ctDirectionSupported), queueAction...)
+		return n.addRule(nftChainName, args...)
 	}
-	if len(dupIPv6) > 0 && cfg.Queue.IPv6Enabled {
-		if err := n.createSet("b4_dup_v6", "ipv6_addr", nftIntervalSetFlags); err != nil {
+	for _, family := range nftFamilies(cfg) {
+		name, addrs := "b4_dup_v4", dupIPv4
+		if family.v6 {
+			name, addrs = "b4_dup_v6", dupIPv6
+		}
+		if len(addrs) == 0 || !family.enabled {
+			continue
+		}
+		if err := n.createSet(name, family.nfproto+"_addr", nftIntervalSetFlags); err != nil {
 			return err
 		}
-		if err := n.addSetElements("b4_dup_v6", dupIPv6); err != nil {
+		if err := n.addSetElements(name, addrs); err != nil {
 			return err
 		}
-		args := append(queueMatchInDirection([]string{"meta", "nfproto", "ipv6", "ip6", "daddr", "@b4_dup_v6", "tcp", "dport", tcpPortExpr}, "original", n.ctDirectionSupported), queueAction...)
-		if err := n.addRule(nftChainName, args...); err != nil {
+		if err := queueSet(family, name); err != nil {
 			return err
 		}
 	}
 	if !captureCollectedEmitted(cfg) {
 		return nil
 	}
-	for _, family := range []struct {
-		v6      bool
-		enabled bool
-		nfproto string
-		addr    string
-	}{{false, cfg.Queue.IPv4Enabled, "ipv4", "ip"}, {true, cfg.Queue.IPv6Enabled, "ipv6", "ip6"}} {
+	for _, family := range nftFamilies(cfg) {
 		entries, used := captureCollectedDupFill(cfg, family.v6)
 		if !used || !family.enabled {
 			continue
@@ -578,8 +582,7 @@ func (n *NFTablesManager) addDuplicateQueueRules(tcpPortExpr string) error {
 		if err := n.addCollectedSet(name, "", family.v6, entries); err != nil {
 			return err
 		}
-		args := append(queueMatchInDirection([]string{"meta", "nfproto", family.nfproto, family.addr, "daddr", "@" + name, "tcp", "dport", tcpPortExpr}, "original", n.ctDirectionSupported), queueAction...)
-		if err := n.addRule(nftChainName, args...); err != nil {
+		if err := queueSet(family, name); err != nil {
 			return err
 		}
 	}
@@ -723,9 +726,9 @@ func (n *NFTablesManager) ApplyMSSClamp() error {
 
 	log.Infof("NFTABLES: adding MSS clamp rules")
 
-	synMatch := []string{"tcp", "flags", "syn", "/", "syn,rst"}
-	mssSet := func(size int) []string {
-		return []string{"tcp", "option", "maxseg", "size", "set", fmt.Sprintf("%d", size)}
+	clamp := func(match []string, port string, size int) []string {
+		return append(slices.Clone(match), "tcp", port, "443", "tcp", "flags", "syn", "/", "syn,rst",
+			"tcp", "option", "maxseg", "size", "set", fmt.Sprintf("%d", size))
 	}
 
 	needsForward := global || len(deviceClamps) > 0 || len(setClamps) > 0
@@ -737,25 +740,10 @@ func (n *NFTablesManager) ApplyMSSClamp() error {
 
 	// Global MSS clamp - applies to all TCP port 443 traffic
 	if global {
-		// Outgoing SYN (dport 443)
-		args := append([]string{"tcp", "dport", "443"}, synMatch...)
-		args = append(args, mssSet(globalSize)...)
-		if err := n.addFilteredRule("output", args...); err != nil {
-			return fmt.Errorf("failed to add global MSS clamp output rule: %w", err)
-		}
-
-		// Forward SYN (dport 443)
-		args = append([]string{"tcp", "dport", "443"}, synMatch...)
-		args = append(args, mssSet(globalSize)...)
-		if err := n.addFilteredRule("forward", args...); err != nil {
-			return fmt.Errorf("failed to add global MSS clamp forward rule: %w", err)
-		}
-
-		// Incoming SYN-ACK (sport 443)
-		args = append([]string{"tcp", "sport", "443"}, synMatch...)
-		args = append(args, mssSet(globalSize)...)
-		if err := n.addFilteredRule("prerouting", args...); err != nil {
-			return fmt.Errorf("failed to add global MSS clamp prerouting rule: %w", err)
+		for _, r := range []struct{ chain, port string }{{"output", "dport"}, {"forward", "dport"}, {"prerouting", "sport"}} {
+			if err := n.addFilteredRule(r.chain, clamp(nil, r.port, globalSize)...); err != nil {
+				return fmt.Errorf("failed to add global MSS clamp %s rule: %w", r.chain, err)
+			}
 		}
 
 		log.Infof("NFTABLES: global MSS clamp enabled (size: %d)", globalSize)
@@ -769,17 +757,10 @@ func (n *NFTablesManager) ApplyMSSClamp() error {
 				if !deviceMatchFamilyEnabled(m, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled) {
 					continue
 				}
-				args := append(nftSourceMatchArgs(m), "tcp", "dport", "443")
-				args = append(args, synMatch...)
-				args = append(args, mssSet(size)...)
-				if err := n.addFilteredRule("forward", args...); err != nil {
+				if err := n.addFilteredRule("forward", clamp(nftSourceMatchArgs(m), "dport", size)...); err != nil {
 					return fmt.Errorf("failed to add per-device MSS clamp forward outgoing rule for %s: %w", m.Key(), err)
 				}
-
-				args = append(nftReplyMatchArgs(m), "tcp", "sport", "443")
-				args = append(args, synMatch...)
-				args = append(args, mssSet(size)...)
-				if err := n.addFilteredRule("forward", args...); err != nil {
+				if err := n.addFilteredRule("forward", clamp(nftReplyMatchArgs(m), "sport", size)...); err != nil {
 					return fmt.Errorf("failed to add per-device MSS clamp forward incoming rule for %s: %w", m.Key(), err)
 				}
 				emitted++
@@ -826,10 +807,7 @@ func (n *NFTablesManager) ApplyMSSClamp() error {
 			if setName != "" {
 				args = append(args, addrFamily, "daddr", "@"+setName)
 			}
-			args = append(args, "tcp", "dport", "443")
-			args = append(args, synMatch...)
-			args = append(args, mssSet(e.Size)...)
-			if err := n.addRule(chain, args...); err != nil {
+			if err := n.addRule(chain, clamp(args, "dport", e.Size)...); err != nil {
 				return fmt.Errorf("failed to add per-set MSS outgoing rule (chain=%s, set=%s): %w", chain, e.SetID, err)
 			}
 			return nil
@@ -845,19 +823,13 @@ func (n *NFTablesManager) ApplyMSSClamp() error {
 			if setName != "" {
 				args = append(args, addrFamily, "saddr", "@"+setName)
 			}
-			args = append(args, "tcp", "sport", "443")
-			args = append(args, synMatch...)
-			args = append(args, mssSet(e.Size)...)
-			if err := n.addRule(chain, args...); err != nil {
+			if err := n.addRule(chain, clamp(args, "sport", e.Size)...); err != nil {
 				return fmt.Errorf("failed to add per-set MSS incoming rule (chain=%s, set=%s): %w", chain, e.SetID, err)
 			}
 			return nil
 		}
 
-		applyFamily := func(family, addrFamily, setName string, enabled bool) error {
-			if !enabled && setName != "" {
-				return nil
-			}
+		applyFamily := func(family, addrFamily, setName string) error {
 			if len(e.Sources) > 0 {
 				for i := range e.Sources {
 					src := e.Sources[i]
@@ -886,24 +858,19 @@ func (n *NFTablesManager) ApplyMSSClamp() error {
 		}
 
 		if emitV4 {
-			if err := applyFamily("ipv4", "ip", setName4, true); err != nil {
+			if err := applyFamily("ipv4", "ip", setName4); err != nil {
 				return err
 			}
 		}
 		if emitV6 {
-			if err := applyFamily("ipv6", "ip6", setName6, true); err != nil {
+			if err := applyFamily("ipv6", "ip6", setName6); err != nil {
 				return err
 			}
 		}
 		collected := e.Collected && captureCollectedEmitted(cfg)
 		if collected {
 			emitted := 0
-			for _, family := range []struct {
-				v6      bool
-				enabled bool
-				nfproto string
-				addr    string
-			}{{false, cfg.Queue.IPv4Enabled, "ipv4", "ip"}, {true, cfg.Queue.IPv6Enabled, "ipv6", "ip6"}} {
+			for _, family := range nftFamilies(cfg) {
 				if !family.enabled || !setHasSourceForFamily(e.Sources, family.v6) {
 					continue
 				}
@@ -912,7 +879,7 @@ func (n *NFTablesManager) ApplyMSSClamp() error {
 				if err := n.addCollectedSet(name, e.SetID, family.v6, entries); err != nil {
 					return fmt.Errorf("failed to create the collected-address MSS set of set %s: %w", e.SetID, err)
 				}
-				if err := applyFamily(family.nfproto, family.addr, name, true); err != nil {
+				if err := applyFamily(family.nfproto, family.addr, name); err != nil {
 					return err
 				}
 				emitted += len(entries)
@@ -927,12 +894,12 @@ func (n *NFTablesManager) ApplyMSSClamp() error {
 		}
 		if mssClampMACOnly(cfg, e) {
 			if cfg.Queue.IPv4Enabled {
-				if err := applyFamily("ipv4", "", "", false); err != nil {
+				if err := applyFamily("ipv4", "", ""); err != nil {
 					return err
 				}
 			}
 			if cfg.Queue.IPv6Enabled {
-				if err := applyFamily("ipv6", "", "", false); err != nil {
+				if err := applyFamily("ipv6", "", ""); err != nil {
 					return err
 				}
 			}

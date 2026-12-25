@@ -5,7 +5,7 @@ import "testing"
 func TestWarnings_ADisabledSetWithDomainsIsNotCalledTargetlessOrShadowed(t *testing.T) {
 	const (
 		skipped  = "--filter-tcp=443 --hostlist-domains=example.com --dpi-desync=fake --skip"
-		shadowed = "--filter-tcp=443 --hostlist-domains=example.com --dpi-desync=fake --new --filter-tcp=80 --hostlist-domains=example.com --dpi-desync=multisplit"
+		shadowed = "--filter-tcp=443 --hostlist-domains=example.com --dpi-desync=fake --new --filter-tcp=443 --hostlist-domains=example.com --dpi-desync=multisplit"
 	)
 	for _, c := range []struct {
 		name, line string

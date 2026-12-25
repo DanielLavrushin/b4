@@ -52,14 +52,9 @@ func (b *discoveryNftBackend) apply(flowMark uint, injectedMark uint, queueStart
 		return fmt.Errorf("failed to flush discovery chain: %w", err)
 	}
 
-	queueExpr := fmt.Sprintf("queue num %d bypass", queueStart)
-	if threads > 1 {
-		queueExpr = fmt.Sprintf("queue num %d-%d bypass", queueStart, queueStart+threads-1)
-	}
-
 	flowHex := fmt.Sprintf("0x%x", flowMark)
 	injectedHex := fmt.Sprintf("0x%x", injectedMark)
-	queueTokens := strings.Fields(queueExpr)
+	queueTokens := strings.Fields(nfqueueActionExpr(queueStart, threads))
 
 	rules := [][]string{
 		{"add", "rule", "inet", nftTableName, discoveryChainNFT, "meta", "mark", injectedHex, "accept"},
@@ -124,14 +119,7 @@ func discoveryNftStampScript(stamp *discoveryStamp, marks ...uint) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "add table inet %s\n", nftTableName)
 	fmt.Fprintf(&b, "add chain inet %s %s { type filter hook postrouting priority %d ; policy accept ; }\n", nftTableName, discoveryStampChainNFT, dscpNftPriority+1)
-	scopes := []string{""}
-	if len(stamp.ifaces) > 0 {
-		scopes = scopes[:0]
-		for _, iface := range stamp.ifaces {
-			scopes = append(scopes, fmt.Sprintf("oifname %q ", iface))
-		}
-	}
-	for _, scope := range scopes {
+	for _, scope := range dscpNftScopes(stamp.ifaces) {
 		for _, m := range marks {
 			mark := fmt.Sprintf("0x%x", m)
 			if value, ok := stamp.write(false); ok {
@@ -224,23 +212,13 @@ func (b *discoveryNftBackend) deleteDiscoveryRulesFromChain(chain string, flowMa
 	if err != nil {
 		return
 	}
-	for _, line := range strings.Split(out, "\n") {
-		line = strings.TrimSpace(line)
+	isDiscovery := func(line string) bool {
 		verdict := strings.Contains(line, "accept") || strings.Contains(line, "return")
-		isDiscovery := strings.Contains(line, "jump "+discoveryChainNFT) ||
+		return strings.Contains(line, "jump "+discoveryChainNFT) ||
 			(verdict && nftLineHasMark(line, flowMark)) ||
 			(verdict && nftLineHasMark(line, injectedMark))
-		if !isDiscovery {
-			continue
-		}
-		idx := strings.Index(line, "# handle ")
-		if idx < 0 {
-			continue
-		}
-		handle := strings.TrimSpace(line[idx+len("# handle "):])
-		if handle == "" {
-			continue
-		}
+	}
+	for _, handle := range nftRuleHandles(out, isDiscovery) {
 		_, _ = run("nft", "delete", "rule", "inet", nftTableName, chain, "handle", handle)
 	}
 }

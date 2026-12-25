@@ -104,27 +104,27 @@ func ResponseRcode(payload []byte) (uint8, bool) {
 }
 
 func BuildBlockResponse(query []byte) []byte {
-	if len(query) < 12 {
+	return questionReply(query, 0x83)
+}
+
+func questionReply(msg []byte, flags byte) []byte {
+	if len(msg) < 12 {
 		return nil
 	}
-	qend, ok := skipDNSName(query, 12)
-	if !ok || qend+4 > len(query) {
+	end, ok := skipDNSName(msg, 12)
+	if !ok || end+4 > len(msg) {
 		return nil
 	}
-	questionEnd := qend + 4 // QTYPE + QCLASS
 
-	resp := make([]byte, questionEnd)
-	copy(resp, query[:questionEnd])
-
-	resp[2] = 0x80 | (query[2] & 0x79)
-	resp[3] = 0x83
-
-	binary.BigEndian.PutUint16(resp[4:6], 1)
-	binary.BigEndian.PutUint16(resp[6:8], 0)
-	binary.BigEndian.PutUint16(resp[8:10], 0)
-	binary.BigEndian.PutUint16(resp[10:12], 0)
-
-	return resp
+	reply := make([]byte, end+4)
+	copy(reply, msg)
+	reply[2] = 0x80 | (msg[2] & 0x79)
+	reply[3] = flags
+	binary.BigEndian.PutUint16(reply[4:6], 1)
+	binary.BigEndian.PutUint16(reply[6:8], 0)
+	binary.BigEndian.PutUint16(reply[8:10], 0)
+	binary.BigEndian.PutUint16(reply[10:12], 0)
+	return reply
 }
 
 func BuildServfailResponse(query []byte) []byte {

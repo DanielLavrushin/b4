@@ -173,7 +173,7 @@ func (c *DNSConfig) SameRoutingResolver(o *DNSConfig) bool {
 	if c == nil || o == nil {
 		return c == o
 	}
-	return c.Enabled == o.Enabled && c.Strict == o.Strict && sameList(c.UpstreamList(), o.UpstreamList())
+	return c.Enabled == o.Enabled && c.Strict == o.Strict && slices.Equal(c.UpstreamList(), o.UpstreamList())
 }
 
 func (c *DNSConfig) RoutingResolverKey() string {
@@ -181,18 +181,6 @@ func (c *DNSConfig) RoutingResolverKey() string {
 		return ""
 	}
 	return fmt.Sprintf("%t|%t|%s", c.Enabled, c.Strict, strings.Join(c.UpstreamList(), "\n"))
-}
-
-func sameList(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 func (c *DNSConfig) NormalizeUpstreamsLimit(limit int, already []string, onDrop func(value string)) {

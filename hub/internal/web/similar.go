@@ -138,19 +138,13 @@ func sameTitle(a, b string) bool {
 }
 
 func (s *Server) similar(w http.ResponseWriter, r *http.Request) {
-	id, version, ok := versionPath(r)
+	id, version, ok := setVersionPath(w, r)
 	if !ok {
-		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a set version")
 		return
 	}
-	limit := similarDefault
-	if raw := r.URL.Query().Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n <= 0 {
-			writeError(w, http.StatusBadRequest, codeBadRequest, "limit must be a positive number")
-			return
-		}
-		limit = min(n, similarMax)
+	limit, ok := limitParam(w, r.URL.Query(), similarDefault, similarMax)
+	if !ok {
+		return
 	}
 	ctx := r.Context()
 	subject, err := s.Store.GetVersion(ctx, id, version)

@@ -34,22 +34,19 @@ func mtprotoMaxConnections(cfg *config.Config) int {
 }
 
 func mtprotoTCPUserTimeout(cfg *config.Config) time.Duration {
-	switch n := cfg.System.MTProto.TCPUserTimeoutSec; {
-	case n < 0:
-		return 0
-	case n == 0:
-		return defaultUserTimeout
-	default:
-		return time.Duration(n) * time.Second
-	}
+	return secondsOr(cfg.System.MTProto.TCPUserTimeoutSec, defaultUserTimeout)
 }
 
 func mtprotoIdleTimeout(cfg *config.Config) time.Duration {
-	switch n := cfg.System.MTProto.IdleTimeoutSec; {
+	return secondsOr(cfg.System.MTProto.IdleTimeoutSec, defaultIdleTimeout)
+}
+
+func secondsOr(n int, def time.Duration) time.Duration {
+	switch {
 	case n < 0:
 		return 0
 	case n == 0:
-		return defaultIdleTimeout
+		return def
 	default:
 		return time.Duration(n) * time.Second
 	}
@@ -118,10 +115,7 @@ type Stats struct {
 }
 
 func (s *Server) secretStat(sec *Secret) *secretStat {
-	key := sec.ID
-	if key == "" {
-		key = sec.Label()
-	}
+	key := sec.idOrLabel()
 	s.statsMu.Lock()
 	defer s.statsMu.Unlock()
 	if s.stats == nil {
@@ -199,11 +193,7 @@ type SessionInfo struct {
 }
 
 func secretIdentity(sec *Secret) string {
-	key := sec.ID
-	if key == "" {
-		key = sec.Label()
-	}
-	return key + "|" + sec.Hex()
+	return sec.idOrLabel() + "|" + sec.Hex()
 }
 
 func (s *Server) trackConn(sec *Secret, c net.Conn) (*connInfo, func(), denyInfo) {
@@ -384,11 +374,7 @@ func (s *Server) pruneRefusals(active []*Secret) {
 func (s *Server) pruneStats(active []*Secret) {
 	keep := make(map[string]struct{}, len(active))
 	for _, sec := range active {
-		key := sec.ID
-		if key == "" {
-			key = sec.Label()
-		}
-		keep[key] = struct{}{}
+		keep[sec.idOrLabel()] = struct{}{}
 	}
 	s.statsMu.Lock()
 	for k := range s.stats {
@@ -436,10 +422,6 @@ func (s *Server) Stats() Stats {
 	s.statsMu.Lock()
 	defer s.statsMu.Unlock()
 	for _, sec := range *secsPtr {
-		key := sec.ID
-		if key == "" {
-			key = sec.Label()
-		}
 		ss := SecretStat{Name: sec.Label()}
 		if keys, ok := networks[secretIdentity(sec)]; ok {
 			ss.Networks = len(keys)
@@ -451,7 +433,7 @@ func (s *Server) Stats() Stats {
 			}
 			ss.NetworkAddrs = keys
 		}
-		if st := s.stats[key]; st != nil {
+		if st := s.stats[sec.idOrLabel()]; st != nil {
 			ss.Active = st.active.Load()
 			ss.Total = st.total.Load()
 			ss.BytesUp = st.up.Load()

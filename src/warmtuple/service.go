@@ -19,7 +19,7 @@ import (
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/netprobe"
-	"golang.org/x/sys/unix"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 const firstPort, lastPort = 63000, 63999
@@ -143,14 +143,7 @@ func (s *Service) skipWarm() (*x509.CertPool, error) {
 
 func routeSource(ctx context.Context, target netip.AddrPort) (netip.Addr, error) {
 	d := net.Dialer{Control: func(_, _ string, raw syscall.RawConn) error {
-		var sockErr error
-		err := raw.Control(func(fd uintptr) {
-			sockErr = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_MARK, int(config.SelfDialMark))
-		})
-		if err != nil {
-			return err
-		}
-		return sockErr
+		return utils.SetSocketMark(raw, int(config.SelfDialMark))
 	}}
 	network := "udp6"
 	if target.Addr().Is4() {

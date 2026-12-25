@@ -105,9 +105,7 @@ func (a *API) addGeositeDomain(w http.ResponseWriter, r *http.Request) {
 		ManualDomains: set.Targets.SNIDomains,
 	}
 
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(response)
+	writeJSON(w, http.StatusOK, response)
 }
 
 // @Summary List geosite categories

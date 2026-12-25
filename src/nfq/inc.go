@@ -2,7 +2,6 @@ package nfq
 
 import (
 	"encoding/binary"
-	"fmt"
 	"math/rand"
 	"net"
 	"time"
@@ -14,9 +13,20 @@ import (
 
 var corruptionStrategies = []string{"badsum", "badseq", "badack", "all"}
 
+type incomingBurst struct {
+	name, unit string
+	flags      []byte
+}
+
+var incomingBursts = map[string]incomingBurst{
+	"reset":  {name: "RST", unit: "packets", flags: []byte{0x04}},
+	"fin":    {name: "FIN", unit: "packets", flags: []byte{0x01}},
+	"desync": {name: "desync", unit: "sequences", flags: []byte{0x04, 0x01, 0x10}},
+}
+
 func (w *Worker) HandleIncoming(vc *verdictCtx, v byte, raw []byte, ihl int, src net.IP, dstStr string, dport uint16, srcStr string, sport uint16, payload []byte) int {
 	if w.destState.CollectWatching() && len(raw) >= ihl+TCPHeaderMinLen {
-		key := fmt.Sprintf(connKeyFormat, dstStr, dport, srcStr, sport)
+		key := connKeyOf(dstStr, dport, srcStr, sport)
 		w.destState.NoteCollectedServerPacket(key, raw[ihl:], len(payload), len(raw))
 	}
 
@@ -55,7 +65,7 @@ func (w *Worker) HandleIncoming(vc *verdictCtx, v byte, raw []byte, ihl int, src
 			drop, reason := w.connTracker.CheckRST(dstStr, dport, srcStr, sport, pktTTL, hasOpts, hasACK, tolerance)
 			if drop {
 				if canEscalate && w.destState != nil {
-					outKey := fmt.Sprintf(connKeyFormat, dstStr, dport, srcStr, sport)
+					outKey := connKeyOf(dstStr, dport, srcStr, sport)
 					host, tlsVersion, _ := w.tlsCache.Lookup(outKey)
 					esc := &incomingSet.Escalate
 					if host != "" && w.destState.RecordRSTKill(host, esc.ResolvedRstThreshold(), esc.ResolvedRstWindow()) {
@@ -89,30 +99,13 @@ func (w *Worker) HandleIncoming(vc *verdictCtx, v byte, raw []byte, ihl int, src
 					w.InjectFakeIncomingV6(incomingSet, raw, src)
 				}
 
-			case "reset":
-				if w.connTracker.TrackIncomingBytes(dstStr, dport, srcStr, sport, uint64(payloadLen), inc) {
+			default:
+				burst, known := incomingBursts[inc.Mode]
+				if known && w.connTracker.TrackIncomingBytes(dstStr, dport, srcStr, sport, uint64(payloadLen), inc) {
 					if v == IPv4 {
-						w.InjectResetIncoming(incomingSet, raw, ihl, src)
+						w.injectIncoming(incomingSet, raw, ihl, src, burst)
 					} else {
-						w.InjectResetIncomingV6(incomingSet, raw, src)
-					}
-				}
-
-			case "fin":
-				if w.connTracker.TrackIncomingBytes(dstStr, dport, srcStr, sport, uint64(payloadLen), inc) {
-					if v == IPv4 {
-						w.InjectFinIncoming(incomingSet, raw, ihl, src)
-					} else {
-						w.InjectFinIncomingV6(incomingSet, raw, src)
-					}
-				}
-
-			case "desync":
-				if w.connTracker.TrackIncomingBytes(dstStr, dport, srcStr, sport, uint64(payloadLen), inc) {
-					if v == IPv4 {
-						w.InjectDesyncIncoming(incomingSet, raw, ihl, src)
-					} else {
-						w.InjectDesyncIncomingV6(incomingSet, raw, src)
+						w.injectIncomingV6(incomingSet, raw, src, burst)
 					}
 				}
 			}
@@ -174,8 +167,6 @@ func (w *Worker) applyCorruption(fake []byte, ihl int, strategy string) {
 }
 
 func (w *Worker) applyCorruptionV6(fake []byte, strategy string) {
-	ipv6HdrLen := 40
-
 	// Bounds check: need at least IPv6 header + 18 bytes of TCP (up to checksum)
 	if len(fake) < ipv6HdrLen+18 {
 		return
@@ -253,7 +244,6 @@ func (w *Worker) InjectFakeIncoming(cfg *config.SetConfig, raw []byte, ihl int, 
 
 func (w *Worker) InjectFakeIncomingV6(cfg *config.SetConfig, raw []byte, serverIP net.IP) {
 	inc := &cfg.TCP.Incoming
-	ipv6HdrLen := 40
 
 	if len(raw) < ipv6HdrLen+20 {
 		return
@@ -298,7 +288,7 @@ func (w *Worker) InjectFakeIncomingV6(cfg *config.SetConfig, raw []byte, serverI
 	log.Tracef("Incoming V6: injected %d fake ACKs (strategy: %s)", inc.FakeCount, inc.Strategy)
 }
 
-func (w *Worker) InjectResetIncoming(cfg *config.SetConfig, raw []byte, ihl int, serverIP net.IP) {
+func (w *Worker) injectIncoming(cfg *config.SetConfig, raw []byte, ihl int, serverIP net.IP, burst incomingBurst) {
 	inc := &cfg.TCP.Incoming
 	tcp := raw[ihl:]
 
@@ -307,155 +297,7 @@ func (w *Worker) InjectResetIncoming(cfg *config.SetConfig, raw []byte, ihl int,
 	ack := binary.BigEndian.Uint32(tcp[8:12])
 
 	for i := 0; i < inc.FakeCount; i++ {
-		rst := make([]byte, 40)
-
-		rst[0] = 0x45
-		binary.BigEndian.PutUint16(rst[2:4], 40)
-		binary.BigEndian.PutUint16(rst[4:6], uint16(time.Now().UnixNano()&0xFFFF)+uint16(i))
-		rst[8] = inc.FakeTTL
-		rst[9] = 6
-		copy(rst[12:16], raw[16:20])
-		copy(rst[16:20], raw[12:16])
-
-		binary.BigEndian.PutUint16(rst[20:22], dport)
-		binary.BigEndian.PutUint16(rst[22:24], sport)
-		binary.BigEndian.PutUint32(rst[24:28], ack)
-		rst[32] = 0x50
-		rst[33] = 0x04
-
-		sock.FixIPv4Checksum(rst[:20])
-		sock.FixTCPChecksum(rst)
-
-		_ = w.sock.SendIPv4(rst, serverIP)
-	}
-
-	log.Tracef("Incoming: injected %d RST packets to %s:%d", inc.FakeCount, serverIP, sport)
-}
-
-func (w *Worker) InjectResetIncomingV6(cfg *config.SetConfig, raw []byte, serverIP net.IP) {
-	inc := &cfg.TCP.Incoming
-	ipv6HdrLen := 40
-
-	if len(raw) < ipv6HdrLen+20 || !hasPlainIPv6Header(raw, ipProtoTCP) {
-		log.Tracef("Incoming V6: no RST packets for %s, the TCP header is not at the fixed IPv6 offset", serverIP)
-		return
-	}
-
-	tcp := raw[ipv6HdrLen:]
-
-	sport := binary.BigEndian.Uint16(tcp[0:2])
-	dport := binary.BigEndian.Uint16(tcp[2:4])
-	ack := binary.BigEndian.Uint32(tcp[8:12])
-
-	for i := 0; i < inc.FakeCount; i++ {
-		rst := make([]byte, 60)
-
-		rst[0] = 0x60
-		binary.BigEndian.PutUint16(rst[4:6], 20)
-		rst[6] = 6
-		rst[7] = inc.FakeTTL
-		copy(rst[8:24], raw[24:40])
-		copy(rst[24:40], raw[8:24])
-
-		binary.BigEndian.PutUint16(rst[40:42], dport)
-		binary.BigEndian.PutUint16(rst[42:44], sport)
-		binary.BigEndian.PutUint32(rst[44:48], ack)
-		rst[52] = 0x50
-		rst[53] = 0x04
-
-		sock.FixTCPChecksumV6(rst)
-
-		_ = w.sock.SendIPv6(rst, serverIP)
-	}
-
-	log.Tracef("Incoming V6: injected %d RST packets to %s:%d", inc.FakeCount, serverIP, sport)
-}
-
-func (w *Worker) InjectFinIncoming(cfg *config.SetConfig, raw []byte, ihl int, serverIP net.IP) {
-	inc := &cfg.TCP.Incoming
-	tcp := raw[ihl:]
-
-	sport := binary.BigEndian.Uint16(tcp[0:2])
-	dport := binary.BigEndian.Uint16(tcp[2:4])
-	ack := binary.BigEndian.Uint32(tcp[8:12])
-
-	for i := 0; i < inc.FakeCount; i++ {
-		fin := make([]byte, 40)
-
-		fin[0] = 0x45
-		binary.BigEndian.PutUint16(fin[2:4], 40)
-		binary.BigEndian.PutUint16(fin[4:6], uint16(time.Now().UnixNano()&0xFFFF)+uint16(i))
-		fin[8] = inc.FakeTTL
-		fin[9] = 6
-		copy(fin[12:16], raw[16:20])
-		copy(fin[16:20], raw[12:16])
-
-		binary.BigEndian.PutUint16(fin[20:22], dport)
-		binary.BigEndian.PutUint16(fin[22:24], sport)
-		binary.BigEndian.PutUint32(fin[24:28], ack)
-		fin[32] = 0x50
-		fin[33] = 0x01
-
-		sock.FixIPv4Checksum(fin[:20])
-		sock.FixTCPChecksum(fin)
-
-		_ = w.sock.SendIPv4(fin, serverIP)
-	}
-
-	log.Tracef("Incoming: injected %d FIN packets to %s:%d", inc.FakeCount, serverIP, sport)
-}
-
-func (w *Worker) InjectFinIncomingV6(cfg *config.SetConfig, raw []byte, serverIP net.IP) {
-	inc := &cfg.TCP.Incoming
-	ipv6HdrLen := 40
-
-	if len(raw) < ipv6HdrLen+20 || !hasPlainIPv6Header(raw, ipProtoTCP) {
-		log.Tracef("Incoming V6: no FIN packets for %s, the TCP header is not at the fixed IPv6 offset", serverIP)
-		return
-	}
-
-	tcp := raw[ipv6HdrLen:]
-
-	sport := binary.BigEndian.Uint16(tcp[0:2])
-	dport := binary.BigEndian.Uint16(tcp[2:4])
-	ack := binary.BigEndian.Uint32(tcp[8:12])
-
-	for i := 0; i < inc.FakeCount; i++ {
-		fin := make([]byte, 60)
-
-		fin[0] = 0x60
-		binary.BigEndian.PutUint16(fin[4:6], 20)
-		fin[6] = 6
-		fin[7] = inc.FakeTTL
-		copy(fin[8:24], raw[24:40])
-		copy(fin[24:40], raw[8:24])
-
-		binary.BigEndian.PutUint16(fin[40:42], dport)
-		binary.BigEndian.PutUint16(fin[42:44], sport)
-		binary.BigEndian.PutUint32(fin[44:48], ack)
-		fin[52] = 0x50
-		fin[53] = 0x01
-
-		sock.FixTCPChecksumV6(fin)
-
-		_ = w.sock.SendIPv6(fin, serverIP)
-	}
-
-	log.Tracef("Incoming V6: injected %d FIN packets to %s:%d", inc.FakeCount, serverIP, sport)
-}
-
-func (w *Worker) InjectDesyncIncoming(cfg *config.SetConfig, raw []byte, ihl int, serverIP net.IP) {
-	inc := &cfg.TCP.Incoming
-	tcp := raw[ihl:]
-
-	sport := binary.BigEndian.Uint16(tcp[0:2])
-	dport := binary.BigEndian.Uint16(tcp[2:4])
-	ack := binary.BigEndian.Uint32(tcp[8:12])
-
-	flags := []byte{0x04, 0x01, 0x10} // RST, FIN, ACK
-
-	for i := 0; i < inc.FakeCount; i++ {
-		for _, flag := range flags {
+		for _, flag := range burst.flags {
 			pkt := make([]byte, 40)
 
 			pkt[0] = 0x45
@@ -479,15 +321,14 @@ func (w *Worker) InjectDesyncIncoming(cfg *config.SetConfig, raw []byte, ihl int
 		}
 	}
 
-	log.Tracef("Incoming: injected %d desync sequences to %s:%d", inc.FakeCount, serverIP, sport)
+	log.Tracef("Incoming: injected %d %s %s to %s:%d", inc.FakeCount, burst.name, burst.unit, serverIP, sport)
 }
 
-func (w *Worker) InjectDesyncIncomingV6(cfg *config.SetConfig, raw []byte, serverIP net.IP) {
+func (w *Worker) injectIncomingV6(cfg *config.SetConfig, raw []byte, serverIP net.IP, burst incomingBurst) {
 	inc := &cfg.TCP.Incoming
-	ipv6HdrLen := 40
 
 	if len(raw) < ipv6HdrLen+20 || !hasPlainIPv6Header(raw, ipProtoTCP) {
-		log.Tracef("Incoming V6: no desync packets for %s, the TCP header is not at the fixed IPv6 offset", serverIP)
+		log.Tracef("Incoming V6: no %s packets for %s, the TCP header is not at the fixed IPv6 offset", burst.name, serverIP)
 		return
 	}
 
@@ -497,10 +338,8 @@ func (w *Worker) InjectDesyncIncomingV6(cfg *config.SetConfig, raw []byte, serve
 	dport := binary.BigEndian.Uint16(tcp[2:4])
 	ack := binary.BigEndian.Uint32(tcp[8:12])
 
-	flags := []byte{0x04, 0x01, 0x10}
-
 	for i := 0; i < inc.FakeCount; i++ {
-		for _, flag := range flags {
+		for _, flag := range burst.flags {
 			pkt := make([]byte, 60)
 
 			pkt[0] = 0x60
@@ -522,5 +361,5 @@ func (w *Worker) InjectDesyncIncomingV6(cfg *config.SetConfig, raw []byte, serve
 		}
 	}
 
-	log.Tracef("Incoming V6: injected %d desync sequences to %s:%d", inc.FakeCount, serverIP, sport)
+	log.Tracef("Incoming V6: injected %d %s %s to %s:%d", inc.FakeCount, burst.name, burst.unit, serverIP, sport)
 }

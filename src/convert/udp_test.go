@@ -324,6 +324,9 @@ func TestZapret_AProfileLeavesUDPToAnEarlierUDPProfileThatTakesAllOfIt(t *testin
 			if tt.taken {
 				wantCount, wantFile, wantReason = config.DefaultSetConfig.UDP.FakeSeqLength, "", "udpFakeUnused"
 			}
+			if tt.name == "sameHostList" {
+				wantCount = 11
+			}
 			if set.UDP.FakeSeqLength != wantCount || set.UDP.FakePayloadFile != wantFile {
 				t.Fatalf("nfqws gives a packet to the first profile that matches it, so this one keeps its UDP fake options "+
 					"unless an earlier UDP profile takes every UDP packet on port 443 in the same scope: fake_seq_length=%d file=%q, want %d and %q",
@@ -347,9 +350,10 @@ func TestZapret_AProfileLeavesUDPToAnEarlierUDPProfileThatTakesAllOfIt(t *testin
 			continue
 		}
 		checked++
-		if set.UDP.FakeSeqLength != config.DefaultSetConfig.UDP.FakeSeqLength {
-			t.Fatalf("set %d: the launcher puts its QUIC profiles ahead of NFQWS_ARGS, so the repeats of NFQWS_ARGS stay on TCP: udp.fake_seq_length=%d",
-				i, set.UDP.FakeSeqLength)
+		if set.UDP.FakeSeqLength != 11 || set.UDP.DPortFilter != "443" || set.Faking.SNISeqLength != 2 {
+			t.Fatalf("set %d: the launcher puts its QUIC profiles ahead of NFQWS_ARGS, so UDP follows NFQWS_ARGS_QUIC and TCP follows NFQWS_ARGS: "+
+				"udp.fake_seq_length=%d udp.dport_filter=%q faking.sni_seq_length=%d",
+				i, set.UDP.FakeSeqLength, set.UDP.DPortFilter, set.Faking.SNISeqLength)
 		}
 	}
 	if checked == 0 {

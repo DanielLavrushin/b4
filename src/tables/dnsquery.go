@@ -505,12 +505,16 @@ func iptDNSNatPort(line string) (string, bool) {
 }
 
 func iptNATTableListed(ipt string) bool {
+	return iptTableListed(strings.HasPrefix(ipt, "ip6"), "nat")
+}
+
+func iptTableListed(v6 bool, table string) bool {
 	path := "/proc/net/ip_tables_names"
-	if strings.HasPrefix(ipt, "ip6") {
+	if v6 {
 		path = "/proc/net/ip6_tables_names"
 	}
 	raw, err := readProcNetFile(path)
-	return err == nil && slices.Contains(strings.Fields(string(raw)), "nat")
+	return err == nil && slices.Contains(strings.Fields(string(raw)), table)
 }
 
 func warnPortChangingDNSNat(placements map[string]dnsQueryPlacement) {

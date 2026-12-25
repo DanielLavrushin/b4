@@ -3,6 +3,7 @@ package nfq
 import (
 	"encoding/binary"
 	"net"
+	"slices"
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
@@ -14,66 +15,50 @@ func synFakePayload(set *config.SetConfig) []byte {
 	if set.TCP.SynFakeLen > 0 && len(set.Faking.TLSMod) > 0 {
 		payload = sock.ApplyTLSMod(payload, nil, sock.ParseTLSMod(set.Faking.TLSMod))
 	}
-	return payload
+	return payload[:max(0, min(set.TCP.SynFakeLen, len(payload)))]
 }
 
-func (w *Worker) sendFakeSyn(set *config.SetConfig, raw []byte, ipHdrLen, tcpHdrLen int) {
-	fakePayload := synFakePayload(set)
-
-	fakePayloadLen := 0
-	if set.TCP.SynFakeLen > 0 {
-		fakePayloadLen = set.TCP.SynFakeLen
-		if fakePayloadLen > len(fakePayload) {
-			fakePayloadLen = len(fakePayload)
-		}
+func synFakeTTL(set *config.SetConfig) uint8 {
+	if set.TCP.SynTTL != 0 {
+		return set.TCP.SynTTL
 	}
-	totalLen := ipHdrLen + tcpHdrLen + fakePayloadLen
-	fakePkt := make([]byte, totalLen)
+	return set.Faking.TTL
+}
 
-	copy(fakePkt[:ipHdrLen+tcpHdrLen], raw[:ipHdrLen+tcpHdrLen])
-	copy(fakePkt[ipHdrLen+tcpHdrLen:], fakePayload[:fakePayloadLen])
-	sock.SetDistinctIPID(fakePkt, raw)
+func applySynFakeStrategy(fake []byte, ipHdrLen int, faking *config.FakingConfig) {
+	seqField := fake[ipHdrLen+4 : ipHdrLen+8]
+	seq := binary.BigEndian.Uint32(seqField)
+	offset := uint32(faking.SeqOffset)
 
-	binary.BigEndian.PutUint16(fakePkt[2:4], uint16(totalLen))
-
-	configTTL := set.TCP.SynTTL
-	if configTTL == 0 {
-		configTTL = set.Faking.TTL
-	}
-	fakePkt[8] = dynamicTTL(raw, false, configTTL)
-
-	// Apply sequence modification based on strategy
-	switch set.Faking.Strategy {
+	switch faking.Strategy {
 	case "randseq":
-		seq := binary.BigEndian.Uint32(fakePkt[ipHdrLen+4 : ipHdrLen+8])
-		seq += uint32(set.Faking.SeqOffset)
-		if set.Faking.SeqOffset == 0 {
-			seq += 100000
+		if offset == 0 {
+			offset = 100000
 		}
-		binary.BigEndian.PutUint32(fakePkt[ipHdrLen+4:ipHdrLen+8], seq)
+		binary.BigEndian.PutUint32(seqField, seq+offset)
 
 	case "pastseq":
-		seq := binary.BigEndian.Uint32(fakePkt[ipHdrLen+4 : ipHdrLen+8])
-		offset := uint32(set.Faking.SeqOffset)
 		if offset == 0 {
 			offset = 10000
 		}
 		if seq > offset {
-			seq -= offset
+			binary.BigEndian.PutUint32(seqField, seq-offset)
 		}
-		binary.BigEndian.PutUint32(fakePkt[ipHdrLen+4:ipHdrLen+8], seq)
 
 	case "timestamp":
-		decrease := set.Faking.TimestampDecrease
+		decrease := faking.TimestampDecrease
 		if decrease == 0 {
-			decrease = 600000 // Default value matching youtubeUnblock
+			decrease = config.DefaultTimestampDecrease
 		}
-		sock.DecreaseTCPTimestamp(fakePkt, decrease, false)
+		sock.DecreaseTCPTimestamp(fake, decrease, fake[0]>>4 == IPv6)
 	}
+}
 
-	sock.FixIPv4Checksum(fakePkt[:ipHdrLen])
-	sock.FixTCPChecksum(fakePkt)
-	corruptTCPChecksum(fakePkt, ipHdrLen)
+func (w *Worker) sendFakeSyn(set *config.SetConfig, raw []byte, ipHdrLen, tcpHdrLen int) {
+	fakePkt := slices.Concat(raw[:ipHdrLen+tcpHdrLen], synFakePayload(set))
+	sock.SetDistinctIPID(fakePkt, raw)
+	applySynFakeStrategy(fakePkt, ipHdrLen, &set.Faking)
+	sealFakeV4(fakePkt, ipHdrLen, dynamicTTL(raw, false, synFakeTTL(set)))
 
 	dst := net.IP(fakePkt[16:20])
 	_ = w.sock.SendIPv4(fakePkt, dst)
@@ -85,61 +70,9 @@ func (w *Worker) sendFakeSynV6(set *config.SetConfig, raw []byte, ipHdrLen, tcpH
 		return
 	}
 
-	fakePayload := synFakePayload(set)
-
-	fakePayloadLen := 0
-	if set.TCP.SynFakeLen > 0 {
-		fakePayloadLen = set.TCP.SynFakeLen
-		if fakePayloadLen > len(fakePayload) {
-			fakePayloadLen = len(fakePayload)
-		}
-	}
-
-	totalLen := ipHdrLen + tcpHdrLen + fakePayloadLen
-	fakePkt := make([]byte, totalLen)
-
-	copy(fakePkt[:ipHdrLen+tcpHdrLen], raw[:ipHdrLen+tcpHdrLen])
-	copy(fakePkt[ipHdrLen+tcpHdrLen:], fakePayload[:fakePayloadLen])
-
-	payloadLen := tcpHdrLen + fakePayloadLen
-	binary.BigEndian.PutUint16(fakePkt[4:6], uint16(payloadLen))
-
-	configTTL := set.TCP.SynTTL
-	if configTTL == 0 {
-		configTTL = set.Faking.TTL
-	}
-	fakePkt[7] = dynamicTTL(raw, true, configTTL)
-
-	switch set.Faking.Strategy {
-	case "randseq":
-		seq := binary.BigEndian.Uint32(fakePkt[ipHdrLen+4 : ipHdrLen+8])
-		seq += uint32(set.Faking.SeqOffset)
-		if set.Faking.SeqOffset == 0 {
-			seq += 100000
-		}
-		binary.BigEndian.PutUint32(fakePkt[ipHdrLen+4:ipHdrLen+8], seq)
-
-	case "pastseq":
-		seq := binary.BigEndian.Uint32(fakePkt[ipHdrLen+4 : ipHdrLen+8])
-		offset := uint32(set.Faking.SeqOffset)
-		if offset == 0 {
-			offset = 10000
-		}
-		if seq > offset {
-			seq -= offset
-		}
-		binary.BigEndian.PutUint32(fakePkt[ipHdrLen+4:ipHdrLen+8], seq)
-
-	case "timestamp":
-		decrease := set.Faking.TimestampDecrease
-		if decrease == 0 {
-			decrease = 600000 // Default value matching youtubeUnblock
-		}
-		sock.DecreaseTCPTimestamp(fakePkt, decrease, true)
-	}
-
-	sock.FixTCPChecksumV6(fakePkt)
-	corruptTCPChecksum(fakePkt, ipHdrLen)
+	fakePkt := slices.Concat(raw[:ipHdrLen+tcpHdrLen], synFakePayload(set))
+	applySynFakeStrategy(fakePkt, ipHdrLen, &set.Faking)
+	sealFakeV6(fakePkt, dynamicTTL(raw, true, synFakeTTL(set)))
 
 	dst := net.IP(fakePkt[24:40])
 	_ = w.sock.SendIPv6(fakePkt, dst)
@@ -171,8 +104,6 @@ func (w *Worker) sendFakeSynWithMD5(set *config.SetConfig, raw []byte, ihl int, 
 }
 
 func (w *Worker) sendFakeSynWithMD5V6(set *config.SetConfig, raw []byte, dst net.IP) {
-	const ipv6HdrLen = 40
-
 	if !hasPlainIPv6Header(raw, ipProtoTCP) {
 		log.Tracef("Fake MD5 SYN v6: skipping %s, the TCP header is not at the fixed IPv6 offset", dst.String())
 		return

@@ -138,10 +138,7 @@ func nfqueueMissingNft(cfg *config.Config) (missing []string, probed bool) {
 func nfqueueMissingIpt(legacy bool) (missing []string, probed bool) {
 	loadKernelModules()
 
-	ipt := backendIPTables
-	if legacy {
-		ipt = backendIPTablesLegacy
-	}
+	ipt := iptCmdFor(false, legacy)
 	if !hasBinary(ipt) {
 		return nil, false
 	}
@@ -174,16 +171,17 @@ func nfqueueMissingIpt(legacy bool) (missing []string, probed bool) {
 	return missing, true
 }
 
-func ProbeNFQueueCapability(cfg *config.Config) (available bool, missing []string, packages []string) {
-	var miss []string
-	var probed bool
+func missingOnBackend(cfg *config.Config, nft func() ([]string, bool), ipt func(legacy bool) ([]string, bool)) (missing []string, probed bool) {
 	backend := detectFirewallBackend(cfg)
 	if backend == backendNFTables {
-		miss, probed = nfqueueMissingNft(cfg)
-	} else {
-		miss, probed = nfqueueMissingIpt(backend == backendIPTablesLegacy)
+		return nft()
 	}
-	return probed && !containsFatalQueueModule(miss), miss, kmodPkgsFor(miss)
+	return ipt(backend == backendIPTablesLegacy)
+}
+
+func ProbeNFQueueCapability(cfg *config.Config) (available bool, missing []string, packages []string) {
+	missing, probed := missingOnBackend(cfg, func() ([]string, bool) { return nfqueueMissingNft(cfg) }, nfqueueMissingIpt)
+	return probed && !containsFatalQueueModule(missing), missing, kmodPkgsFor(missing)
 }
 
 func containsFatalQueueModule(missing []string) bool {

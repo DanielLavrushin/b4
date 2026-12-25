@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/sni"
 )
 
 func buildHTTPPacketV4(payload []byte) []byte {
@@ -113,11 +114,11 @@ func TestApplyHTTPMethodEOLNeverChangesLength(t *testing.T) {
 
 func TestLooksLikeHTTPRequestCoversCommonMethods(t *testing.T) {
 	for _, m := range []string{"GET /", "POST /", "HEAD /", "PUT /", "DELETE /", "OPTIONS /", "PATCH /", "TRACE /", "CONNECT h"} {
-		if !looksLikeHTTPRequest([]byte(m + " HTTP/1.1")) {
+		if !sni.LooksLikeHTTPRequest([]byte(m + " HTTP/1.1")) {
 			t.Fatalf("%q not recognised as an HTTP request", m)
 		}
 	}
-	if looksLikeHTTPRequest([]byte("GETX / HTTP/1.1")) {
+	if sni.LooksLikeHTTPRequest([]byte("GETX / HTTP/1.1")) {
 		t.Fatal("GETX must not be recognised")
 	}
 }

@@ -10,16 +10,24 @@ import (
 )
 
 func (w *Worker) sendComboFragments(cfg *config.SetConfig, packet []byte, dst net.IP, fakes bool) {
-	pi, ok := ExtractPacketInfoV4(packet)
+	w.sendCombo(&tcpOverIPv4, cfg, packet, dst, fakes)
+}
+
+func (w *Worker) sendComboFragmentsV6(cfg *config.SetConfig, packet []byte, dst net.IP, fakes bool) {
+	w.sendCombo(&tcpOverIPv6, cfg, packet, dst, fakes)
+}
+
+func (w *Worker) sendCombo(ip *tcpFamily, cfg *config.SetConfig, packet []byte, dst net.IP, fakes bool) {
+	pi, ok := ip.parse(packet)
 	if !ok || pi.PayloadLen < 20 {
-		_ = w.sock.SendIPv4(packet, dst)
+		_ = ip.send(w, packet, dst)
 		return
 	}
 
 	combo := &cfg.Fragmentation.Combo
 
 	if fakes && combo.DecoyEnabled {
-		w.sendDecoyPacket(cfg, packet, pi, dst)
+		ip.decoy(w, cfg, packet, pi, dst)
 	}
 
 	splits := GetComboSplitPoints(pi.Payload, pi.PayloadLen, combo, cfg.Fragmentation.MiddleSNI)
@@ -39,18 +47,18 @@ func (w *Worker) sendComboFragments(cfg *config.SetConfig, packet []byte, dst ne
 		if splitPos <= prevEnd {
 			continue
 		}
-		seg := BuildSegmentV4(packet, pi, pi.Payload[prevEnd:splitPos], uint32(prevEnd), uint16(idx))
+		seg := ip.segment(packet, pi, pi.Payload[prevEnd:splitPos], uint32(prevEnd), uint16(idx))
 		segments = append(segments, Segment{Data: seg, Seq: pi.Seq0 + uint32(prevEnd)})
 		prevEnd = splitPos
 	}
 
 	if prevEnd < pi.PayloadLen {
-		seg := BuildSegmentV4(packet, pi, pi.Payload[prevEnd:], uint32(prevEnd), uint16(len(segments)))
+		seg := ip.segment(packet, pi, pi.Payload[prevEnd:], uint32(prevEnd), uint16(len(segments)))
 		segments = append(segments, Segment{Data: seg, Seq: pi.Seq0 + uint32(prevEnd)})
 	}
 
 	if len(segments) == 0 {
-		_ = w.sock.SendIPv4(packet, dst)
+		_ = ip.send(w, packet, dst)
 		return
 	}
 
@@ -61,7 +69,7 @@ func (w *Worker) sendComboFragments(cfg *config.SetConfig, packet []byte, dst ne
 		if startOff >= 0 && startOff+payloadLen <= pi.PayloadLen {
 			origPayload := pi.Payload[startOff : startOff+payloadLen]
 			segments[0] = Segment{
-				Data:  BuildSeqOverlapSegmentV4(packet, pi, origPayload, startOff, seqovlLength, seqovlPattern, 0),
+				Data:  ip.seqOverlap(packet, pi, origPayload, startOff, seqovlLength, seqovlPattern, 0),
 				Plain: first.Data,
 				Seq:   pi.Seq0 + uint32(startOff) - uint32(seqovlLength),
 			}
@@ -70,7 +78,7 @@ func (w *Worker) sendComboFragments(cfg *config.SetConfig, packet []byte, dst ne
 
 	r := w.rand()
 	ShuffleSegments(segments, combo.ShuffleMode, r)
-	SetMaxSeqPSH(segments, pi.IPHdrLen, sock.FixTCPChecksum)
+	SetMaxSeqPSH(segments, pi.IPHdrLen, ip.fixChecksum)
 
 	firstDelayMs := config.ResolveRange(combo.FirstDelayMs, combo.FirstDelayMsMax)
 	if firstDelayMs <= 0 {
@@ -81,29 +89,14 @@ func (w *Worker) sendComboFragments(cfg *config.SetConfig, packet []byte, dst ne
 		jitterMaxUs = 2000
 	}
 
-	fakePerSeg := combo.FakePerSegment
-	fakePerSegCount := config.ResolveRange(combo.FakePerSegCount, combo.FakePerSegCountMax)
-	if fakePerSegCount <= 0 {
-		fakePerSegCount = 1
-	} else if fakePerSegCount > 11 {
-		fakePerSegCount = 11
-	}
+	perSegment := fakesPerSegment(combo.FakePerSegCount, combo.FakePerSegCountMax)
 
 	for i, seg := range segments {
-		sendFake := (fakePerSeg || i == 0) && seqovlLen > 0
 		w.sendOverlapped(cfg, seg, dst, func(seg Segment) error {
-			payloadLen := len(seg.Data) - pi.PayloadStart
-			if sendFake && seqovlLen <= payloadLen {
-				seqOffset := seg.Seq - pi.Seq0
-				for f := 0; f < fakePerSegCount; f++ {
-					fakeSeg := BuildFakeOverlapSegmentV4(packet, pi, payloadLen, seqOffset, seqovlPattern, cfg.Faking.TTL)
-					if fakeSeg != nil {
-						_ = w.sock.SendIPv4(fakeSeg, dst)
-						w.sleep(50 * time.Microsecond)
-					}
-				}
+			if combo.FakePerSegment || i == 0 {
+				w.sendOverlapFakes(ip, cfg, packet, pi, seg, dst, perSegment)
 			}
-			return w.sock.SendIPv4(seg.Data, dst)
+			return ip.send(w, seg.Data, dst)
 		})
 
 		if i == 0 {

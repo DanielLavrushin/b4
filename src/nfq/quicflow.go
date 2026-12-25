@@ -260,8 +260,8 @@ func (w *Worker) quicFlowYieldedBy(cfg *config.Config, matcher *sni.SuffixSet, h
 	if host == "" || !hold.on() || hold.fits(pkt.ver) {
 		return nil
 	}
-	matched, set := matcher.MatchSNIWithSourceTLS(host, pkt.srcMac, 0x0304, pkt.ver, keep)
-	if !matched || !set.MatchesUDPDPort(dport) || !hold.outranks(matcher, set, pkt.srcMac) {
+	_, set := matcher.MatchSNIOnPort(host, pkt.srcMac, 0x0304, pkt.ver, sni.TakesUDPPort(dport), keep)
+	if set == nil || !hold.outranks(matcher, set, pkt.srcMac) {
 		return nil
 	}
 	if escSet := w.escalatedSetFor(cfg, set, host, pkt.srcMac, keep); escSet != nil {
@@ -274,8 +274,8 @@ func (w *Worker) heldQUICFlowEscalation(cfg *config.Config, matcher *sni.SuffixS
 	if host == "" || !hold.on() || !hold.fits(pkt.ver) {
 		return nil
 	}
-	matched, named := matcher.MatchSNIWithSourceTLS(host, pkt.srcMac, 0x0304, pkt.ver, keep)
-	if !matched || !named.MatchesUDPDPort(dport) || !hold.outranks(matcher, named, pkt.srcMac) {
+	_, named := matcher.MatchSNIOnPort(host, pkt.srcMac, 0x0304, pkt.ver, sni.TakesUDPPort(dport), keep)
+	if named == nil || !hold.outranks(matcher, named, pkt.srcMac) {
 		return nil
 	}
 	escSet := w.escalatedSetFor(cfg, hold.set, host, pkt.srcMac, keep)
@@ -290,8 +290,8 @@ func (w *Worker) quicFlowSet(cfg *config.Config, matcher *sni.SuffixSet, connKey
 	if host == "" {
 		return nil, ""
 	}
-	matched, set := matcher.MatchSNIWithSourceTLS(host, pkt.srcMac, 0x0304, pkt.ver, keep)
-	if !matched || !set.MatchesUDPDPort(dport) {
+	_, set := matcher.MatchSNIOnPort(host, pkt.srcMac, 0x0304, pkt.ver, sni.TakesUDPPort(dport), keep)
+	if set == nil {
 		return nil, ""
 	}
 	if escSet := w.escalatedSetFor(cfg, set, host, pkt.srcMac, keep); escSet != nil {

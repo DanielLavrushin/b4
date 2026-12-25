@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
@@ -476,8 +475,7 @@ func (ds *DiscoverySuite) applyHostConfig(cfg *config.Config) error {
 	if ds.hostConfigFn != nil {
 		return ds.hostConfigFn(cfg)
 	}
-	ds.applyPoolConfig(cfg)
-	time.Sleep(time.Duration(ds.cfg.System.Checker.ConfigPropagateMs) * time.Millisecond)
+	ds.deployConfig(cfg)
 	return nil
 }
 

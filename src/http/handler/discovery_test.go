@@ -298,7 +298,7 @@ func replaceFixture(t *testing.T, mutate func(target *config.SetConfig)) (*API, 
 	other.Id, other.Name, other.Enabled = "set-b", "old", true
 	other.Targets.SNIDomains = []string{"cdn.meduza.io", "keep.io"}
 
-	cfg.Sets = []*config.SetConfig{&target, &other}
+	cfg.Sets = []*config.SetConfig{&other, &target}
 	api := &API{cfgPtr: testCfgPtr(&cfg), geodataManager: geodat.NewGeodataManager("", "")}
 	mux := http.NewServeMux()
 	api.mux = mux

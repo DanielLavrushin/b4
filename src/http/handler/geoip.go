@@ -125,18 +125,15 @@ func (a *API) AddGeoIpTag(w http.ResponseWriter, r *http.Request) {
 	})
 	unchanged := errors.Is(err, errConfigUnchanged)
 	if err != nil && !unchanged {
-		if !isRefusal(err) {
-			log.Errorf("Failed to add targets to set %s: %v", setID, err)
-		}
-		writeAPIError(w, err)
+		writeEditError(w, err, fmt.Sprintf("Failed to add targets to set %s", setID))
 		return
 	}
 
 	if len(result.UnresolvedASNs) > 0 {
 		config.RequestASNRefresh()
 	}
-	if !unchanged && a.PerformSoftRestart(newCfg, oldCfg) {
-		log.Infof("Soft restart completed successfully")
+	if !unchanged {
+		a.softRestartAndLog(newCfg, oldCfg)
 	}
 
 	log.Infof("Added %d addresses and %d ASNs to set %s", result.AddedCidrs, result.AddedASNs, result.SetId)

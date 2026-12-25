@@ -206,10 +206,9 @@ func (ds *DiscoverySuite) checkSystemAddresses(presetName string, stored *config
 	if cfg == nil {
 		return served, true
 	}
-	ds.applyPoolConfig(cfg)
-	time.Sleep(time.Duration(ds.cfg.System.Checker.ConfigPropagateMs) * time.Millisecond)
+	ds.deployConfig(cfg)
 
-	timeout := time.Duration(ds.cfg.System.Checker.DiscoveryTimeoutSec) * time.Second
+	timeout := ds.checkTimeout()
 	for _, di := range inputs {
 		ips := addrs[di.Domain]
 		log.DiscoveryLogf("  Checking the system resolver's addresses %v of %s with '%s'", ips, di.Domain, presetName)

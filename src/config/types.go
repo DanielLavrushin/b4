@@ -34,6 +34,8 @@ const (
 const FakePayloadAutoQUIC = "@quic_initial"
 const FakePayloadAutoSTUN = "@stun"
 
+const DefaultTimestampDecrease = 600000
+
 const (
 	RoutingModeInterface = "interface"
 	RoutingModeProxy     = "proxy"

@@ -883,17 +883,15 @@ func (api *API) addMCPTools(srv *mcp.Server) {
 		if want == "" {
 			return nil, nil, fmt.Errorf("set (id or name) is required")
 		}
-		for _, s := range api.getCfg().Sets {
-			if !strings.EqualFold(s.Id, want) && !strings.EqualFold(s.Name, want) {
-				continue
-			}
-			redacted, err := redactedSetForMCP(s)
-			if err != nil {
-				return nil, nil, err
-			}
-			return nil, mcpGetSetOut{Set: redacted, Note: mcpCatchAllRoutingNote(s)}, nil
+		s := findSetIn(api.getCfg(), want)
+		if s == nil {
+			return nil, nil, fmt.Errorf("no set with id or name %q", want)
 		}
-		return nil, nil, fmt.Errorf("no set with id or name %q", want)
+		redacted, err := redactedSetForMCP(s)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, mcpGetSetOut{Set: redacted, Note: mcpCatchAllRoutingNote(s)}, nil
 	})
 
 	addTool(srv, &mcp.Tool{

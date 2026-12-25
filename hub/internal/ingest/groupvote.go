@@ -10,7 +10,6 @@ import (
 	"github.com/daniellavrushin/b4/hubwire"
 	"github.com/daniellavrushin/b4/sni"
 	"github.com/daniellavrushin/b4hub/internal/hubdata"
-	"github.com/daniellavrushin/b4hub/internal/score"
 	"github.com/daniellavrushin/b4hub/internal/store"
 )
 
@@ -50,12 +49,12 @@ func (s *Service) groupVote(ctx context.Context, entry record) Response {
 		domains = append(domains, store.TargetList(v.Projection, "sni_domains")...)
 	}
 	domain := sni.NormalizeDomain(body.Domain)
-	if domain != "" && !domainTargeted(domain, domains) {
+	if domain != "" && !hubwire.DomainTargeted(domain, domains) {
 		domain = ""
 	}
-	vote := uploadVote(entry, &store.Version{SetID: gv.GroupID, Version: gv.Version, FP: hubwire.GroupFingerprint(members)},
+	vote := newVote(entry, &store.Version{SetID: gv.GroupID, Version: gv.Version, FP: hubwire.GroupFingerprint(members)}, kind,
 		hints{ASN: body.ASNHint, Country: body.CountryHint, Engine: body.Engine, B4Version: body.B4Version})
-	vote.Kind, vote.Weight, vote.Domain = kind, score.Weights[kind], domain
+	vote.Domain = domain
 	if err := s.Store.UpsertGroupVote(ctx, vote); err != nil {
 		return internalError(err)
 	}

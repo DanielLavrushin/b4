@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/daniellavrushin/b4/hubwire"
+	"github.com/daniellavrushin/b4hub/internal/hubdata"
 	"github.com/daniellavrushin/b4hub/internal/store"
 )
 
@@ -283,10 +284,7 @@ func (s *Service) planGroup(ctx context.Context, t *store.Tx, action string, r G
 	case ActionHide:
 		eff.To = hubwire.SetStatusHidden
 	case ActionRestore:
-		eff.To = hubwire.SetStatusActive
-		if gv.HiddenFrom == hubwire.SetStatusPending {
-			eff.To = hubwire.SetStatusPending
-		}
+		eff.To = store.RestoredStatus(gv.HiddenFrom)
 	}
 	cache := map[string]setState{}
 	state := func(setID string) (setState, error) {
@@ -383,7 +381,7 @@ func (s *Service) ModerateGroup(ctx context.Context, a Actor, action string, r G
 	if !IsVersionAction(action) {
 		return GroupResult{}, fail(CodeUnknownAction, "moderation knows approve, reject, hide and restore", nil)
 	}
-	opts.Reason = CleanText(opts.Reason, MaxReasonRunes)
+	opts.Reason = hubdata.CleanText(opts.Reason, MaxReasonRunes)
 	var res GroupResult
 	var refused *Error
 	changed := 0

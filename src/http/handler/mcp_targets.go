@@ -219,13 +219,7 @@ func mcpTargetIsCatchAll(kind, canonical string) bool {
 		return canonical == "0.0.0.0/0" || canonical == "::/0"
 	case mcpTargetKindDomains:
 		pattern, isRegex := sni.ParseDomainEntry(canonical)
-		if !isRegex {
-			return false
-		}
-		switch pattern {
-		case ".*", "^.*$", ".+", "^.+$", "(.*)":
-			return true
-		}
+		return isRegex && sni.IsCatchAllPattern(pattern)
 	}
 	return false
 }
@@ -341,9 +335,9 @@ func (api *API) addMCPTargetTools(srv *mcp.Server) {
 		Name:  "b4_edit_set_targets",
 		Title: "Add or remove what a set matches",
 		Description: "Add or remove entries in one of a set's selectors, without rewriting the whole list. " +
-			"Entries are validated first: an unparseable address or an unknown geo category is refused here, because nothing else in b4 rejects them. " +
+			"An unparseable address or unknown geo category is refused. " +
 			"An asns entry is an AS number: b4 fetches its prefixes and refreshes them daily; a large network adds thousands. " +
-			"Adding a domain REMOVES it from every other enabled set; the result lists what moved.",
+			"Adding a domain REMOVES it from every other enabled set; with a port filter, only from sets above it whose ports it covers. The result lists what moved.",
 		Annotations: mcpDestructive,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in mcpEditTargetsIn) (*mcp.CallToolResult, mcpEditTargetsOut, error) {
 		if !api.getCfg().System.WebServer.MCP.AllowWrites {
@@ -490,7 +484,7 @@ func (api *API) addMCPTargetTools(srv *mcp.Server) {
 		mcpTargetSetList(&set.Targets, kind, next)
 
 		if kind == mcpTargetKindDomains && len(canonAdds) > 0 {
-			out.MovedFrom = api.releaseDomainsFromOtherSets(newCfg.Sets, set.Id, canonAdds)
+			out.MovedFrom = api.claimDomains(newCfg, set, canonAdds)
 		}
 
 		if len(out.Added) == 0 && len(out.Removed) == 0 && len(out.MovedFrom) == 0 {
@@ -545,7 +539,18 @@ func (api *API) addMCPTargetTools(srv *mcp.Server) {
 			for _, m := range out.MovedFrom {
 				names = append(names, fmt.Sprintf("%s from %q", m.Domain, m.SetName))
 			}
-			out.Note += ". A domain belongs to one enabled set, so b4 took " + strings.Join(names, ", ")
+			out.Note += ". b4 took " + strings.Join(names, ", ")
+		}
+		if kind == mcpTargetKindDomains {
+			var names []string
+			for _, held := range domainsHeldByEnabledSets(newCfg.Sets, canonAdds) {
+				if held.SetId != set.Id {
+					names = append(names, fmt.Sprintf("%s in %q", held.Domain, held.SetName))
+				}
+			}
+			if len(names) > 0 {
+				out.Note += fmt.Sprintf(". b4 left %s too: a set that keeps a domain can still handle it", strings.Join(names, ", "))
+			}
 		}
 		if !set.Enabled {
 			out.Note += fmt.Sprintf(". Set %q is DISABLED, so nothing here matches any traffic until it is enabled", set.Name)

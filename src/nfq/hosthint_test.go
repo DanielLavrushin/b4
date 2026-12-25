@@ -297,7 +297,7 @@ func TestLookupHostHintRefusesDomainOnlySet(t *testing.T) {
 	w := newTestWorker(t, &cfg)
 	w.hostHints.Store("10.0.0.1", "1.2.3.4", set.Id, "i.ytimg.com")
 
-	if got, _, _, _ := w.lookupHostHint(&cfg, "10.0.0.1", "1.2.3.4", ""); got != nil {
+	if got, _, _, _ := w.lookupHostHint(&cfg, "10.0.0.1", "1.2.3.4", "", 443); got != nil {
 		t.Fatalf("a domain-only set must not be selected from a DNS hint, got %q", got.Name)
 	}
 }
@@ -311,7 +311,7 @@ func TestLookupHostHintRefusesDisabledSet(t *testing.T) {
 	w := newTestWorker(t, &cfg)
 	w.hostHints.Store("10.0.0.1", "1.2.3.4", set.Id, "i.ytimg.com")
 
-	if got, _, _, _ := w.lookupHostHint(&cfg, "10.0.0.1", "1.2.3.4", ""); got != nil {
+	if got, _, _, _ := w.lookupHostHint(&cfg, "10.0.0.1", "1.2.3.4", "", 443); got != nil {
 		t.Fatalf("a disabled set must not be selected, got %q", got.Name)
 	}
 }
@@ -324,7 +324,7 @@ func TestLookupHostHintRefusesStaleSetId(t *testing.T) {
 	w := newTestWorker(t, &cfg)
 	w.hostHints.Store("10.0.0.1", "1.2.3.4", "set-removed-by-a-config-reload", "i.ytimg.com")
 
-	if got, _, _, _ := w.lookupHostHint(&cfg, "10.0.0.1", "1.2.3.4", ""); got != nil {
+	if got, _, _, _ := w.lookupHostHint(&cfg, "10.0.0.1", "1.2.3.4", "", 443); got != nil {
 		t.Fatalf("a hint naming a set that no longer exists must not resolve, got %q", got.Name)
 	}
 }
@@ -338,10 +338,10 @@ func TestLookupHostHintChecksSourceDevices(t *testing.T) {
 	w := newTestWorker(t, &cfg)
 	w.hostHints.Store("10.0.0.1", "1.2.3.4", set.Id, "i.ytimg.com")
 
-	if got, _, _, _ := w.lookupHostHint(&cfg, "10.0.0.1", "1.2.3.4", "11:22:33:44:55:66"); got != nil {
+	if got, _, _, _ := w.lookupHostHint(&cfg, "10.0.0.1", "1.2.3.4", "11:22:33:44:55:66", 443); got != nil {
 		t.Fatalf("a set restricted to other devices must not be selected, got %q", got.Name)
 	}
-	if got, _, _, _ := w.lookupHostHint(&cfg, "10.0.0.1", "1.2.3.4", "aa:bb:cc:dd:ee:ff"); got == nil {
+	if got, _, _, _ := w.lookupHostHint(&cfg, "10.0.0.1", "1.2.3.4", "aa:bb:cc:dd:ee:ff", 443); got == nil {
 		t.Fatal("the permitted device should be selected")
 	}
 }

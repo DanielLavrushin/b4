@@ -1096,7 +1096,7 @@ func (api *API) mcpDiscoveryApply(in mcpDiscoveryIn) (*mcp.CallToolResult, mcpDi
 	set.Discovery.URLs = mcpProbeURLsFor(domain, groupDomains, checkURLs)
 	api.initializeSetDefaults(&set)
 
-	moved := api.releaseDomainsFromOtherSets(newCfg.Sets, set.Id, set.Targets.SNIDomains)
+	moved := api.claimDomains(newCfg, &set, set.Targets.SNIDomains)
 	newCfg.Sets = append([]*config.SetConfig{&set}, newCfg.Sets...)
 	api.loadTargetsForSetCached(&set)
 
@@ -1153,7 +1153,7 @@ func (api *API) mcpDiscoveryApply(in mcpDiscoveryIn) (*mcp.CallToolResult, mcpDi
 		for _, m := range moved {
 			names = append(names, fmt.Sprintf("%s from %q", m.Domain, m.SetName))
 		}
-		out.Note += ". A domain belongs to one enabled set, so b4 took " + strings.Join(names, ", ")
+		out.Note += ". b4 took " + strings.Join(names, ", ")
 	}
 	out.Note += mcpAppliedPageHostsNote(mcpHostsOutside(&set, pageHosts), hostsPreset, set.Name, len(groupDomains))
 	out.Note += ". Confirm it with b4_test_domain_now before telling the user it is fixed"

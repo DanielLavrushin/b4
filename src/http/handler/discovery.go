@@ -388,9 +388,7 @@ func (api *API) handleStartDiscovery(w http.ResponseWriter, r *http.Request) {
 		SetId:          suite.SetId,
 	}
 
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	json.NewEncoder(w).Encode(response)
+	writeJSON(w, http.StatusAccepted, response)
 }
 
 // @Summary Add discovery preset as a new set
@@ -470,14 +468,7 @@ func (api *API) handleAddPresetAsSet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if len(set.Targets.GeoSiteCategories) > 0 && !api.geodataManager.IsGeositeConfigured() {
-		log.Warnf("Set '%s': dropping geosite categories %v, no geosite database is installed", set.Name, set.Targets.GeoSiteCategories)
-		set.Targets.GeoSiteCategories = []string{}
-	}
-	if len(set.Targets.GeoIpCategories) > 0 && !api.geodataManager.IsGeoipConfigured() {
-		log.Warnf("Set '%s': dropping geoip categories %v, no geoip database is installed", set.Name, set.Targets.GeoIpCategories)
-		set.Targets.GeoIpCategories = []string{}
-	}
+	api.dropUninstalledGeoCategories(&set)
 
 	set.Targets.IPs = nil
 	set.Targets.ASNs = nil
@@ -496,27 +487,20 @@ func (api *API) handleAddPresetAsSet(w http.ResponseWriter, r *http.Request) {
 		if err := dscpPathRefusal(next, &set, &tested, path); err != nil {
 			return err
 		}
-		moved = api.releaseDomainsFromOtherSets(next.Sets, set.Id, set.Targets.SNIDomains)
+		moved = api.claimDomains(next, &set, set.Targets.SNIDomains)
 		next.Sets = append([]*config.SetConfig{&set}, next.Sets...)
 		config.SettleSetGroup(next.Sets, 0)
 		return nil
 	})
 	if err != nil {
-		if !isRefusal(err) {
-			log.Errorf("Failed to save config: %v", err)
-		}
-		writeAPIError(w, err)
+		writeEditError(w, err, "Failed to save config")
 		return
 	}
 
-	if api.PerformSoftRestart(newCfg, oldCfg) {
-		log.Infof("Soft restart completed successfully")
-	}
+	api.softRestartAndLog(newCfg, oldCfg)
 	logAddedPageHosts(set.Name, hosts)
 
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	writeJSON(w, http.StatusAccepted, map[string]interface{}{
 		"success": true,
 		"message": fmt.Sprintf("Added '%s' configuration", set.Name),
 		"moved":   moved,
@@ -580,13 +564,7 @@ func (api *API) handleReplaceStrategy(w http.ResponseWriter, r *http.Request) {
 	var moved []DomainReassignment
 	var name string
 	oldCfg, newCfg, err := api.editConfig(func(next *config.Config) error {
-		var target *config.SetConfig
-		for _, set := range next.Sets {
-			if set != nil && set.Id == req.SetId {
-				target = set
-				break
-			}
-		}
+		target := next.GetSetById(req.SetId)
 		if target == nil {
 			return ErrNotFound("Set not found")
 		}
@@ -608,11 +586,11 @@ func (api *API) handleReplaceStrategy(w http.ResponseWriter, r *http.Request) {
 		} else {
 			target.ReplacePins(domains, req.Pins)
 			addSNIDomains(target, domains)
-			moved = api.releaseDomainsFromOtherSets(next.Sets, target.Id, domains)
+			moved = api.claimDomains(next, target, domains)
 		}
 		if len(hosts) > 0 {
 			addSNIDomains(target, hosts)
-			moved = append(moved, api.releaseDomainsFromOtherSets(next.Sets, target.Id, hosts)...)
+			moved = append(moved, api.claimDomains(next, target, hosts)...)
 		}
 
 		if len(probeURLs) > 0 {
@@ -625,15 +603,10 @@ func (api *API) handleReplaceStrategy(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		if !isRefusal(err) {
-			log.Errorf("Failed to save config: %v", err)
-		}
-		writeAPIError(w, err)
+		writeEditError(w, err, "Failed to save config")
 		return
 	}
-	if api.PerformSoftRestart(newCfg, oldCfg) {
-		log.Infof("Soft restart completed successfully")
-	}
+	api.softRestartAndLog(newCfg, oldCfg)
 	if len(domains) > 0 {
 		log.Infof("Replaced the strategy of set '%s' with a discovered one for %s", name, strings.Join(domains, ", "))
 	} else {
@@ -862,29 +835,24 @@ func probeInputHost(raw string) string {
 	return strings.Trim(authority, "[]")
 }
 
+func (api *API) dropUninstalledGeoCategories(set *config.SetConfig) {
+	if len(set.Targets.GeoSiteCategories) > 0 && !api.geodataManager.IsGeositeConfigured() {
+		log.Warnf("Set '%s': dropping geosite categories %v, no geosite database is installed", set.Name, set.Targets.GeoSiteCategories)
+		set.Targets.GeoSiteCategories = []string{}
+	}
+	if len(set.Targets.GeoIpCategories) > 0 && !api.geodataManager.IsGeoipConfigured() {
+		log.Warnf("Set '%s': dropping geoip categories %v, no geoip database is installed", set.Name, set.Targets.GeoIpCategories)
+		set.Targets.GeoIpCategories = []string{}
+	}
+}
+
 func cdnCategoriesFor(domains []string) (geoip, geosite []string) {
 	for _, domain := range domains {
 		ip, site := discovery.GetCDNCategories(domain)
-		geoip = appendMissing(geoip, ip...)
-		geosite = appendMissing(geosite, site...)
+		geoip = utils.AppendUnique(geoip, ip...)
+		geosite = utils.AppendUnique(geosite, site...)
 	}
 	return geoip, geosite
-}
-
-func appendMissing(list []string, items ...string) []string {
-	for _, item := range items {
-		found := false
-		for _, existing := range list {
-			if existing == item {
-				found = true
-				break
-			}
-		}
-		if !found {
-			list = append(list, item)
-		}
-	}
-	return list
 }
 
 // @Summary Find sets with similar configuration

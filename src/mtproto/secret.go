@@ -22,16 +22,23 @@ func (s *Secret) Label() string {
 	if s == nil {
 		return ""
 	}
-	if l := sanitizeLabel(s.Name); l != "" {
+	if l := SanitizeLabel(s.Name); l != "" {
 		return l
 	}
-	if l := sanitizeLabel(s.ID); l != "" {
+	if l := SanitizeLabel(s.ID); l != "" {
 		return l
 	}
 	return "unnamed"
 }
 
-func sanitizeLabel(v string) string {
+func (s *Secret) idOrLabel() string {
+	if s.ID != "" {
+		return s.ID
+	}
+	return s.Label()
+}
+
+func SanitizeLabel(v string) string {
 	cleaned := strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return ' '

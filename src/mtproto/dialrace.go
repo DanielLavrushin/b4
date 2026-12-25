@@ -91,13 +91,7 @@ func (r *dialRace) run(plans []transportPlan) raceOutcome {
 	var nextStart time.Time
 	var began time.Time
 
-	hasFallback := false
-	for _, p := range plans {
-		if !p.native {
-			hasFallback = true
-			break
-		}
-	}
+	hasFallback := hasNonNativePlan(plans)
 	current := func() int {
 		for g, n := range outstanding {
 			if n > 0 {

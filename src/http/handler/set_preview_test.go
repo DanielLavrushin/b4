@@ -504,7 +504,7 @@ func TestSetPreviewEscalatesOnlyAHostTheEscalatingSetTakes(t *testing.T) {
 		{"backup with a Port Filter, saved before the primary", "www.youtube.com", []string{"backup", "primary"}, func(s *config.SetConfig) {
 			listsYouTube(s)
 			s.TCP.DPortFilter = "8443"
-		}, nil, "www.youtube.com", "", true},
+		}, nil, "www.youtube.com", "Primary", false},
 		{"backup outside its TLS filter, saved before the primary", "www.youtube.com", []string{"backup", "primary"}, func(s *config.SetConfig) {
 			listsYouTube(s)
 			s.Targets.TLSVersion = "1.2"
@@ -583,7 +583,9 @@ func TestSetPreviewTellsWhichSetTakesTheHost(t *testing.T) {
 		{"listed after the set", []string{"draft", "other"}, lists("youtube.com"), lists("youtube.com"), "", false, false},
 		{"listed after the set, more specifically", []string{"draft", "other"}, lists("youtube.com"), lists("www.youtube.com"), "www.youtube.com", true, true},
 		{"listed before the set, less specifically", []string{"other", "draft"}, lists("www.youtube.com"), lists("youtube.com"), "", false, false},
-		{"listed before the set by a pattern", []string{"other", "draft"}, lists("youtube.com"), lists("regexp:you"), "", false, false},
+		{"listed before the set by a pattern", []string{"other", "draft"}, lists("youtube.com"), lists("regexp:you"), "", true, true},
+		{"listed after the set by a pattern", []string{"draft", "other"}, lists("youtube.com"), lists("regexp:you"), "", false, false},
+		{"listed before the set with any domain", []string{"other", "draft"}, lists("youtube.com"), lists("regexp:.*"), "", false, false},
 		{"both by a pattern", []string{"other", "draft"}, lists("regexp:tube"), lists("regexp:you"), "www.youtube.com", true, true},
 		{"a typed host that only the other set lists", []string{"draft", "other"}, lists("youtube.com"), lists("vk.com"), "vk.com", true, true},
 		{"a typed host that no other set lists", []string{"other", "draft"}, lists("youtube.com"), lists("vk.com"), "ya.ru", false, false},
@@ -666,6 +668,7 @@ func previewConfigOf(ipv6 bool, sets ...previewSet) *config.Config {
 func TestSetPreviewPicksTheTakerAmongTheMostSpecificSetsAndHandledVersions(t *testing.T) {
 	limited := func(s *config.SetConfig) { s.Targets.SourceDevices = []string{"aa:bb:cc:dd:ee:ff"} }
 	version := func(v string) func(*config.SetConfig) { return func(s *config.SetConfig) { s.Targets.IPVersion = v } }
+	dnsPorts := func(s *config.SetConfig) { s.TCP.DPortFilter, s.UDP.DPortFilter = "53", "53" }
 	draft := previewSet{"Draft", "youtube.com", nil}
 	for _, c := range []struct {
 		name  string
@@ -680,6 +683,9 @@ func TestSetPreviewPicksTheTakerAmongTheMostSpecificSetsAndHandledVersions(t *te
 		{"an IPv4 set first, IPv6 on", true, []previewSet{{"Four", "youtube.com", version("4")}, draft}, "", ""},
 		{"an IPv6 set first, IPv6 on", true, []previewSet{{"Six", "youtube.com", version("6")}, draft}, "", ""},
 		{"a set for each version first", true, []previewSet{{"Six", "youtube.com", version("6")}, {"Four", "youtube.com", version("4")}, draft}, "", "Four"},
+		{"a set without port 443 first", false, []previewSet{{"DNS", "youtube.com", dnsPorts}, draft}, "", ""},
+		{"a set without port 443 before another set", false, []previewSet{{"DNS", "youtube.com", dnsPorts}, {"Video", "youtube.com", nil}, draft}, "", "Video"},
+		{"this set without port 443 before another set", false, []previewSet{{"Video", "vk.com", nil}, {"Draft", "vk.com", dnsPorts}}, "vk.com", "Video"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cfg := previewConfigOf(c.ipv6, c.sets...)
@@ -692,6 +698,94 @@ func TestSetPreviewPicksTheTakerAmongTheMostSpecificSetsAndHandledVersions(t *te
 				t.Errorf("taken_by %q, quic_taken_by %q; want %q", resp.TakenBy, resp.QUICTakenBy, c.taken)
 			}
 		})
+	}
+}
+
+func TestSetPreviewNamesATakerPerProtocolAndDrawsTheEscalationBelowASetForAnotherPort(t *testing.T) {
+	ports := func(tcp, udp string) func(*config.SetConfig) {
+		return func(s *config.SetConfig) { s.TCP.DPortFilter, s.UDP.DPortFilter = tcp, udp }
+	}
+	cfg := previewConfigOf(false, previewSet{"Web", "youtube.com", ports("443", "53")}, previewSet{"Quic", "youtube.com", ports("53", "443")}, previewSet{"Draft", "youtube.com", nil})
+	_, resp := postSetPreviewHost(t, &API{cfgPtr: testCfgPtr(cfg)}, *cfg.Sets[2], "")
+	if resp.TakenBy != "Web" || resp.QUICTakenBy != "Quic" {
+		t.Errorf("taken_by %q, quic_taken_by %q; want Web and Quic", resp.TakenBy, resp.QUICTakenBy)
+	}
+
+	cfg = previewConfigOf(false, previewSet{"Draft", "youtube.com", ports("53", "443")}, previewSet{"Video", "youtube.com", nil})
+	_, resp = postSetPreviewHost(t, &API{cfgPtr: testCfgPtr(cfg)}, *cfg.Sets[0], "")
+	if resp.TakenBy != "" || resp.QUICTakenBy != "" || !resp.PortFilter {
+		t.Errorf("a set first in the list: taken_by %q, quic_taken_by %q, port filter %v; want only the port filter", resp.TakenBy, resp.QUICTakenBy, resp.PortFilter)
+	}
+
+	toBackup := func(s *config.SetConfig) { s.Escalate.To = "backup" }
+	cfg = previewConfigOf(false, previewSet{"DNS", "youtube.com", ports("53", "53")}, previewSet{"Primary", "youtube.com", toBackup}, previewSet{"Backup", "backup.example", nil})
+	_, resp = postSetPreviewHost(t, &API{cfgPtr: testCfgPtr(cfg)}, *cfg.Sets[2], "youtube.com")
+	if resp.EscalatedFrom != "Primary" || resp.HostMatch != nfq.HostMatchEscalated {
+		t.Errorf("escalated from %q (%s), want Primary", resp.EscalatedFrom, resp.HostMatch)
+	}
+
+	blocks := func(s *config.SetConfig) { s.Routing.Enabled, s.Routing.Mode = true, config.RoutingModeBlock }
+	for _, block := range []bool{false, true} {
+		for _, below := range []bool{false, true} {
+			quic := previewSet{"Quic", "youtube.com", func(s *config.SetConfig) {
+				ports("53", "443")(s)
+				if block {
+					blocks(s)
+				}
+			}}
+			sets := []previewSet{quic, {"Primary", "youtube.com", toBackup}, {"Backup", "backup.example", nil}}
+			if below {
+				sets = []previewSet{{"Primary", "youtube.com", func(s *config.SetConfig) {
+					ports("", "8443")(s)
+					toBackup(s)
+				}}, quic, {"Backup", "backup.example", nil}}
+			}
+			cfg = previewConfigOf(false, sets...)
+			_, resp = postSetPreviewHost(t, &API{cfgPtr: testCfgPtr(cfg)}, *cfg.Sets[2], "youtube.com")
+			quicMatch, quicTaker := nfq.HostMatchEscalated, ""
+			if block {
+				quicMatch, quicTaker = nfq.HostMatchQUICBySNI, "Quic"
+			}
+			if resp.EscalatedFrom != "Primary" || resp.HostMatch != nfq.HostMatchEscalated || resp.QUICHostMatch != quicMatch || resp.QUICTakenBy != quicTaker {
+				t.Errorf("another set for QUIC, below %v, blocking %v: escalated from %q (%q), quic_host_match %q, quic_taken_by %q; want Primary, %q and %q",
+					below, block, resp.EscalatedFrom, resp.HostMatch, resp.QUICHostMatch, resp.QUICTakenBy, quicMatch, quicTaker)
+			}
+		}
+	}
+
+	cfg = previewConfigOf(false, previewSet{"Backup", "youtube.com", func(s *config.SetConfig) {
+		ports("53", "443")(s)
+		blocks(s)
+	}}, previewSet{"Primary", "youtube.com", toBackup})
+	_, resp = postSetPreviewHost(t, &API{cfgPtr: testCfgPtr(cfg)}, *cfg.Sets[0], "youtube.com")
+	if resp.EscalatedFrom != "Primary" || resp.QUICTakenBy != "" || resp.QUIC.Route != "blocked" {
+		t.Errorf("a backup that blocks QUIC itself: escalated from %q, quic_taken_by %q, QUIC route %q; want Primary, nobody and blocked", resp.EscalatedFrom, resp.QUICTakenBy, resp.QUIC.Route)
+	}
+
+	cfg = previewConfigOf(false, previewSet{"Primary", "youtube.com", func(s *config.SetConfig) {
+		ports("", "8443")(s)
+		toBackup(s)
+	}}, previewSet{"Backup", "youtube.com", nil})
+	_, resp = postSetPreviewHost(t, &API{cfgPtr: testCfgPtr(cfg)}, *cfg.Sets[1], "youtube.com")
+	if resp.EscalatedFrom != "Primary" || resp.HostMatch != nfq.HostMatchEscalated || resp.QUICHostMatch != "" || resp.QUICTakenBy != "" {
+		t.Errorf("a backup that takes the QUIC itself: escalated from %q (%q), quic_host_match %q, quic_taken_by %q; want Primary for TCP and nothing for QUIC", resp.EscalatedFrom, resp.HostMatch, resp.QUICHostMatch, resp.QUICTakenBy)
+	}
+
+	cfg = previewConfigOf(false, previewSet{"Backup", "", func(s *config.SetConfig) {
+		s.Targets.SNIDomains, s.Targets.IPs, s.Targets.IPPriority = nil, []string{"203.0.113.0/24"}, true
+	}}, previewSet{"Quic", "youtube.com", func(s *config.SetConfig) {
+		ports("53", "443")(s)
+		blocks(s)
+	}}, previewSet{"Primary", "youtube.com", toBackup})
+	_, resp = postSetPreviewHost(t, &API{cfgPtr: testCfgPtr(cfg)}, *cfg.Sets[0], "youtube.com")
+	if resp.EscalatedFrom != "Primary" || resp.QUICTakenBy != "" {
+		t.Errorf("a backup that keeps its own addresses: escalated from %q, quic_taken_by %q; want Primary and nobody", resp.EscalatedFrom, resp.QUICTakenBy)
+	}
+
+	cfg = previewConfigOf(false, previewSet{"Web", "youtube.com", ports("443", "53")}, previewSet{"Primary", "youtube.com", toBackup}, previewSet{"Backup", "backup.example", nil})
+	_, resp = postSetPreviewHost(t, &API{cfgPtr: testCfgPtr(cfg)}, *cfg.Sets[2], "youtube.com")
+	if resp.EscalatedFrom != "" || resp.TakenBy != "Web" {
+		t.Errorf("with another set for HTTPS: escalated from %q, taken by %q; want no escalation and Web", resp.EscalatedFrom, resp.TakenBy)
 	}
 }
 

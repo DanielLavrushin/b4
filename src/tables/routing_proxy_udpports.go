@@ -50,10 +50,7 @@ func addProxyUDPPortRuleNft(chain string, v6 bool, ports string, mark uint32, po
 		}
 		return nil
 	}
-	if len(sources) == 0 {
-		return emit("")
-	}
-	for _, src := range sources {
+	for _, src := range routeSourcesOrAny(sources) {
 		if err := emit(src); err != nil {
 			return err
 		}
@@ -62,17 +59,7 @@ func addProxyUDPPortRuleNft(chain string, v6 bool, ports string, mark uint32, po
 }
 
 func addProxyUDPPortRuleIpt(v6 bool, chain, ports string, mark uint32, port int, sources []string, legacy bool, original bool) error {
-	cmd := backendIPTables
-	if v6 {
-		cmd = backendIP6Tables
-	}
-	if legacy {
-		if v6 {
-			cmd = backendIP6TablesLegacy
-		} else {
-			cmd = backendIPTablesLegacy
-		}
-	}
+	cmd := iptCmdFor(v6, legacy)
 	if !hasBinary(cmd) {
 		return nil
 	}
@@ -106,10 +93,7 @@ func addProxyUDPPortRuleIpt(v6 bool, chain, ports string, mark uint32, port int,
 		}
 		return nil
 	}
-	if len(sources) == 0 {
-		return emit("")
-	}
-	for _, src := range sources {
+	for _, src := range routeSourcesOrAny(sources) {
 		if err := emit(src); err != nil {
 			return err
 		}
@@ -122,24 +106,18 @@ func addProxyUDPPortRules(be routeBackend, cfg *config.Config, st routeState, po
 		return nil
 	}
 	if be.name() == backendNFTables {
-		if cfg.Queue.IPv4Enabled {
-			if err := addProxyUDPPortRuleNft(st.chainPre, false, st.udpPorts, st.mark, port, sources, true); err != nil {
+		for _, f := range routeEnabledSets(cfg, st) {
+			if err := addProxyUDPPortRuleNft(st.chainPre, f.v6, st.udpPorts, st.mark, port, sources, true); err != nil {
 				return err
 			}
-		}
-		if cfg.Queue.IPv6Enabled {
-			return addProxyUDPPortRuleNft(st.chainPre, true, st.udpPorts, st.mark, port, sources, true)
 		}
 		return nil
 	}
 	legacy := isLegacyIptBackend(be)
-	if cfg.Queue.IPv4Enabled {
-		if err := addProxyUDPPortRuleIpt(false, st.chainPre, st.udpPorts, st.mark, port, sources, legacy, true); err != nil {
+	for _, f := range routeEnabledSets(cfg, st) {
+		if err := addProxyUDPPortRuleIpt(f.v6, st.chainPre, st.udpPorts, st.mark, port, sources, legacy, true); err != nil {
 			return err
 		}
-	}
-	if cfg.Queue.IPv6Enabled {
-		return addProxyUDPPortRuleIpt(true, st.chainPre, st.udpPorts, st.mark, port, sources, legacy, true)
 	}
 	return nil
 }
