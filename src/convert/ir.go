@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 type Status string
@@ -101,12 +102,7 @@ type Filters struct {
 }
 
 func (f Filters) HasProto(p string) bool {
-	for _, v := range f.Protos {
-		if v == p {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(f.Protos, p)
 }
 
 func (f Filters) Empty() bool {
@@ -204,9 +200,9 @@ func (p *Profile) canFold() bool {
 func (p *Profile) l7Classes() (selected, dropped []string) {
 	for _, proto := range p.Filters.Protos {
 		if slices.Contains(config.UDPL7Classes, proto) {
-			selected = appendUnique(selected, proto)
+			selected = utils.AppendUnique(selected, proto)
 		} else {
-			dropped = appendUnique(dropped, proto)
+			dropped = utils.AppendUnique(dropped, proto)
 		}
 	}
 	return selected, dropped

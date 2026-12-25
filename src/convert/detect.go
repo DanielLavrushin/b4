@@ -2,6 +2,7 @@ package convert
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -94,14 +95,7 @@ func detectTool(input string, argv []string, all map[string]*Spec) (*Spec, float
 	bestScore := -1.0
 	for _, name := range names {
 		s := all[name]
-		rejected := false
-		for _, m := range s.Detect.Reject {
-			if u.has(m) {
-				rejected = true
-				break
-			}
-		}
-		if rejected {
+		if slices.ContainsFunc(s.Detect.Reject, u.has) {
 			continue
 		}
 		known := 0

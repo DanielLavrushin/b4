@@ -295,7 +295,7 @@ func (s *AsnStore) persistLocked() error {
 	return writeFileAtomic(s.path, data, asnCacheFileMode)
 }
 
-func parseLookupAddr(raw string) (netip.Addr, bool) {
+func ParseLookupAddr(raw string) (netip.Addr, bool) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
 		return netip.Addr{}, false
@@ -311,7 +311,7 @@ func parseLookupAddr(raw string) (netip.Addr, bool) {
 }
 
 func (s *AsnStore) LookupIP(ip string) (string, []*AsnInfo) {
-	addr, ok := parseLookupAddr(ip)
+	addr, ok := ParseLookupAddr(ip)
 	if !ok {
 		return "", nil
 	}
