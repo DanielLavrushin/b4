@@ -5218,6 +5218,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "The domains leave every other enabled set that lists them, and moved names them with those sets. With a port filter on the set, a domain leaves only sets higher in the list whose ports the filter covers, and only when no other set higher in the list would take it instead.",
                 "consumes": [
                     "application/json"
                 ],

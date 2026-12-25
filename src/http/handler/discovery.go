@@ -496,7 +496,7 @@ func (api *API) handleAddPresetAsSet(w http.ResponseWriter, r *http.Request) {
 		if err := dscpPathRefusal(next, &set, &tested, path); err != nil {
 			return err
 		}
-		moved = api.releaseDomainsFromOtherSets(next.Sets, set.Id, set.Targets.SNIDomains)
+		moved = api.claimDomains(next, &set, set.Targets.SNIDomains)
 		next.Sets = append([]*config.SetConfig{&set}, next.Sets...)
 		config.SettleSetGroup(next.Sets, 0)
 		return nil
@@ -608,11 +608,11 @@ func (api *API) handleReplaceStrategy(w http.ResponseWriter, r *http.Request) {
 		} else {
 			target.ReplacePins(domains, req.Pins)
 			addSNIDomains(target, domains)
-			moved = api.releaseDomainsFromOtherSets(next.Sets, target.Id, domains)
+			moved = api.claimDomains(next, target, domains)
 		}
 		if len(hosts) > 0 {
 			addSNIDomains(target, hosts)
-			moved = append(moved, api.releaseDomainsFromOtherSets(next.Sets, target.Id, hosts)...)
+			moved = append(moved, api.claimDomains(next, target, hosts)...)
 		}
 
 		if len(probeURLs) > 0 {

@@ -68,7 +68,7 @@ A host that a set [blocks](../sets/blocking.md) fails on purpose. Such hosts are
 1. Tick the sites.
 2. Pick the set under **Add to** and click **Add**.
 
-The extension adds the site's domain, such as `example.net`, which covers its subdomains. When another set listed that domain, the result names the set it moved from.
+The extension adds the site's domain, such as `example.net`, which covers its subdomains. When the domain moved out of another set, the result names that set. When the chosen set has a **Port Filter**, the domain can stay in the other set too, see [Moving a domain between sets](../sets/index.md#moving-domains).
 
 A site that a set already handles can be ticked too. The field then reads **Move to** and the button **Move**, and the site's domain goes from the set that listed it to the chosen one. When another set still handles the site, for example through a geosite category, the result names that set. [Set order](../sets/index.md#set-order) describes which of several matching sets handles a site.
 

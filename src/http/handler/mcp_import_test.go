@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	importZapretLine  = "--filter-tcp=443 --hostlist-domains=youtube.com --dpi-desync=fake,multisplit --dpi-desync-repeats=6 --dpi-desync-fooling=md5sig"
+	importZapretLine  = "--hostlist-domains=youtube.com --dpi-desync=fake,multisplit --dpi-desync-repeats=6 --dpi-desync-fooling=md5sig"
 	importKeeneticCfg = "../../convert/testdata/nfqws-keenetic.conf"
 )
 
@@ -691,7 +691,7 @@ func TestMCPImportStrategyRefusesAWildcardHost(t *testing.T) {
 	}
 
 	plain := decodeImport(t, callImport(t, session, ctx, map[string]any{
-		"text": "--filter-tcp=443 --hostlist-domains=YouTube.com. --dpi-desync=fake",
+		"text": "--hostlist-domains=YouTube.com. --dpi-desync=fake",
 	}))
 	if !plain.CanApply || len(plain.WouldMoveFrom) != 1 {
 		t.Errorf("a host that only differs in case or a trailing dot is matched as the same domain and must import: can_apply=%v blocked=%q would_move_from=%+v",

@@ -52,7 +52,7 @@ b4 reads a byedpi or zapret command line, or a whole configuration file, and tur
 7. Click **Create N sets**.
 
 :::warning Importing a command line moves domains away from existing sets
-A domain works in one set only. When a set imported from a command line claims a domain that an enabled set already targets, the domain is removed from that set. The message after the import names the sets that lost domains. The imported sets are placed ahead of the existing ones.
+When a set imported from a command line claims a domain that an enabled set already targets, the domain is removed from that set. The message after the import names the sets that lost domains. An imported set with a **Port Filter**, such as one from a profile with `--filter-tcp=443`, removes nothing: the older set keeps the domain for the other ports. The imported sets are placed ahead of the existing ones.
 :::
 
 ## Profiles become sets
@@ -73,7 +73,7 @@ A b4 set acts only on its [targets](./targets.md). A byedpi command line usually
 
 - A fallback set gets no domain field. It is reached through escalation from the set before it, and the same domains would make it compete with that set.
 - A set for calls gets no domain field either. Such a set comes from a zapret profile with `--filter-l7` naming `discord` or `stun`. The profile covers UDP only and has no host list or ipset of its own. The set gets **(auto: STUN request)** as its fake payload. With a `--filter-udp` port list, it [handles only calls](./udp.md#protocol-selection) and is created enabled when the profile sends fakes. Without a UDP port list, it is created disabled, with **Calls** on **Pass call setup**. Its report row says to add the ports, choose **Handle only calls** in **Calls** and enable the set. The Discord line `--filter-udp=19294-19344,50000-50100 --filter-l7=discord,stun --dpi-desync=fake` becomes the voice set of [Discord voice calls](../guides/discord-voice.md).
-- Only one set acts on a domain. Profiles that share a host list and differ only by port become sets that are created disabled and named in the report. Each needs its own domains, or it can be deleted.
+- Profiles that share a host list and differ only by port become sets that are created disabled and named in the report. Each needs its own domains, or it can be deleted.
 - **A host list file** (`--hostlist=...`, `-H ...`) is named next to the domain field of its set. Its contents are copied from the other machine and pasted there.
 - **A fake payload file** (`--dpi-desync-fake-tls=/opt/.../tls_clienthello.bin`) is replaced by a built-in payload. The original can be uploaded under [Settings > Payloads](../settings/payloads.md). An all-zero hex pattern becomes b4's all-zero payload over TCP and the default [**Fake Packet Payload**](./udp.md#fake-settings) over UDP: a STUN request before QUIC and zeros before other UDP.
 - **Fake data written out in the command line**, as a hex pattern (`--dpi-desync-fake-tls=0x...`, `--dpi-desync-fake-quic=0x...`) or byedpi text (`-l :...`), is saved byte for byte under [Settings > Payloads](../settings/payloads.md) as a TLS or QUIC payload, and the set's fakes carry it. A zapret profile that also names a fake SNI (`--dpi-desync-fake-tls-mod=sni=...`) gets a ClientHello for that name instead of its TLS pattern.

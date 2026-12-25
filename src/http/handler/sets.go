@@ -131,6 +131,61 @@ func domainsHeldByEnabledSets(sets []*config.SetConfig, domains []string) []Doma
 	return held
 }
 
+func setsGivingWay(cfg *config.Config, set *config.SetConfig, domains []string) ([]*config.SetConfig, []string) {
+	if !set.HasPortFilter() {
+		return cfg.Sets, domains
+	}
+	index := slices.Index(cfg.Sets, set)
+	if index < 0 || !set.Enabled || set.HasSourceFilter() || set.Routing.Enabled && set.RoutingSourceScoped() {
+		return nil, nil
+	}
+	ports := sni.CapturedPorts(cfg)
+	var giving []*config.SetConfig
+	kept := make(map[string]bool)
+	for _, higher := range cfg.Sets[:index] {
+		if higher == nil || !higher.Enabled || higher.HasSourceFilter() {
+			continue
+		}
+		if higher.IPPriorityApplies() && higher.HasTargetIPs() || slices.ContainsFunc(higher.Targets.SNIDomains, isDomainPattern) {
+			return nil, nil
+		}
+		listed := make(map[string]int)
+		for _, entry := range higher.Targets.DomainsToMatch {
+			listed[sni.CanonicalDomainEntry(entry)]++
+			if !isDomainPattern(entry) {
+				continue
+			}
+			for _, domain := range domains {
+				if relation, _ := sni.MatchDomainEntry(entry, domain); relation != sni.RelationNone {
+					kept[sni.CanonicalDomainEntry(domain)] = true
+				}
+			}
+		}
+		if ports.Covered(set, higher) {
+			giving = append(giving, higher)
+			for _, entry := range higher.Targets.SNIDomains {
+				listed[sni.CanonicalDomainEntry(entry)]--
+			}
+		}
+		for domain, times := range listed {
+			if times > 0 {
+				kept[domain] = true
+			}
+		}
+	}
+	return giving, slices.DeleteFunc(slices.Clone(domains), func(domain string) bool { return kept[sni.CanonicalDomainEntry(domain)] })
+}
+
+func isDomainPattern(entry string) bool {
+	_, isRegex := sni.ParseDomainEntry(entry)
+	return isRegex
+}
+
+func (api *API) claimDomains(cfg *config.Config, set *config.SetConfig, domains []string) []DomainReassignment {
+	giving, given := setsGivingWay(cfg, set, domains)
+	return api.releaseDomainsFromOtherSets(giving, set.Id, given)
+}
+
 func (api *API) releaseDomainsFromOtherSets(sets []*config.SetConfig, keepSetId string, domains []string) []DomainReassignment {
 	claimed := canonicalDomainSet(domains)
 	if len(claimed) == 0 {
@@ -430,6 +485,7 @@ func (api *API) matchDomainsToSets(domains []string, excludeId string) []SetDoma
 }
 
 // @Summary Add domain to a set
+// @Description The domains leave every other enabled set that lists them, and moved names them with those sets. With a port filter on the set, a domain leaves only sets higher in the list whose ports the filter covers, and only when no other set higher in the list would take it instead.
 // @Tags Sets
 // @Accept json
 // @Produce json
@@ -495,7 +551,7 @@ func (api *API) handleSetDomains(w http.ResponseWriter, r *http.Request) {
 		}
 		addSNIDomains(set, domains)
 		set.MergePins(req.Pins)
-		moved = api.releaseDomainsFromOtherSets(next.Sets, setId, domains)
+		moved = api.claimDomains(next, set, domains)
 		return nil
 	})
 	if err != nil {

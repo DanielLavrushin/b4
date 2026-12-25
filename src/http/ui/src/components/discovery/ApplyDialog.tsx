@@ -215,9 +215,6 @@ export const ApplyDialog = ({
     () => matches.filter((m) => m.enabled),
     [matches],
   );
-  const claimed = enabledMatches.filter(
-    (m) => variantKeys.has(lower(m.domain)) && m.relation === "exact",
-  );
   const overlapping = enabledMatches.filter(
     (m) => variantKeys.has(lower(m.domain)) && m.relation !== "exact",
   );
@@ -303,6 +300,13 @@ export const ApplyDialog = ({
     : domains.filter((d) => !covered.some((c) => lower(c) === lower(d)));
   const keepTargets = covers || !addDomains;
 
+  const receiver =
+    mode === "replace"
+      ? replaceSet
+      : mode === "existing"
+        ? setById.get(selectedSetId ?? "")
+        : target.set;
+  const portFilter = receiver?.tcp.dport_filter || receiver?.udp.dport_filter;
   const shadowed: ShadowedDomain[] = [];
   for (const domain of coveredTested) {
     const own = ownMatch(domain);
@@ -339,6 +343,12 @@ export const ApplyDialog = ({
         : null;
   const addedNames =
     mode === "replace" ? (keepTargets ? [] : missing) : domains;
+  const claimed = enabledMatches.filter(
+    (m) =>
+      addedNames.some((d) => lower(d) === lower(m.domain)) &&
+      m.relation === "exact" &&
+      m.set_id !== receiver?.id,
+  );
   const hostRows = hostStates(offered, hostMatches, addedNames, hostTargetId);
   const hostsToAdd = pickedHosts(hostRows, hostPicks);
   const createHosts =
@@ -556,12 +566,17 @@ export const ApplyDialog = ({
           </Box>
         )}
 
-        {claimed.length > 0 && mode !== "replace" && (
+        {claimed.length > 0 && (mode !== "replace" || portFilter) && (
           <B4Alert severity="warning">
-            {t("discovery.apply.overlap", {
-              domains: [...new Set(claimed.map((m) => m.domain))].join(", "),
-              sets: [...new Set(claimed.map((m) => m.set_name))].join(", "),
-            })}
+            {t(
+              portFilter
+                ? "discovery.apply.overlapPorts"
+                : "discovery.apply.overlap",
+              {
+                domains: [...new Set(claimed.map((m) => m.domain))].join(", "),
+                sets: [...new Set(claimed.map((m) => m.set_name))].join(", "),
+              },
+            )}
           </B4Alert>
         )}
         {overlapping.length > 0 && mode !== "replace" && (

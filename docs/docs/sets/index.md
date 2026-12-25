@@ -33,6 +33,12 @@ Routing is the exception: it goes by address alone, before the domain is known. 
 
 [How sets match traffic](../internals/matching.md) describes the full order of checks.
 
+### Moving a domain between sets {#moving-domains}
+
+When **Discovery**, the **DPI Detector** or the [browser extension](../guides/companion.md) adds a site to a set, b4 removes its domain from the other enabled sets that list it. An [imported command line](./import.md) does the same with the domains of its sets.
+
+When the set that gets the domain has a **Port Filter**, the domain can stay in the other sets too, and the [set order](#set-order) decides which set takes a connection. The domain leaves another set only when that set is higher in the list and the filter covers every port b4 captures for it. A set with [Traffic Routing](./routing.md) handles every port, so it keeps the domain.
+
 ## Groups {#groups}
 
 A group keeps related sets together, such as the sets for one service. The sets of a group stand next to each other on one band under the group's header. Each of them keeps its own number, targets and strategy, and the [set order](#set-order) applies to them as to any set.

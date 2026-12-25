@@ -572,7 +572,7 @@ func TestReplaceStrategyKeepsTheSetsUDPProtocolSelection(t *testing.T) {
 	expectCode(t, rec, http.StatusBadRequest, "validation_failed")
 	var refusal APIError
 	decodeInto(t, rec, &refusal)
-	if len(refusal.Fields) != 1 || refusal.Fields[0].Path != "sets[0].udp.filter_l7" || refusal.Fields[0].Code != "conflict" {
+	if len(refusal.Fields) != 1 || refusal.Fields[0].Path != "sets[1].udp.filter_l7" || refusal.Fields[0].Code != "conflict" {
 		t.Errorf("moving domains into a set that selects UDP protocols must be refused, not turn it into a domain set: %+v", refusal.Fields)
 	}
 	if got, _ := replaceSets(api); !reflect.DeepEqual(got.UDP.FilterL7, wantL7) || got.DeclaresDestinationTargets() {

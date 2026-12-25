@@ -57,6 +57,10 @@ func CapturedPorts(cfg *config.Config) Ports {
 	}
 }
 
+func (p Ports) Covered(owner, set *config.SetConfig) bool {
+	return !actsByAddress(set) && !p.left(owner, set) && fitsVersionsOf(owner, set)
+}
+
 func (p Ports) left(owner *config.SetConfig, takers ...*config.SetConfig) bool {
 	return anyPort(p.tcp, func(port uint16) bool {
 		return !owner.MatchesTCPDPort(port) &&
@@ -162,10 +166,11 @@ func (c *Coverage) outranks(set *config.SetConfig) bool {
 }
 
 func (c *Coverage) takesFrom(set *config.SetConfig) bool {
-	if !c.outranks(set) {
-		return false
-	}
-	own, other := &c.owner.Targets, &set.Targets
+	return c.outranks(set) && fitsVersionsOf(c.owner, set)
+}
+
+func fitsVersionsOf(owner, set *config.SetConfig) bool {
+	own, other := &owner.Targets, &set.Targets
 	return filterIncludes(own.TLSVersion, other.TLSVersion) && filterIncludes(own.IPVersion, other.IPVersion)
 }
 

@@ -14,7 +14,7 @@ All notable changes to b4 are recorded in this file.
 ### Changed
 
 - When a domain in one set and a `regexp:` entry in another match the same site, the set higher in the list handles it, instead of always the set with the domain. A set with **Match any domain** on gets only the sites that no other set takes.
-- Applying a community set with a **Port Filter** leaves its domains in the other sets that list them, so those sets still handle the other ports.
+- A domain that a set with a **Port Filter** gets from **Discovery**, the **DPI Detector**, a community set, an imported command line, the browser extension or **MCP** stays in the other sets that handle it on other ports.
 
 ### Fixed
 
