@@ -57,11 +57,7 @@ func newCFWorkerPool(mark uint) *cfWorkerPool {
 // the same DC can be headed for different addresses - handing either of them a
 // conn warmed for the other lands the session on the wrong endpoint.
 func planWorkerKey(p transportPlan) cfWorkerKey {
-	absDC := p.dc
-	if absDC < 0 {
-		absDC = -absDC
-	}
-	return cfWorkerKey{domain: p.sni, dc: absDC, path: p.wsPath}
+	return cfWorkerKey{domain: p.sni, dc: dcAbs(p.dc), path: p.wsPath}
 }
 
 func (p *cfWorkerPool) get(pl transportPlan) *wsConn {

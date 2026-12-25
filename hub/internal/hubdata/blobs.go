@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/hubwire"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 const SweepMinAge = time.Hour
@@ -43,7 +44,7 @@ func (b Blobs) Put(data []byte) (string, error) {
 	if err := os.MkdirAll(b.Dir, 0o755); err != nil {
 		return "", err
 	}
-	if err := WriteFileAtomic(path, data, 0o644); err != nil {
+	if err := utils.WriteFileAtomic(path, data, 0o644); err != nil {
 		return "", err
 	}
 	return hash, nil

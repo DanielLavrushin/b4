@@ -41,18 +41,7 @@ func ndmRunDirPresent() bool {
 }
 
 func rawOutTableListed() bool {
-	for _, path := range []string{"/proc/net/ip_tables_names", "/proc/net/ip6_tables_names"} {
-		raw, err := readProcNetFile(path)
-		if err != nil {
-			continue
-		}
-		for _, name := range strings.Fields(string(raw)) {
-			if name == "raw_out" {
-				return true
-			}
-		}
-	}
-	return false
+	return iptTableListed(false, "raw_out") || iptTableListed(true, "raw_out")
 }
 
 func kernelVersion(release string) (major, minor, patch int, ok bool) {

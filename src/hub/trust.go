@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/daniellavrushin/b4/hubwire"
@@ -41,12 +42,12 @@ func readStringList(path string) []string {
 	return list
 }
 
-func (s *Service) writeStringList(path string, list []string) {
+func (s *Service) writeStored(path string, v any) {
 	if err := s.ensureDir(); err != nil {
 		log.Warnf("hub: could not store %s: %v", filepath.Base(path), err)
 		return
 	}
-	raw, err := json.Marshal(list)
+	raw, err := json.Marshal(v)
 	if err != nil {
 		return
 	}
@@ -75,20 +76,6 @@ func readLearnedMirrors(path string) learnedMirrors {
 	return learned
 }
 
-func (s *Service) writeLearnedMirrors(learned learnedMirrors) {
-	if err := s.ensureDir(); err != nil {
-		log.Warnf("hub: could not store %s: %v", mirrorsFileName, err)
-		return
-	}
-	raw, err := json.Marshal(learned)
-	if err != nil {
-		return
-	}
-	if err := utils.WriteFileAtomic(s.mirrorsPath(), raw, 0600); err != nil {
-		log.Warnf("hub: could not store %s: %v", mirrorsFileName, err)
-	}
-}
-
 func (s *Service) loadTrust() {
 	learned := readLearnedMirrors(s.mirrorsPath())
 	revoked := canonicalKeys(readStringList(s.revokedKeysPath()))
@@ -97,15 +84,6 @@ func (s *Service) loadTrust() {
 	s.mirrorsKey = learned.KeyID
 	s.revoked = revoked
 	s.trustMu.Unlock()
-}
-
-func keyTrusted(key string, trusted []string) bool {
-	for _, t := range trusted {
-		if t == key {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *Service) manifestMirrors(raw []string) []string {
@@ -149,23 +127,11 @@ func canonicalKeys(raw []string) []string {
 	return out
 }
 
-func equalStrings(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
 func (s *Service) KnownMirrors() []string {
 	trusted := s.TrustedKeys()
 	s.trustMu.RLock()
 	defer s.trustMu.RUnlock()
-	if !keyTrusted(s.mirrorsKey, trusted) {
+	if !slices.Contains(trusted, s.mirrorsKey) {
 		return []string{}
 	}
 	return append([]string{}, s.mirrors...)
@@ -199,13 +165,7 @@ func keyRevoked(encoded string, revoked []string) bool {
 	if err != nil {
 		return false
 	}
-	key := hubwire.EncodeKey(pub)
-	for _, r := range revoked {
-		if r == key {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(revoked, hubwire.EncodeKey(pub))
 }
 
 func (s *Service) adoptManifest(m *hubwire.Manifest) {
@@ -217,19 +177,19 @@ func (s *Service) adoptManifest(m *hubwire.Manifest) {
 		}
 	}
 	s.trustMu.Lock()
-	mirrorsChanged := !equalStrings(mirrors, s.mirrors) || s.mirrorsKey != m.KeyID
+	mirrorsChanged := !slices.Equal(mirrors, s.mirrors) || s.mirrorsKey != m.KeyID
 	revoked := canonicalKeys(append(append([]string{}, s.revoked...), fresh...))
-	revokedChanged := !equalStrings(revoked, s.revoked)
+	revokedChanged := !slices.Equal(revoked, s.revoked)
 	s.mirrors = mirrors
 	s.mirrorsKey = m.KeyID
 	s.revoked = revoked
 	s.trustMu.Unlock()
 	if mirrorsChanged {
-		s.writeLearnedMirrors(learnedMirrors{KeyID: m.KeyID, Mirrors: mirrors})
+		s.writeStored(s.mirrorsPath(), learnedMirrors{KeyID: m.KeyID, Mirrors: mirrors})
 		log.Infof("hub: manifest lists %d mirrors", len(mirrors))
 	}
 	if revokedChanged {
-		s.writeStringList(s.revokedKeysPath(), revoked)
+		s.writeStored(s.revokedKeysPath(), revoked)
 		log.Warnf("hub: manifest revoked hub keys %v", fresh)
 	}
 }

@@ -3,6 +3,7 @@ package socks5
 import (
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/daniellavrushin/b4/config"
@@ -90,15 +91,7 @@ func (a *sourceACL) equal(other *sourceACL) bool {
 	if a == nil || other == nil {
 		return a == other
 	}
-	if a.denyAll != other.denyAll || len(a.prefixes) != len(other.prefixes) {
-		return false
-	}
-	for i := range a.prefixes {
-		if a.prefixes[i] != other.prefixes[i] {
-			return false
-		}
-	}
-	return true
+	return a.denyAll == other.denyAll && slices.Equal(a.prefixes, other.prefixes)
 }
 
 func (a *sourceACL) describe() string {

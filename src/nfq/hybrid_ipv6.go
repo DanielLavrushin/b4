@@ -7,8 +7,6 @@ import (
 )
 
 func (w *Worker) sendHybridFragmentsV6(cfg *config.SetConfig, packet []byte, dst net.IP, fakes bool) {
-	const ipv6HdrLen = 40
-
 	if len(packet) < ipv6HdrLen+20 {
 		_ = w.sock.SendIPv6(packet, dst)
 		return

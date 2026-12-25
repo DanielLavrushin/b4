@@ -5,6 +5,7 @@ import (
 
 	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/netprobe"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 func (s *Suite) Run(configPath string) {
@@ -93,15 +94,6 @@ func (s *Suite) estimateTotal() int {
 	return total
 }
 
-func appendUnique(list []string, item string) []string {
-	for _, existing := range list {
-		if existing == item {
-			return list
-		}
-	}
-	return append(list, item)
-}
-
 func (s *Suite) modes() int {
 	if s.Options.FetchMode == FetchBoth {
 		return 2
@@ -133,13 +125,13 @@ func (s *Suite) refreshVerdict() {
 				}
 				v.BlockedByISP++
 				v.StillBlocked++
-				v.StillBlockedAt = appendUnique(v.StillBlockedAt, site.Input)
+				v.StillBlockedAt = utils.AppendUnique(v.StillBlockedAt, site.Input)
 			case OutcomeBrokenByB4:
 				v.NotBlocked++
 				v.BrokenByB4++
 			case OutcomeDNS:
 				v.DNSFail++
-				v.DNSFailSites = appendUnique(v.DNSFailSites, site.Input)
+				v.DNSFailSites = utils.AppendUnique(v.DNSFailSites, site.Input)
 			}
 			if site.Direct != nil && isBlockedStatus(site.Direct.Status) {
 				v.BlockKinds[string(site.Direct.Status)]++

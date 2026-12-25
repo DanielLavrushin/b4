@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 const (
@@ -994,9 +995,9 @@ func emitFake(set *config.SetConfig, prog *Program, prof *Profile, ti tokenIndex
 	for _, m := range prof.Fake.TLSMod {
 		switch m {
 		case "r", "rnd":
-			set.Faking.TLSMod = appendUnique(set.Faking.TLSMod, "rnd")
+			set.Faking.TLSMod = utils.AppendUnique(set.Faking.TLSMod, "rnd")
 		case "dupsid":
-			set.Faking.TLSMod = appendUnique(set.Faking.TLSMod, "dupsid")
+			set.Faking.TLSMod = utils.AppendUnique(set.Faking.TLSMod, "dupsid")
 		default:
 			droppedMods = append(droppedMods, m)
 		}
@@ -1322,15 +1323,6 @@ func sanitizeHost(s string) string {
 		return ""
 	}
 	return s
-}
-
-func appendUnique(list []string, v string) []string {
-	for _, x := range list {
-		if x == v {
-			return list
-		}
-	}
-	return append(list, v)
 }
 
 func clamp(v, lo, hi int) int {

@@ -55,7 +55,7 @@ func (m *MetricsCollector) init() {
 		m.flowCap = flowTableCap
 	}
 	if m.clkTck == 0 {
-		m.clkTck = clkTck()
+		m.clkTck = ClockTicks()
 	}
 	if m.cores <= 0 {
 		m.cores = runtime.NumCPU()

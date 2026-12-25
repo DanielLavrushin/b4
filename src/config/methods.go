@@ -412,7 +412,7 @@ func CarriesTelegram(set *SetConfig) bool {
 
 func (c *Config) GetSetById(id string) *SetConfig {
 	for _, set := range c.Sets {
-		if set.Id == id {
+		if set != nil && set.Id == id {
 			return set
 		}
 	}
@@ -614,17 +614,13 @@ func appendMissing(dst, add []string) []string {
 }
 func (t *TargetsConfig) AppendSNI(sni string) error {
 
-	for _, existingDomain := range t.SNIDomains {
-		if existingDomain == sni {
-			return log.Errorf("SNI '%s' already exists in the set", sni)
-		}
+	if slices.Contains(t.SNIDomains, sni) {
+		return log.Errorf("SNI '%s' already exists in the set", sni)
 	}
 	t.SNIDomains = append(t.SNIDomains, sni)
 
-	for _, existingDomain := range t.DomainsToMatch {
-		if existingDomain == sni {
-			return log.Errorf("SNI '%s' already exists in the set", sni)
-		}
+	if slices.Contains(t.DomainsToMatch, sni) {
+		return log.Errorf("SNI '%s' already exists in the set", sni)
 	}
 	t.DomainsToMatch = append(t.DomainsToMatch, sni)
 	return nil
@@ -638,21 +634,28 @@ func (cfg *Config) CollectUDPPorts() []string {
 		if !set.Enabled || set.UDP.DPortFilter == "" || set.RoutesUDPByPort() {
 			continue
 		}
-		for _, p := range strings.Split(set.UDP.DPortFilter, ",") {
-			p = strings.TrimSpace(p)
-			if p != "" {
-				portSet[p] = true
-			}
-		}
+		addPorts(portSet, set.UDP.DPortFilter)
 	}
 
+	return sortedPorts(portSet)
+}
+
+func addPorts(portSet map[string]bool, filter string) {
+	for _, p := range strings.Split(filter, ",") {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			portSet[p] = true
+		}
+	}
+}
+
+func sortedPorts(portSet map[string]bool) []string {
 	ports := make([]string, 0, len(portSet))
 	for p := range portSet {
 		ports = append(ports, p)
 	}
 	sort.Strings(ports)
-	ports = mergeAndNormalizePorts(ports)
-	return ports
+	return mergeAndNormalizePorts(ports)
 }
 
 func (cfg *Config) CollectTCPPorts() []string {
@@ -669,21 +672,10 @@ func (cfg *Config) CollectTCPPorts() []string {
 		if set.TCP.DPortFilter == "" {
 			continue
 		}
-		for _, p := range strings.Split(set.TCP.DPortFilter, ",") {
-			p = strings.TrimSpace(p)
-			if p != "" {
-				portSet[p] = true
-			}
-		}
+		addPorts(portSet, set.TCP.DPortFilter)
 	}
 
-	ports := make([]string, 0, len(portSet))
-	for p := range portSet {
-		ports = append(ports, p)
-	}
-	sort.Strings(ports)
-	ports = mergeAndNormalizePorts(ports)
-	return ports
+	return sortedPorts(portSet)
 }
 
 // BuildTCPPortMap builds a fast lookup map of all configured TCP ports.
@@ -880,23 +872,8 @@ func (set *SetConfig) RoutingIncludesRouterTraffic() bool {
 }
 
 func (set *SetConfig) RoutingSourceScoped() bool {
-	if set.HasSourceIPs() {
-		return true
-	}
-	for _, s := range set.Routing.SourceInterfaces {
-		if strings.TrimSpace(s) != "" {
-			return true
-		}
-	}
-	if set.Targets.SourceDevicesExclude {
-		return false
-	}
-	for _, m := range set.Targets.SourceDevices {
-		if strings.TrimSpace(m) != "" {
-			return true
-		}
-	}
-	return false
+	return set.HasSourceIPs() || anyNonBlank(set.Routing.SourceInterfaces) ||
+		(!set.Targets.SourceDevicesExclude && anyNonBlank(set.Targets.SourceDevices))
 }
 
 func (set *SetConfig) BlockRoutingScoped() bool {
@@ -948,15 +925,7 @@ func (set *SetConfig) SelectsL7() bool {
 }
 
 func (set *SetConfig) SelectsL7Class(class string) bool {
-	if class == "" {
-		return false
-	}
-	for _, c := range set.UDP.FilterL7 {
-		if c == class {
-			return true
-		}
-	}
-	return false
+	return class != "" && slices.Contains(set.UDP.FilterL7, class)
 }
 
 func (set *SetConfig) BlocksQUIC() bool {
@@ -1143,25 +1112,9 @@ func (cfg *Config) CollectSetMSSClamps() []SetMSSClampEntry {
 			continue
 		}
 		entry := SetMSSClampEntry{SetID: set.Id, SetIdx: i, Size: set.MSSClamp.Size, Collected: set.Targets.UseCollectedIPs}
-		seen4 := make(map[string]struct{})
-		seen6 := make(map[string]struct{})
-		for _, raw := range set.Targets.IpsToMatch {
-			ipStr, ok := CanonicalIPTarget(raw)
-			if !ok {
-				continue
-			}
-			if strings.Contains(ipStr, ":") {
-				if _, ok := seen6[ipStr]; !ok {
-					seen6[ipStr] = struct{}{}
-					entry.IPv6 = append(entry.IPv6, ipStr)
-				}
-			} else {
-				if _, ok := seen4[ipStr]; !ok {
-					seen4[ipStr] = struct{}{}
-					entry.IPv4 = append(entry.IPv4, ipStr)
-				}
-			}
-		}
+		targets := ipTargets{seen: make(map[string]struct{})}
+		targets.add(set.Targets.IpsToMatch)
+		entry.IPv4, entry.IPv6 = targets.ipv4, targets.ipv6
 		if !set.Targets.SourceDevicesExclude {
 			seenSource := make(map[string]struct{})
 			for _, raw := range set.Targets.SourceDevices {
@@ -1418,31 +1371,38 @@ func (cfg *Config) MSSClampFingerprint() string {
 // CollectDuplicateIPs returns IPv4 and IPv6 IPs/CIDRs from sets with duplication enabled.
 // Used for firewall rules that queue packets without connbytes limit.
 func (cfg *Config) CollectDuplicateIPs() (ipv4 []string, ipv6 []string) {
-	seen4 := make(map[string]struct{})
-	seen6 := make(map[string]struct{})
+	targets := ipTargets{seen: make(map[string]struct{})}
 	for _, set := range cfg.Sets {
 		if !set.Enabled || !set.TCP.Duplicate.Enabled {
 			continue
 		}
-		for _, raw := range set.Targets.IpsToMatch {
-			ipStr, ok := CanonicalIPTarget(raw)
-			if !ok {
-				continue
-			}
-			if strings.Contains(ipStr, ":") {
-				if _, ok := seen6[ipStr]; !ok {
-					seen6[ipStr] = struct{}{}
-					ipv6 = append(ipv6, ipStr)
-				}
-			} else {
-				if _, ok := seen4[ipStr]; !ok {
-					seen4[ipStr] = struct{}{}
-					ipv4 = append(ipv4, ipStr)
-				}
-			}
+		targets.add(set.Targets.IpsToMatch)
+	}
+	return targets.ipv4, targets.ipv6
+}
+
+type ipTargets struct {
+	seen map[string]struct{}
+	ipv4 []string
+	ipv6 []string
+}
+
+func (t *ipTargets) add(raws []string) {
+	for _, raw := range raws {
+		ip, ok := CanonicalIPTarget(raw)
+		if !ok {
+			continue
+		}
+		if _, dup := t.seen[ip]; dup {
+			continue
+		}
+		t.seen[ip] = struct{}{}
+		if strings.Contains(ip, ":") {
+			t.ipv6 = append(t.ipv6, ip)
+		} else {
+			t.ipv4 = append(t.ipv4, ip)
 		}
 	}
-	return
 }
 
 func CanonicalIPTarget(raw string) (string, bool) {
@@ -1876,5 +1836,5 @@ func sameStringSet(a, b []string) bool {
 	bs := append(make([]string, 0, len(b)), b...)
 	sort.Strings(as)
 	sort.Strings(bs)
-	return sameStrings(as, bs)
+	return slices.Equal(as, bs)
 }

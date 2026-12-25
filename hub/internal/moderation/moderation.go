@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/daniellavrushin/b4/hubwire"
@@ -125,15 +124,6 @@ func (s *Service) builtinKeys() []string {
 		return s.BuiltinKeys
 	}
 	return hubwire.BuiltinHubKeys
-}
-
-func CleanText(raw string, max int) string {
-	text := strings.TrimSpace(raw)
-	runes := []rune(text)
-	if len(runes) > max {
-		text = strings.TrimSpace(string(runes[:max]))
-	}
-	return text
 }
 
 func newBatchID() string {

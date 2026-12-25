@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/sni"
 	"github.com/florianl/go-nfqueue"
 )
 
@@ -72,7 +73,7 @@ func startsClientHelloRecord(payload []byte) bool {
 }
 
 func startsMessage(payload []byte) bool {
-	return startsClientHelloRecord(payload) || looksLikeHTTPRequest(bytes.TrimPrefix(payload, methodEOL))
+	return startsClientHelloRecord(payload) || sni.LooksLikeHTTPRequest(bytes.TrimPrefix(payload, methodEOL))
 }
 
 func helloRecordLen(payload []byte) uint32 {

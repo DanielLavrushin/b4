@@ -248,9 +248,7 @@ func (api *API) handleRestart(w http.ResponseWriter, r *http.Request) {
 		if selfRestartFunc == nil {
 			response.Success = false
 			response.Message = "Cannot restart: B4 is not running as a service. Please restart manually."
-			setJsonHeader(w)
-			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(response)
+			writeJSON(w, http.StatusBadRequest, response)
 			return
 		}
 		restartSelf = selfRestartFunc
@@ -260,9 +258,7 @@ func (api *API) handleRestart(w http.ResponseWriter, r *http.Request) {
 	default:
 		response.Success = false
 		response.Message = "Unknown service manager"
-		setJsonHeader(w)
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(response)
+		writeJSON(w, http.StatusInternalServerError, response)
 		return
 	}
 
@@ -358,12 +354,7 @@ func (api *API) handleUpdate(w http.ResponseWriter, r *http.Request) {
 
 	if req.Version != "" && !releaseTagPattern.MatchString(req.Version) {
 		log.Warnf("Update refused: %q is not a release tag", req.Version)
-		setJsonHeader(w)
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(UpdateResponse{
-			Success: false,
-			Message: fmt.Sprintf("Cannot update: %q is not a release tag such as v1.84.0", req.Version),
-		})
+		writeUpdateRefusal(w, "", fmt.Sprintf("Cannot update: %q is not a release tag such as v1.84.0", req.Version))
 		return
 	}
 
@@ -386,27 +377,13 @@ func (api *API) handleUpdate(w http.ResponseWriter, r *http.Request) {
 
 	if serviceManager == "docker" {
 		writeUpdateLog(logPath, "ABORTED: running inside Docker — update via image pull")
-		response := UpdateResponse{
-			Success:        false,
-			Message:        "Cannot update: B4 is running inside Docker. Pull the latest image and recreate your container to update.",
-			ServiceManager: serviceManager,
-		}
-		setJsonHeader(w)
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(response)
+		writeUpdateRefusal(w, serviceManager, updateRefusedInDocker)
 		return
 	}
 
 	if serviceManager == "standalone" {
 		writeUpdateLog(logPath, "ABORTED: B4 is not running as a service (standalone) — manual update required")
-		response := UpdateResponse{
-			Success:        false,
-			Message:        "Cannot update: B4 is not running as a service. Please update manually.",
-			ServiceManager: serviceManager,
-		}
-		setJsonHeader(w)
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(response)
+		writeUpdateRefusal(w, serviceManager, updateRefusedStandalone)
 		return
 	}
 
@@ -425,9 +402,7 @@ func (api *API) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		mirrors:        api.updateMirrors(),
 		cachePath:      api.installerCachePath(),
 	}); err != nil {
-		setJsonHeader(w)
-		w.WriteHeader(http.StatusBadGateway)
-		json.NewEncoder(w).Encode(UpdateResponse{
+		writeJSON(w, http.StatusBadGateway, UpdateResponse{
 			Success:        false,
 			Message:        "Could not fetch the installer: " + err.Error(),
 			ServiceManager: serviceManager,

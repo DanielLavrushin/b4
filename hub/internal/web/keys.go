@@ -423,11 +423,7 @@ func (s *Server) keyProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := s.Moderation.KeyProfile(r.Context(), s.actor(r), key, store.KeyProfile{Name: req.Name, Note: req.Note, Tag: req.Tag})
-	if err != nil {
-		s.failModeration(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, s.result(r.Context(), res))
+	s.finish(w, r, res, err)
 }
 
 func (s *Server) notableKeys(w http.ResponseWriter, r *http.Request) {

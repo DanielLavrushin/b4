@@ -17,6 +17,7 @@ import (
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/geodat"
 	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 const (
@@ -310,14 +311,7 @@ func StartTelegramCIDRRefresh(ctx context.Context, getCfg func() *config.Config,
 }
 
 func telegramCIDRRetryDelay(failures int) time.Duration {
-	d := telegramCIDRRetryBase
-	for i := 1; i < failures && d < telegramCIDRRetryMax; i++ {
-		d *= 2
-	}
-	if d > telegramCIDRRetryMax {
-		d = telegramCIDRRetryMax
-	}
-	return d
+	return utils.Backoff(telegramCIDRRetryBase, telegramCIDRRetryMax, failures)
 }
 
 func runTelegramCIDRRefresh(ctx context.Context, getCfg func() *config.Config) {

@@ -216,7 +216,6 @@ func (w *Worker) ManipulateWindowIPv6(cfg *config.SetConfig, packet []byte, dst 
 		return
 	}
 
-	ipv6HdrLen := 40
 	if len(packet) < ipv6HdrLen+20 {
 		return
 	}
@@ -248,8 +247,6 @@ func (w *Worker) ManipulateWindowIPv6(cfg *config.SetConfig, packet []byte, dst 
 }
 
 func (w *Worker) sendOscillatingWindowsV6(packet []byte, dst net.IP, wm *WindowManipulator) {
-	ipv6HdrLen := 40
-
 	for i, winSize := range wm.values {
 		fake := windowFake(packet, ipv6HdrLen)
 
@@ -276,8 +273,6 @@ func (w *Worker) sendOscillatingWindowsV6(packet []byte, dst net.IP, wm *WindowM
 }
 
 func (w *Worker) sendZeroWindowV6(packet []byte, dst net.IP) {
-	ipv6HdrLen := 40
-
 	fake := make([]byte, len(packet))
 	copy(fake, packet)
 
@@ -299,7 +294,6 @@ func (w *Worker) sendZeroWindowV6(packet []byte, dst net.IP) {
 }
 
 func (w *Worker) sendRandomWindowsV6(packet []byte, dst net.IP, wm *WindowManipulator) {
-	ipv6HdrLen := 40
 	r := rand.New(rand.NewSource(time.Now().UnixNano()))
 
 	numFakes := 3 + r.Intn(3)
@@ -330,7 +324,6 @@ func (w *Worker) sendRandomWindowsV6(packet []byte, dst net.IP, wm *WindowManipu
 }
 
 func (w *Worker) sendEscalatingWindowsV6(packet []byte, dst net.IP) {
-	ipv6HdrLen := 40
 	windows := []uint16{0, 100, 500, 1460, 8192, 32768, 65535}
 
 	for i, win := range windows {

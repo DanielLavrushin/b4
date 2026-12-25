@@ -67,31 +67,9 @@ func shellSplit(s string) []string {
 			for i < len(s) && s[i] != '\n' {
 				i++
 			}
-		case c == '\'':
+		case c == '\'' || c == '"':
 			inWord = true
-			i++
-			for i < len(s) && s[i] != '\'' {
-				cur.WriteByte(s[i])
-				i++
-			}
-			if i < len(s) {
-				i++
-			}
-		case c == '"':
-			inWord = true
-			i++
-			for i < len(s) && s[i] != '"' {
-				if s[i] == '\\' && i+1 < len(s) && (s[i+1] == '"' || s[i+1] == '\\' || s[i+1] == '$' || s[i+1] == '`') {
-					cur.WriteByte(s[i+1])
-					i += 2
-					continue
-				}
-				cur.WriteByte(s[i])
-				i++
-			}
-			if i < len(s) {
-				i++
-			}
+			i = readQuoted(s, i, &cur)
 		case c == '\\' && i+1 < len(s) && isShellEscapable(s[i+1]):
 			inWord = true
 			cur.WriteByte(s[i+1])
@@ -104,6 +82,19 @@ func shellSplit(s string) []string {
 	}
 	flush()
 	return out
+}
+
+func readQuoted(s string, i int, out *strings.Builder) int {
+	quote := s[i]
+	i++
+	for i < len(s) && s[i] != quote {
+		if quote == '"' && s[i] == '\\' && i+1 < len(s) && (s[i+1] == '"' || s[i+1] == '\\' || s[i+1] == '$' || s[i+1] == '`') {
+			i++
+		}
+		out.WriteByte(s[i])
+		i++
+	}
+	return min(i+1, len(s))
 }
 
 func isShellEscapable(c byte) bool {

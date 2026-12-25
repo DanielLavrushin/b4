@@ -95,7 +95,7 @@ func previewUDPMatch(set *config.SetConfig, class string) string {
 
 func previewUDPRoute(set *config.SetConfig, match string, port int) string {
 	switch {
-	case previewBlocks(set):
+	case routingBlocks(set):
 		if match == QUICMatchAddress {
 			return QUICRouteBlocked
 		}
@@ -138,7 +138,7 @@ func (w *Worker) previewUDP(set *config.SetConfig, rec *previewRecorder, want st
 	if u.Route = previewUDPRoute(set, u.Match, u.Port); u.Route != "" {
 		return u
 	}
-	blocks := previewBlocks(set)
+	blocks := routingBlocks(set)
 	mode := set.UDP.Mode
 	switch {
 	case u.Match == QUICMatchNone:

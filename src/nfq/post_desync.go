@@ -1,12 +1,12 @@
 package nfq
 
 import (
+	"bytes"
 	"encoding/binary"
 	"net"
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
-	"github.com/daniellavrushin/b4/sock"
 )
 
 func (w *Worker) sendPostDesyncRST(cfg *config.SetConfig, raw []byte, ipHdrLen int, dst net.IP) {
@@ -35,10 +35,7 @@ func (w *Worker) sendPostDesyncRST(cfg *config.SetConfig, raw []byte, ipHdrLen i
 	}
 
 	for _, ft := range fakeTypes {
-		rstLen := ipHdrLen + tcpHdrLen
-		rst := make([]byte, rstLen)
-		copy(rst, raw[:rstLen])
-		sock.SetDistinctIPID(rst, raw)
+		rst := headersOnlyV4(raw, ipHdrLen+tcpHdrLen)
 
 		rst[ipHdrLen+13] = ft.flags
 
@@ -48,12 +45,7 @@ func (w *Worker) sendPostDesyncRST(cfg *config.SetConfig, raw []byte, ipHdrLen i
 		}
 		binary.BigEndian.PutUint32(rst[ipHdrLen+4:ipHdrLen+8], uint32(newSeq))
 
-		rst[8] = ttl
-		binary.BigEndian.PutUint16(rst[2:4], uint16(rstLen))
-
-		sock.FixIPv4Checksum(rst[:ipHdrLen])
-		sock.FixTCPChecksum(rst)
-		corruptTCPChecksum(rst, ipHdrLen)
+		sealFakeV4(rst, ipHdrLen, ttl)
 
 		w.tracef("Sending post-desync RST to %s with flags 0x%02x and seq offset %d", dst.String(), ft.flags, ft.seqOff)
 		_ = w.sock.SendIPv4(rst, dst)
@@ -62,7 +54,6 @@ func (w *Worker) sendPostDesyncRST(cfg *config.SetConfig, raw []byte, ipHdrLen i
 }
 
 func (w *Worker) sendPostDesyncRSTv6(cfg *config.SetConfig, raw []byte, dst net.IP) {
-	const ipv6HdrLen = 40
 	if len(raw) < ipv6HdrLen+20 {
 		return
 	}
@@ -78,21 +69,13 @@ func (w *Worker) sendPostDesyncRSTv6(cfg *config.SetConfig, raw []byte, dst net.
 	}
 	payloadLen := len(raw) - ipv6HdrLen - tcpHdrLen
 
-	rstLen := ipv6HdrLen + tcpHdrLen
-	rst := make([]byte, rstLen)
-	copy(rst, raw[:rstLen])
-
+	rst := bytes.Clone(raw[:ipv6HdrLen+tcpHdrLen])
 	rst[ipv6HdrLen+13] = 0x14
 
 	seq := binary.BigEndian.Uint32(raw[ipv6HdrLen+4 : ipv6HdrLen+8])
 	binary.BigEndian.PutUint32(rst[ipv6HdrLen+4:ipv6HdrLen+8], seq+uint32(payloadLen))
 
-	rst[7] = dynamicTTL(raw, true, cfg.Faking.TTL)
-
-	binary.BigEndian.PutUint16(rst[4:6], uint16(tcpHdrLen))
-
-	sock.FixTCPChecksumV6(rst)
-	corruptTCPChecksum(rst, ipv6HdrLen)
+	sealFakeV6(rst, dynamicTTL(raw, true, cfg.Faking.TTL))
 
 	_ = w.sock.SendIPv6(rst, dst)
 }

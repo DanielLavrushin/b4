@@ -87,7 +87,7 @@ func (c *Config) ExposurePlan(web WebListener) ([]ExposedPort, []ExposeBlock) {
 	s5 := c.System.Socks5
 	if s5.Enabled && s5.Expose && exposablePort(s5.Port) {
 		switch {
-		case s5.Username == "" && !hasSourceEntries(s5.AllowedSources):
+		case s5.Username == "" && !anyNonBlank(s5.AllowedSources):
 			plan.block(ExposeSocks5, ExposeBlockedOpenRelay)
 		case c.WebInterfaceUnprotectedWith(web):
 			plan.block(ExposeSocks5, ExposeBlockedWebNoAuth)
@@ -190,13 +190,4 @@ func classifyExposeBind(bind string) (address string, v4, v6 bool, reason string
 
 func exposablePort(port int) bool {
 	return port > 0 && port <= 65535
-}
-
-func hasSourceEntries(entries []string) bool {
-	for _, e := range entries {
-		if strings.TrimSpace(e) != "" {
-			return true
-		}
-	}
-	return false
 }

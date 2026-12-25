@@ -261,8 +261,7 @@ func (r *Record) ID() string {
 	if err != nil {
 		return ""
 	}
-	sum := sha256.Sum256(canon)
-	return hex.EncodeToString(sum[:])
+	return sha256Hex(canon)
 }
 
 type FileRef struct {
@@ -470,6 +469,10 @@ func PickScore(scores Scores, asn, cc string) Displayed {
 }
 
 func BlobHash(data []byte) string {
+	return sha256Hex(data)
+}
+
+func sha256Hex(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }

@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -233,11 +232,8 @@ func addGroupVersionTx(ctx context.Context, q querier, v *GroupVersion) error {
 
 func getGroupTx(ctx context.Context, q querier, id string) (*Group, []GroupVersion, error) {
 	g, err := scanGroup(q.QueryRowContext(ctx, `SELECT `+groupColumns+` FROM groups WHERE id = ?`, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil, ErrNotFound
-	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, notFound(err)
 	}
 	versions, err := queryGroupVersions(ctx, q, `SELECT `+groupVersionColumns+` FROM group_versions WHERE group_id = ? ORDER BY version`, id)
 	if err != nil {
@@ -280,15 +276,11 @@ func broughtVersionsTx(ctx context.Context, q querier, groupID string, version i
 }
 
 func setGroupStatusTx(ctx context.Context, q querier, groupID string, version int, status, reason string, now time.Time) error {
-	res, err := q.ExecContext(ctx, `UPDATE group_versions SET
+	if err := execFound(ctx, q, `UPDATE group_versions SET
 		hidden_from = CASE WHEN ?1 = 'hidden' THEN (CASE WHEN status = 'hidden' THEN hidden_from ELSE status END) ELSE '' END,
 		status = ?1, status_reason = ?2, updated_at = ?3 WHERE group_id = ?4 AND version = ?5`,
-		status, reason, formatTime(now), groupID, version)
-	if err != nil {
+		status, reason, formatTime(now), groupID, version); err != nil {
 		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
 	}
 	if status == hubwire.SetStatusActive {
 		if _, err := q.ExecContext(ctx, `UPDATE groups SET updated_at = ? WHERE id = ?`, formatTime(now), groupID); err != nil {
@@ -303,10 +295,7 @@ func restoreGroupTx(ctx context.Context, q querier, groupID string, version int,
 	if err != nil {
 		return "", err
 	}
-	target := hubwire.SetStatusActive
-	if v.HiddenFrom == hubwire.SetStatusPending {
-		target = hubwire.SetStatusPending
-	}
+	target := RestoredStatus(v.HiddenFrom)
 	return target, setGroupStatusTx(ctx, q, groupID, version, target, "", now)
 }
 

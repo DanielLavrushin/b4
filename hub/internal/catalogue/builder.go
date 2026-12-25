@@ -22,6 +22,7 @@ import (
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/hubwire"
+	"github.com/daniellavrushin/b4/utils"
 	"github.com/daniellavrushin/b4hub/internal/hubdata"
 	"github.com/daniellavrushin/b4hub/internal/score"
 	"github.com/daniellavrushin/b4hub/internal/store"
@@ -502,7 +503,7 @@ func (b *Builder) publish(ctx context.Context, now time.Time) (*Result, error) {
 	if err := os.MkdirAll(b.PublicDir, 0o755); err != nil {
 		return nil, err
 	}
-	if err := hubdata.WriteFileAtomic(filepath.Join(b.PublicDir, file), gz, 0o644); err != nil {
+	if err := utils.WriteFileAtomic(filepath.Join(b.PublicDir, file), gz, 0o644); err != nil {
 		return nil, err
 	}
 	m := &hubwire.Manifest{
@@ -523,7 +524,7 @@ func (b *Builder) publish(ctx context.Context, now time.Time) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := hubdata.WriteFileAtomic(b.manifestPath(), rawManifest, 0o644); err != nil {
+	if err := utils.WriteFileAtomic(b.manifestPath(), rawManifest, 0o644); err != nil {
 		return nil, err
 	}
 	result := indexResult(m, cat)

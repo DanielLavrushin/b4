@@ -12,6 +12,7 @@ import (
 	"io"
 	mrand "math/rand"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -322,10 +323,7 @@ func (t dialTarget) isV4() bool {
 }
 
 func planTransports(cfg *config.MTProtoConfig, queueCfg config.QueueConfig, dc int, target dialTarget) ([]transportPlan, error) {
-	absDC := dc
-	if absDC < 0 {
-		absDC = -absDC
-	}
+	absDC := dcAbs(dc)
 
 	mode := cfg.UpstreamMode
 	if mode == "" {
@@ -399,21 +397,11 @@ func planTransports(cfg *config.MTProtoConfig, queueCfg config.QueueConfig, dc i
 			}
 		}
 		if d := strings.TrimSpace(cfg.WSCustomDomain); d != "" {
-			plans = append(plans, transportPlan{
-				kind:   transportWS,
-				dc:     dc,
-				sni:    fmt.Sprintf("kws%d.%s", absDC, d),
-				cfBase: d,
-			})
+			plans = append(plans, cfBasePlan(dc, d))
 		}
 		if cfg.CFProxyEnabled {
 			for _, base := range cfBalancerInst.domainsForDC(dc) {
-				plans = append(plans, transportPlan{
-					kind:   transportWS,
-					dc:     dc,
-					sni:    fmt.Sprintf("kws%d.%s", absDC, base),
-					cfBase: base,
-				})
+				plans = append(plans, cfBasePlan(dc, base))
 			}
 		}
 		// A Worker goes behind the Cloudflare-proxied domains, not ahead of them. It
@@ -985,13 +973,7 @@ func isReservedFirst4(b []byte) bool {
 	if b[0] == 0xef {
 		return true
 	}
-	first4 := binary.LittleEndian.Uint32(b[:4])
-	for _, w := range reservedFirst4Words {
-		if first4 == w {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(reservedFirst4Words, binary.LittleEndian.Uint32(b[:4]))
 }
 
 func generateFrame(dc int, protoTag uint32) []byte {

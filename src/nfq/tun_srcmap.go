@@ -148,16 +148,16 @@ func (r *tunSrcResolver) setWAN(wanIP string) {
 }
 
 func cacheKey(proto uint8, src string, sport, dport uint16, dst string) string {
-	var b strings.Builder
-	b.WriteByte(proto)
-	b.WriteString(src)
-	b.WriteByte('#')
-	b.WriteString(strconv.Itoa(int(sport)))
-	b.WriteByte(':')
-	b.WriteString(strconv.Itoa(int(dport)))
-	b.WriteByte('@')
-	b.WriteString(dst)
-	return b.String()
+	var buf [96]byte
+	key := append(buf[:0], proto)
+	key = append(key, src...)
+	key = append(key, '#')
+	key = strconv.AppendUint(key, uint64(sport), 10)
+	key = append(key, ':')
+	key = strconv.AppendUint(key, uint64(dport), 10)
+	key = append(key, '@')
+	key = append(key, dst...)
+	return string(key)
 }
 
 type tunSrcOrigin uint8

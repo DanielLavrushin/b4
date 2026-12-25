@@ -192,15 +192,6 @@ func (s *Server) groupVersionView(ctx context.Context, gv store.GroupVersion, gc
 	return view, nil
 }
 
-func groupPath(r *http.Request) (string, int, bool) {
-	id := r.PathValue("id")
-	version, err := strconv.Atoi(r.PathValue("version"))
-	if !hubdata.ValidSetID(id) || err != nil || version <= 0 {
-		return "", 0, false
-	}
-	return id, version, true
-}
-
 func (s *Server) groupDetail(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !hubdata.ValidSetID(id) {
@@ -273,7 +264,7 @@ func (s *Server) groupDetail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) groupAction(w http.ResponseWriter, r *http.Request) {
-	id, version, ok := groupPath(r)
+	id, version, ok := versionPath(r)
 	if !ok {
 		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a group version")
 		return

@@ -255,7 +255,7 @@ func PreviewUnlistedHost(set *config.SetConfig) (tcp, quic string) {
 
 func unlistedTCP(set *config.SetConfig) string {
 	ip := set.DeclaresIPTargets()
-	blocks := previewBlocks(set)
+	blocks := routingBlocks(set)
 	switch {
 	case !ip && (set.Targets.DomainOnly || blocks):
 		return HostMatchNone
@@ -345,7 +345,7 @@ func RunPreview(set *config.SetConfig, hello []byte, opts PreviewOptions) *Previ
 	p.QUIC = w.previewQUIC(previewBounded(set), rec, hello, escQUIC)
 	p.UDP = w.previewUDP(previewBounded(set), rec, opts.UDPSample)
 
-	if previewBlocks(set) && (escTCP || set.DeclaresIPTargets() || previewListsDomains(set) && previewTakes443(set.TCP.DPortFilter)) {
+	if routingBlocks(set) && (escTCP || set.DeclaresIPTargets() || previewListsDomains(set) && previewTakes443(set.TCP.DPortFilter)) {
 		p.Blocked = true
 		return p
 	}
@@ -413,7 +413,7 @@ func RunPreview(set *config.SetConfig, hello []byte, opts PreviewOptions) *Previ
 		}
 		rec.step = stepSyn
 		rec.record(syn)
-	case !previewBlocks(set) && needsTCPInjection(set) && needsPayloadlessInjection(set):
+	case !routingBlocks(set) && needsTCPInjection(set) && needsPayloadlessInjection(set):
 		rec.record(stripSACK(syn, IPv4))
 	default:
 		rec.record(syn)
@@ -423,7 +423,7 @@ func RunPreview(set *config.SetConfig, hello []byte, opts PreviewOptions) *Previ
 	rec.begin(stepHello)
 	rec.real = hello
 	p.OutsideTLS = opts.HelloOutsideTLSFilter || (p.SynMatch == SynMatchAlways && (set.DeclaresIPTargets() || set.TCP.DPortFilter != "") && !set.MatchesTLSVersion(tls.VersionTLS13))
-	if p.OutsideTLS || previewBlocks(set) || !needsTCPInjection(set) {
+	if p.OutsideTLS || routingBlocks(set) || !needsTCPInjection(set) {
 		p.Untouched = !helloRewritten
 		rec.record(data)
 		p.Hello = rec.out
@@ -537,7 +537,7 @@ func (w *Worker) previewQUIC(set *config.SetConfig, rec *previewRecorder, hello 
 	}
 	switch q.Match {
 	case QUICMatchDomain, QUICMatchAddress, QUICMatchPort:
-		if !previewBlocks(set) {
+		if !routingBlocks(set) {
 			break
 		}
 		fallthrough
@@ -583,14 +583,10 @@ func previewListsDomains(set *config.SetConfig) bool {
 	return len(set.Targets.SNIDomains) > 0 || len(set.Targets.GeoSiteCategories) > 0
 }
 
-func previewBlocks(set *config.SetConfig) bool {
-	return set.Routing.Enabled && config.RoutingIsBlock(set.Routing.Mode)
-}
-
 func previewQUICRoute(set *config.SetConfig, match string) string {
 	mode := set.RoutingModeOrDefault()
 	switch {
-	case previewBlocks(set):
+	case routingBlocks(set):
 		if set.DeclaresIPTargets() || match == QUICMatchDomain || match == QUICMatchPort && set.UDP.FilterQUIC == config.QUICFilterAll {
 			return QUICRouteBlocked
 		}

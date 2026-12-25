@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -180,9 +181,8 @@ func (s *Server) requestIfDrifted(ctx context.Context) bool {
 }
 
 func (s *Server) mirrorAction(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a mirror")
+	id, ok := idPath(w, r, "a mirror")
+	if !ok {
 		return
 	}
 	action := r.PathValue("action")
@@ -214,9 +214,8 @@ func (s *Server) mirrorAction(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) mirrorCheck(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a mirror")
+	id, ok := idPath(w, r, "a mirror")
+	if !ok {
 		return
 	}
 	h := s.health()
@@ -282,9 +281,38 @@ func parseStamp(raw string) (time.Time, bool) {
 	return t, err == nil
 }
 
+func spanParams(w http.ResponseWriter, q url.Values) (since, until time.Time, ok bool) {
+	if since, ok = parseStamp(q.Get("since")); !ok {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "since must be an RFC 3339 time")
+		return since, until, false
+	}
+	if until, ok = parseStamp(q.Get("until")); !ok {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "until must be an RFC 3339 time")
+	}
+	return since, until, ok
+}
+
+func positiveParam(w http.ResponseWriter, q url.Values, name string, fallback int) (int, bool) {
+	raw := q.Get(name)
+	if raw == "" {
+		return fallback, true
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		writeError(w, http.StatusBadRequest, codeBadRequest, name+" must be a positive number")
+		return 0, false
+	}
+	return n, true
+}
+
+func limitParam(w http.ResponseWriter, q url.Values, fallback, most int) (int, bool) {
+	n, ok := positiveParam(w, q, "limit", fallback)
+	return min(n, most), ok
+}
+
 func (s *Server) reports(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := store.ReportFilter{State: q.Get("state"), SetID: q.Get("set"), KeyHMAC: strings.ToLower(q.Get("key")), ASN: strings.TrimPrefix(strings.ToUpper(q.Get("asn")), "AS"), Before: q.Get("before"), Limit: 100}
+	f := store.ReportFilter{State: q.Get("state"), SetID: q.Get("set"), KeyHMAC: strings.ToLower(q.Get("key")), ASN: strings.TrimPrefix(strings.ToUpper(q.Get("asn")), "AS"), Before: q.Get("before")}
 	switch f.State {
 	case "":
 		f.State = store.ReportOpen
@@ -296,29 +324,14 @@ func (s *Server) reports(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if raw := q.Get("version"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n <= 0 {
-			writeError(w, http.StatusBadRequest, codeBadRequest, "version must be a positive number")
-			return
-		}
-		f.Version = n
-	}
-	if raw := q.Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n <= 0 {
-			writeError(w, http.StatusBadRequest, codeBadRequest, "limit must be a positive number")
-			return
-		}
-		f.Limit = min(n, 500)
-	}
 	var ok bool
-	if f.Since, ok = parseStamp(q.Get("since")); !ok {
-		writeError(w, http.StatusBadRequest, codeBadRequest, "since must be an RFC 3339 time")
+	if f.Version, ok = positiveParam(w, q, "version", 0); !ok {
 		return
 	}
-	if f.Until, ok = parseStamp(q.Get("until")); !ok {
-		writeError(w, http.StatusBadRequest, codeBadRequest, "until must be an RFC 3339 time")
+	if f.Limit, ok = limitParam(w, q, 100, 500); !ok {
+		return
+	}
+	if f.Since, f.Until, ok = spanParams(w, q); !ok {
 		return
 	}
 	ctx := r.Context()
@@ -350,9 +363,8 @@ func (s *Server) reports(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) reportAction(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a report")
+	id, ok := idPath(w, r, "a report")
+	if !ok {
 		return
 	}
 	var req noteRequest
@@ -382,14 +394,10 @@ func (s *Server) reportsBulk(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) audit(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := store.AuditQuery{Limit: 50, Action: q.Get("action"), Actor: q.Get("actor"), TargetKind: q.Get("target_kind"), TargetID: q.Get("target_id"), BatchID: q.Get("batch")}
-	if raw := q.Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n <= 0 {
-			writeError(w, http.StatusBadRequest, codeBadRequest, "limit must be a positive number")
-			return
-		}
-		f.Limit = min(n, 200)
+	f := store.AuditQuery{Action: q.Get("action"), Actor: q.Get("actor"), TargetKind: q.Get("target_kind"), TargetID: q.Get("target_id"), BatchID: q.Get("batch")}
+	var ok bool
+	if f.Limit, ok = limitParam(w, q, 50, 200); !ok {
+		return
 	}
 	if raw := q.Get("before"); raw != "" {
 		n, err := strconv.ParseInt(raw, 10, 64)
@@ -399,13 +407,7 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request) {
 		}
 		f.Before = n
 	}
-	var ok bool
-	if f.Since, ok = parseStamp(q.Get("since")); !ok {
-		writeError(w, http.StatusBadRequest, codeBadRequest, "since must be an RFC 3339 time")
-		return
-	}
-	if f.Until, ok = parseStamp(q.Get("until")); !ok {
-		writeError(w, http.StatusBadRequest, codeBadRequest, "until must be an RFC 3339 time")
+	if f.Since, f.Until, ok = spanParams(w, q); !ok {
 		return
 	}
 	ctx := r.Context()

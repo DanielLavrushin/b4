@@ -95,8 +95,12 @@ func (p *Pool) CollectedConfig(cfg *config.Config) *config.Config {
 	return view
 }
 
+func (p *Pool) collectedUnavailable(cfg *config.Config) bool {
+	return p.collectedEngineTUN || cfg.Queue.IsDiscovery || cfg.Queue.Mode == "tun" || cfg.System.Tables.SkipSetup
+}
+
 func (p *Pool) collectedRelevantLocked(cfg *config.Config) bool {
-	if cfg == nil || p.collectedEngineTUN || cfg.Queue.IsDiscovery || cfg.Queue.Mode == "tun" || cfg.System.Tables.SkipSetup {
+	if cfg == nil || p.collectedUnavailable(cfg) {
 		return false
 	}
 	if len(p.collected) > 0 || cfg.CollectedIPsInUse() {
@@ -423,7 +427,7 @@ func (p *Pool) collectedProducersLocked() map[string]string {
 func (p *Pool) collectedProducerLocked(h helloWatch) (netip.Addr, bool) {
 	cfg := p.collectedBase
 	addr, eligible := eligibleCollectedIP(h.dst)
-	if !eligible || cfg == nil || p.collectedInstall == nil || p.collectedEngineTUN || cfg.Queue.IsDiscovery || cfg.Queue.Mode == "tun" || cfg.System.Tables.SkipSetup || !collectedConsumerEnabled(cfg) {
+	if !eligible || cfg == nil || p.collectedInstall == nil || p.collectedUnavailable(cfg) || !collectedConsumerEnabled(cfg) {
 		return addr, false
 	}
 	producer := cfg.GetSetById(h.setID)
@@ -855,7 +859,7 @@ func (p *Pool) publishCollected(requireConsumer bool) collectedPublish {
 func (p *Pool) publishCollectedWith(requireConsumer bool, prepared *collectedPrepared) collectedPublish {
 	p.configMu.Lock()
 	cfg, install, epoch := p.collectedBase, p.collectedInstall, p.collectedEpoch.Load()
-	if cfg == nil || install == nil || p.collectedCtx == nil || p.collectedCtx.Err() != nil || p.collectedEngineTUN || cfg.Queue.IsDiscovery || cfg.Queue.Mode == "tun" || cfg.System.Tables.SkipSetup || requireConsumer && !collectedConsumerEnabled(cfg) {
+	if cfg == nil || install == nil || p.collectedCtx == nil || p.collectedCtx.Err() != nil || p.collectedUnavailable(cfg) || requireConsumer && !collectedConsumerEnabled(cfg) {
 		p.configMu.Unlock()
 		return collectedPublish{outcome: collectedFailed}
 	}

@@ -485,9 +485,7 @@ func (a *API) updateConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if a.PerformSoftRestart(&newConfig, oldConfig) {
-		log.Infof("Soft restart completed successfully")
-	}
+	a.softRestartAndLog(&newConfig, oldConfig)
 
 	applied := fmt.Sprintf("Loaded %d domains and %d IPs across %d sets", allDomainsCount, allIpsCount, len(newConfig.Sets))
 	metrics.GetMetricsCollector().Event(metrics.LevelInfo, metrics.EventSettingsApplied, map[string]string{
@@ -788,4 +786,10 @@ func (a *API) PerformSoftRestart(newCfg *config.Config, oldCfg *config.Config) b
 	}
 
 	return shouldUpdate
+}
+
+func (a *API) softRestartAndLog(newCfg, oldCfg *config.Config) {
+	if a.PerformSoftRestart(newCfg, oldCfg) {
+		log.Infof("Soft restart completed successfully")
+	}
 }

@@ -2,7 +2,6 @@ package ingest
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/hubwire"
@@ -123,23 +122,4 @@ func Family(set *config.SetConfig) string {
 		return FamilyPlain
 	}
 	return strings.Join(parts, "+")
-}
-
-func domainTargeted(domain string, entries []string) bool {
-	for _, entry := range entries {
-		rel, _ := sni.MatchDomainEntry(entry, domain)
-		if rel == sni.RelationExact || rel == sni.RelationCovered || rel == sni.RelationRegexp {
-			return true
-		}
-	}
-	return false
-}
-
-func clip(s string, max int) string {
-	s = strings.TrimSpace(s)
-	if utf8.RuneCountInString(s) <= max {
-		return s
-	}
-	runes := []rune(s)
-	return strings.TrimSpace(string(runes[:max]))
 }

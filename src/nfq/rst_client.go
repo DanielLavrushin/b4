@@ -135,7 +135,6 @@ func (w *Worker) sendSynRSTToClientV6(raw []byte, srcIP, dstIP net.IP) {
 }
 
 func buildSynRSTV6(raw []byte, srcIP, dstIP net.IP) []byte {
-	const ipv6HdrLen = 40
 	if len(raw) < ipv6HdrLen+20 {
 		return nil
 	}
@@ -169,7 +168,6 @@ func buildSynRSTV6(raw []byte, srcIP, dstIP net.IP) []byte {
 }
 
 func (w *Worker) sendRSTToClientV6(raw []byte, srcIP, dstIP net.IP) {
-	ipv6HdrLen := 40
 	if !hasPlainIPv6Header(raw, ipProtoTCP) {
 		log.Tracef("ip-block: no RST to client %s, the TCP header is not at the fixed IPv6 offset", srcIP)
 		return

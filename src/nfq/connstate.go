@@ -2,8 +2,10 @@ package nfq
 
 import (
 	"fmt"
+	"math"
 	"math/rand"
 	"net"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -47,6 +49,22 @@ type tlsInfo struct {
 	laned           bool
 }
 
+func evictOldest[V any](entries map[string]V, limit int, age func(V) (idle, ttl time.Duration)) {
+	var oldestKey string
+	longest := time.Duration(math.MinInt64)
+	for k, v := range entries {
+		idle, ttl := age(v)
+		if idle > ttl {
+			delete(entries, k)
+		} else if idle > longest {
+			oldestKey, longest = k, idle
+		}
+	}
+	if len(entries) >= limit && oldestKey != "" {
+		delete(entries, oldestKey)
+	}
+}
+
 type tlsInfoCache struct {
 	mu      sync.RWMutex
 	conns   map[string]*tlsInfo
@@ -57,25 +75,17 @@ type tlsInfoCache struct {
 
 const maxTLSCacheEntries = 20000
 
+const connEntryTTL = 120 * time.Second
+
 func (c *tlsInfoCache) Store(connKey string, host string, tlsVersion uint16, helloSeq uint32, helloID uint64, helloLen uint32) uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if len(c.conns) >= maxTLSCacheEntries {
 		now := time.Now()
-		var oldestKey string
-		var oldestTime time.Time
-		for k, v := range c.conns {
-			if now.Sub(v.lastSeen) > 120*time.Second {
-				delete(c.conns, k)
-			} else if oldestTime.IsZero() || v.lastSeen.Before(oldestTime) {
-				oldestKey = k
-				oldestTime = v.lastSeen
-			}
-		}
-		if len(c.conns) >= maxTLSCacheEntries && oldestKey != "" {
-			delete(c.conns, oldestKey)
-		}
+		evictOldest(c.conns, maxTLSCacheEntries, func(v *tlsInfo) (time.Duration, time.Duration) {
+			return now.Sub(v.lastSeen), connEntryTTL
+		})
 	}
 
 	now := time.Now()
@@ -307,7 +317,7 @@ func (c *tlsInfoCache) Cleanup() {
 	defer c.mu.Unlock()
 	now := time.Now()
 	for k, v := range c.conns {
-		if now.Sub(v.lastSeen) > 120*time.Second {
+		if now.Sub(v.lastSeen) > connEntryTTL {
 			delete(c.conns, k)
 		}
 	}
@@ -418,7 +428,7 @@ func (t *destStateTracker) RecordClientHello(connKey, host string, ack uint32) (
 	if len(t.conns) >= maxIPBlockEntries {
 		now := time.Now()
 		for k, v := range t.conns {
-			if now.Sub(v.firstSeen) > 120*time.Second {
+			if now.Sub(v.firstSeen) > connEntryTTL {
 				delete(t.conns, k)
 			}
 		}
@@ -510,7 +520,7 @@ func (t *destStateTracker) Cleanup(cacheTTL time.Duration) {
 	defer t.mu.Unlock()
 	now := time.Now()
 	for k, v := range t.conns {
-		if now.Sub(v.firstSeen) > 120*time.Second {
+		if now.Sub(v.firstSeen) > connEntryTTL {
 			delete(t.conns, k)
 		}
 	}
@@ -569,19 +579,9 @@ func (t *destStateTracker) SetEscalation(host, setId, reason string, ttl time.Du
 	defer t.mu.Unlock()
 	if len(t.escalations) >= maxEscalationCacheEntries {
 		now := time.Now()
-		var oldestKey string
-		var oldestTime time.Time
-		for k, v := range t.escalations {
-			if now.Sub(v.setAt) > v.ttl {
-				delete(t.escalations, k)
-			} else if oldestTime.IsZero() || v.setAt.Before(oldestTime) {
-				oldestKey = k
-				oldestTime = v.setAt
-			}
-		}
-		if len(t.escalations) >= maxEscalationCacheEntries && oldestKey != "" {
-			delete(t.escalations, oldestKey)
-		}
+		evictOldest(t.escalations, maxEscalationCacheEntries, func(v *escalationEntry) (time.Duration, time.Duration) {
+			return now.Sub(v.setAt), v.ttl
+		})
 	}
 	prev := t.escalations[host]
 	if prev != nil && time.Since(prev.setAt) > prev.ttl {
@@ -799,19 +799,9 @@ func recordFailureLocked(entries map[string]*failEntry, host string, threshold i
 	now := time.Now()
 
 	if len(entries) >= maxRSTKillEntries {
-		var oldestKey string
-		var oldestTime time.Time
-		for k, v := range entries {
-			if now.Sub(v.firstAt) > v.window {
-				delete(entries, k)
-			} else if oldestTime.IsZero() || v.firstAt.Before(oldestTime) {
-				oldestKey = k
-				oldestTime = v.firstAt
-			}
-		}
-		if len(entries) >= maxRSTKillEntries && oldestKey != "" {
-			delete(entries, oldestKey)
-		}
+		evictOldest(entries, maxRSTKillEntries, func(v *failEntry) (time.Duration, time.Duration) {
+			return now.Sub(v.firstAt), v.window
+		})
 	}
 
 	entry, exists := entries[host]
@@ -882,25 +872,27 @@ func newRuntimeState() *runtimeState {
 	}
 }
 
+func connKeyOf(clientIP string, clientPort uint16, serverIP string, serverPort uint16) string {
+	var buf [96]byte
+	key := append(buf[:0], clientIP...)
+	key = append(key, ':')
+	key = strconv.AppendUint(key, uint64(clientPort), 10)
+	key = append(key, "->"...)
+	key = append(key, serverIP...)
+	key = append(key, ':')
+	key = strconv.AppendUint(key, uint64(serverPort), 10)
+	return string(key)
+}
+
 func (t *connStateTracker) RegisterOutgoing(connKey string, set *config.SetConfig, telegram bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
 	if len(t.conns) >= maxConnStateEntries {
 		now := time.Now()
-		var oldestKey string
-		var oldestTime time.Time
-		for k, v := range t.conns {
-			if now.Sub(v.lastSeen) > 120*time.Second {
-				delete(t.conns, k)
-			} else if oldestTime.IsZero() || v.lastSeen.Before(oldestTime) {
-				oldestKey = k
-				oldestTime = v.lastSeen
-			}
-		}
-		if len(t.conns) >= maxConnStateEntries && oldestKey != "" {
-			delete(t.conns, oldestKey)
-		}
+		evictOldest(t.conns, maxConnStateEntries, func(v *connInfo) (time.Duration, time.Duration) {
+			return now.Sub(v.lastSeen), connEntryTTL
+		})
 	}
 
 	if existing, ok := t.conns[connKey]; ok {
@@ -938,7 +930,7 @@ func (t *connStateTracker) RecordEarlySynAck(clientIP string, clientPort uint16,
 	if ttl == 0 {
 		return
 	}
-	outKey := fmt.Sprintf(connKeyFormat, clientIP, clientPort, serverIP, serverPort)
+	outKey := connKeyOf(clientIP, clientPort, serverIP, serverPort)
 	now := time.Now()
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -969,7 +961,7 @@ func (t *connStateTracker) pruneEarlySynAcksLocked(now time.Time) {
 }
 
 func (t *connStateTracker) RecordServerResponse(clientIP string, clientPort uint16, serverIP string, serverPort uint16, ttl uint8, hasOpts bool) {
-	outKey := fmt.Sprintf("%s:%d->%s:%d", clientIP, clientPort, serverIP, serverPort)
+	outKey := connKeyOf(clientIP, clientPort, serverIP, serverPort)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	info, exists := t.conns[outKey]
@@ -987,7 +979,7 @@ func (t *connStateTracker) RecordServerResponse(clientIP string, clientPort uint
 }
 
 func (t *connStateTracker) CheckRST(clientIP string, clientPort uint16, serverIP string, serverPort uint16, rstTTL uint8, rstHasOpts bool, rstHasACK bool, tolerance int) (drop bool, reason string) {
-	outKey := fmt.Sprintf("%s:%d->%s:%d", clientIP, clientPort, serverIP, serverPort)
+	outKey := connKeyOf(clientIP, clientPort, serverIP, serverPort)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	info, exists := t.conns[outKey]
@@ -1051,7 +1043,7 @@ func (t *connStateTracker) GetSetForIncoming(clientIP string, clientPort uint16,
 }
 
 func (t *connStateTracker) incomingConn(clientIP string, clientPort uint16, serverIP string, serverPort uint16) (*config.SetConfig, bool) {
-	outKey := fmt.Sprintf("%s:%d->%s:%d", clientIP, clientPort, serverIP, serverPort)
+	outKey := connKeyOf(clientIP, clientPort, serverIP, serverPort)
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -1066,7 +1058,7 @@ func (t *connStateTracker) incomingConn(clientIP string, clientPort uint16, serv
 }
 
 func (t *connStateTracker) TrackIncomingBytes(clientIP string, clientPort uint16, serverIP string, serverPort uint16, bytes uint64, inc *config.IncomingConfig) bool {
-	outKey := fmt.Sprintf("%s:%d->%s:%d", clientIP, clientPort, serverIP, serverPort)
+	outKey := connKeyOf(clientIP, clientPort, serverIP, serverPort)
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -1112,7 +1104,7 @@ func (t *connStateTracker) Cleanup() {
 	defer t.mu.Unlock()
 	now := time.Now()
 	for k, v := range t.conns {
-		if now.Sub(v.lastSeen) > 120*time.Second {
+		if now.Sub(v.lastSeen) > connEntryTTL {
 			delete(t.conns, k)
 		}
 	}

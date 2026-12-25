@@ -76,22 +76,6 @@ func cleanupStaleEntries() {
 	}
 }
 
-func readVarint(b []byte) (val uint64, n int) {
-	if len(b) == 0 {
-		return 0, 0
-	}
-	prefix := b[0] >> 6
-	l := 1 << prefix
-	if len(b) < l {
-		return 0, 0
-	}
-	val = uint64(b[0] & 0x3f)
-	for i := 1; i < l; i++ {
-		val = (val << 8) | uint64(b[i])
-	}
-	return val, l
-}
-
 func parseCryptoFrames(plain []byte) (out []cryptoFrame) {
 	i := 0
 	for i < len(plain) {
@@ -99,12 +83,12 @@ func parseCryptoFrames(plain []byte) (out []cryptoFrame) {
 		i++
 		switch t {
 		case 0x06:
-			off, n := readVarint(plain[i:])
+			off, n := readVar(plain[i:])
 			if n == 0 {
 				return
 			}
 			i += n
-			ln, n2 := readVarint(plain[i:])
+			ln, n2 := readVar(plain[i:])
 			if n2 == 0 || ln > uint64(len(plain)-i-n2) {
 				return
 			}

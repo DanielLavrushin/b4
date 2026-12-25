@@ -61,8 +61,8 @@ func TestParseAuxvClkTck(t *testing.T) {
 			t.Errorf("word %d: missing AT_CLKTCK must fall back to 100, got %d", word, got)
 		}
 	}
-	if got := clkTck(); got == 0 {
-		t.Fatal("clkTck must never be 0")
+	if got := ClockTicks(); got == 0 {
+		t.Fatal("ClockTicks must never be 0")
 	}
 }
 

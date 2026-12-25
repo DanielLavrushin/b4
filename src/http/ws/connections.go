@@ -13,14 +13,22 @@ import (
 // snapshot of recent events so the UI's connections page is populated even
 // if it opens during an idle period.
 func HandleConnectionsWebSocket(w http.ResponseWriter, r *http.Request) {
+	streamLines(w, r, "connections", log.GetConnectionHub())
+}
+
+type lineHub interface {
+	Subscribe() (chan string, []string)
+	Unsubscribe(chan string)
+}
+
+func streamLines(w http.ResponseWriter, r *http.Request, name string, hub lineHub) {
 	conn, err := Upgrader.Upgrade(w, r, nil)
 	if err != nil {
-		log.Errorf("Failed to upgrade connections WebSocket: %v", err)
+		log.Errorf("Failed to upgrade %s WebSocket: %v", name, err)
 		return
 	}
 	defer conn.Close()
 
-	hub := log.GetConnectionHub()
 	ch, snapshot := hub.Subscribe()
 	defer hub.Unsubscribe(ch)
 
