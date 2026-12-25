@@ -43,30 +43,9 @@ func udpChecksumIPv4(pkt []byte) {
 	ihl := int((pkt[0] & 0x0f) << 2)
 	udpo := ihl
 	ulen := int(binary.BigEndian.Uint16(pkt[udpo+4 : udpo+6]))
-	pseudo := make([]byte, 12)
-	copy(pseudo[0:4], pkt[12:16])
-	copy(pseudo[4:8], pkt[16:20])
-	pseudo[9] = 17
-	binary.BigEndian.PutUint16(pseudo[10:12], uint16(ulen))
+	sum := addWords(17+uint32(ulen), pkt[12:20])
 	pkt[udpo+6], pkt[udpo+7] = 0, 0
-	sum := uint32(0)
-	for i := 0; i < len(pseudo); i += 2 {
-		sum += uint32(binary.BigEndian.Uint16(pseudo[i : i+2]))
-	}
-	udp := pkt[udpo : udpo+ulen]
-	for i := 0; i+1 < len(udp); i += 2 {
-		sum += uint32(binary.BigEndian.Uint16(udp[i : i+2]))
-	}
-	if len(udp)%2 == 1 {
-		sum += uint32(udp[len(udp)-1]) << 8
-	}
-	for sum > 0xffff {
-		sum = (sum >> 16) + (sum & 0xffff)
-	}
-	c := ^uint16(sum)
-	if c == 0 {
-		c = 0xffff
-	}
+	c := udpFoldChecksum(addWords(sum, pkt[udpo:udpo+ulen]))
 	binary.BigEndian.PutUint16(pkt[udpo+6:udpo+8], c)
 }
 

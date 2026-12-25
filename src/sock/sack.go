@@ -13,56 +13,8 @@ func StripSACKFromTCP(packet []byte) []byte {
 		return packet // No options
 	}
 
-	optStart := ipHdrLen + 20
-	optEnd := ipHdrLen + tcpHdrLen
-	i := optStart
-
-	newOpts := []byte{}
-
-	for i < optEnd {
-		kind := packet[i]
-
-		if kind == 0 { // End of options
-			break
-		}
-		if kind == 1 { // NOP
-			newOpts = append(newOpts, 1)
-			i++
-			continue
-		}
-
-		if i+1 >= optEnd {
-			break
-		}
-
-		length := int(packet[i+1])
-		if length < 2 || i+length > optEnd {
-			break
-		}
-
-		// SACK = kind 5, SACK-Permitted = kind 4
-		if kind != 4 && kind != 5 {
-			newOpts = append(newOpts, packet[i:i+length]...)
-		}
-
-		i += length
-	}
-
-	// Rebuild packet
-	newTCPHdrLen := 20 + len(newOpts)
-	newTCPHdrLen = (newTCPHdrLen + 3) &^ 3 // Align to 4 bytes
-	for len(newOpts) < newTCPHdrLen-20 {
-		newOpts = append(newOpts, 0) // Pad with EOL
-	}
-
-	newPkt := make([]byte, ipHdrLen+newTCPHdrLen+len(packet)-(ipHdrLen+tcpHdrLen))
-	copy(newPkt[:ipHdrLen], packet[:ipHdrLen])
-	copy(newPkt[ipHdrLen:ipHdrLen+20], packet[ipHdrLen:ipHdrLen+20])
-	copy(newPkt[ipHdrLen+20:ipHdrLen+newTCPHdrLen], newOpts)
-	copy(newPkt[ipHdrLen+newTCPHdrLen:], packet[ipHdrLen+tcpHdrLen:])
-
-	// Update data offset
-	newPkt[ipHdrLen+12] = byte((newTCPHdrLen / 4) << 4)
+	opts := withoutSACK(packet[ipHdrLen+20 : ipHdrLen+tcpHdrLen])
+	newPkt := replaceTCPOptions(packet, ipHdrLen, tcpHdrLen, opts)
 
 	// Update lengths
 	binary.BigEndian.PutUint16(newPkt[2:4], uint16(len(newPkt)))
@@ -84,58 +36,51 @@ func StripSACKFromTCPv6(packet []byte) []byte {
 		return packet
 	}
 
-	optStart := ipv6HdrLen + 20
-	optEnd := ipv6HdrLen + tcpHdrLen
-	i := optStart
-
-	newOpts := []byte{}
-
-	for i < optEnd {
-		kind := packet[i]
-
-		if kind == 0 {
-			break
-		}
-		if kind == 1 {
-			newOpts = append(newOpts, 1)
-			i++
-			continue
-		}
-
-		if i+1 >= optEnd {
-			break
-		}
-
-		length := int(packet[i+1])
-		if length < 2 || i+length > optEnd {
-			break
-		}
-
-		// Skip SACK (5) and SACK-Permitted (4)
-		if kind != 4 && kind != 5 {
-			newOpts = append(newOpts, packet[i:i+length]...)
-		}
-
-		i += length
-	}
-
-	// Rebuild
-	newTCPHdrLen := 20 + len(newOpts)
-	newTCPHdrLen = (newTCPHdrLen + 3) &^ 3
-	for len(newOpts) < newTCPHdrLen-20 {
-		newOpts = append(newOpts, 0)
-	}
-
-	newPkt := make([]byte, ipv6HdrLen+newTCPHdrLen+len(packet)-(ipv6HdrLen+tcpHdrLen))
-	copy(newPkt[:ipv6HdrLen], packet[:ipv6HdrLen])
-	copy(newPkt[ipv6HdrLen:ipv6HdrLen+20], packet[ipv6HdrLen:ipv6HdrLen+20])
-	copy(newPkt[ipv6HdrLen+20:ipv6HdrLen+newTCPHdrLen], newOpts)
-	copy(newPkt[ipv6HdrLen+newTCPHdrLen:], packet[ipv6HdrLen+tcpHdrLen:])
-
-	newPkt[ipv6HdrLen+12] = byte((newTCPHdrLen / 4) << 4)
+	opts := withoutSACK(packet[ipv6HdrLen+20 : ipv6HdrLen+tcpHdrLen])
+	newPkt := replaceTCPOptions(packet, ipv6HdrLen, tcpHdrLen, opts)
 
 	binary.BigEndian.PutUint16(newPkt[4:6], uint16(len(newPkt)-ipv6HdrLen))
 	FixTCPChecksumV6(newPkt)
 
+	return newPkt
+}
+
+func withoutSACK(opts []byte) []byte {
+	kept := make([]byte, 0, len(opts))
+	for i := 0; i < len(opts); {
+		kind := opts[i]
+		if kind == 0 {
+			break
+		}
+		if kind == 1 {
+			kept = append(kept, 1)
+			i++
+			continue
+		}
+		if i+1 >= len(opts) {
+			break
+		}
+		length := int(opts[i+1])
+		if length < 2 || i+length > len(opts) {
+			break
+		}
+		// Skip SACK (5) and SACK-Permitted (4)
+		if kind != 4 && kind != 5 {
+			kept = append(kept, opts[i:i+length]...)
+		}
+		i += length
+	}
+	for len(kept)%4 != 0 {
+		kept = append(kept, 0)
+	}
+	return kept
+}
+
+func replaceTCPOptions(packet []byte, ipHdrLen, tcpHdrLen int, opts []byte) []byte {
+	newPkt := make([]byte, 0, len(packet)-tcpHdrLen+20+len(opts))
+	newPkt = append(newPkt, packet[:ipHdrLen+20]...)
+	newPkt = append(newPkt, opts...)
+	newPkt = append(newPkt, packet[ipHdrLen+tcpHdrLen:]...)
+	newPkt[ipHdrLen+12] = byte((20+len(opts))/4) << 4
 	return newPkt
 }

@@ -5,7 +5,6 @@ import (
 	"net"
 
 	"github.com/daniellavrushin/b4/config"
-	"github.com/daniellavrushin/b4/utils"
 )
 
 const maxUDPFakeLenV6 = config.MaxUDPFakeLen - 20
@@ -47,36 +46,9 @@ func udpChecksumIPv6(pkt []byte) {
 	udpOffset := ipv6HdrLen
 	udpLen := int(binary.BigEndian.Uint16(pkt[udpOffset+4 : udpOffset+6]))
 
-	pseudo := make([]byte, 40)
-	copy(pseudo[0:16], pkt[8:24])
-	copy(pseudo[16:32], pkt[24:40])
-	binary.BigEndian.PutUint32(pseudo[32:36], uint32(udpLen))
-	pseudo[39] = 17
-
+	sum := addWords(17+uint32(udpLen), pkt[8:40])
 	pkt[udpOffset+6], pkt[udpOffset+7] = 0, 0
-
-	var sum uint32
-
-	for i := 0; i < len(pseudo); i += 2 {
-		sum += uint32(binary.BigEndian.Uint16(pseudo[i : i+2]))
-	}
-
-	udp := pkt[udpOffset : udpOffset+udpLen]
-	for i := 0; i+1 < len(udp); i += 2 {
-		sum += uint32(binary.BigEndian.Uint16(udp[i : i+2]))
-	}
-	if len(udp)%2 == 1 {
-		sum += uint32(udp[len(udp)-1]) << 8
-	}
-
-	for sum > 0xffff {
-		sum = (sum >> 16) + (sum & 0xffff)
-	}
-
-	checksum := ^uint16(sum)
-	if checksum == 0 {
-		checksum = 0xffff
-	}
+	checksum := udpFoldChecksum(addWords(sum, pkt[udpOffset:udpOffset+udpLen]))
 	binary.BigEndian.PutUint16(pkt[udpOffset+6:udpOffset+8], checksum)
 }
 
@@ -146,41 +118,6 @@ func IPv6FragmentUDP(orig []byte, split int) ([][]byte, bool) {
 		return nil, false
 	}
 
-	fragHdrLen := 8
-
-	var identification uint32 = utils.RandUint32()
-
-	frag1Len := ipv6HdrLen + fragHdrLen + firstDataAligned
-	frag1 := make([]byte, frag1Len)
-
-	copy(frag1, orig[:ipv6HdrLen])
-	frag1[6] = 44
-	binary.BigEndian.PutUint16(frag1[4:6], uint16(fragHdrLen+firstDataAligned))
-
-	fragHdr1 := frag1[ipv6HdrLen : ipv6HdrLen+fragHdrLen]
-	fragHdr1[0] = 17
-	fragHdr1[1] = 0
-	binary.BigEndian.PutUint16(fragHdr1[2:4], 0|0x0001)
-	binary.BigEndian.PutUint32(fragHdr1[4:8], identification)
-
-	copy(frag1[ipv6HdrLen+fragHdrLen:], udp[:firstDataAligned])
-
-	remainingData := udp[firstDataAligned:]
-	frag2Len := ipv6HdrLen + fragHdrLen + len(remainingData)
-	frag2 := make([]byte, frag2Len)
-
-	copy(frag2, orig[:ipv6HdrLen])
-	frag2[6] = 44
-	binary.BigEndian.PutUint16(frag2[4:6], uint16(fragHdrLen+len(remainingData)))
-
-	fragHdr2 := frag2[ipv6HdrLen : ipv6HdrLen+fragHdrLen]
-	fragHdr2[0] = 17
-	fragHdr2[1] = 0
-	offsetUnits := uint16(firstDataAligned / 8)
-	binary.BigEndian.PutUint16(fragHdr2[2:4], (offsetUnits << 3))
-	binary.BigEndian.PutUint32(fragHdr2[4:8], identification)
-
-	copy(frag2[ipv6HdrLen+fragHdrLen:], remainingData)
-
-	return [][]byte{frag2, frag1}, true
+	first, second := ipv6Fragments(orig, payloadLen, firstDataAligned)
+	return [][]byte{second, first}, true
 }

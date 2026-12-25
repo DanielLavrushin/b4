@@ -34,44 +34,11 @@ func BuildFakeSNIPacketV4(original []byte, cfg *config.SetConfig) []byte {
 	binary.BigEndian.PutUint16(fake[2:4], uint16(fakeLen))
 	SetDistinctIPID(fake, original)
 
-	badsum := cfg.Faking.Strategy == "tcp_check"
-
 	if cfg.Faking.ApplyTTL || cfg.Faking.Strategy == "ttl" {
 		fake[8] = resolveFakeTTL(cfg.Faking.TTL, original[8])
 	}
 
-	switch cfg.Faking.Strategy {
-	case "ttl":
-	case "pastseq":
-		back := int64(cfg.Faking.SeqOffset)
-		if back == 0 {
-			back = 8192
-		}
-		seq := binary.BigEndian.Uint32(fake[ipHdrLen+4 : ipHdrLen+8])
-		binary.BigEndian.PutUint32(fake[ipHdrLen+4:ipHdrLen+8], seq-behindRealData(back, len(fakePayload)))
-	case "randseq":
-		dlen := len(original) - ipHdrLen - tcpHdrLen
-		if cfg.Faking.SeqOffset == 0 {
-			var r [4]byte
-			rand.Read(r[:])
-			binary.BigEndian.PutUint32(fake[ipHdrLen+4:ipHdrLen+8], binary.BigEndian.Uint32(r[:]))
-		} else {
-			seq := binary.BigEndian.Uint32(fake[ipHdrLen+4 : ipHdrLen+8])
-			back := int64(cfg.Faking.SeqOffset) + int64(dlen)
-			binary.BigEndian.PutUint32(fake[ipHdrLen+4:ipHdrLen+8], seq-behindRealData(back, len(fakePayload)))
-		}
-	case "timestamp":
-		decrease := cfg.Faking.TimestampDecrease
-		if decrease == 0 {
-			decrease = 600000 // Default value matching youtubeUnblock
-		}
-		if !DecreaseTCPTimestamp(fake, decrease, false) {
-			badsum = true
-		}
-	case "tcp_check":
-	default:
-	}
-
+	badsum := applyFakeStrategy(fake, original, ipHdrLen, payloadStart, &cfg.Faking)
 	if badsum {
 		moveFakeAck(fake[ipHdrLen:])
 	}
@@ -86,6 +53,36 @@ func BuildFakeSNIPacketV4(original []byte, cfg *config.SetConfig) []byte {
 	return fake
 }
 
+func applyFakeStrategy(fake, original []byte, ipHdrLen, payloadStart int, faking *config.FakingConfig) (badsum bool) {
+	fakeLen, realLen := len(fake)-payloadStart, len(original)-payloadStart
+	seq := fake[ipHdrLen+4 : ipHdrLen+8]
+
+	switch faking.Strategy {
+	case "pastseq":
+		back := int64(faking.SeqOffset)
+		if back == 0 {
+			back = 8192
+		}
+		binary.BigEndian.PutUint32(seq, binary.BigEndian.Uint32(seq)-behindRealData(back, fakeLen))
+	case "randseq":
+		if faking.SeqOffset == 0 {
+			rand.Read(seq)
+		} else {
+			back := int64(faking.SeqOffset) + int64(realLen)
+			binary.BigEndian.PutUint32(seq, binary.BigEndian.Uint32(seq)-behindRealData(back, fakeLen))
+		}
+	case "timestamp":
+		decrease := faking.TimestampDecrease
+		if decrease == 0 {
+			decrease = 600000
+		}
+		return !DecreaseTCPTimestamp(fake, decrease, original[0]>>4 == 6)
+	case "tcp_check":
+		return true
+	}
+	return false
+}
+
 func FixIPv4Checksum(ip []byte) {
 	if len(ip) < 20 {
 		return
@@ -93,16 +90,7 @@ func FixIPv4Checksum(ip []byte) {
 
 	ip[10], ip[11] = 0, 0
 	ihl := int((ip[0] & 0x0F) * 4)
-	var sum uint32
-
-	for i := 0; i < ihl; i += 2 {
-		sum += uint32(binary.BigEndian.Uint16(ip[i : i+2]))
-	}
-
-	for sum > 0xffff {
-		sum = (sum >> 16) + (sum & 0xffff)
-	}
-	binary.BigEndian.PutUint16(ip[10:12], ^uint16(sum))
+	binary.BigEndian.PutUint16(ip[10:12], foldChecksum(addWords(0, ip[:ihl])))
 }
 
 func FixTCPChecksum(packet []byte) {
@@ -112,27 +100,9 @@ func FixTCPChecksum(packet []byte) {
 	packet[tcpOffset+17] = 0
 	totalLen := binary.BigEndian.Uint16(packet[2:4])
 	tcpLen := int(totalLen) - ipHdrLen
-	pseudo := make([]byte, 12)
-	copy(pseudo[0:4], packet[12:16])
-	copy(pseudo[4:8], packet[16:20])
-	pseudo[9] = 6
-	binary.BigEndian.PutUint16(pseudo[10:12], uint16(tcpLen))
-	var sum uint32
-	for i := 0; i < len(pseudo); i += 2 {
-		sum += uint32(binary.BigEndian.Uint16(pseudo[i : i+2]))
-	}
-	tcp := packet[tcpOffset : tcpOffset+tcpLen]
-	for i := 0; i+1 < len(tcp); i += 2 {
-		sum += uint32(binary.BigEndian.Uint16(tcp[i : i+2]))
-	}
-	if len(tcp)%2 == 1 {
-		sum += uint32(tcp[len(tcp)-1]) << 8
-	}
-	for sum > 0xffff {
-		sum = (sum >> 16) + (sum & 0xffff)
-	}
-	checksum := ^uint16(sum)
-	binary.BigEndian.PutUint16(packet[tcpOffset+16:tcpOffset+18], checksum)
+	sum := addWords(6+uint32(uint16(tcpLen)), packet[12:20])
+	sum = addWords(sum, packet[tcpOffset:tcpOffset+tcpLen])
+	binary.BigEndian.PutUint16(packet[tcpOffset+16:tcpOffset+18], foldChecksum(sum))
 }
 
 func FixUDPChecksum(packet []byte, ihl int) {
@@ -147,34 +117,8 @@ func FixUDPChecksum(packet []byte, ihl int) {
 	udp[6] = 0
 	udp[7] = 0
 
-	// Build pseudo-header and calculate checksum
-	var sum uint32
-
-	// Pseudo-header: src IP, dst IP, zero, protocol, UDP length
-	sum += uint32(packet[12])<<8 + uint32(packet[13])
-	sum += uint32(packet[14])<<8 + uint32(packet[15])
-	sum += uint32(packet[16])<<8 + uint32(packet[17])
-	sum += uint32(packet[18])<<8 + uint32(packet[19])
-	sum += 17 // UDP protocol
-	sum += uint32(udpLen)
-
-	// UDP header + data
-	for i := 0; i+1 < udpLen; i += 2 {
-		sum += uint32(udp[i])<<8 + uint32(udp[i+1])
-	}
-	if udpLen%2 == 1 {
-		sum += uint32(udp[udpLen-1]) << 8
-	}
-
-	// Fold 32-bit sum to 16 bits
-	for sum > 0xffff {
-		sum = (sum >> 16) + (sum & 0xffff)
-	}
-
-	checksum := ^uint16(sum)
-	if checksum == 0 {
-		checksum = 0xffff
-	}
+	sum := addWords(17+uint32(udpLen), packet[12:20:len(packet)])
+	checksum := udpFoldChecksum(addWords(sum, udp))
 
 	udp[6] = byte(checksum >> 8)
 	udp[7] = byte(checksum)
