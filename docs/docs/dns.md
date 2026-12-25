@@ -132,7 +132,7 @@ The set changes no packets, and its port filters of 53 keep it off TLS and QUIC 
 | --- | --- |
 | Domains listed in other sets | They stay with those sets. A set with resolvers of its own asks them. The domains of a set without any go to the device's resolver unchanged, not over DoH, until the set gets an entry in **Resolvers**. |
 | Router host names and `.lan` names | They stop resolving, since the public resolver does not know them. [Pins](#pinned-addresses) keep the ones that matter working. |
-| Every name with IPv6 addresses | While **Enable IPv6 Support** is off, [the IPv4 fallback](#the-ipv4-fallback) applies to all of them, and devices connect over IPv4. |
+| Every name with IPv6 addresses | While **Enable IPv6 Support** is off, or on but the firewall rules do not cover IPv6, [the IPv4 fallback](#the-ipv4-fallback) applies to all of them, and devices connect over IPv4. |
 | The host name of the DoH resolver | The router's resolver looks it up, outside the set. A URL with the server's IP address in place of the name needs no lookup, where the server accepts it. |
 | Every name while the resolver is unreachable | It [falls back](#when-the-resolver-fails), so a resolver reachable from the connection matters more than its features. |
 
