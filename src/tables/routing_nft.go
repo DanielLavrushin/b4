@@ -249,24 +249,9 @@ func (b *routeNftBackend) delElements(setName string, ips []string) []string {
 	}
 	log.Tracef("routing: deleting %d elements from %s in one script failed (%s), falling back to batches", len(ips), setName, routeNftScriptError(err))
 
-	const chunkSize = 128
-
 	var stuck []string
-	for i := 0; i < len(ips); i += chunkSize {
-		end := i + chunkSize
-		if end > len(ips) {
-			end = len(ips)
-		}
-		chunk := ips[i:end]
-
-		args := []string{"nft", "delete", "element", "inet", routeNftTable, setName, "{"}
-		for idx, ip := range chunk {
-			args = append(args, ip)
-			if idx < len(chunk)-1 {
-				args = append(args, ",")
-			}
-		}
-		args = append(args, "}")
+	for _, chunk := range routeNftChunks(ips) {
+		args := append([]string{"nft"}, routeNftElementArgs(routeNftTable, "delete", setName, chunk, 0)...)
 		out, err := run(args...)
 		if err == nil {
 			continue
@@ -307,15 +292,9 @@ func (b *routeNftBackend) snapshotChainRules(chain string, isMangle bool) routeC
 		if trimmed == "" || strings.HasPrefix(trimmed, "table ") || strings.HasPrefix(trimmed, "chain ") {
 			continue
 		}
-		idx := strings.LastIndex(trimmed, "# handle ")
-		if idx < 0 {
-			continue
+		if handle := nftHandleFromLine(trimmed); handle != "" {
+			snap.handles = append(snap.handles, handle)
 		}
-		handle := strings.TrimSpace(trimmed[idx+len("# handle "):])
-		if handle == "" {
-			continue
-		}
-		snap.handles = append(snap.handles, handle)
 	}
 	return snap
 }
@@ -617,19 +596,7 @@ func (b *routeNftBackend) deleteJumpRulesFrom(base, targetChain string) {
 	if err != nil {
 		return
 	}
-	for _, line := range strings.Split(out, "\n") {
-		line = strings.TrimSpace(line)
-		if !strings.Contains(line, "jump "+targetChain) {
-			continue
-		}
-		idx := strings.Index(line, "# handle ")
-		if idx < 0 {
-			continue
-		}
-		handle := strings.TrimSpace(line[idx+len("# handle "):])
-		if handle == "" {
-			continue
-		}
+	for _, handle := range nftRuleHandles(out, func(line string) bool { return strings.Contains(line, "jump "+targetChain) }) {
 		runLogged("routing: delete jump rule handle "+handle,
 			"nft", "delete", "rule", "inet", routeNftTable, base, "handle", handle)
 	}

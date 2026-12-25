@@ -2,10 +2,8 @@ package tables
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/daniellavrushin/b4/config"
-	"github.com/daniellavrushin/b4/log"
 )
 
 const (
@@ -14,13 +12,8 @@ const (
 )
 
 func routeEnsureBlockRule(be routeBackend, cfg *config.Config, set *config.SetConfig, st routeState, sources []string) error {
-	if cfg.Queue.IPv4Enabled {
-		if err := be.ensureIPSet(st.setV4, false); err != nil {
-			return err
-		}
-	}
-	if cfg.Queue.IPv6Enabled {
-		if err := be.ensureIPSet(st.setV6, true); err != nil {
+	for _, f := range routeEnabledSets(cfg, st) {
+		if err := be.ensureIPSet(f.name, f.v6); err != nil {
 			return err
 		}
 	}
@@ -47,11 +40,8 @@ func routeEnsureBlockRule(be routeBackend, cfg *config.Config, set *config.SetCo
 		if err := routeCollectedGuard(be, cfg, set, st, st.chainPre); err != nil {
 			return err
 		}
-		if cfg.Queue.IPv4Enabled {
-			addBlockRuleNft(st.chainPre, false, st.setV4, st.blockAction, sources)
-		}
-		if cfg.Queue.IPv6Enabled {
-			addBlockRuleNft(st.chainPre, true, st.setV6, st.blockAction, sources)
+		for _, f := range routeEnabledSets(cfg, st) {
+			addBlockRuleNft(st.chainPre, f.v6, f.name, st.blockAction, sources)
 		}
 		ensureBlockJumpNft(routeNftBlockFwd, st.chainPre, gate)
 		if sourceScoped {
@@ -71,11 +61,8 @@ func routeEnsureBlockRule(be routeBackend, cfg *config.Config, set *config.SetCo
 		if err := routeCollectedGuard(be, cfg, set, st, st.chainPre); err != nil {
 			return err
 		}
-		if cfg.Queue.IPv4Enabled {
-			addBlockRuleIpt(false, st.chainPre, st.setV4, st.blockAction, sources, legacy)
-		}
-		if cfg.Queue.IPv6Enabled {
-			addBlockRuleIpt(true, st.chainPre, st.setV6, st.blockAction, sources, legacy)
+		for _, f := range routeEnabledSets(cfg, st) {
+			addBlockRuleIpt(f.v6, st.chainPre, f.name, st.blockAction, sources, legacy)
 		}
 		ensureBlockJumpIpt("FORWARD", st.chainPre, legacy, false, gate)
 		if sourceScoped {
@@ -145,11 +132,7 @@ func addBlockRuleNft(chain string, v6 bool, setName, action string, sources []st
 	}
 
 	for _, sn := range []string{setName, routeNftDynSet(setName)} {
-		if len(sources) == 0 {
-			emit(sn, "")
-			continue
-		}
-		for _, src := range sources {
+		for _, src := range routeSourcesOrAny(sources) {
 			emit(sn, src)
 		}
 	}
@@ -160,39 +143,17 @@ func ensureBlockJumpNft(base, target string, gate routeDeviceGate) {
 	nftEmitGatedJump(base, target, false, gate)
 }
 
-func iptBlockCmd(v6, legacy bool) string {
-	return iptCmdFor(v6, legacy)
-}
-
 func ensureBlockChainIpt(chain string, legacy bool) error {
-	if err := createBlockChainIpt(chain, legacy); err != nil {
+	if err := iptCreateChain("filter", chain, legacy); err != nil {
 		return err
 	}
 	flushBlockChainIpt(chain, legacy)
 	return nil
 }
 
-func createBlockChainIpt(chain string, legacy bool) error {
-	ipt4 := iptBlockCmd(false, legacy)
-	for _, v6 := range []bool{false, true} {
-		cmd := iptBlockCmd(v6, legacy)
-		if !hasBinary(cmd) {
-			continue
-		}
-		out, err := run(cmd, "-w", "-t", "filter", "-N", chain)
-		if err != nil && !strings.Contains(strings.TrimSpace(out), "already exists") {
-			if cmd == ipt4 {
-				return fmt.Errorf("%s -N %s in filter: %w", cmd, chain, errWithOutput(err, out))
-			}
-			log.Tracef("routing: %s -N %s in filter failed (non-fatal): %s", cmd, chain, strings.TrimSpace(out))
-		}
-	}
-	return nil
-}
-
 func flushBlockChainIpt(chain string, legacy bool) {
 	for _, v6 := range []bool{false, true} {
-		cmd := iptBlockCmd(v6, legacy)
+		cmd := iptCmdFor(v6, legacy)
 		if !hasBinary(cmd) {
 			continue
 		}
@@ -202,7 +163,7 @@ func flushBlockChainIpt(chain string, legacy bool) {
 
 func flushDeleteBlockChainIpt(chain string, legacy bool) {
 	for _, v6 := range []bool{false, true} {
-		cmd := iptBlockCmd(v6, legacy)
+		cmd := iptCmdFor(v6, legacy)
 		if !hasBinary(cmd) {
 			continue
 		}
@@ -212,7 +173,7 @@ func flushDeleteBlockChainIpt(chain string, legacy bool) {
 }
 
 func addBlockRuleIpt(v6 bool, chain, setName, action string, sources []string, legacy bool) {
-	cmd := iptBlockCmd(v6, legacy)
+	cmd := iptCmdFor(v6, legacy)
 	if !hasBinary(cmd) {
 		return
 	}
@@ -245,18 +206,14 @@ func addBlockRuleIpt(v6 bool, chain, setName, action string, sources []string, l
 		}
 	}
 
-	if len(sources) == 0 {
-		emit("")
-		return
-	}
-	for _, src := range sources {
+	for _, src := range routeSourcesOrAny(sources) {
 		emit(src)
 	}
 }
 
 func ensureBlockJumpIpt(parent, chain string, legacy, insertTop bool, gate routeDeviceGate) {
 	for _, v6 := range []bool{false, true} {
-		cmd := iptBlockCmd(v6, legacy)
+		cmd := iptCmdFor(v6, legacy)
 		if !hasBinary(cmd) {
 			continue
 		}
@@ -267,7 +224,7 @@ func ensureBlockJumpIpt(parent, chain string, legacy, insertTop bool, gate route
 
 func deleteBlockJumpIpt(parent, chain string, legacy bool) {
 	for _, v6 := range []bool{false, true} {
-		cmd := iptBlockCmd(v6, legacy)
+		cmd := iptCmdFor(v6, legacy)
 		if !hasBinary(cmd) {
 			continue
 		}

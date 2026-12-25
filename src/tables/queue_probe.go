@@ -138,10 +138,7 @@ func nfqueueMissingNft(cfg *config.Config) (missing []string, probed bool) {
 func nfqueueMissingIpt(legacy bool) (missing []string, probed bool) {
 	loadKernelModules()
 
-	ipt := backendIPTables
-	if legacy {
-		ipt = backendIPTablesLegacy
-	}
+	ipt := iptCmdFor(false, legacy)
 	if !hasBinary(ipt) {
 		return nil, false
 	}

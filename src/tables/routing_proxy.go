@@ -36,6 +36,16 @@ func nftHandleFromLine(line string) string {
 	return strings.TrimSpace(line[idx+len("# handle "):])
 }
 
+func nftRuleHandles(listing string, match func(line string) bool) []string {
+	var handles []string
+	for _, line := range strings.Split(listing, "\n") {
+		if handle := nftHandleFromLine(line); handle != "" && match(line) {
+			handles = append(handles, handle)
+		}
+	}
+	return handles
+}
+
 const proxyRulePriority = 3
 
 const proxyLocalDeliveryTable = 252
@@ -78,10 +88,7 @@ func tproxyMissingNft() (missing []string, probed bool) {
 func tproxyMissingIpt(legacy bool) (missing []string, probed bool) {
 	loadKernelModuleList("nf_tproxy_ipv4", "nf_tproxy_ipv6", "xt_TPROXY", "xt_socket")
 
-	ipt := backendIPTables
-	if legacy {
-		ipt = backendIPTablesLegacy
-	}
+	ipt := iptCmdFor(false, legacy)
 	if !hasBinary(ipt) {
 		return nil, false
 	}
@@ -155,10 +162,7 @@ func connmarkMissingNft() (missing []string, probed bool) {
 func connmarkMissingIpt(legacy bool) (missing []string, probed bool) {
 	loadKernelModuleList("xt_connmark", "xt_CONNMARK")
 
-	ipt := backendIPTables
-	if legacy {
-		ipt = backendIPTablesLegacy
-	}
+	ipt := iptCmdFor(false, legacy)
 	if !hasBinary(ipt) {
 		return nil, false
 	}
@@ -327,13 +331,35 @@ func proxyActiveCount() int {
 	return n
 }
 
+type routeFamilySet struct {
+	v6   bool
+	name string
+}
+
+func routeEnabledSets(cfg *config.Config, st routeState) []routeFamilySet {
+	var sets []routeFamilySet
+	if cfg.Queue.IPv4Enabled {
+		sets = append(sets, routeFamilySet{false, st.setV4})
+	}
+	if cfg.Queue.IPv6Enabled {
+		sets = append(sets, routeFamilySet{true, st.setV6})
+	}
+	return sets
+}
+
+func routeSourcesOrAny(sources []string) []string {
+	if len(sources) == 0 {
+		return []string{""}
+	}
+	return sources
+}
+
 func routeAddProxyRouterTrafficGuard(be routeBackend, cfg *config.Config, st routeState) {
 	guarded := true
-	if cfg.Queue.IPv4Enabled && !proxyRouterRateGuard(be, st, false, st.setV4) {
-		guarded = false
-	}
-	if cfg.Queue.IPv6Enabled && !proxyRouterRateGuard(be, st, true, st.setV6) {
-		guarded = false
+	for _, f := range routeEnabledSets(cfg, st) {
+		if !proxyRouterRateGuard(be, st, f.v6, f.name) {
+			guarded = false
+		}
 	}
 	if !guarded {
 		log.Warnf("Routing: %s took no rate guard on the router's own traffic, so an upstream proxy whose own connections leave from this router and land in the set would open them without limit; on nftables this needs a kernel with rule limits, on iptables the xt_hashlimit module", st.chainOut)
@@ -393,13 +419,8 @@ func routeInstallProxyRule(be routeBackend, cfg *config.Config, set *config.SetC
 			}
 		}
 	}()
-	if cfg.Queue.IPv4Enabled {
-		if err := be.ensureIPSet(st.setV4, false); err != nil {
-			return err
-		}
-	}
-	if cfg.Queue.IPv6Enabled {
-		if err := be.ensureIPSet(st.setV6, true); err != nil {
+	for _, f := range routeEnabledSets(cfg, st) {
+		if err := be.ensureIPSet(f.name, f.v6); err != nil {
 			return err
 		}
 	}
@@ -435,34 +456,26 @@ func routeInstallProxyRule(be routeBackend, cfg *config.Config, set *config.SetC
 
 	udp := set.Routing.Upstream.UDP
 	byAddress := st.udpPorts == ""
+	var families []routeFamilySet
+	if byAddress {
+		families = routeEnabledSets(cfg, st)
+	}
 
 	switch be.name() {
 	case backendNFTables:
-		if byAddress && cfg.Queue.IPv4Enabled {
-			addProxyDivertRuleNft(st.chainPre, false, st.setV4, st.mark, proxyModePorts(st.mode)...)
-		}
-		if byAddress && cfg.Queue.IPv6Enabled {
-			addProxyDivertRuleNft(st.chainPre, true, st.setV6, st.mark, proxyModePorts(st.mode)...)
+		for _, f := range families {
+			addProxyDivertRuleNft(st.chainPre, f.v6, f.name, st.mark, proxyModePorts(st.mode)...)
 		}
 		if err := routeCollectedGuard(be, cfg, set, st, st.chainPre); err != nil {
 			return err
 		}
-		if byAddress && cfg.Queue.IPv4Enabled {
-			tcp(false, addProxyTProxyRuleNft(st.chainPre, false, st.setV4, st.mark, port, sources, "tcp", proxyModePorts(st.mode)...))
+		for _, f := range families {
+			tcp(f.v6, addProxyTProxyRuleNft(st.chainPre, f.v6, f.name, st.mark, port, sources, "tcp", proxyModePorts(st.mode)...))
 			if st.quicReject {
-				addQUICPassRuleNft(st.chainPre, false, st.setV4, sources)
+				addQUICPassRuleNft(st.chainPre, f.v6, f.name, sources)
 			}
 			if udp {
-				addProxyTProxyRuleNft(st.chainPre, false, st.setV4, st.mark, port, sources, "udp", proxyModePorts(st.mode)...)
-			}
-		}
-		if byAddress && cfg.Queue.IPv6Enabled {
-			tcp(true, addProxyTProxyRuleNft(st.chainPre, true, st.setV6, st.mark, port, sources, "tcp", proxyModePorts(st.mode)...))
-			if st.quicReject {
-				addQUICPassRuleNft(st.chainPre, true, st.setV6, sources)
-			}
-			if udp {
-				addProxyTProxyRuleNft(st.chainPre, true, st.setV6, st.mark, port, sources, "udp", proxyModePorts(st.mode)...)
+				addProxyTProxyRuleNft(st.chainPre, f.v6, f.name, st.mark, port, sources, "udp", proxyModePorts(st.mode)...)
 			}
 		}
 		if byAddress && !sourceScoped {
@@ -470,37 +483,22 @@ func routeInstallProxyRule(be routeBackend, cfg *config.Config, set *config.SetC
 		}
 	default:
 		proxyIptPreflight(legacy)
-		if byAddress && cfg.Queue.IPv4Enabled {
-			addProxyDivertRuleIpt(false, st.chainPre, st.setV4, st.mark, legacy, proxyModePorts(st.mode)...)
-		}
-		if byAddress && cfg.Queue.IPv6Enabled {
-			addProxyDivertRuleIpt(true, st.chainPre, st.setV6, st.mark, legacy, proxyModePorts(st.mode)...)
+		for _, f := range families {
+			addProxyDivertRuleIpt(f.v6, st.chainPre, f.name, st.mark, legacy, proxyModePorts(st.mode)...)
 		}
 		if err := routeCollectedGuard(be, cfg, set, st, st.chainPre); err != nil {
 			return err
 		}
-		if byAddress && cfg.Queue.IPv4Enabled {
-			tcp(false, addProxyTProxyRuleIpt(false, st.chainPre, st.setV4, st.mark, port, sources, legacy, "tcp", proxyModePorts(st.mode)...))
+		for _, f := range families {
+			tcp(f.v6, addProxyTProxyRuleIpt(f.v6, st.chainPre, f.name, st.mark, port, sources, legacy, "tcp", proxyModePorts(st.mode)...))
 			if st.quicReject {
-				addQUICPassRuleIpt(false, st.chainPre, st.setV4, sources, legacy)
+				addQUICPassRuleIpt(f.v6, st.chainPre, f.name, sources, legacy)
 			}
 			if udp {
-				addProxyTProxyRuleIpt(false, st.chainPre, st.setV4, st.mark, port, sources, legacy, "udp", proxyModePorts(st.mode)...)
+				addProxyTProxyRuleIpt(f.v6, st.chainPre, f.name, st.mark, port, sources, legacy, "udp", proxyModePorts(st.mode)...)
 			}
 			if !sourceScoped {
-				addProxyOutputMarkRuleIpt(false, st.chainOut, st.setV4, st.mark, legacy, proxyModePorts(st.mode)...)
-			}
-		}
-		if byAddress && cfg.Queue.IPv6Enabled {
-			tcp(true, addProxyTProxyRuleIpt(true, st.chainPre, st.setV6, st.mark, port, sources, legacy, "tcp", proxyModePorts(st.mode)...))
-			if st.quicReject {
-				addQUICPassRuleIpt(true, st.chainPre, st.setV6, sources, legacy)
-			}
-			if udp {
-				addProxyTProxyRuleIpt(true, st.chainPre, st.setV6, st.mark, port, sources, legacy, "udp", proxyModePorts(st.mode)...)
-			}
-			if !sourceScoped {
-				addProxyOutputMarkRuleIpt(true, st.chainOut, st.setV6, st.mark, legacy, proxyModePorts(st.mode)...)
+				addProxyOutputMarkRuleIpt(f.v6, st.chainOut, f.name, st.mark, legacy, proxyModePorts(st.mode)...)
 			}
 		}
 	}
@@ -574,7 +572,7 @@ func routeEnsureQUICReject(be routeBackend, cfg *config.Config, st routeState, g
 	default:
 		legacy := isLegacyIptBackend(be)
 		for _, chain := range chains {
-			if err := createBlockChainIpt(chain, legacy); err != nil {
+			if err := iptCreateChain("filter", chain, legacy); err != nil {
 				return err
 			}
 		}
@@ -606,11 +604,8 @@ func routeFillQUICChainNft(be routeBackend, cfg *config.Config, st routeState, c
 		return err
 	}
 	routeAddBlacklistGate(be, "filter", chain, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled, gate)
-	if cfg.Queue.IPv4Enabled {
-		addQUICRejectRuleNft(chain, false, st.setV4, sources)
-	}
-	if cfg.Queue.IPv6Enabled {
-		addQUICRejectRuleNft(chain, true, st.setV6, sources)
+	for _, f := range routeEnabledSets(cfg, st) {
+		addQUICRejectRuleNft(chain, f.v6, f.name, sources)
 	}
 	return nil
 }
@@ -624,11 +619,8 @@ func routeFillQUICChainIpt(be routeBackend, cfg *config.Config, st routeState, c
 		return err
 	}
 	routeAddBlacklistGate(be, "filter", chain, cfg.Queue.IPv4Enabled, cfg.Queue.IPv6Enabled, gate)
-	if cfg.Queue.IPv4Enabled {
-		addQUICRejectRuleIpt(false, chain, st.setV4, sources, legacy)
-	}
-	if cfg.Queue.IPv6Enabled {
-		addQUICRejectRuleIpt(true, chain, st.setV6, sources, legacy)
+	for _, f := range routeEnabledSets(cfg, st) {
+		addQUICRejectRuleIpt(f.v6, chain, f.name, sources, legacy)
 	}
 	return nil
 }
@@ -682,11 +674,7 @@ func addQUICRuleNft(op, chain string, v6 bool, setName string, sources []string,
 	}
 
 	for _, sn := range []string{setName, routeNftDynSet(setName)} {
-		if len(sources) == 0 {
-			emit(sn, "")
-			continue
-		}
-		for _, src := range sources {
+		for _, src := range routeSourcesOrAny(sources) {
 			emit(sn, src)
 		}
 	}
@@ -740,11 +728,7 @@ func addQUICRuleIpt(op string, v6 bool, table, chain, setName string, sources []
 		runLogged(op, append(args, target...)...)
 	}
 
-	if len(sources) == 0 {
-		emit("")
-		return
-	}
-	for _, src := range sources {
+	for _, src := range routeSourcesOrAny(sources) {
 		emit(src)
 	}
 }
@@ -831,21 +815,7 @@ func nftJumpHandles(table, parentChain, targetChain string) []string {
 		log.Tracef("routing: list nft chain inet %s %s failed: %v", table, parentChain, err)
 		return nil
 	}
-	var handles []string
-	for _, line := range strings.Split(out, "\n") {
-		handleIdx := strings.LastIndex(line, "# handle ")
-		if handleIdx == -1 {
-			continue
-		}
-		if !strings.Contains(strings.TrimSpace(line[:handleIdx]), "jump "+targetChain) {
-			continue
-		}
-		handle := strings.TrimSpace(line[handleIdx+len("# handle "):])
-		if handle != "" {
-			handles = append(handles, handle)
-		}
-	}
-	return handles
+	return nftRuleHandles(out, func(line string) bool { return strings.Contains(line, "jump "+targetChain) })
 }
 
 func nftDropJumpHandles(table, parentChain string, handles []string) {
@@ -856,24 +826,7 @@ func nftDropJumpHandles(table, parentChain string, handles []string) {
 }
 
 func deleteNftJumpRules(table, parentChain, targetChain string) {
-	out, err := run("nft", "-a", "list", "chain", "inet", table, parentChain)
-	if err != nil {
-		log.Tracef("routing: list nft chain inet %s %s failed: %v", table, parentChain, err)
-		return
-	}
-	for _, line := range strings.Split(out, "\n") {
-		handleIdx := strings.LastIndex(line, "# handle ")
-		if handleIdx == -1 {
-			continue
-		}
-		rule := strings.TrimSpace(line[:handleIdx])
-		if !strings.Contains(rule, "jump "+targetChain) {
-			continue
-		}
-		handle := strings.TrimSpace(line[handleIdx+len("# handle "):])
-		if handle == "" {
-			continue
-		}
+	for _, handle := range nftJumpHandles(table, parentChain, targetChain) {
 		runLogged("routing: delete leftover prerouting jump (proxy)",
 			"nft", "delete", "rule", "inet", table, parentChain, "handle", handle)
 	}
@@ -938,35 +891,14 @@ func deleteNftRulesContaining(chain, substr string) {
 	if err != nil {
 		return
 	}
-	for _, line := range strings.Split(out, "\n") {
-		if !strings.Contains(line, substr) {
-			continue
-		}
-		idx := strings.LastIndex(line, "# handle ")
-		if idx < 0 {
-			continue
-		}
-		handle := strings.TrimSpace(line[idx+len("# handle "):])
-		if handle == "" {
-			continue
-		}
+	for _, handle := range nftRuleHandles(out, func(line string) bool { return strings.Contains(line, substr) }) {
 		runLogged("routing: delete nft rule by handle",
 			"nft", "delete", "rule", "inet", routeNftTable, chain, "handle", handle)
 	}
 }
 
 func addProxyOutputMarkRuleIpt(v6 bool, chain, setName string, mark uint32, legacy bool, ports ...int) {
-	cmd := backendIPTables
-	if v6 {
-		cmd = backendIP6Tables
-	}
-	if legacy {
-		if v6 {
-			cmd = backendIP6TablesLegacy
-		} else {
-			cmd = backendIPTablesLegacy
-		}
-	}
+	cmd := iptCmdFor(v6, legacy)
 	if !hasBinary(cmd) {
 		return
 	}
@@ -988,17 +920,7 @@ func addProxyOutputMarkRuleIpt(v6 bool, chain, setName string, mark uint32, lega
 }
 
 func addProxyDivertRuleIpt(v6 bool, chain, setName string, mark uint32, legacy bool, ports ...int) {
-	cmd := backendIPTables
-	if v6 {
-		cmd = backendIP6Tables
-	}
-	if legacy {
-		if v6 {
-			cmd = backendIP6TablesLegacy
-		} else {
-			cmd = backendIPTablesLegacy
-		}
-	}
+	cmd := iptCmdFor(v6, legacy)
 	if !hasBinary(cmd) {
 		return
 	}
@@ -1050,11 +972,7 @@ func addProxyInputAccept(be routeBackend, mark uint32) {
 			continue
 		}
 		for _, table := range proxyInputAcceptTables() {
-			for i := 0; i < 100; i++ {
-				if _, err := run(fam, "-w", "-t", table, "-D", "INPUT", "-m", "mark", "--mark", markHex, "-j", "ACCEPT"); err != nil {
-					break
-				}
-			}
+			iptDeleteJumpsBySpec(fam, table, "INPUT", "ACCEPT", []string{"-m", "mark", "--mark", markHex}, 100)
 			runLogged("routing: add input accept (proxy) "+fam+" "+table,
 				fam, "-w", "-t", table, "-I", "INPUT", proxyInputAcceptSlot(fam, table), "-m", "mark", "--mark", markHex, "-j", "ACCEPT")
 		}
@@ -1080,28 +998,14 @@ func proxyInputAcceptSlot(fam, table string) string {
 }
 
 func removeProxyInputAcceptNft(mark uint32) {
-	for _, c := range [][2]string{{"filter", "input"}, {"fw4", "input"}} {
-		table, chain := c[0], c[1]
-		out, err := run("nft", "-a", "list", "chain", "inet", table, chain)
-		if err != nil {
-			continue
-		}
-		for _, line := range strings.Split(out, "\n") {
-			m, verb, ok := nftParseMarkRule(line)
-			if !ok || verb != "accept" || m != mark {
-				continue
-			}
-			handle := nftHandleFromLine(line)
-			if handle == "" {
-				continue
-			}
-			runLogged("routing: delete input accept (proxy)",
-				"nft", "delete", "rule", "inet", table, chain, "handle", handle)
-		}
-	}
+	deleteProxyInputAcceptsNft("routing: delete input accept (proxy)", func(m uint32) bool { return m == mark })
 }
 
 func sweepProxyInputAcceptsNft() {
+	deleteProxyInputAcceptsNft("routing: sweep input accept (proxy)", tproxy.InMarkRange)
+}
+
+func deleteProxyInputAcceptsNft(op string, match func(mark uint32) bool) {
 	for _, c := range [][2]string{{"filter", "input"}, {"fw4", "input"}} {
 		table, chain := c[0], c[1]
 		out, err := run("nft", "-a", "list", "chain", "inet", table, chain)
@@ -1110,15 +1014,14 @@ func sweepProxyInputAcceptsNft() {
 		}
 		for _, line := range strings.Split(out, "\n") {
 			m, verb, ok := nftParseMarkRule(line)
-			if !ok || verb != "accept" || !tproxy.InMarkRange(m) {
+			if !ok || verb != "accept" || !match(m) {
 				continue
 			}
 			handle := nftHandleFromLine(line)
 			if handle == "" {
 				continue
 			}
-			runLogged("routing: sweep input accept (proxy)",
-				"nft", "delete", "rule", "inet", table, chain, "handle", handle)
+			runLogged(op, "nft", "delete", "rule", "inet", table, chain, "handle", handle)
 		}
 	}
 }
@@ -1163,11 +1066,7 @@ func removeProxyInputAccept(be routeBackend, mark uint32) {
 			continue
 		}
 		for _, table := range proxyInputAcceptTables() {
-			for i := 0; i < 100; i++ {
-				if _, err := run(fam, "-w", "-t", table, "-D", "INPUT", "-m", "mark", "--mark", markHex, "-j", "ACCEPT"); err != nil {
-					break
-				}
-			}
+			iptDeleteJumpsBySpec(fam, table, "INPUT", "ACCEPT", []string{"-m", "mark", "--mark", markHex}, 100)
 		}
 	}
 }
@@ -1203,11 +1102,7 @@ func addProxyTProxyRuleNft(chain string, v6 bool, setName string, mark uint32, p
 	}
 
 	for _, sn := range []string{setName, routeNftDynSet(setName)} {
-		if len(sources) == 0 {
-			emit(sn, "")
-			continue
-		}
-		for _, src := range sources {
+		for _, src := range routeSourcesOrAny(sources) {
 			emit(sn, src)
 		}
 	}
@@ -1215,17 +1110,7 @@ func addProxyTProxyRuleNft(chain string, v6 bool, setName string, mark uint32, p
 }
 
 func addProxyTProxyRuleIpt(v6 bool, chain, setName string, mark uint32, port int, sources []string, legacy bool, proto string, ports ...int) bool {
-	cmd := backendIPTables
-	if v6 {
-		cmd = backendIP6Tables
-	}
-	if legacy {
-		if v6 {
-			cmd = backendIP6TablesLegacy
-		} else {
-			cmd = backendIPTablesLegacy
-		}
-	}
+	cmd := iptCmdFor(v6, legacy)
 	if !hasBinary(cmd) {
 		return true
 	}
@@ -1247,11 +1132,7 @@ func addProxyTProxyRuleIpt(v6 bool, chain, setName string, mark uint32, port int
 		added = runLogged("routing: add tproxy rule "+chain, args...) && added
 	}
 
-	if len(sources) == 0 {
-		emit("")
-		return added
-	}
-	for _, src := range sources {
+	for _, src := range routeSourcesOrAny(sources) {
 		emit(src)
 	}
 	return added
