@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/daniellavrushin/b4/sni"
 )
 
 type Note struct {
@@ -58,6 +60,16 @@ func (n *noteSet) list() []Note {
 		out = append(out, *n.byToken[i])
 	}
 	out = append(out, n.extra...)
+	return out
+}
+
+func canonicalHosts(list []string) []string {
+	var out []string
+	for _, host := range list {
+		if name := sni.CanonicalDomainEntry(host); name != "" {
+			out = append(out, name)
+		}
+	}
 	return out
 }
 
@@ -204,7 +216,7 @@ func applyTargetValue(prog *Program, prof *Profile, tok Token, v Value, notes *n
 			prof.Filters.HostsRef = v.Ref
 			prof.Filters.TargetFiles = append(prof.Filters.TargetFiles, tok.Key+"="+v.Ref)
 		} else {
-			prof.Filters.Hosts = append(prof.Filters.Hosts, v.List...)
+			prof.Filters.Hosts = append(prof.Filters.Hosts, canonicalHosts(v.List)...)
 		}
 	case "filters.ips":
 		if v.Ref != "" {
@@ -217,7 +229,7 @@ func applyTargetValue(prog *Program, prof *Profile, tok Token, v Value, notes *n
 		prof.Filters.HostsRef = v.Str
 		prof.Filters.TargetFiles = append(prof.Filters.TargetFiles, tok.Key+"="+v.Str)
 	case "filters.hosts_list":
-		prof.Filters.Hosts = append(prof.Filters.Hosts, v.List...)
+		prof.Filters.Hosts = append(prof.Filters.Hosts, canonicalHosts(v.List)...)
 	case "filters.hosts_exclude":
 		prof.Filters.Excluded = append(prof.Filters.Excluded, v.List...)
 	case "filters.hosts_exclude_ref":

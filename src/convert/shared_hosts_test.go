@@ -20,6 +20,7 @@ func TestSharedHosts_ASetIsDisabledOnlyWhenNothingIsLeftForIt(t *testing.T) {
 	}{
 		{"HTTP and HTTPS", "zapret", []string{"--filter-tcp=80" + x, "--filter-tcp=443" + x}, []string{"", ""}},
 		{"the same port twice", "zapret", []string{"--filter-tcp=443" + x, "--filter-tcp=443" + x}, []string{"", "zapret #1"}},
+		{"another spelling of the same name", "zapret", []string{"--filter-tcp=443 --hostlist-domains=X.com. --dpi-desync=fake", "--filter-tcp=443" + x}, []string{"", "zapret #1"}},
 		{"a port inside an earlier range", "zapret", []string{"--filter-tcp=400-500" + x, "--filter-tcp=443" + x}, []string{"", "zapret #1"}},
 		{"a range around an earlier port", "zapret", []string{"--filter-tcp=443" + x, "--filter-tcp=400-500" + x}, []string{"", ""}},
 		{"no port filter first", "zapret", []string{x, "--filter-tcp=443" + x}, []string{"", "zapret #1"}},
