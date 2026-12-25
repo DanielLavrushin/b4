@@ -18,9 +18,8 @@ import (
 )
 
 const (
-	tunBufSize        = 65536
-	defaultDeviceName = config.DefaultTUNDeviceName
-	defaultAddress    = "10.255.0.1/30"
+	tunBufSize     = 65536
+	defaultAddress = "10.255.0.1/30"
 )
 
 type Engine struct {
@@ -76,10 +75,7 @@ func (e *Engine) UpdateConfig(cfg *config.Config) {
 func (e *Engine) Start() error {
 	cfg := e.config()
 	tunCfg := &cfg.Queue.TUN
-	deviceName := tunCfg.DeviceName
-	if deviceName == "" {
-		deviceName = defaultDeviceName
-	}
+	deviceName := tunCfg.Device()
 	address := tunCfg.Address
 	if address == "" {
 		address = defaultAddress

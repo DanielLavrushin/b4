@@ -87,10 +87,10 @@ func (c carrierRule) args(action string) []string {
 func (c carrierRule) presentIn(ruleShow string) bool {
 	for _, line := range strings.Split(ruleShow, "\n") {
 		prio, ok := rulePriority(line)
-		if !ok || prio != c.prio || !exactMarkMatches(ruleFieldValue(line, "fwmark"), c.mark) {
+		if !ok || prio != c.prio || !exactMarkMatches(extractField(line, "fwmark"), c.mark) {
 			continue
 		}
-		if !lookupMatches(ruleFieldValue(line, "lookup"), c.lookup) {
+		if !lookupMatches(extractField(line, "lookup"), c.lookup) {
 			continue
 		}
 		if c.suppress != strings.Contains(line, "suppress_prefixlength 0") {
@@ -213,12 +213,12 @@ func planCarrierSweep(ruleShow string, flow, injected uint, avoid map[int]bool) 
 	doomed := map[string]bool{}
 	var kept []string
 	for _, line := range strings.Split(ruleShow, "\n") {
-		lookup := ruleFieldValue(line, "lookup")
+		lookup := extractField(line, "lookup")
 		if lookup == "" {
 			continue
 		}
 		prio, ok := rulePriority(line)
-		fw := ruleFieldValue(line, "fwmark")
+		fw := extractField(line, "fwmark")
 		ours := ok && isCarrierPriority(prio) && ruleMatchesAllTraffic(strings.Fields(line)) &&
 			(exactMarkMatches(fw, flow) || exactMarkMatches(fw, injected))
 		if !ours {

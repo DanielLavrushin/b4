@@ -11,45 +11,28 @@ import (
 var rawTablePresent = tables.RawTablePresent
 
 func ClearStaleArtifacts(cfg *config.Config) {
-	device := cfg.Queue.TUN.DeviceName
-	if device == "" {
-		device = defaultDeviceName
-	}
-
+	device := cfg.Queue.TUN.Device()
 	cleared := false
 
 	for _, base := range []string{"PREROUTING", "OUTPUT"} {
 		for _, ch := range []string{tunGateChain, tunCaptureChain} {
-			for {
-				if _, err := run("iptables", "-t", "mangle", "-D", base, "-j", ch); err != nil {
-					break
-				}
+			if runUntilFails("iptables", "-t", "mangle", "-D", base, "-j", ch) {
 				cleared = true
 			}
 		}
 	}
-	run("iptables", "-t", "mangle", "-F", tunGateChain)
-	run("iptables", "-t", "mangle", "-X", tunGateChain)
-	run("iptables", "-t", "mangle", "-F", tunCaptureChain)
-	run("iptables", "-t", "mangle", "-X", tunCaptureChain)
-	destroyDupSet()
+	dropCaptureChains()
 
 	if rawTablePresent("iptables") {
 		for _, markStr := range []string{reinjectMarkMatch(), clientMarkMatch()} {
-			for {
-				if _, err := run("iptables", "-t", "raw", "-D", "OUTPUT", "-m", "mark", "--mark", markStr, "-j", "CT", "--notrack"); err != nil {
-					break
-				}
+			if runUntilFails("iptables", "-t", "raw", "-D", "OUTPUT", "-m", "mark", "--mark", markStr, "-j", "CT", "--notrack") {
 				cleared = true
 			}
 		}
 	}
 
 	for _, dir := range []string{"-i", "-o"} {
-		for {
-			if _, err := run("iptables", "-D", "FORWARD", dir, device, "-j", "ACCEPT"); err != nil {
-				break
-			}
+		if runUntilFails("iptables", "-D", "FORWARD", dir, device, "-j", "ACCEPT") {
 			cleared = true
 		}
 	}

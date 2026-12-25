@@ -31,6 +31,8 @@ type flowCount struct {
 	synSeen bool
 	closing bool
 	dir     engine.Direction
+	dup     bool
+	dupGen  uint32
 	heldGen uint64
 	seen    time.Time
 }
@@ -123,13 +125,11 @@ func (l *firstNLimiter) admit(raw []byte, now time.Time) (bool, engine.Direction
 
 	p := l.params.Load()
 	limit := p.udpLimit
-	dup := false
 	if proto == 17 {
 		if k.sport == 53 || k.dport == 53 {
 			return true, engine.DirUnknown
 		}
 	} else {
-		dup = p.duplicated(k.dst)
 		limit = p.tcpLimit
 	}
 
@@ -167,12 +167,15 @@ func (l *firstNLimiter) admit(raw []byte, now time.Time) (bool, engine.Direction
 	if f.heldGen != 0 && f.heldGen != p.gen {
 		f.heldGen, f.packets = 0, 0
 	}
+	if gen := uint32(p.gen); proto == 6 && f.dupGen != gen {
+		f.dup, f.dupGen = p.duplicated(k.dst), gen
+	}
 	f.packets++
 	f.seen = now
 	if fin {
 		f.closing = true
 	}
-	pass := dup || f.heldGen == p.gen || f.packets <= limit
+	pass := f.dup || f.heldGen == p.gen || f.packets <= limit
 	if !pass {
 		l.passed.Add(1)
 	}
