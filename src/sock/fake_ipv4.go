@@ -35,7 +35,7 @@ func BuildFakeSNIPacketV4(original []byte, cfg *config.SetConfig) []byte {
 	SetDistinctIPID(fake, original)
 
 	if cfg.Faking.ApplyTTL || cfg.Faking.Strategy == "ttl" {
-		fake[8] = resolveFakeTTL(cfg.Faking.TTL, original[8])
+		fake[8] = FakeTTL(cfg.Faking.TTL, original[8])
 	}
 
 	badsum := applyFakeStrategy(fake, original, ipHdrLen, payloadStart, &cfg.Faking)

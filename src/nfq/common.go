@@ -168,21 +168,22 @@ func disorderSplitPoints(frag *config.FragmentationConfig, payload []byte, paylo
 	return []int{1, payloadLen / 2, payloadLen * 3 / 4}
 }
 
+func (w *Worker) sendSpaced(send func(packet []byte, dst net.IP) error, dst net.IP, delayMs int, packets ...[]byte) {
+	for i, packet := range packets {
+		if i > 0 && delayMs > 0 {
+			w.sleep(time.Duration(delayMs) * time.Millisecond)
+		}
+		_ = send(packet, dst)
+	}
+}
+
 func (w *Worker) SendTwoSegmentsV4(seg1, seg2 []byte, dst net.IP, delay int, reverse bool) {
 	if reverse {
 		w.tracef("Sending two segments in reverse order to %s", dst.String())
-		_ = w.sock.SendIPv4(seg2, dst)
-		if delay > 0 {
-			w.sleep(time.Duration(delay) * time.Millisecond)
-		}
-		_ = w.sock.SendIPv4(seg1, dst)
+		w.sendSpaced(w.sock.SendIPv4, dst, delay, seg2, seg1)
 	} else {
 		w.tracef("Sending two segments to %s", dst.String())
-		_ = w.sock.SendIPv4(seg1, dst)
-		if delay > 0 {
-			w.sleep(time.Duration(delay) * time.Millisecond)
-		}
-		_ = w.sock.SendIPv4(seg2, dst)
+		w.sendSpaced(w.sock.SendIPv4, dst, delay, seg1, seg2)
 	}
 }
 

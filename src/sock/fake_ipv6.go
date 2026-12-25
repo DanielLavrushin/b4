@@ -33,7 +33,7 @@ func BuildFakeSNIPacketV6(original []byte, cfg *config.SetConfig) []byte {
 	binary.BigEndian.PutUint16(fake[4:6], uint16(payloadLen))
 
 	if cfg.Faking.ApplyTTL || cfg.Faking.Strategy == "ttl" {
-		fake[7] = resolveFakeTTL(cfg.Faking.TTL, original[7])
+		fake[7] = FakeTTL(cfg.Faking.TTL, original[7])
 	}
 
 	badsum := applyFakeStrategy(fake, original, ipv6HdrLen, ipv6HdrLen+tcpHdrLen, &cfg.Faking)
