@@ -152,11 +152,7 @@ func emitProfile(prog *Program, prof *Profile, name string, ti tokenIndex, notes
 
 func joinUDP(set, udp *config.SetConfig, prof *Profile, ti tokenIndex, notes *noteSet, breakKeys []string) {
 	src := prof.JoinedUDP
-	ports := set.UDP.DPortFilter
 	set.UDP = udp.UDP
-	if ports != "" && !src.hasOwnTargets() {
-		set.UDP.DPortFilter = ports
-	}
 
 	if src.UDP.fakes() && src.UDP.TTLSet && src.UDP.TTL > 0 && set.Faking.TTL != udp.Faking.TTL {
 		if !tcpUsesFakeTTL(set) {
