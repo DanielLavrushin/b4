@@ -11,7 +11,7 @@ import (
 )
 
 type EngineView interface {
-	Owner(host string) *config.SetConfig
+	Owner(host string, port uint16) *config.SetConfig
 	EscalatedTo(host string) string
 	ClearEscalation(host string)
 }
@@ -55,7 +55,7 @@ func (e *poolEngine) matcher() *sni.SuffixSet {
 	return e.fallback
 }
 
-func (e *poolEngine) Owner(host string) *config.SetConfig {
+func (e *poolEngine) Owner(host string, port uint16) *config.SetConfig {
 	host = normalizeHost(host)
 	if host == "" {
 		return nil
@@ -64,10 +64,7 @@ func (e *poolEngine) Owner(host string) *config.SetConfig {
 	if m == nil {
 		return nil
 	}
-	if matched, set := m.MatchSNIWithSourceTLS(host, "", 0, 0); matched {
-		return set
-	}
-	return nil
+	return m.TCPSiteSet(host, "", port)
 }
 
 func (e *poolEngine) EscalatedTo(host string) string {

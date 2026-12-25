@@ -113,7 +113,7 @@ func TestZapretCorpus_EveryRecognizedOptionIsReported(t *testing.T) {
 	}
 }
 
-func TestZapretCorpus_NoDomainIsClaimedTwice(t *testing.T) {
+func TestZapretCorpus_NoDomainIsClaimedTwiceOnAPort(t *testing.T) {
 	for _, tc := range zapretConfigs {
 		t.Run(tc.name, func(t *testing.T) {
 			res, err := Analyze(tc.line, Options{Domains: []string{"example.org"}})
@@ -126,12 +126,12 @@ func TestZapretCorpus_NoDomainIsClaimedTwice(t *testing.T) {
 					continue
 				}
 				for _, d := range s.Targets.SNIDomains {
-					claimed[d]++
+					claimed[d+" on TCP ports "+s.TCP.DPortFilter]++
 				}
 			}
-			for domain, n := range claimed {
+			for target, n := range claimed {
 				if n > 1 {
-					t.Fatalf("%q is claimed by %d enabled sets", domain, n)
+					t.Fatalf("%q is claimed by %d enabled sets", target, n)
 				}
 			}
 		})
@@ -256,6 +256,18 @@ func TestZapret_ExactMappings(t *testing.T) {
 	}
 }
 
+func TestZapret_AFilterThatNamesBothIPVersionsLimitsNothing(t *testing.T) {
+	for _, filter := range []string{"--filter-l3=ipv4,ipv6", "--filter-l3=ipv6,ipv4"} {
+		res := analyze(t, filter+" --filter-tcp=443 --hostlist-domains=a.com --dpi-desync=fake")
+		if got := res.Sets[0].Targets.IPVersion; got != "" {
+			t.Errorf("%s limits the set to IPv%s", filter, got)
+		}
+		if n := noteFor(t, res, filter); n.Status != StatusMapped || n.Reason != "bothIPVersions" {
+			t.Errorf("%s: %+v", filter, n)
+		}
+	}
+}
+
 func TestZapret_UDPProfileFoldsIntoTCPSet(t *testing.T) {
 	res := analyze(t, "--filter-udp=443 --dpi-desync=fake --dpi-desync-repeats=11 --new "+
 		"--filter-tcp=443 --dpi-desync=fake,multidisorder --hostlist-domains=example.com")
@@ -290,39 +302,6 @@ func TestZapret_SkipDisablesTheProfile(t *testing.T) {
 	}
 	if res.Sets[1].Enabled {
 		t.Fatal("--skip must disable its profile")
-	}
-}
-
-func TestZapret_SharedHostlistShadowingIsReported(t *testing.T) {
-	res := analyze(t, "--filter-tcp=80 --dpi-desync=multisplit --hostlist-domains=example.com --new "+
-		"--filter-tcp=443 --dpi-desync=multidisorder --hostlist-domains=example.com")
-
-	if !res.Sets[0].Enabled {
-		t.Fatal("the first set should stay enabled")
-	}
-	if res.Sets[1].Enabled {
-		t.Fatal("a second set claiming the same domain would never be reached and must be disabled")
-	}
-	var found bool
-	for _, n := range res.Notes {
-		if n.Reason == "shadowedByEarlierSet" {
-			found = true
-			if n.Params["domain"] != "example.com" {
-				t.Fatalf("note should name the contested domain: %+v", n)
-			}
-		}
-	}
-	if !found {
-		t.Fatal("shadowing must be reported, not silent")
-	}
-	var warned bool
-	for _, w := range res.Warnings {
-		if w.Code == "shadowedSets" {
-			warned = true
-		}
-	}
-	if !warned {
-		t.Fatal("shadowing must raise a warning")
 	}
 }
 

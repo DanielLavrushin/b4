@@ -892,6 +892,10 @@ func (set *SetConfig) ListsSourceInterface(name string) bool {
 	return false
 }
 
+func (set *SetConfig) HasPortFilter() bool {
+	return strings.TrimSpace(set.TCP.DPortFilter) != "" || strings.TrimSpace(set.UDP.DPortFilter) != ""
+}
+
 func (set *SetConfig) MatchesTCPDPort(port uint16) bool {
 	if len(set.TCPPortRanges) == 0 {
 		return true
@@ -939,7 +943,7 @@ func (d *DesyncConfig) ClosesConntrackEntry() bool {
 const DNSPort = 53
 
 func (set *SetConfig) routedUDPPorts() []string {
-	ranges := subtractPortRanges(ParsePortRanges(set.UDP.DPortFilter), []PortRange{{Min: DNSPort, Max: DNSPort}})
+	ranges := SubtractPortRanges(ParsePortRanges(set.UDP.DPortFilter), []PortRange{{Min: DNSPort, Max: DNSPort}})
 	parts := make([]string, 0, len(ranges))
 	for _, r := range ranges {
 		if r.Min == r.Max {
@@ -985,7 +989,7 @@ func (cfg *Config) BuildSetPortRanges() {
 			listed = append(listed, set.UDPPortRanges...)
 		}
 	}
-	l7Only := subtractPortRanges(selected, append(listed, PortRange{Min: 443, Max: 443}))
+	l7Only := SubtractPortRanges(selected, append(listed, PortRange{Min: 443, Max: 443}))
 	for _, set := range cfg.Sets {
 		set.UDPL7OnlyPorts = nil
 		if !set.SelectsL7() && len(set.UDPPortRanges) == 0 {
@@ -994,7 +998,7 @@ func (cfg *Config) BuildSetPortRanges() {
 	}
 }
 
-func subtractPortRanges(from, minus []PortRange) []PortRange {
+func SubtractPortRanges(from, minus []PortRange) []PortRange {
 	if len(from) == 0 {
 		return nil
 	}

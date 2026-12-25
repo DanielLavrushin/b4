@@ -71,13 +71,17 @@ When there is none, the packet passes unchanged. A block set that takes a packet
 
 ## Choosing between sets
 
-Several sets can target the same domain or address. b4 then picks the most specific match, not the first set in the list. The list order decides only between matches that are equally specific.
+Several sets can target the same domain or address. b4 then picks the most specific match, not the first set in the list. The list order decides between matches that are equally specific, and between a domain and a `regexp:` entry.
 
-**Domains.** A domain entry covers the name and its subdomains, and the most specific entry wins: `www.example.com` in one set before `example.com` in another. Literal entries come before `regexp:` entries, so a `regexp:.*` catch-all takes only the names that no other set lists. Among the sets that list the same entry, b4 takes the first of:
+**Domains.** A domain entry covers the name and its subdomains, and the most specific entry wins: `www.example.com` in one set before `example.com` in another. A `regexp:` entry, typed or from a GeoSite category, is neither more nor less specific than a domain: a set with a matching one ranks equally with the sets that list the most specific domain entry. Among these sets, in list order, b4 takes the first of:
 
 1. a set limited to source devices or [source addresses](#source-ip-eligibility) that include the sender, with fitting TLS and IP version filters;
 2. a set without either limit, with fitting version filters;
 3. the same two again, with the version filters ignored.
+
+A `regexp:` entry that matches every name comes after all other entries, whatever the position of its set and even when the set is limited to a device. These are `.*` and `.+`, the same with `^` and `$` around them, `(.*)` and `^(.*)$`. **Match any domain** adds `regexp:.*`.
+
+When a set's port filter leaves out the destination port, the next set by these rules takes the connection. The set's entry still counts as the most specific one: with `www.example.com` only in a set for port 53, HTTPS to that site does not go to a set with `example.com`. Port filters do not apply to DNS queries, which go to the first set for the name.
 
 **Addresses.** Among the sets whose IP addresses, GeoIP categories or ASN prefixes cover the destination, a set limited to source devices or source addresses that include the sender comes first, then the longest prefix. The list order breaks ties between prefixes of the same length. In both cases, a set with **All devices except selected** on counts as limited to every device that is not selected.
 
@@ -96,7 +100,9 @@ When a server name matches a set, b4 remembers the destination address with the 
 
 When a DNS answer for a set's domain passes through b4, it notes the answered addresses for the device that asked. For two minutes, a connection from that device to one of those addresses takes the set when no address target matches. When several sets list the domain, each address goes to the set that [Choosing between sets](#choosing-between-sets) picks for the IP version of that address.
 
-A set with **Domain-only matching** on neither learns addresses nor uses DNS answers. It matches its domains by the server name alone. When another set has the address match, as in step 1, the TCP packets after the ClientHello go to that set.
+In both cases, on a port that the set's port filter leaves out, the connection goes to the next set for that name.
+
+A set with **Domain-only matching** on neither learns addresses nor uses DNS answers. It matches its domains by the server name alone. While it is the first set for a name, b4 learns no address for that name, even when its port filter leaves the connection to another set. When another set has the address match, as in step 1, the TCP packets after the ClientHello go to that set.
 
 ## IP priority {#ip-priority}
 

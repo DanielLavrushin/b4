@@ -119,6 +119,68 @@ func TestAHostnameOfAProxySetGoesToTheSetsUpstream(t *testing.T) {
 	}
 }
 
+func TestASetForAnotherPortAboveAProxySetLeavesItTheHostname(t *testing.T) {
+	dnsOnly := config.NewSetConfig()
+	dnsOnly.Id, dnsOnly.Name, dnsOnly.Enabled = "dns-only", "DNS only", true
+	dnsOnly.Targets.SNIDomains = []string{`regexp:\.blocked\.example$`}
+	dnsOnly.Targets.DomainsToMatch = dnsOnly.Targets.SNIDomains
+	dnsOnly.TCPPortRanges = []config.PortRange{{Min: 53, Max: 53}}
+	up := &fakeUpstreams{handled: true, target: startGreeter(t, "via-upstream")}
+	port := startUpstreamTestServer(t, up, &dnsOnly, torSet(config.RoutingModeProxy))
+
+	if got, err := fetchThrough(t, port, "www.blocked.example", 443); err != nil || got != "via-upstream" {
+		t.Fatalf("the client reached %q (%v), want the upstream of the set below", got, err)
+	}
+	cfg := &config.Config{Sets: []*config.SetConfig{&dnsOnly, torSet(config.RoutingModeProxy)}}
+	s := NewServer(cfg)
+	s.matcher.Store(buildMatcher(cfg))
+	for dest, want := range map[string]string{"www.blocked.example:443": "TOR", "www.blocked.example:53": "DNS only"} {
+		if _, got, _, _ := s.matchDestinationSet("TCP", dest); got != want {
+			t.Errorf("%s is logged with the set %q, want %q", dest, got, want)
+		}
+	}
+}
+
+func TestAProxySetKeepsItsHostnameOnAPortItsFilterLeavesOut(t *testing.T) {
+	tor := torSet(config.RoutingModeProxy)
+	tor.TCPPortRanges = []config.PortRange{{Min: 443, Max: 443}}
+	anyDomain := config.NewSetConfig()
+	anyDomain.Id, anyDomain.Name, anyDomain.Enabled = "any-domain", "Any domain", true
+	anyDomain.Targets.SNIDomains = []string{"regexp:.*"}
+	anyDomain.Targets.DomainsToMatch = anyDomain.Targets.SNIDomains
+	up := &fakeUpstreams{handled: true, target: startGreeter(t, "via-upstream")}
+	port := startUpstreamTestServer(t, up, tor, &anyDomain)
+
+	if got, err := fetchThrough(t, port, "www.blocked.example", 80); err != nil || got != "via-upstream" {
+		t.Fatalf("the client reached %q (%v), want the upstream of the proxy set", got, err)
+	}
+	cfg := &config.Config{Sets: []*config.SetConfig{tor, &anyDomain}}
+	s := NewServer(cfg)
+	s.matcher.Store(buildMatcher(cfg))
+	for protocol, want := range map[string]string{"TCP": "TOR", "UDP": "TOR"} {
+		if _, got, _, _ := s.matchDestinationSet(protocol, "www.blocked.example:80"); got != want {
+			t.Errorf("%s is logged with the set %q, want %q", protocol, got, want)
+		}
+	}
+}
+
+func TestARoutingSetKeepsItsHostnameFromAProxySetBelowOnEveryPort(t *testing.T) {
+	direct := startGreeter(t, "direct")
+	_, portStr, _ := net.SplitHostPort(direct)
+	directPort, _ := strconv.Atoi(portStr)
+	for _, mode := range []string{config.RoutingModeInterface, config.RoutingModeBlock} {
+		above := withDomain(torSet(mode), "localhost")
+		above.TCPPortRanges = []config.PortRange{{Min: 443, Max: 443}}
+		below := withDomain(torSet(config.RoutingModeProxy), "regexp:.*")
+		below.Id = "any-domain"
+		up := &fakeUpstreams{handled: true, target: startGreeter(t, "via-upstream")}
+		port := startUpstreamTestServer(t, up, above, below)
+		if got, err := fetchThrough(t, port, "localhost", directPort); err != nil || got != "direct" {
+			t.Errorf("below a set in %s mode the client reached %q (%v), want the direct dial", mode, got, err)
+		}
+	}
+}
+
 func TestOtherDestinationsKeepTheDirectDial(t *testing.T) {
 	direct := startGreeter(t, "direct")
 	host, portStr, _ := net.SplitHostPort(direct)

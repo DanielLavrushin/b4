@@ -238,7 +238,7 @@ type ConvertApplyResult struct {
 func releasableDomains(created []*config.SetConfig) []string {
 	var out []string
 	for _, set := range created {
-		if set == nil || !set.Enabled {
+		if set == nil || !set.Enabled || set.HasPortFilter() {
 			continue
 		}
 		out = append(out, set.Targets.SNIDomains...)

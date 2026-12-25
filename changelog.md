@@ -11,11 +11,21 @@ All notable changes to b4 are recorded in this file.
 - **SNI Label Split**, a split point of **Combo**, cuts the site name inside every part between the dots except the last: `yout|ubei.googl|eapis.com`. The preset **Combo, name in pieces** uses it, and **Discovery** tries it.
 - The **Domain** field for a generated fake payload suggests site names, in a set and under **Settings, Payloads**.
 
+### Changed
+
+- When a domain in one set and a `regexp:` entry in another match the same site, the set higher in the list handles it, instead of always the set with the domain. A set with **Match any domain** on gets only the sites that no other set takes.
+- A domain that a set with a **Port Filter** gets from **Discovery**, the **DPI Detector**, a community set, an imported command line, the browser extension or **MCP** stays in the other sets that handle it on other ports.
+- When a zapret or byedpi command line is imported, profiles that share a host list but handle different TCP ports all become enabled sets, not only the first one, and a UDP profile with the same list as a TCP one becomes part of its set.
+
 ### Fixed
 
 - Connections to the router's public address on a forwarded port hung, from the home network or from the internet, when a set in **Network interface** mode covered that address, for example with **Match any IP address** on: the set sent them into its interface.
 - In a set with the **Combo** method, connections opened with a delay, or hung with a raised **TCP Connection Packets Limit**, when the **Overlap Length** made the first piece of the ClientHello larger than the link's MTU. ([#830](https://github.com/DanielLavrushin/b4/pull/830), thanks [@fazal-bhinder](https://github.com/fazal-bhinder); [#827](https://github.com/DanielLavrushin/b4/issues/827))
 - On routers with iptables where `ip6tables` cannot take b4's rules, the firewall monitor found them missing on every check, rebuilt the firewall rules each time and added to **Rules Restored by the Monitor**. ([#829](https://github.com/DanielLavrushin/b4/pull/829), thanks [@jeevanparajuli856](https://github.com/jeevanparajuli856); [#759](https://github.com/DanielLavrushin/b4/issues/759))
+- With a set limited to port 53 first in the list, HTTPS to its domains got no strategy from the other sets that list them, because the **Port Filter** was read only after the set had taken the domain. [#695](https://github.com/DanielLavrushin/b4/issues/695)
+- After a community set or group was applied, the **Other sets affected** window could offer to disable a set still in use: one with **Use collected IPs** or **Reuse WSSIZE connection** on, the **Telegram set**, the proxy set of the **AI Assistant**, or the escalation backup of a set in the group.
+- In the **Other sets affected** window, **Replace** could put the community set below another set with the same geosite category, which then handled that category instead of it.
+- After a byedpi command line was imported, **Escalation** never reached a fallback group that repeated the host list of an earlier group or followed two groups with the same strategy.
 
 ## [1.96.0] - 2026-12-22
 

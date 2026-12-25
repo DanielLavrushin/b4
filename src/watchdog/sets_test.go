@@ -39,7 +39,7 @@ type fakeEngine struct {
 	cleared   []string
 }
 
-func (e *fakeEngine) Owner(host string) *config.SetConfig {
+func (e *fakeEngine) Owner(host string, _ uint16) *config.SetConfig {
 	e.mu.Lock()
 	id, ok := e.owners[host]
 	e.mu.Unlock()

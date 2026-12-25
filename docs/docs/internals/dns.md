@@ -75,7 +75,7 @@ A UDP query from a client b4 does not serve, and a UDP answer to one, go on unch
 
 ## How a set handles a query {#how-a-set-handles-a-query}
 
-The query name is matched against the set targets exactly like an SNI is, so a domain entry covers its subdomains and `regexp:` entries are supported. Literal entries are tried before regular expressions: a domain listed in one set is not taken over by a `regexp:.*` catch-all in another.
+The query name is matched against the set targets exactly like an SNI is, so a domain entry covers its subdomains and `regexp:` entries are supported. When several sets match the name, b4 chooses between them as described in [Choosing between sets](./matching.md#choosing-between-sets).
 
 For a matched query, b4 works through these steps in order:
 

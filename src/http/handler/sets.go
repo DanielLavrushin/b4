@@ -131,6 +131,61 @@ func domainsHeldByEnabledSets(sets []*config.SetConfig, domains []string) []Doma
 	return held
 }
 
+func setsGivingWay(cfg *config.Config, set *config.SetConfig, domains []string) ([]*config.SetConfig, []string) {
+	if !set.HasPortFilter() {
+		return cfg.Sets, domains
+	}
+	index := slices.Index(cfg.Sets, set)
+	if index < 0 || !set.Enabled || set.HasSourceFilter() || set.Routing.Enabled && set.RoutingSourceScoped() {
+		return nil, nil
+	}
+	ports := sni.CapturedPorts(cfg)
+	var giving []*config.SetConfig
+	kept := make(map[string]bool)
+	for _, higher := range cfg.Sets[:index] {
+		if higher == nil || !higher.Enabled || higher.HasSourceFilter() {
+			continue
+		}
+		if higher.IPPriorityApplies() && higher.HasTargetIPs() || slices.ContainsFunc(higher.Targets.SNIDomains, isDomainPattern) {
+			return nil, nil
+		}
+		listed := make(map[string]int)
+		for _, entry := range higher.Targets.DomainsToMatch {
+			listed[sni.CanonicalDomainEntry(entry)]++
+			if !isDomainPattern(entry) {
+				continue
+			}
+			for _, domain := range domains {
+				if relation, _ := sni.MatchDomainEntry(entry, domain); relation != sni.RelationNone {
+					kept[sni.CanonicalDomainEntry(domain)] = true
+				}
+			}
+		}
+		if ports.Covered(set, higher) {
+			giving = append(giving, higher)
+			for _, entry := range higher.Targets.SNIDomains {
+				listed[sni.CanonicalDomainEntry(entry)]--
+			}
+		}
+		for domain, times := range listed {
+			if times > 0 {
+				kept[domain] = true
+			}
+		}
+	}
+	return giving, slices.DeleteFunc(slices.Clone(domains), func(domain string) bool { return kept[sni.CanonicalDomainEntry(domain)] })
+}
+
+func isDomainPattern(entry string) bool {
+	_, isRegex := sni.ParseDomainEntry(entry)
+	return isRegex
+}
+
+func (api *API) claimDomains(cfg *config.Config, set *config.SetConfig, domains []string) []DomainReassignment {
+	giving, given := setsGivingWay(cfg, set, domains)
+	return api.releaseDomainsFromOtherSets(giving, set.Id, given)
+}
+
 func (api *API) releaseDomainsFromOtherSets(sets []*config.SetConfig, keepSetId string, domains []string) []DomainReassignment {
 	claimed := canonicalDomainSet(domains)
 	if len(claimed) == 0 {
@@ -165,22 +220,29 @@ func (api *API) releaseDomainsFromOtherSets(sets []*config.SetConfig, keepSetId 
 }
 
 type CoveredSet struct {
-	SetId   string   `json:"set_id"`
-	SetName string   `json:"set_name"`
-	GeoSite []string `json:"geosite"`
-	GeoIP   []string `json:"geoip"`
-	ASNs    []string `json:"asns"`
-	Idle    bool     `json:"idle"`
+	SetId       string   `json:"set_id"`
+	SetName     string   `json:"set_name"`
+	Domains     []string `json:"domains"`
+	GeoSite     []string `json:"geosite"`
+	GeoIP       []string `json:"geoip"`
+	ASNs        []string `json:"asns"`
+	Idle        bool     `json:"idle"`
+	Replaceable bool     `json:"replaceable"`
 }
 
-func escalationBackups(sets []*config.SetConfig) map[string]bool {
-	backups := make(map[string]bool)
-	for _, set := range sets {
-		if set != nil && set.Enabled && set.Escalate.Active() && set.Escalate.To != set.Id {
-			backups[set.Escalate.To] = true
+func setsInOtherUse(cfg *config.Config) map[string]bool {
+	used := make(map[string]bool)
+	for _, set := range []*config.SetConfig{cfg.TelegramUpstreamSet(), cfg.AIUpstreamSet()} {
+		if set != nil {
+			used[set.Id] = true
 		}
 	}
-	return backups
+	for _, set := range cfg.Sets {
+		if set != nil && set.Enabled && set.Escalate.Active() && set.Escalate.To != set.Id {
+			used[set.Escalate.To] = true
+		}
+	}
+	return used
 }
 
 type formerOwner struct {
@@ -188,15 +250,25 @@ type formerOwner struct {
 	place    int
 }
 
-func setsCoveredBy(before, after []*config.SetConfig, ownerId string, formerIds ...string) []CoveredSet {
+type coverScope struct {
+	sets  []*config.SetConfig
+	ports sni.Ports
+	used  map[string]bool
+}
+
+func coverScopeOf(cfg *config.Config) coverScope {
+	return coverScope{sets: cfg.Sets, ports: sni.CapturedPorts(cfg), used: setsInOtherUse(cfg)}
+}
+
+func setsCoveredBy(before, after coverScope, ownerId string, formerIds ...string) []CoveredSet {
 	covered := []CoveredSet{}
-	index := slices.IndexFunc(after, func(set *config.SetConfig) bool { return set != nil && set.Id == ownerId })
+	index := slices.IndexFunc(after.sets, func(set *config.SetConfig) bool { return set != nil && set.Id == ownerId })
 	if index < 0 {
 		return covered
 	}
-	previous := make(map[string]*config.SetConfig, len(before))
-	place := make(map[string]int, len(before))
-	for i, set := range before {
+	previous := make(map[string]*config.SetConfig, len(before.sets))
+	place := make(map[string]int, len(before.sets))
+	for i, set := range before.sets {
 		if set != nil {
 			previous[set.Id] = set
 			place[set.Id] = i
@@ -205,13 +277,13 @@ func setsCoveredBy(before, after []*config.SetConfig, ownerId string, formerIds 
 	var formers []formerOwner
 	for _, id := range formerIds {
 		if set := previous[id]; id != "" && set != nil {
-			formers = append(formers, formerOwner{coverage: sni.CoverageOf(set), place: place[id]})
+			formers = append(formers, formerOwner{coverage: sni.CoverageOf(set, before.ports), place: place[id]})
 		}
 	}
-	owner := after[index]
-	now, alone := sni.CoverageOf(owner), sni.CoverageOf(nil)
-	backups, formerBackups := escalationBackups(after), escalationBackups(before)
-	for _, set := range after[index+1:] {
+	owner := after.sets[index]
+	now, alone := sni.CoverageOf(owner, after.ports), sni.CoverageOf(nil, before.ports)
+	below := after.sets[index+1:]
+	for i, set := range below {
 		if set == nil {
 			continue
 		}
@@ -219,26 +291,28 @@ func setsCoveredBy(before, after []*config.SetConfig, ownerId string, formerIds 
 		was := alone.Of(earlier)
 		for _, former := range formers {
 			if earlier != nil && former.place < place[set.Id] {
-				was = was.Join(former.coverage.Of(earlier))
+				was = was.Join(former.coverage.Before(earlier, owner))
 			}
 		}
 		taken := now.Of(set)
-		was.Idle = was.Idle && !formerBackups[set.Id]
-		taken.Idle = taken.Idle && !backups[set.Id]
+		was.Idle = was.Idle && !before.used[set.Id]
+		taken.Idle = taken.Idle && !after.used[set.Id]
 		cover := taken.Since(was)
 		if cover.Empty() {
 			continue
 		}
 		covered = append(covered, CoveredSet{
-			SetId:   set.Id,
-			SetName: set.Name,
-			GeoSite: append([]string{}, cover.GeoSite...),
-			GeoIP:   append([]string{}, cover.GeoIP...),
-			ASNs:    append([]string{}, cover.ASNs...),
-			Idle:    cover.Idle,
+			SetId:       set.Id,
+			SetName:     set.Name,
+			Domains:     append([]string{}, cover.Domains...),
+			GeoSite:     append([]string{}, cover.GeoSite...),
+			GeoIP:       append([]string{}, cover.GeoIP...),
+			ASNs:        append([]string{}, cover.ASNs...),
+			Idle:        cover.Idle,
+			Replaceable: cover.Idle && !slices.ContainsFunc(below[:i], now.YieldsTo),
 		})
-		if len(cover.GeoSite)+len(cover.GeoIP)+len(cover.ASNs) > 0 {
-			log.Infof("Set '%s': set '%s' is earlier in the list and now matches its geosite %v, geoip %v, ASNs %v", set.Name, owner.Name, cover.GeoSite, cover.GeoIP, cover.ASNs)
+		if len(cover.Domains)+len(cover.GeoSite)+len(cover.GeoIP)+len(cover.ASNs) > 0 {
+			log.Infof("Set '%s': set '%s' is earlier in the list and now matches its domains %v, geosite %v, geoip %v, ASNs %v", set.Name, owner.Name, cover.Domains, cover.GeoSite, cover.GeoIP, cover.ASNs)
 		}
 		if cover.Idle {
 			log.Warnf("Set '%s' no longer matches any connection: set '%s' is earlier in the list and lists every target it has", set.Name, owner.Name)
@@ -397,7 +471,7 @@ func (api *API) matchDomainsToSets(domains []string, excludeId string) []SetDoma
 	matches := make([]SetDomainMatch, 0, len(domains))
 	for _, domain := range domains {
 		found := byDomain[domain]
-		if owner := setMatchedBy(matcher, domain); owner != nil {
+		if owner := setMatchedBy(matcher, domain, 443); owner != nil {
 			for i := range found {
 				if found[i].SetId == owner.Id {
 					found[i].Handles = true
@@ -411,6 +485,7 @@ func (api *API) matchDomainsToSets(domains []string, excludeId string) []SetDoma
 }
 
 // @Summary Add domain to a set
+// @Description The domains leave every other enabled set that lists them, and moved names them with those sets. With a port filter on the set, a domain leaves only sets higher in the list whose ports the filter covers, and only when no other set higher in the list would take it instead.
 // @Tags Sets
 // @Accept json
 // @Produce json
@@ -476,7 +551,7 @@ func (api *API) handleSetDomains(w http.ResponseWriter, r *http.Request) {
 		}
 		addSNIDomains(set, domains)
 		set.MergePins(req.Pins)
-		moved = api.releaseDomainsFromOtherSets(next.Sets, setId, domains)
+		moved = api.claimDomains(next, set, domains)
 		return nil
 	})
 	if err != nil {

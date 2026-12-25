@@ -26,7 +26,7 @@ import { buildReport } from "./report";
 export const DetectorRunner = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { showSuccess, showError } = useSnackbar();
+  const { showSnackbar, showSuccess, showError } = useSnackbar();
   const { running, suite, suiteId, error, history, lists, listsBusy, start, cancel, reset, open, clearHistory, deleteHistoryEntry, updateLists, resetLists } = useDetector();
   const { addDomainsToSet } = useSets();
   const { dialog: ipDialog, openDialog: openIpDialog, closeDialog: closeIpDialog, addTarget: addIpTarget } = useIpActions();
@@ -81,10 +81,17 @@ export const DetectorRunner = () => {
       const res = await addDomainsToSet(setId, domains);
       const set = sets.find((s) => s.id === setId);
       const label = domains.length === 1 ? domains[0] : t("detector.sites.domainsCount", { count: domains.length });
-      if (res.success) showSuccess(t("detector.sites.addedToSet", { domain: label, set: set?.name ?? setId }));
-      else showError(t("detector.sites.addFailed", { domain: label }));
+      if (!res.success) {
+        showError(t("detector.sites.addFailed", { domain: label }));
+        return;
+      }
+      const added = t("detector.sites.addedToSet", { domain: label, set: set?.name ?? setId });
+      const matches = await setsApi.checkDomain(domains.join(",")).catch(() => []);
+      const other = matches.find((m) => m.handles && m.set_id !== setId);
+      if (other) showSnackbar(`${added}. ${t("detector.sites.otherSetHandles", { domain: other.domain, set: other.set_name })}`, "warning");
+      else showSuccess(added);
     },
-    [addDomainsToSet, sets, showSuccess, showError, t],
+    [addDomainsToSet, sets, showSnackbar, showSuccess, showError, t],
   );
 
   const handleAddResolver = useCallback(

@@ -85,7 +85,7 @@ The **Watchdog** card of [Settings > Discovery](./settings/discovery.md#watchdog
 
 **Older domain list** holds domains checked one by one. It works beside per-set watching. A domain is added in the field above the list or under **Settings > Discovery**. An entry is a domain, checked as `https://<domain>/`, or a full URL.
 
-After **Max Retries** failed checks, Discovery runs for the domain. A confirmed strategy goes into the first enabled set without routing that lists the domain, or a parent of it, in its domain list. Without such a set, a new set named `watchdog-<domain>` is created. A domain is never written into a set that routes or blocks traffic.
+After **Max Retries** failed checks, Discovery runs for the domain. A confirmed strategy goes into the first enabled set without routing that lists the domain, or a parent of it, in its domain list. Without such a set, a new set named `watchdog-<domain>` is created. When several sets list the domain, the strategy goes into the first one whose **Port Filter** on the **TCP** tab is empty or includes the port of the connection that failed. If there is none, the first of them takes it. A domain is never written into a set that routes or blocks traffic.
 
 | Status | Meaning |
 | --- | --- |

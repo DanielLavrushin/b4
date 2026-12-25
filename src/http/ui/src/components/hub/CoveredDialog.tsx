@@ -1,12 +1,11 @@
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import { B4Dialog } from "@b4.elements";
 import { EditIcon, SetsIcon } from "@b4.icons";
 import { colors } from "@design";
-import { formatAsn } from "@models/asn";
 import { HubSet } from "@models/hub";
 import { CoveredSet, DomainReassignment } from "@models/sets";
+import { lostTargets } from "./text";
 
 export interface CoveredReport {
   set: HubSet | null;
@@ -28,22 +27,6 @@ interface CoveredDialogProps {
   onClose: () => void;
 }
 
-const lostText = (t: TFunction, covered: CoveredSet): string => {
-  const parts: string[] = [];
-  if ((covered.geosite ?? []).length > 0) {
-    parts.push(t("hub.card.geosite", { list: covered.geosite.join(", ") }));
-  }
-  if ((covered.geoip ?? []).length > 0) {
-    parts.push(t("hub.card.geoip", { list: covered.geoip.join(", ") }));
-  }
-  if ((covered.asns ?? []).length > 0) {
-    parts.push(
-      t("hub.card.asns", { list: covered.asns.map(formatAsn).join(", ") }),
-    );
-  }
-  return parts.join(" · ");
-};
-
 export const CoveredDialog = ({
   report,
   busy,
@@ -57,8 +40,9 @@ export const CoveredDialog = ({
   const name = report?.name ?? "";
   const covered = report?.covered ?? [];
   const undoable = (report?.undo.length ?? 0) > 0;
-  const replaceable = undoable && Boolean(report?.set);
-  const offered = covered.some(
+  const replaceable = (c: CoveredSet) =>
+    undoable && Boolean(report?.set) && c.replaceable;
+  const offered = covered.filter(
     (c) => c.idle && !report?.disabled.includes(c.set_id),
   );
 
@@ -93,7 +77,7 @@ export const CoveredDialog = ({
             : t("hub.group.apply.coveredIntro", { name })}
         </Typography>
         {covered.map((c) => {
-          const lost = lostText(t, c);
+          const lost = lostTargets(t, c);
           const off = report?.disabled.includes(c.set_id) ?? false;
           return (
             <Stack
@@ -148,7 +132,7 @@ export const CoveredDialog = ({
                   >
                     {t("hub.apply.covered.disable")}
                   </Button>
-                  {replaceable && (
+                  {replaceable(c) && (
                     <Button
                       size="small"
                       variant="outlined"
@@ -163,9 +147,9 @@ export const CoveredDialog = ({
             </Stack>
           );
         })}
-        {offered && (
+        {offered.length > 0 && (
           <Typography variant="body2" sx={{ color: colors.text.secondary }}>
-            {replaceable
+            {offered.some(replaceable)
               ? t("hub.apply.covered.choices")
               : t("hub.apply.covered.choiceDisable")}
           </Typography>

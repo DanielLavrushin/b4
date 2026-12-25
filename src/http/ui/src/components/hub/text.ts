@@ -9,6 +9,7 @@ import {
   formatWarningParam,
 } from "@models/hub";
 import { formatAsn } from "@models/asn";
+import type { CoveredSet } from "@models/sets";
 import { udpL7Label } from "@components/sets/udpL7";
 import { COVERING } from "../../utils/pageHosts";
 
@@ -44,14 +45,11 @@ export function scorePercent(display: HubDisplayed): number | null {
   return Math.round(Math.max(0, Math.min(1, display.score)) * 100);
 }
 
-export function targetsSummary(t: TFunction, targets: HubTargets): string {
+function categoryParts(
+  t: TFunction,
+  targets: Pick<HubTargets, "geosite" | "geoip" | "asns">,
+): string[] {
   const parts: string[] = [];
-  const domains = targets.domains ?? [];
-  if (domains.length > 0) {
-    const preview = domains.slice(0, PREVIEW_DOMAINS).join(", ");
-    const rest = domains.length - PREVIEW_DOMAINS;
-    parts.push(rest > 0 ? `${preview} +${rest}` : preview);
-  }
   if ((targets.geosite ?? []).length > 0) {
     parts.push(t("hub.card.geosite", { list: targets.geosite.join(", ") }));
   }
@@ -63,6 +61,24 @@ export function targetsSummary(t: TFunction, targets: HubTargets): string {
       t("hub.card.asns", { list: targets.asns.map(formatAsn).join(", ") }),
     );
   }
+  return parts;
+}
+
+export function lostTargets(t: TFunction, covered: CoveredSet): string {
+  return [(covered.domains ?? []).join(", "), ...categoryParts(t, covered)]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export function targetsSummary(t: TFunction, targets: HubTargets): string {
+  const parts: string[] = [];
+  const domains = targets.domains ?? [];
+  if (domains.length > 0) {
+    const preview = domains.slice(0, PREVIEW_DOMAINS).join(", ");
+    const rest = domains.length - PREVIEW_DOMAINS;
+    parts.push(rest > 0 ? `${preview} +${rest}` : preview);
+  }
+  parts.push(...categoryParts(t, targets));
   if (domains.length > PREVIEW_DOMAINS) {
     parts.push(t("hub.card.domainCount", { count: domains.length }));
   }

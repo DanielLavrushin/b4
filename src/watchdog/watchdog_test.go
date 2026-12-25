@@ -1,14 +1,24 @@
 package watchdog
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"slices"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/discovery"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 func TestExtractDomain(t *testing.T) {
@@ -142,7 +152,7 @@ func TestApplyBatchResultsUsesConfirmedGroupWinner(t *testing.T) {
 	}, discovery.StrategyGroup{WinnerPreset: "grouped", Domains: []string{"youtube.com"}, Set: &group})
 
 	saved := 0
-	errs := applyBatchResults(cfg, []string{"youtube.com", "meduza.io", "example.com"}, suite, func(*config.Config) error {
+	errs := applyBatchResults(cfg, []string{"youtube.com", "meduza.io", "example.com"}, nil, suite, func(*config.Config) error {
 		saved++
 		return nil
 	})
@@ -199,7 +209,7 @@ func TestApplyBatchResultsDefersOnlyTheDomainsWhoseSetMovedToAnotherDSCPPath(t *
 	suite := healSuite(map[string]*discovery.DomainDiscoveryResult{"youtube.com": found("youtube.com"), "meduza.io": found("meduza.io")})
 
 	saved := 0
-	errs := applyBatchResults(cfg, []string{"youtube.com", "meduza.io"}, suite, func(*config.Config) error {
+	errs := applyBatchResults(cfg, []string{"youtube.com", "meduza.io"}, nil, suite, func(*config.Config) error {
 		saved++
 		return nil
 	})
@@ -247,7 +257,7 @@ func TestApplyBatchResultsDefersOnlyTheGroupMembersWhoseOwnSetMoved(t *testing.T
 			suite := healSuite(map[string]*discovery.DomainDiscoveryResult{"youtube.com": found("youtube.com"), "meduza.io": found("meduza.io")},
 				discovery.StrategyGroup{WinnerPreset: "p", Domains: []string{"youtube.com", "meduza.io"}, Set: &winner})
 
-			errs := applyBatchResults(cfg, []string{"youtube.com", "meduza.io"}, suite, func(*config.Config) error { return nil })
+			errs := applyBatchResults(cfg, []string{"youtube.com", "meduza.io"}, nil, suite, func(*config.Config) error { return nil })
 
 			var change *discovery.DSCPPathChange
 			if !errors.As(errs["meduza.io"], &change) || cfg.GetSetById("md").Fragmentation.Strategy != "tcp" {
@@ -301,7 +311,7 @@ func TestApplyBatchResultsSkipsUnconfirmedGroupWinner(t *testing.T) {
 	}, discovery.StrategyGroup{WinnerPreset: "grouped", Domains: []string{"youtube.com", "meduza.io"}, Set: &grouped})
 
 	before := cfg.Sets[0].Fragmentation.Strategy
-	errs := applyBatchResults(cfg, []string{"youtube.com", "meduza.io"}, suite, func(*config.Config) error { return nil })
+	errs := applyBatchResults(cfg, []string{"youtube.com", "meduza.io"}, nil, suite, func(*config.Config) error { return nil })
 	if !errors.Is(errs["youtube.com"], errUnconfirmed) {
 		t.Errorf("youtube.com: its group's winner is unconfirmed, and falling back to its own preset would split the group on one set, got %v", errs["youtube.com"])
 	}
@@ -325,7 +335,7 @@ func TestApplyBatchResultsNamesAnUnresolvedDomain(t *testing.T) {
 	})
 
 	saved := false
-	errs := applyBatchResults(cfg, []string{"typo.example"}, suite, func(*config.Config) error {
+	errs := applyBatchResults(cfg, []string{"typo.example"}, nil, suite, func(*config.Config) error {
 		saved = true
 		return nil
 	})
@@ -493,6 +503,110 @@ func TestApplyGroup_NewSet(t *testing.T) {
 	}
 	if !newSet.Enabled {
 		t.Error("new set should be enabled")
+	}
+}
+
+func TestAHealGoesIntoTheListingSetForThePortThatFailed(t *testing.T) {
+	stubDSCPStampNow(t)
+	tls, plain, open, dns, alt := [2]string{"tls", "443"}, [2]string{"plain", "80"}, [2]string{"open", ""}, [2]string{"dns", "53"}, [2]string{"alt", "8000-8999"}
+	for _, c := range []struct {
+		sets  [][2]string
+		ports map[string]uint16
+		want  []string
+	}{
+		{[][2]string{tls, plain}, map[string]uint16{"http://a.example/": 80}, []string{"plain a.example"}},
+		{[][2]string{plain, tls}, map[string]uint16{"http://a.example/": 443}, []string{"tls a.example"}},
+		{[][2]string{plain, open}, map[string]uint16{"a.example": 443}, []string{"open a.example"}},
+		{[][2]string{tls, alt}, map[string]uint16{"https://a.example:8443/": 8443}, []string{"alt a.example"}},
+		{[][2]string{tls, dns}, map[string]uint16{"http://a.example/": 80}, []string{"tls a.example"}},
+		{[][2]string{tls, plain}, map[string]uint16{"http://a.example/": 80, "b.example": 443}, []string{"plain a.example", "watchdog-b.example b.example"}},
+		{[][2]string{tls, plain}, map[string]uint16{"http://a.example/": 80, "a.example": 443}, []string{"plain a.example", "tls a.example"}},
+		{[][2]string{plain, tls}, map[string]uint16{"a.example": 443, "b.example": 443}, []string{"tls a.example b.example"}},
+	} {
+		cfg := &config.Config{}
+		for _, listed := range c.sets {
+			set := config.NewSetConfig()
+			set.Id, set.Name, set.Enabled = listed[0], listed[0], true
+			set.TCP.DPortFilter, set.Fragmentation.Strategy = listed[1], "tcp"
+			set.Targets.SNIDomains = []string{"a.example"}
+			cfg.Sets = append(cfg.Sets, &set)
+		}
+		cfg.BuildSetPortRanges()
+		won := config.NewSetConfig()
+		won.Fragmentation.Strategy = "disorder"
+		suite := &discovery.CheckSuite{DomainDiscoveryResults: map[string]*discovery.DomainDiscoveryResult{}}
+		entries := slices.Sorted(maps.Keys(c.ports))
+		for _, entry := range entries {
+			suite.DomainDiscoveryResults[ExtractDomain(entry)] = &discovery.DomainDiscoveryResult{BestPreset: "p", BestSuccess: true, Results: map[string]*discovery.DomainPresetResult{"p": {Status: discovery.CheckStatusComplete, Set: &won}}}
+		}
+		for entry, err := range applyBatchResults(cfg, entries, c.ports, suite, func(*config.Config) error { return nil }) {
+			t.Errorf("%v with %v: %s: %v", c.ports, c.sets, entry, err)
+		}
+		var healed []string
+		for _, set := range cfg.Sets {
+			if set.Fragmentation.Strategy == "disorder" {
+				healed = append(healed, set.Name+" "+strings.Join(set.Targets.SNIDomains, " "))
+			}
+		}
+		slices.Sort(healed)
+		if !slices.Equal(healed, c.want) {
+			t.Errorf("%v with %v: the strategy went into %q, want %q", c.ports, c.sets, healed, c.want)
+		}
+	}
+}
+
+func TestAnEntryIsHealedForTheConnectionItsCheckFailedOn(t *testing.T) {
+	blocked, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer blocked.Close()
+	go func() {
+		for {
+			conn, err := blocked.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.Close()
+		}
+	}()
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/moved" {
+			http.Redirect(w, r, "https://"+blocked.Addr().String()+"/", http.StatusMovedPermanently)
+		}
+	}))
+	defer site.Close()
+	first, next := uint16(utils.URLPort(site.URL)), uint16(utils.URLPort("https://"+blocked.Addr().String()))
+
+	for entry, want := range map[string]uint16{site.URL + "/": first, site.URL + "/moved": next, "http://" + blocked.Addr().String() + "/": next} {
+		set := func(name string, port uint16) *config.SetConfig {
+			s := config.NewSetConfig()
+			s.Id, s.Name, s.Enabled = name, name, true
+			s.TCP.DPortFilter, s.Fragmentation.Strategy = strconv.Itoa(int(port)), "tcp"
+			s.Targets.SNIDomains = []string{"127.0.0.1"}
+			return &s
+		}
+		h := newHarness(t, set("first", first), set("next", next))
+		h.editGlobal(func(cfg *config.Config) {
+			cfg.System.Checker.Watchdog.Domains, cfg.System.Checker.Watchdog.MaxRetries = []string{entry}, 1
+		})
+		checks := 0
+		h.w.checkLegacy = func(ctx context.Context, _ []string, _ string, _ uint, timeout time.Duration) map[string]CheckResult {
+			if checks++; checks > 1 {
+				return map[string]CheckResult{entry: {OK: true}}
+			}
+			return map[string]CheckResult{entry: guardedCheck(ctx, entry, "tcp4", 0, timeout, newDialGuard(func(netip.Addr) bool { return false }))}
+		}
+		won := config.NewSetConfig()
+		won.Fragmentation.Strategy = "disorder"
+		h.driver.results = map[string]*discovery.DomainDiscoveryResult{"127.0.0.1": {BestPreset: "p", BestSuccess: true, Results: map[string]*discovery.DomainPresetResult{"p": {Status: discovery.CheckStatusComplete, Set: &won}}}}
+		h.w.tick()
+		h.w.healWG.Wait()
+		for _, s := range h.ptr.Load().Sets {
+			if healed := s.Fragmentation.Strategy == "disorder"; healed != s.MatchesTCPDPort(want) {
+				t.Errorf("%s: set %q for port %s healed %v, want the set for port %d", entry, s.Name, s.TCP.DPortFilter, healed, want)
+			}
+		}
 	}
 }
 

@@ -23,7 +23,7 @@ func TestPlan_SaysWhyASetIsDisabled(t *testing.T) {
 		{"a skipped profile", "--filter-tcp=443 --dpi-desync=fake,multisplit --skip", []string{DisabledSkipped}},
 		{"a skipped profile that has a domain", "--filter-tcp=443 --hostlist-domains=example.com --dpi-desync=fake --skip", []string{DisabledSkipped}},
 		{"a set shadowed by an earlier one",
-			"--filter-tcp=443 --hostlist-domains=example.com --dpi-desync=fake --new --filter-tcp=80 --hostlist-domains=example.com --dpi-desync=multisplit",
+			"--filter-tcp=443 --hostlist-domains=example.com --dpi-desync=fake --new --filter-tcp=443 --hostlist-domains=example.com --dpi-desync=multisplit",
 			[]string{"", DisabledShadowed}},
 	} {
 		res, err := Analyze(c.line, Options{Tool: "zapret"})
@@ -113,13 +113,13 @@ func TestPlan_EveryDisabledSetOfTheSamplesHasAReason(t *testing.T) {
 }
 
 func TestResult_RenameSetsReachesEveryPlaceThatNamesASet(t *testing.T) {
-	const line = "--filter-tcp=443 --hostlist-domains=example.com --dpi-desync=fake --new --filter-tcp=80 --hostlist-domains=example.com --dpi-desync=multisplit"
+	const line = "--filter-tcp=443 --hostlist-domains=example.com --dpi-desync=fake --new --filter-tcp=443 --hostlist-domains=example.com --dpi-desync=multisplit"
 	res, err := Analyze(line, Options{Tool: "zapret"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	before := res.DisabledEnglish(1)
-	if !strings.Contains(before, "zapret #1 already claims example.com") {
+	if !strings.Contains(before, "Earlier sets, zapret #1 among them,") {
 		t.Fatalf("precondition: the second set is shadowed by the first: %q", before)
 	}
 
@@ -132,7 +132,7 @@ func TestResult_RenameSetsReachesEveryPlaceThatNamesASet(t *testing.T) {
 	if res.Sets[0].Name != "first" || res.Sets[1].Name != "second" || res.Plan[0].Name != "first" || res.Plan[1].Name != "second" {
 		t.Errorf("sets and plan after the rename: %q %q, %q %q", res.Sets[0].Name, res.Sets[1].Name, res.Plan[0].Name, res.Plan[1].Name)
 	}
-	if got := res.DisabledEnglish(1); !strings.Contains(got, "first already claims example.com") {
+	if got := res.DisabledEnglish(1); !strings.Contains(got, "Earlier sets, first among them,") {
 		t.Errorf("the reason must name the shadowing set by its new name: %q", got)
 	}
 	for _, n := range res.Notes {

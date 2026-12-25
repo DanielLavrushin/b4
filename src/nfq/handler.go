@@ -452,7 +452,7 @@ func (w *Worker) connectionSet(matcher *sni.SuffixSet, connKey, srcMac string, i
 		stillHeld := decision.heldBy != "" && hold.on() && decision.heldBy == hold.set.Id && hold.set.MatchesIPVersion(ipVersion)
 		set, held = nil, false
 		var named *config.SetConfig
-		if matched, candidate := matcher.MatchSNIWithSourceTLS(decision.host, srcMac, decision.tlsVersion, ipVersion, keep); matched && candidate.MatchesTCPDPort(dport) {
+		if _, candidate := matcher.MatchSNIOnPort(decision.host, srcMac, decision.tlsVersion, ipVersion, sni.TakesTCPPort(dport), keep); candidate != nil {
 			named = candidate
 		}
 		switch {
@@ -564,14 +564,12 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 	var hintTLS uint16
 	var hintIP uint8
 	if !matched && cfg.IsTCPPort(dport) {
-		if hintSet, hinted, hintedTLS, hintedIP := w.lookupHostHint(cfg, pkt.srcStr, pkt.dstStr, pkt.srcMac, keep); hintSet != nil {
-			if hintSet.MatchesTCPDPort(dport) {
-				matched = true
-				set = hintSet
-				matchedHint = true
-				hintHost = hinted
-				hintTLS, hintIP = hintedTLS, hintedIP
-			}
+		if hintSet, hinted, hintedTLS, hintedIP := w.lookupHostHint(cfg, pkt.srcStr, pkt.dstStr, pkt.srcMac, dport, keep); hintSet != nil {
+			matched = true
+			set = hintSet
+			matchedHint = true
+			hintHost = hinted
+			hintTLS, hintIP = hintedTLS, hintedIP
 		}
 	}
 
@@ -580,20 +578,18 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 	heldLearned := false
 	var learnedRival *config.SetConfig
 	if !matchedHint {
-		if mLearned, learnedSet, learnedDomain := matcher.MatchLearnedIPWithSource(pkt.dst, pkt.srcMac, keep); mLearned {
-			if learnedSet.MatchesTCPDPort(dport) {
-				if hold.contests(learnedSet) && (connHeld || hold.outranks(matcher, learnedSet, pkt.srcMac)) {
-					learnedRival = learnedSet
-				}
-				if (learnedRival != nil && hold.fits(pkt.ver)) || (connHeld && hold.keeps(learnedSet)) {
-					heldLearned = true
-				} else {
-					matched = true
-					set = learnedSet
-					st = learnedSet
-					matchedLearned = true
-					learnedHost = learnedDomain
-				}
+		if learnedSet, learnedDomain := learnedTCPSet(matcher, pkt.dst, pkt.srcMac, dport, keep); learnedSet != nil {
+			if hold.contests(learnedSet) && (connHeld || hold.outranks(matcher, learnedSet, pkt.srcMac)) {
+				learnedRival = learnedSet
+			}
+			if (learnedRival != nil && hold.fits(pkt.ver)) || (connHeld && hold.keeps(learnedSet)) {
+				heldLearned = true
+			} else {
+				matched = true
+				set = learnedSet
+				st = learnedSet
+				matchedLearned = true
+				learnedHost = learnedDomain
 			}
 		}
 	}
@@ -614,7 +610,7 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 		hintHost, learnedHost = "", ""
 		if hinted && connSet == nil {
 			_, helloTLS, _ := w.tlsCache.Lookup(connKey)
-			if mLearned, learnedSet, learnedDomain := matcher.MatchLearnedIPWithSource(pkt.dst, pkt.srcMac, keep); mLearned && learnedSet.MatchesTCPDPort(dport) && learnedSet.MatchesTLSVersion(helloTLS) {
+			if learnedSet, learnedDomain := learnedTCPSet(matcher, pkt.dst, pkt.srcMac, dport, keep); learnedSet != nil && learnedSet.MatchesTLSVersion(helloTLS) {
 				matched, matchedLearned = true, true
 				set, st = learnedSet, learnedSet
 				learnedHost = learnedDomain
@@ -894,20 +890,20 @@ func (w *Worker) handleTCPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 
 		if host != "" {
 			var decided *config.SetConfig
-			if mSNI, stSNI := matcher.MatchSNIWithSourceTLS(host, pkt.srcMac, tlsVersion, pkt.ver, keep); mSNI {
-				if stSNI.MatchesTCPDPort(dport) {
-					if hold.against(matcher, stSNI, pkt.srcMac, pkt.ver) {
-						log.Tracef("ip priority: %s keeps %s:%d, the ClientHello for %s does not move it to %s", hold.set.Name, pkt.dstStr, dport, host, stSNI.Name)
-						heldHello = true
-					} else {
-						decided = stSNI
-						matchedSNI = true
-						matched = true
-						set = stSNI
-						matcher.LearnIPToDomain(pkt.dst, host, stSNI)
-						if vc.scope.learnsTLS(host, tlsVersion, pkt.ver) {
-							registerLearnedRoute(cfg, stSNI, pkt.dst, host)
-						}
+			if first, stSNI := matcher.MatchSNIOnPort(host, pkt.srcMac, tlsVersion, pkt.ver, sni.TakesTCPPort(dport), keep); stSNI != nil {
+				if hold.against(matcher, stSNI, pkt.srcMac, pkt.ver) {
+					log.Tracef("ip priority: %s keeps %s:%d, the ClientHello for %s does not move it to %s", hold.set.Name, pkt.dstStr, dport, host, stSNI.Name)
+					heldHello = true
+				} else {
+					decided = stSNI
+					matchedSNI = true
+					matched = true
+					set = stSNI
+					if !stSNI.Targets.DomainOnly {
+						matcher.LearnIPToDomain(pkt.dst, host, first)
+					}
+					if vc.scope.learnsTLS(host, tlsVersion, pkt.ver) {
+						registerLearnedRoute(cfg, stSNI, pkt.dst, host)
 					}
 				}
 			}
@@ -1338,7 +1334,10 @@ func (w *Worker) handleUDPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 
 	if !matchedIP {
 		if mLearned, learnedSet, learnedDomain := matcher.MatchLearnedIPWithSource(pkt.dst, pkt.srcMac, keep); mLearned {
-			if learnedSet.MatchesUDPDPort(dport) {
+			if !learnedSet.MatchesUDPDPort(dport) {
+				learnedSet = nextLearnedSet(matcher, learnedDomain, pkt.srcMac, pkt.ver, sni.TakesUDPPort(dport), keep)
+			}
+			if learnedSet != nil {
 				matchedIP = true
 				matchedLearned = true
 				matched = true
@@ -1386,24 +1385,24 @@ func (w *Worker) handleUDPPacket(vc *verdictCtx, pkt *pktInfo, cfg *config.Confi
 
 	quicHeld := false
 	if host != "" {
-		if mSNI, sniSet := matcher.MatchSNIWithSourceTLS(host, pkt.srcMac, 0x0304, pkt.ver, keep); mSNI {
-			if sniSet.MatchesUDPDPort(dport) {
-				if hold.against(matcher, sniSet, pkt.srcMac, pkt.ver) {
-					log.Tracef("ip priority: %s keeps %s:%d, the QUIC Initial for %s does not move it to %s", hold.set.Name, pkt.dstStr, dport, host, sniSet.Name)
-					quicHeld = true
-				} else {
-					matchedQUIC = true
-					if namedByHello || set == nil || set.Id != sniSet.Id {
-						ipTarget = ""
-					}
-					set = sniSet
-					sniTarget = sniSet.Name
-					matcher.LearnIPToDomain(pkt.dst, host, sniSet)
-					if vc.scope.learnsTLS(host, 0x0304, pkt.ver) {
-						registerLearnedRoute(cfg, sniSet, pkt.dst, host)
-					}
-					w.storeHostHint(pkt.srcStr, pkt.dstStr, sniSet, host, "quic", 0x0304, pkt.ver)
+		if first, sniSet := matcher.MatchSNIOnPort(host, pkt.srcMac, 0x0304, pkt.ver, sni.TakesUDPPort(dport), keep); sniSet != nil {
+			if hold.against(matcher, sniSet, pkt.srcMac, pkt.ver) {
+				log.Tracef("ip priority: %s keeps %s:%d, the QUIC Initial for %s does not move it to %s", hold.set.Name, pkt.dstStr, dport, host, sniSet.Name)
+				quicHeld = true
+			} else {
+				matchedQUIC = true
+				if namedByHello || set == nil || set.Id != sniSet.Id {
+					ipTarget = ""
 				}
+				set = sniSet
+				sniTarget = sniSet.Name
+				if !sniSet.Targets.DomainOnly {
+					matcher.LearnIPToDomain(pkt.dst, host, first)
+				}
+				if vc.scope.learnsTLS(host, 0x0304, pkt.ver) {
+					registerLearnedRoute(cfg, sniSet, pkt.dst, host)
+				}
+				w.storeHostHint(pkt.srcStr, pkt.dstStr, first, host, "quic", 0x0304, pkt.ver)
 			}
 		}
 	}

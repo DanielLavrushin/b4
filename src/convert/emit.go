@@ -3,8 +3,10 @@ package convert
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"net/url"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -90,29 +92,21 @@ func emit(prog *Program, tokens []Token, notes *noteSet, opts emitOpts) ([]confi
 		prefix = prog.Tool
 	}
 
+	dropFallbackLists(prog, ti, notes)
 	sharedGiven := false
 	sets := make([]config.SetConfig, 0, len(prog.Profiles))
 	for _, prof := range prog.Profiles {
-		set := config.NewSetConfig()
+		name := fmt.Sprintf("%s #%d", prefix, prof.Index+1)
+		set := emitProfile(prog, prof, name, ti, notes, opts)
 		set.Id = fmt.Sprintf("p%d", prof.Index)
-		set.Name = fmt.Sprintf("%s #%d", prefix, prof.Index+1)
-
-		udpOnly := prof.UDPOnly()
-
-		emitFilters(&set, prof, ti, notes, udpOnly)
-		emitUDP(&set, prog.Tool, prof, ti, notes, udpOnly)
-		noteAnyProtocol(prof, ti, notes, udpOnly)
-		noteDefaultUDPFakes(&set, prof, notes)
-		emitL7Decoy(&set, prof, ti, notes)
-		if !udpOnly {
-			emitSplits(&set, prof, ti, notes, opts)
-			emitFake(&set, prog, prof, ti, notes, opts.Defaults)
-		} else {
-			set.Fragmentation.Strategy = config.ConfigNone
-			set.Faking.SNI = false
-			emitUDPFake(prof, ti, notes)
+		onUDP := prof
+		if prof.JoinedUDP != nil {
+			onUDP = prof.JoinedUDP
+			udp := emitProfile(prog, onUDP, name, ti, notes, opts)
+			joinUDP(&set, &udp, prof, ti, notes, opts.BreakKeys)
 		}
-		if udpOnly && len(prog.Profiles) > 1 && !prof.scopedByL7() {
+		noteDefaultUDPFakes(&set, onUDP, notes)
+		if prof.UDPOnly() && len(prog.Profiles) > 1 && !prof.scopedByL7() {
 			notes.extra = append(notes.extra, Note{
 				Token:     set.Name,
 				Profile:   prof.Index,
@@ -121,15 +115,7 @@ func emit(prog *Program, tokens []Token, notes *noteSet, opts emitOpts) ([]confi
 				Synthetic: true,
 			})
 		}
-		emitMisc(&set, prog, prof, ti, notes)
-		runToolEmitter(prog.Tool, &set, prof, ti, notes)
-		noteBreakTokens(prof, ti, notes, opts.BreakKeys, opts.ProfileModel)
-
 		set.Targets.SNIDomains = append(set.Targets.SNIDomains, opts.domainsFor(prof, &sharedGiven)...)
-		for _, idx := range prof.FoldedProtoTokens {
-			notes.set(tokenByIndex(ti, prof.Index, idx), StatusApproximated, "udpFoldedIntoSet",
-				"udp.mode="+set.UDP.Mode, "udp.filter_quic="+set.UDP.FilterQUIC)
-		}
 		sets = append(sets, set)
 	}
 
@@ -138,8 +124,72 @@ func emit(prog *Program, tokens []Token, notes *noteSet, opts emitOpts) ([]confi
 	for _, prof := range prog.Profiles {
 		noteEmptyProfile(prof, notes)
 	}
-	finalize(sets, prog, notes)
+	finalize(sets, prog, ti, notes)
 	return sets, len(opts.Domains) > 0 && !sharedGiven
+}
+
+func emitProfile(prog *Program, prof *Profile, name string, ti tokenIndex, notes *noteSet, opts emitOpts) config.SetConfig {
+	set := config.NewSetConfig()
+	set.Name = name
+	udpOnly := prof.UDPOnly()
+
+	emitFilters(&set, prof, ti, notes, udpOnly)
+	emitUDP(&set, prog.Tool, prof, ti, notes)
+	noteAnyProtocol(prof, ti, notes, udpOnly)
+	emitL7Decoy(&set, prof, ti, notes)
+	if !udpOnly {
+		emitSplits(&set, prof, ti, notes, opts)
+		emitFake(&set, prog, prof, ti, notes, opts.Defaults)
+	} else {
+		set.Fragmentation.Strategy = config.ConfigNone
+		set.Faking.SNI = false
+		emitUDPFake(prof, ti, notes)
+	}
+	emitMisc(&set, prog, prof, ti, notes)
+	runToolEmitter(prog.Tool, &set, prof, ti, notes)
+	noteBreakTokens(prof, ti, notes, opts.BreakKeys, opts.ProfileModel)
+	return set
+}
+
+func joinUDP(set, udp *config.SetConfig, prof *Profile, ti tokenIndex, notes *noteSet, breakKeys []string) {
+	src := prof.JoinedUDP
+	set.UDP = udp.UDP
+
+	if src.UDP.fakes() && src.UDP.TTLSet && src.UDP.TTL > 0 && set.Faking.TTL != udp.Faking.TTL {
+		if !tcpUsesFakeTTL(set) {
+			set.Faking.TTL = udp.Faking.TTL
+		} else if tok, ok := ti.first(src.Index, "desync_ttl"); ok {
+			notes.set(tok, StatusApproximated, "udpFakeTTLShared", "faking.ttl="+strconv.Itoa(int(set.Faking.TTL)))
+		}
+	}
+
+	ti.each(prof.Index, "udp_fake", func(tok Token) {
+		notes.set(tok, StatusDegenerate, "udpFakeUnused")
+	})
+	named := false
+	fields := []string{"udp.mode=" + set.UDP.Mode, "udp.dport_filter=" + set.UDP.DPortFilter}
+	for _, key := range append([]string{"proto"}, breakKeys...) {
+		ti.each(src.Index, key, func(tok Token) {
+			named = true
+			notes.set(tok, StatusApproximated, "udpFoldedIntoSet", fields...)
+		})
+	}
+	if !named {
+		notes.extra = append(notes.extra, Note{
+			Token:     set.Name,
+			Profile:   src.Index,
+			Status:    StatusApproximated,
+			Reason:    "udpFoldedIntoSet",
+			Fields:    fields,
+			Synthetic: true,
+		})
+	}
+}
+
+func tcpUsesFakeTTL(set *config.SetConfig) bool {
+	frag := &set.Fragmentation
+	return set.Faking.SNI && (set.Faking.ApplyTTL || set.Faking.Strategy == "ttl") ||
+		frag.SeqOverlapLength > 0 || frag.Strategy == "combo" && frag.Combo.DecoyEnabled
 }
 
 func emitFilters(set *config.SetConfig, prof *Profile, ti tokenIndex, notes *noteSet, udpOnly bool) {
@@ -205,14 +255,8 @@ func emitFilters(set *config.SetConfig, prof *Profile, ti tokenIndex, notes *not
 		noteL7Filter(prof, tok, notes, l7, udpOnly)
 	}
 
-	portFilter := ""
-	if f.PortMin > 0 {
-		if f.PortMax > f.PortMin {
-			portFilter = fmt.Sprintf("%d-%d", f.PortMin, f.PortMax)
-		} else {
-			portFilter = strconv.Itoa(f.PortMin)
-		}
-	} else if len(f.Protos) > 0 {
+	portFilter := f.portRange()
+	if portFilter == "" && len(f.Protos) > 0 {
 		var ports []string
 		if f.HasProto("http") {
 			ports = append(ports, "80")
@@ -317,16 +361,7 @@ func emitL7Decoy(set *config.SetConfig, prof *Profile, ti tokenIndex, notes *not
 	})
 }
 
-const udpFoldPrefix = "udpfold:"
-
-func udpKey(prof *Profile, key string) string {
-	if prof.UDP.Folded {
-		return udpFoldPrefix + key
-	}
-	return key
-}
-
-func emitUDP(set *config.SetConfig, tool string, prof *Profile, ti tokenIndex, notes *noteSet, udpOnly bool) {
+func emitUDP(set *config.SetConfig, tool string, prof *Profile, ti tokenIndex, notes *noteSet) {
 	if !prof.ownsUDPSide() {
 		emitSharedUDP(set, tool, prof, ti, notes)
 		return
@@ -337,37 +372,33 @@ func emitUDP(set *config.SetConfig, tool string, prof *Profile, ti tokenIndex, n
 	if len(prof.UDP.Ports) > 0 && set.UDP.DPortFilter == "" {
 		set.UDP.DPortFilter = strings.Join(prof.UDP.Ports, ",")
 	}
-	if prof.UDP.Folded {
-		noteUDPFakesUnused(prof, ti, notes, udpPayloadKeys...)
-	}
 	if prof.UDP.fakes() {
-		emitOwnUDPFakes(set, tool, prof, ti, notes, udpOnly)
-	} else {
-		noteUDPFakesUnused(prof, ti, notes, udpKey(prof, udpPayloadKeys[0]), udpKey(prof, udpPayloadKeys[1]))
-		for _, key := range []string{"repeats", "desync_ttl", "ttl"} {
-			ti.each(prof.Index, udpKey(prof, key), func(tok Token) {
-				notes.set(tok, StatusDegenerate, "requiresFake")
-			})
-		}
+		emitOwnUDPFakes(set, tool, prof, ti, notes)
+		return
 	}
-	noteFoldedTokens(prof, ti, notes, set)
+	noteUDPFakesUnused(prof, ti, notes, udpPayloadKeys...)
+	for _, key := range []string{"repeats", "desync_ttl", "ttl"} {
+		ti.each(prof.Index, key, func(tok Token) {
+			notes.set(tok, StatusDegenerate, "requiresFake")
+		})
+	}
 }
 
-func emitOwnUDPFakes(set *config.SetConfig, tool string, prof *Profile, ti tokenIndex, notes *noteSet, udpOnly bool) {
+func emitOwnUDPFakes(set *config.SetConfig, tool string, prof *Profile, ti tokenIndex, notes *noteSet) {
 	if prof.UDP.FakeCount > 0 {
 		set.UDP.FakeSeqLength = prof.UDP.FakeCount
-		if tok, ok := ti.first(prof.Index, udpKey(prof, "udp_fake")); ok {
+		if tok, ok := ti.first(prof.Index, "udp_fake"); ok {
 			notes.set(tok, StatusApproximated, "udpFakeCount", "udp.mode=fake", "udp.fake_seq_length")
 		}
 	}
 	if prof.UDP.Repeats > 0 {
 		set.UDP.FakeSeqLength = prof.UDP.Repeats
-		if tok, ok := ti.first(prof.Index, udpKey(prof, "repeats")); ok {
+		if tok, ok := ti.first(prof.Index, "repeats"); ok {
 			notes.set(tok, StatusMapped, "udpFakeRepeatsMapped", "udp.fake_seq_length")
 		}
 	}
 	emitUDPPayload(set, tool, prof, ti, notes)
-	emitUDPFakeTTL(set, prof, ti, notes, udpOnly)
+	emitUDPFakeTTL(set, prof, ti, notes)
 }
 
 func emitSharedUDP(set *config.SetConfig, tool string, prof *Profile, ti tokenIndex, notes *noteSet) {
@@ -381,25 +412,20 @@ func emitSharedUDP(set *config.SetConfig, tool string, prof *Profile, ti tokenIn
 	emitUDPPayload(set, tool, prof, ti, notes)
 }
 
-func emitUDPFakeTTL(set *config.SetConfig, prof *Profile, ti tokenIndex, notes *noteSet, udpOnly bool) {
+func emitUDPFakeTTL(set *config.SetConfig, prof *Profile, ti tokenIndex, notes *noteSet) {
 	if !prof.UDP.TTLSet {
 		return
 	}
-	tok, ok := ti.first(prof.Index, udpKey(prof, "desync_ttl"), udpKey(prof, "ttl"))
-	switch {
-	case prof.UDP.TTL <= 0:
+	tok, ok := ti.first(prof.Index, "desync_ttl", "ttl")
+	if prof.UDP.TTL <= 0 {
 		if ok {
 			notes.set(tok, StatusMapped, "udpFakeTTLOriginal", "udp.faking_strategy=none")
 		}
-	case !udpOnly && prof.Fake.Present:
-		if ok {
-			notes.set(tok, StatusApproximated, "udpFakeTTLShared", "faking.ttl")
-		}
-	default:
-		set.Faking.TTL = uint8(clamp(prof.UDP.TTL, 1, 255))
-		if ok {
-			notes.set(tok, StatusMapped, "udpFakeTTLMapped", "faking.ttl="+strconv.Itoa(int(set.Faking.TTL)))
-		}
+		return
+	}
+	set.Faking.TTL = uint8(clamp(prof.UDP.TTL, 1, 255))
+	if ok {
+		notes.set(tok, StatusMapped, "udpFakeTTLMapped", "faking.ttl="+strconv.Itoa(int(set.Faking.TTL)))
 	}
 }
 
@@ -413,13 +439,6 @@ func noteAnyProtocol(prof *Profile, ti tokenIndex, notes *noteSet, udpOnly bool)
 		default:
 			notes.set(tok, StatusUnsupported, "anyProtocol")
 		}
-	})
-	ti.each(prof.Index, udpFoldPrefix+"any_protocol", func(tok Token) {
-		if prof.UDP.AnyProtocol {
-			notes.set(tok, StatusApproximated, "anyProtocolUDP")
-			return
-		}
-		notes.set(tok, StatusMapped, "anyProtocolOff")
 	})
 }
 
@@ -453,7 +472,7 @@ func noteDefaultUDPFakes(set *config.SetConfig, prof *Profile, notes *noteSet) {
 }
 
 func emitUDPPayload(set *config.SetConfig, tool string, prof *Profile, ti tokenIndex, notes *noteSet) {
-	keys := []string{udpKey(prof, udpPayloadKeys[0]), udpKey(prof, udpPayloadKeys[1])}
+	keys := udpPayloadKeys
 	if prof.UDP.QUICRef != "" {
 		set.UDP.FakePayloadFile = config.FakePayloadAutoQUIC
 		if tok, ok := ti.first(prof.Index, keys[0]); ok {
@@ -479,21 +498,6 @@ func emitUDPPayload(set *config.SetConfig, tool string, prof *Profile, ti tokenI
 		set.UDP.FakePayloadData = prof.UDP.QUICData
 	}
 	noteUDPHexFakes(set, prof, ti, notes, keys)
-}
-
-func noteFoldedTokens(prof *Profile, ti tokenIndex, notes *noteSet, set *config.SetConfig) {
-	for key, list := range ti[prof.Index] {
-		if !strings.HasPrefix(key, udpFoldPrefix) {
-			continue
-		}
-		for _, tok := range list {
-			if _, done := notes.byToken[tok.Index]; done {
-				continue
-			}
-			notes.set(tok, StatusApproximated, "udpFoldedIntoSet",
-				"udp.mode="+set.UDP.Mode, "udp.dport_filter="+set.UDP.DPortFilter)
-		}
-	}
 }
 
 func emitUDPFake(prof *Profile, ti tokenIndex, notes *noteSet) {
@@ -1105,51 +1109,75 @@ func chainEscalation(sets []config.SetConfig, prog *Program, ti tokenIndex, note
 }
 
 func dropIdenticalEscalations(sets []config.SetConfig, notes *noteSet) {
-	byID := map[string]int{}
-	for i := range sets {
-		byID[sets[i].Id] = i
-	}
-	for i := range sets {
-		to := sets[i].Escalate.To
-		if to == "" {
+	for i := len(sets) - 1; i >= 0; i-- {
+		j := escalatesTo(sets, i)
+		if j < 0 || !reflect.DeepEqual(sets[i].Fragmentation, sets[j].Fragmentation) ||
+			!reflect.DeepEqual(sets[i].Faking, sets[j].Faking) || sets[i].TCP.DropSACK != sets[j].TCP.DropSACK {
 			continue
 		}
-		j, ok := byID[to]
-		if !ok {
-			continue
-		}
-		if !reflect.DeepEqual(sets[i].Fragmentation, sets[j].Fragmentation) ||
-			!reflect.DeepEqual(sets[i].Faking, sets[j].Faking) {
-			continue
-		}
-		sets[i].Escalate.To = ""
-		notes.extra = append(notes.extra, Note{
-			Token:     sets[i].Name,
-			Synthetic: true,
-			Profile:   i,
-			Status:    StatusDegenerate,
-			Reason:    "escalationTargetIdentical",
-			Fields:    []string{"escalate.to="},
-			Params:    map[string]any{"other": sets[j].Name},
-		})
+		escalatePast(sets, i, j, "escalationTargetIdentical", notes)
 	}
 }
 
-func finalize(sets []config.SetConfig, prog *Program, notes *noteSet) {
+func skipDeadFallbacks(prog *Program, sets []config.SetConfig, notes *noteSet) {
+	for i := len(sets) - 1; i >= 0; i-- {
+		j := escalatesTo(sets, i)
+		if j >= 0 && (!sets[j].Enabled || idleOnTCP(prog.Profiles[j], &sets[j])) {
+			escalatePast(sets, i, j, "escalationTargetSkipped", notes)
+		}
+	}
+}
+
+func idleOnTCP(prof *Profile, s *config.SetConfig) bool {
+	return prof.carriesStrategy() && s.Fragmentation.Strategy == config.ConfigNone && !s.Faking.SNI && !s.TCP.DropSACK
+}
+
+func escalatesTo(sets []config.SetConfig, i int) int {
+	return slices.IndexFunc(sets, func(s config.SetConfig) bool { return s.Id == sets[i].Escalate.To })
+}
+
+func escalatePast(sets []config.SetConfig, i, j int, reason string, notes *noteSet) {
+	sets[i].Escalate.To = sets[j].Escalate.To
+	next := ""
+	if k := escalatesTo(sets, i); k >= 0 {
+		next = sets[k].Name
+	}
+	notes.extra = append(notes.extra, Note{
+		Token:     sets[i].Name,
+		Synthetic: true,
+		Profile:   i,
+		Status:    StatusDegenerate,
+		Reason:    reason,
+		Fields:    []string{"escalate.to=" + next},
+		Params:    map[string]any{"other": sets[j].Name},
+	})
+}
+
+func finalize(sets []config.SetConfig, prog *Program, ti tokenIndex, notes *noteSet) {
 	escalationTarget := map[string]bool{}
 	for _, s := range sets {
 		if s.Escalate.To != "" {
 			escalationTarget[s.Escalate.To] = true
 		}
 	}
+	listed := map[string]bool{}
 	for i := range sets {
 		s := &sets[i]
+		if prog.Profiles[i].IsEntry() {
+			listed = map[string]bool{}
+		} else {
+			dropCoveredTargets(s, prog.Profiles[i], listed, ti, notes)
+		}
 		hasTargets := len(s.Targets.SNIDomains) > 0 || len(s.Targets.IPs) > 0
 		carries := prog.Profiles[i].carriesStrategy()
 		if s.SelectsL7() {
 			carries = prog.Profiles[i].UDP.Present
 		}
 		if escalationTarget[s.Id] && !hasTargets {
+			if idleOnTCP(prog.Profiles[i], s) {
+				s.Enabled = false
+				continue
+			}
 			if s.TCP.DPortFilter != "" || s.UDP.DPortFilter != "" {
 				notes.extra = append(notes.extra, Note{
 					Token:     s.Name,
@@ -1166,45 +1194,176 @@ func finalize(sets []config.SetConfig, prog *Program, notes *noteSet) {
 			continue
 		}
 		s.Enabled = (hasTargets || s.SelectsL7()) && carries && !prog.Profiles[i].Skip
+		if s.Enabled {
+			for _, target := range slices.Concat(s.Targets.SNIDomains, s.Targets.IPs) {
+				listed[target] = true
+			}
+		}
 	}
-	disableShadowedSets(sets, notes)
+	shareSubdomains(sets)
+	disableShadowedSets(sets, prog, notes)
 }
 
-func disableShadowedSets(sets []config.SetConfig, notes *noteSet) {
-	owner := map[string]int{}
+func dropFallbackLists(prog *Program, ti tokenIndex, notes *noteSet) {
+	entry, workingBefore := prog.Profiles[0], false
+	for _, prof := range prog.Profiles {
+		if prof.IsEntry() {
+			entry, workingBefore = prof, false
+		} else if workingBefore && entry.hasOwnTargets() {
+			prof.Filters.Hosts, prof.Filters.HostsRef = nil, ""
+			prof.Filters.IPs, prof.Filters.IPsRef = nil, ""
+			noteTargetsLeftOut(prof, ti, notes, "hosts", "ipset")
+		}
+		workingBefore = workingBefore || prof.carriesStrategy() && (prof.IsEntry() || prof.hasOwnTargets())
+	}
+}
+
+func dropCoveredTargets(s *config.SetConfig, prof *Profile, listed map[string]bool, ti tokenIndex, notes *noteSet) {
+	covered := func(target string) bool {
+		return listed[target] || slices.ContainsFunc(parentDomains(target), func(d string) bool { return listed[d] })
+	}
+	domains, ips := len(s.Targets.SNIDomains), len(s.Targets.IPs)
+	s.Targets.SNIDomains = slices.DeleteFunc(s.Targets.SNIDomains, covered)
+	s.Targets.IPs = slices.DeleteFunc(s.Targets.IPs, covered)
+	if len(s.Targets.SNIDomains) < domains {
+		noteTargetsLeftOut(prof, ti, notes, "hosts")
+	}
+	if len(s.Targets.IPs) < ips {
+		noteTargetsLeftOut(prof, ti, notes, "ipset")
+	}
+}
+
+func noteTargetsLeftOut(prof *Profile, ti tokenIndex, notes *noteSet, keys ...string) {
+	for _, key := range keys {
+		ti.each(prof.Index, key, func(tok Token) {
+			notes.set(tok, StatusApproximated, "targetsDroppedOnFallback")
+		})
+	}
+}
+
+func parentDomains(domain string) []string {
+	var out []string
+	for _, parent, more := strings.Cut(domain, "."); more; _, parent, more = strings.Cut(parent, ".") {
+		out = append(out, parent)
+	}
+	return out
+}
+
+func shareSubdomains(sets []config.SetConfig) {
+	listing := map[string][]*config.SetConfig{}
 	for i := range sets {
 		s := &sets[i]
 		if !s.Enabled {
 			continue
 		}
-		var stolenBy int
-		var stolen string
 		for _, d := range s.Targets.SNIDomains {
-			if first, seen := owner[d]; seen {
-				stolenBy, stolen = first, d
-				break
+			if !slices.Contains(listing[d], s) {
+				listing[d] = append(listing[d], s)
 			}
 		}
-		if stolen == "" {
-			for _, d := range s.Targets.SNIDomains {
-				owner[d] = i
+	}
+	var candidates []string
+	for i := range sets {
+		domains := sets[i].Targets.SNIDomains
+		if sets[i].Enabled && slices.ContainsFunc(domains, func(d string) bool { return len(listing[d]) > 1 }) {
+			candidates = append(candidates, domains...)
+		}
+	}
+	for _, d := range candidates {
+		for _, parent := range parentDomains(d) {
+			for _, s := range listing[parent] {
+				if !slices.Contains(listing[d], s) {
+					listing[d] = append(listing[d], s)
+					s.Targets.SNIDomains = append(s.Targets.SNIDomains, d)
+				}
 			}
+		}
+	}
+}
+
+func disableShadowedSets(sets []config.SetConfig, prog *Program, notes *noteSet) {
+	listing := map[string][]*config.SetConfig{}
+	addresses := map[string]bool{}
+	for i := range sets {
+		s := &sets[i]
+		if !s.Enabled {
 			continue
 		}
-		s.Enabled = false
-		notes.extra = append(notes.extra, Note{
-			Token:     s.Name,
-			Profile:   i,
-			Status:    StatusUnsupported,
-			Reason:    "shadowedByEarlierSet",
-			Synthetic: true,
-			Fields:    []string{"enabled=false"},
-			Params: map[string]any{
-				"domain": stolen,
-				"other":  sets[stolenBy].Name,
-			},
-		})
+		if first := shadowedBy(s, prog.Profiles[i], listing, addresses); first != nil {
+			s.Enabled = false
+			notes.extra = append(notes.extra, Note{
+				Token:     s.Name,
+				Profile:   i,
+				Status:    StatusUnsupported,
+				Reason:    "shadowedByEarlierSet",
+				Synthetic: true,
+				Fields:    []string{"enabled=false"},
+				Params:    map[string]any{"other": first.Name},
+			})
+			continue
+		}
+		for _, d := range s.Targets.SNIDomains {
+			listing[d] = append(listing[d], s)
+		}
+		for _, ip := range s.Targets.IPs {
+			addresses[ip] = true
+		}
 	}
+}
+
+func shadowedBy(s *config.SetConfig, prof *Profile, listing map[string][]*config.SetConfig, addresses map[string]bool) *config.SetConfig {
+	if slices.ContainsFunc(s.Targets.IPs, func(ip string) bool { return !addresses[ip] }) {
+		return nil
+	}
+	var first *config.SetConfig
+	for _, d := range s.Targets.SNIDomains {
+		taker := takerOfEveryPort(s, prof, listing[d])
+		if taker == nil {
+			return nil
+		}
+		if first == nil {
+			first = taker
+		}
+	}
+	return first
+}
+
+func takerOfEveryPort(s *config.SetConfig, prof *Profile, earlier []*config.SetConfig) *config.SetConfig {
+	var first *config.SetConfig
+	for _, version := range []uint8{4, 6} {
+		if !s.MatchesIPVersion(version) {
+			continue
+		}
+		var tcp, udp []config.PortRange
+		if !prof.UDPOnly() {
+			tcp = portsTaken(s.TCP.DPortFilter)
+		}
+		if prof.ownsUDPSide() || prof.UDP.Shared || prof.JoinedUDP != nil {
+			udp = portsTaken(s.UDP.DPortFilter)
+		}
+		for _, e := range earlier {
+			if !e.MatchesIPVersion(version) {
+				continue
+			}
+			leftTCP := config.SubtractPortRanges(tcp, portsTaken(e.TCP.DPortFilter))
+			leftUDP := config.SubtractPortRanges(udp, portsTaken(e.UDP.DPortFilter))
+			if first == nil && !(slices.Equal(leftTCP, tcp) && slices.Equal(leftUDP, udp)) {
+				first = e
+			}
+			tcp, udp = leftTCP, leftUDP
+		}
+		if len(tcp)+len(udp) > 0 {
+			return nil
+		}
+	}
+	return first
+}
+
+func portsTaken(filter string) []config.PortRange {
+	if ranges := config.ParsePortRanges(filter); len(ranges) > 0 {
+		return ranges
+	}
+	return []config.PortRange{{Min: 1, Max: math.MaxUint16}}
 }
 
 var foolingToStrategy = map[string]string{
@@ -1288,7 +1447,7 @@ func noteFakeOptionsUnused(prof *Profile, ti tokenIndex, notes *noteSet) {
 }
 
 func noteEmptyProfile(prof *Profile, notes *noteSet) {
-	if len(prof.Splits) > 0 || prof.Fake.Present || prof.UDP.FakeCount > 0 ||
+	if len(prof.Splits) > 0 || prof.Fake.Present || prof.udpSide().FakeCount > 0 ||
 		prof.DropSACK || prof.OOBSet || len(prof.HTTPMod) > 0 || !prof.Filters.Empty() {
 		return
 	}

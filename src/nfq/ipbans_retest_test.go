@@ -283,13 +283,13 @@ func TestTheBanRetestHintsTheSetForItsOwnConnection(t *testing.T) {
 	t.Cleanup(func() { routeSource = prev })
 
 	w.hintBanRetest(net.ParseIP("1.2.3.4"), 443, "i.ytimg.com")
-	hinted, host, _, _ := w.lookupHostHint(w.getConfig(), "10.0.0.1", "1.2.3.4", "")
+	hinted, host, _, _ := w.lookupHostHint(w.getConfig(), "10.0.0.1", "1.2.3.4", "", 443)
 	if hinted == nil || hinted.Id != set.Id || host != "i.ytimg.com" {
 		t.Fatalf("the re-test's SYN must find the name's set through a hint, got set %v host %q", hinted, host)
 	}
 
 	w.hintBanRetest(net.ParseIP("1.2.3.5"), 443, "no-set.example")
-	if hinted, _, _, _ := w.lookupHostHint(w.getConfig(), "10.0.0.1", "1.2.3.5", ""); hinted != nil {
+	if hinted, _, _, _ := w.lookupHostHint(w.getConfig(), "10.0.0.1", "1.2.3.5", "", 443); hinted != nil {
 		t.Errorf("a name no set takes gets no hint, got %v", hinted)
 	}
 }

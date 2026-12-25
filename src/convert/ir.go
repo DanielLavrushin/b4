@@ -1,7 +1,9 @@
 package convert
 
 import (
+	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/utils"
@@ -99,10 +101,27 @@ type Filters struct {
 	UDPFilter  bool     `json:"udp_filter"`
 	UDPNegated bool     `json:"udp_negated"`
 	IPVersion  string   `json:"ip_version"`
+
+	TargetFiles []string `json:"-"`
 }
 
 func (f Filters) HasProto(p string) bool {
 	return slices.Contains(f.Protos, p)
+}
+
+func (f Filters) targetsKey() string {
+	members := func(list []string) []string { return slices.Compact(slices.Sorted(slices.Values(list))) }
+	return fmt.Sprintf("%q %q %q %q %v", members(f.Hosts), members(f.IPs), members(f.TargetFiles), f.IPVersion, f.HasProto("ipv4"))
+}
+
+func (f Filters) portRange() string {
+	switch {
+	case f.PortMin <= 0:
+		return ""
+	case f.PortMax > f.PortMin:
+		return fmt.Sprintf("%d-%d", f.PortMin, f.PortMax)
+	}
+	return strconv.Itoa(f.PortMin)
 }
 
 func (f Filters) Empty() bool {
@@ -147,7 +166,6 @@ type UDPOp struct {
 	TTLSet      bool     `json:"ttl_set"`
 	Ports       []string `json:"ports"`
 	Shared      bool     `json:"shared"`
-	Folded      bool     `json:"folded"`
 	AnyProtocol bool     `json:"any_protocol"`
 }
 
@@ -192,9 +210,24 @@ func (p *Profile) l7ExcludesQUIC() bool {
 	return len(p.Filters.Protos) > 0 && !p.Filters.HasProto("quic") && !p.Filters.HasProto("udp")
 }
 
+func (p *Profile) foldsUDP() bool {
+	return p.UDPOnly() && !p.wantsL7() && (len(p.Filters.UDPPorts) > 0 || !p.l7ExcludesQUIC())
+}
+
 func (p *Profile) canFold() bool {
-	return p.UDPOnly() && !p.hasOwnTargets() && !p.wantsL7() &&
-		(len(p.Filters.UDPPorts) > 0 || !p.l7ExcludesQUIC())
+	return p.foldsUDP() && !p.hasOwnTargets()
+}
+
+func (p *Profile) takesUDPOf(src *Profile) bool {
+	switch {
+	case p.JoinedUDP != nil || p.handlesUDPItself():
+		return false
+	case p.Filters.TCPFilter || p.l7ExcludesQUIC():
+		return true
+	case src.hasOwnTargets():
+		return p.Index > src.Index && p.UDP.Empty()
+	}
+	return p.Index > src.Index || !p.UDP.fakes()
 }
 
 func (p *Profile) l7Classes() (selected, dropped []string) {
@@ -230,15 +263,23 @@ func (p *Profile) carriesNothing() bool {
 		p.Duplicate == 0 && p.WinSize == 0 && p.SeqOvl.Length == 0 && !p.Skip
 }
 
+func (p *Profile) udpSide() UDPOp {
+	if p.JoinedUDP != nil {
+		return p.JoinedUDP.UDP
+	}
+	return p.UDP
+}
+
 func (p *Profile) carriesStrategy() bool {
+	udp := p.udpSide()
 	return len(p.Splits) > 0 || p.Fake.Present || p.DropSACK || p.OOBSet ||
 		len(p.HTTPMod) > 0 || len(p.DesyncModes) > 0 || p.Desync.Mode != "" ||
 		p.SynFake.Enabled || p.Duplicate > 0 || p.WinSize > 0 || p.SeqOvl.Length > 0 ||
-		p.UDP.Present || p.UDP.FakeCount > 0 || p.UDP.QUICRef != "" || len(p.UDP.QUICData) > 0 || p.UDP.Repeats > 0
+		udp.Present || udp.FakeCount > 0 || udp.QUICRef != "" || len(udp.QUICData) > 0 || udp.Repeats > 0
 }
 
 func (p *Profile) ownsUDPSide() bool {
-	return p.UDPOnly() || p.UDP.Folded || p.UDP.FakeCount > 0
+	return p.UDPOnly() || p.UDP.FakeCount > 0
 }
 
 func (p *Profile) handlesUDPItself() bool {
@@ -278,11 +319,10 @@ type Profile struct {
 	DesyncModes    []string `json:"desync_modes"`
 	SplitPositions []Pos    `json:"split_positions"`
 
-	ProtoTokens       []int `json:"-"`
-	FoldedProtoTokens []int `json:"-"`
-	FoldedTokens      []int `json:"-"`
-	DesyncToken       int   `json:"-"`
-	SplitPosToken     int   `json:"-"`
+	JoinedUDP *Profile `json:"-"`
+
+	DesyncToken   int `json:"-"`
+	SplitPosToken int `json:"-"`
 }
 
 type Globals struct {

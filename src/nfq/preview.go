@@ -194,6 +194,7 @@ type PreviewOptions struct {
 	TUN                   bool
 	HelloOutsideTLSFilter bool
 	EscalatedFrom         *config.SetConfig
+	QUICTaker             *config.SetConfig
 	UDPSample             string
 	Seed                  int64
 }
@@ -312,10 +313,15 @@ func PreviewTakes443(from *config.SetConfig) (tcp, quic bool) {
 	return previewTakes443(from.TCP.DPortFilter), previewTakes443(from.UDP.DPortFilter)
 }
 
+func PreviewEscalatesQUIC(taker *config.SetConfig) bool {
+	return taker != nil && !routingBlocks(taker)
+}
+
 func RunPreview(set *config.SetConfig, hello []byte, opts PreviewOptions) *Preview {
 	escTCP, escQUIC := false, false
 	if opts.EscalatedFrom != nil {
-		escTCP, escQUIC = PreviewTakes443(opts.EscalatedFrom)
+		escTCP, _ = PreviewTakes443(opts.EscalatedFrom)
+		escQUIC = PreviewEscalatesQUIC(opts.QUICTaker)
 	}
 	p := &Preview{HelloLen: len(hello), RealLen: len(hello), SynMatch: PreviewSynMatch(set), TUN: opts.TUN}
 	if escTCP {

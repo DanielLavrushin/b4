@@ -104,8 +104,8 @@ func TestCorpus_ZapretReferenceConfig(t *testing.T) {
 	if res.Tool != "zapret" {
 		t.Fatalf("tool: got %q", res.Tool)
 	}
-	if len(res.Sets) != 3 {
-		t.Fatalf("NFQWS_OPT holds three profiles, got %d sets", len(res.Sets))
+	if len(res.Sets) != 2 {
+		t.Fatalf("NFQWS_OPT holds three profiles with one host list, and the UDP one joins the first TCP one, got %d sets", len(res.Sets))
 	}
 	if !res.Applicable {
 		t.Fatal("the reference zapret config must be importable")
@@ -121,8 +121,8 @@ func TestCorpus_ZapretReferenceConfig(t *testing.T) {
 	if got := res.Sets[1].Fragmentation.Strategy; got != "disorder" {
 		t.Errorf("multidisorder must become a disorder strategy, got %q", got)
 	}
-	if got := res.Sets[2].UDP.DPortFilter; got != "443" {
-		t.Errorf("set 2 UDP port filter: got %q", got)
+	if got := res.Sets[0].UDP.DPortFilter; got != "443" {
+		t.Errorf("set 0 UDP port filter: got %q", got)
 	}
 	if !hasWarning(res, "foreignDaemonVars") {
 		t.Error("TPWS_OPT belongs to another daemon and must be reported, not converted")
@@ -140,8 +140,8 @@ func TestCorpus_ZapretReferenceConfig(t *testing.T) {
 func TestCorpus_NfqwsKeeneticConfig(t *testing.T) {
 	res := analyze(t, loadFixture(t, "nfqws-keenetic.conf"))
 
-	if len(res.Sets) != 8 {
-		t.Fatalf("the keenetic launcher builds eight profiles from this file, got %d", len(res.Sets))
+	if len(res.Sets) != 6 {
+		t.Fatalf("the keenetic launcher builds eight profiles from this file, and two QUIC ones share the lists of NFQWS_ARGS, got %d sets", len(res.Sets))
 	}
 	if res.Fidelity.Score < 55 {
 		t.Errorf("fidelity %d%% is too low", res.Fidelity.Score)

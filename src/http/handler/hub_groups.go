@@ -636,10 +636,7 @@ func (api *API) placeHubGroup(next *config.Config, g *hubwire.CatalogueGroup, pr
 	}
 	outside := slices.DeleteFunc(slices.Clone(next.Sets), func(set *config.SetConfig) bool { return slices.Contains(place.block, set) })
 	for i, set := range place.block {
-		place.moved[i] = api.releaseDomainsFromOtherSets(outside, set.Id, set.Targets.SNIDomains)
-		if place.moved[i] == nil {
-			place.moved[i] = []DomainReassignment{}
-		}
+		place.moved[i] = api.releaseDomainsToHubSet(outside, set)
 	}
 	return place, nil
 }
@@ -675,30 +672,34 @@ func hubGroupJointOwner(sets []*config.SetConfig, ids map[string]bool, name stri
 		if !hubJointFilter(&t.TLSVersion, set.Targets.TLSVersion) || !hubJointFilter(&t.IPVersion, set.Targets.IPVersion) {
 			return sets, false
 		}
+		if len(set.Targets.DomainsToMatch) > 0 && (!hubJointFilter(&joint.TCP.DPortFilter, set.TCP.DPortFilter) || !hubJointFilter(&joint.UDP.DPortFilter, set.UDP.DPortFilter)) {
+			return sets, false
+		}
 		t.GeoSiteCategories = append(t.GeoSiteCategories, set.Targets.GeoSiteCategories...)
 		t.GeoIpCategories = append(t.GeoIpCategories, set.Targets.GeoIpCategories...)
 		t.ASNs = append(t.ASNs, set.Targets.ASNs...)
 		t.DomainsToMatch = append(t.DomainsToMatch, set.Targets.DomainsToMatch...)
 		t.IpsToMatch = append(t.IpsToMatch, set.TargetIPs()...)
 	}
+	joint.TCPPortRanges, joint.UDPPortRanges = config.ParsePortRanges(joint.TCP.DPortFilter), config.ParsePortRanges(joint.UDP.DPortFilter)
 	return out, true
 }
 
-func hubGroupJointIdle(before, after []*config.SetConfig, block []*config.SetConfig, name string) []CoveredSet {
+func hubGroupJointIdle(before, after coverScope, block []*config.SetConfig, name string) []CoveredSet {
 	ids := map[string]bool{}
 	for _, set := range block {
 		ids[set.Id] = true
 	}
-	now, ok := hubGroupJointOwner(after, ids, name)
-	if !ok {
+	var ok bool
+	if after.sets, ok = hubGroupJointOwner(after.sets, ids, name); !ok {
 		return nil
 	}
-	was, _ := hubGroupJointOwner(before, ids, name)
-	return slices.DeleteFunc(setsCoveredBy(was, now, hubGroupJointID, hubGroupJointID), func(c CoveredSet) bool { return !c.Idle })
+	before.sets, _ = hubGroupJointOwner(before.sets, ids, name)
+	return slices.DeleteFunc(setsCoveredBy(before, after, hubGroupJointID, hubGroupJointID), func(c CoveredSet) bool { return !c.Idle })
 }
 
 // @Summary Apply a hub set group
-// @Description Fetches every member's payloads, opens each member as POST /hub/sets/{id}/apply does and saves them in one write as one block at the top of the list, in member order, under the group's title (a number appended when the name is taken), with escalation links between members pointed at their local sets. A member with an enabled local copy outside any group takes that copy over: it is replaced in place, keeps its id, and moves into the block. Domains are taken only from sets outside the block. With replace, the local copy of the group is updated instead: each member replaces its earlier copy in place, keeping the local group name, a new member takes over its copy in the group or an enabled one outside any group, or else joins the block at its position as a new set, and a set the group no longer lists leaves the group and stays as a set after it.
+// @Description Fetches every member's payloads, opens each member as POST /hub/sets/{id}/apply does and saves them in one write as one block at the top of the list, in member order, under the group's title (a number appended when the name is taken), with escalation links between members pointed at their local sets. A member with an enabled local copy outside any group takes that copy over: it is replaced in place, keeps its id, and moves into the block. Domains are taken only from sets outside the block, and none for a member with a port filter. With replace, the local copy of the group is updated instead: each member replaces its earlier copy in place, keeping the local group name, a new member takes over its copy in the group or an enabled one outside any group, or else joins the block at its position as a new set, and a set the group no longer lists leaves the group and stays as a set after it.
 // @Tags Hub
 // @Accept json
 // @Produce json
@@ -779,13 +780,14 @@ func (api *API) handleHubGroupApply(w http.ResponseWriter, r *http.Request) {
 	if resp.Ungrouped == nil {
 		resp.Ungrouped = []string{}
 	}
-	jointIdle := hubGroupJointIdle(oldCfg.Sets, newCfg.Sets, place.block, place.label)
+	before, after := coverScopeOf(oldCfg), coverScopeOf(newCfg)
+	jointIdle := hubGroupJointIdle(before, after, place.block, place.label)
 	idle, listed := map[string]bool{}, map[string]bool{}
 	for _, c := range jointIdle {
 		idle[c.SetId] = true
 	}
 	for i, set := range place.block {
-		covered := slices.DeleteFunc(setsCoveredBy(oldCfg.Sets, newCfg.Sets, set.Id, set.Id), func(c CoveredSet) bool {
+		covered := slices.DeleteFunc(setsCoveredBy(before, after, set.Id, set.Id), func(c CoveredSet) bool {
 			return slices.ContainsFunc(place.block, func(member *config.SetConfig) bool { return member.Id == c.SetId })
 		})
 		for j := range covered {
