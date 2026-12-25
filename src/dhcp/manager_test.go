@@ -91,34 +91,63 @@ func TestManagerHostnames(t *testing.T) {
 	}
 }
 
-func TestDuplicateMACDeduplication(t *testing.T) {
-	m := newTestManager()
-
-	entries := []ARPEntry{
-		{IP: "192.168.50.21", MAC: "DC:56:E7:48:99:EC", Device: "br0"},
-		{IP: "192.168.50.13", MAC: "DC:56:E7:48:99:EC", Device: "br0"},
+func useARPTable(t *testing.T, rows string) {
+	t.Helper()
+	arp := filepath.Join(t.TempDir(), "arp")
+	table := "IP address       HW type     Flags       HW address            Mask     Device\n" + rows
+	if err := os.WriteFile(arp, []byte(table), 0o644); err != nil {
+		t.Fatal(err)
 	}
-
-	for _, entry := range entries {
-		mac := normalizeMAC(entry.MAC)
-		m.ipToMAC[entry.IP] = mac
-		m.macToIP[mac] = entry.IP
+	savedARP, savedLocal := arpPath, localAddrs
+	arpPath = arp
+	localAddrs = func() (map[string]struct{}, map[string]struct{}) {
+		return map[string]struct{}{}, map[string]struct{}{}
 	}
+	t.Cleanup(func() { arpPath, localAddrs = savedARP, savedLocal })
+}
 
-	for ip, mac := range m.ipToMAC {
-		if m.macToIP[mac] != ip {
-			delete(m.ipToMAC, ip)
-		}
+func TestEveryAddressOfADeviceKeepsItsMAC(t *testing.T) {
+	const mac = "DC:56:E7:48:99:EC"
+	const first = "192.168.50.21    0x1         0x2         dc:56:e7:48:99:ec     *        br0\n"
+	const second = "192.168.50.13    0x1         0x2         dc:56:e7:48:99:ec     *        br0\n"
+
+	for name, rows := range map[string]string{"one order": first + second, "the other order": second + first} {
+		t.Run(name, func(t *testing.T) {
+			useLeaseFiles(t)
+			useARPTable(t, rows)
+
+			m := NewManager()
+			var snapshot map[string]string
+			m.OnUpdate(func(ipToMAC map[string]string) { snapshot = ipToMAC })
+			m.refresh()
+
+			for _, ip := range []string{"192.168.50.21", "192.168.50.13"} {
+				if got := m.GetMACForIP(ip); got != mac {
+					t.Errorf("GetMACForIP(%s) = %q, want %q", ip, got, mac)
+				}
+				if got := snapshot[ip]; got != mac {
+					t.Errorf("the packet workers got %q for %s, want %q", got, ip, mac)
+				}
+			}
+		})
 	}
+}
 
-	if len(m.ipToMAC) != 1 {
-		t.Fatalf("expected 1 entry after dedup, got %d: %v", len(m.ipToMAC), m.ipToMAC)
+func TestADeviceWithTwoAddressesIsListedOnce(t *testing.T) {
+	useLeaseFiles(t)
+	useARPTable(t, "192.168.50.21    0x1         0x2         dc:56:e7:48:99:ec     *        br0\n"+
+		"192.168.50.13    0x1         0x2         dc:56:e7:48:99:ec     *        br0\n"+
+		"192.168.50.14    0x1         0x2         00:11:22:00:00:04     *        br0\n")
+
+	m := NewManager()
+	m.refresh()
+
+	listed := map[string]int{}
+	for _, mac := range m.GetDeviceMappings() {
+		listed[mac]++
 	}
-
-	mac := "DC:56:E7:48:99:EC"
-	survivingIP := m.macToIP[mac]
-	if m.ipToMAC[survivingIP] != mac {
-		t.Errorf("surviving IP %s not in ipToMAC", survivingIP)
+	if len(listed) != 2 || listed["DC:56:E7:48:99:EC"] != 1 || listed["00:11:22:00:00:04"] != 1 {
+		t.Fatalf("each device must be listed once, got %v", listed)
 	}
 }
 
