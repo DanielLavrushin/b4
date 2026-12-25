@@ -26,6 +26,9 @@ var (
 	mssApplied      atomic.Pointer[config.Config]
 	mssLast         atomic.Pointer[config.Config]
 	mssAppliedRules atomic.Int64
+
+	conntrackSysctlsApplied atomic.Bool
+
 	nftTableVerbose atomic.Bool
 
 	rulesRestoreCount atomic.Int64
@@ -84,8 +87,19 @@ func ClearTUNFirewallAtStop(cfg *config.Config) {
 	rulesMu.Lock()
 	defer rulesMu.Unlock()
 	tunFirewallClosed.Store(true)
+	dscpSyncClosed.Store(true)
 	IPTablesLockBudgetReset()
+	if masqApplied.Load() != nil {
+		ClearMasqueradeOnly(cfg)
+	}
+	if mssApplied.Load() != nil {
+		ClearMSSClampOnly(cfg)
+	}
+	ClearDSCPOnly(cfg)
 	clearTUNDNSTCP()
+	if conntrackSysctlsApplied.Load() {
+		RevertConntrackSysctls()
+	}
 }
 
 func RulesRestores() (int64, time.Time) {

@@ -298,7 +298,7 @@ func runB4(cmd *cobra.Command, args []string) error {
 
 	if clearTables {
 		log.Infof("Clearing iptables rules as requested (--clear-iptables)")
-		clearErr := tables.ClearRules(&cfg)
+		clearErr := tables.ClearInstalledRules(&cfg)
 		b4tun.RestoreFromState()
 		tables.RoutingClearAll()
 		tables.SweepExposure()
@@ -444,7 +444,7 @@ func runB4(cmd *cobra.Command, args []string) error {
 			}
 			tunEngine.Stop()
 			tables.ClearTUNFirewallAtStop(c)
-		} else if !c.System.Tables.SkipSetup && !engineDown.Load() {
+		} else if !engineDown.Load() {
 			tables.ClearAppliedRules(c)
 		}
 		tables.RoutingClearAll()
@@ -872,16 +872,13 @@ func gracefulShutdown(cfg *config.Config, pool *nfq.Pool, tunEngine *b4tun.Engin
 			defer wg.Done()
 			tables.ClearTUNFirewallAtStop(cfg)
 		}()
-	} else if engineUp && !cfg.System.Tables.SkipSetup {
+	} else if engineUp {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			log.Infof("Clearing iptables/nftables rules...")
 			if err := tables.ClearAppliedRules(cfg); err != nil {
 				log.Errorf("Failed to clear tables rules: %v", err)
 				shutdownErrors <- fmt.Errorf("tables cleanup: %w", err)
-			} else {
-				log.Infof("Tables rules cleared")
 			}
 		}()
 	}

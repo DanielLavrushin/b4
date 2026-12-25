@@ -2,6 +2,9 @@ package tables
 
 import (
 	"errors"
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -109,6 +112,165 @@ func TestClearAppliedRulesClearsWhatWasInstalled(t *testing.T) {
 	}
 	if calls.cleared[1] != live {
 		t.Errorf("with nothing recorded, stopping b4 has only the live configuration to clear with")
+	}
+}
+
+func (h *goldenHost) firewallState() string {
+	var b strings.Builder
+	for _, bin := range slices.Sorted(maps.Keys(h.ipt)) {
+		for _, table := range slices.Sorted(maps.Keys(h.ipt[bin])) {
+			for _, c := range h.ipt[bin][table].chains {
+				if !c.builtin || len(c.rules) > 0 {
+					fmt.Fprintf(&b, "%s %s %s %q\n", bin, table, c.name, c.rules)
+				}
+			}
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(h.nft)) {
+		b.WriteString(goldenNftRender(key, h.nft[key], h.nft[key].order))
+	}
+	fmt.Fprintf(&b, "ipsets %q\nsysctls %v\n", h.ipsets, h.sysctls)
+	return b.String()
+}
+
+func (h *goldenHost) addManualRules(t *testing.T) {
+	t.Helper()
+	for _, bin := range []string{backendIPTables, backendIP6Tables} {
+		for _, rule := range []string{
+			"PREROUTING -p tcp --sport 8443 -j NFQUEUE --queue-num 200",
+			"PREROUTING -p udp --sport 53 -j NFQUEUE --queue-num 200",
+			"PREROUTING -p tcp --dport 8443 -j TCPMSS --set-mss 1300",
+			"FORWARD -m mac --mac-source 02:00:00:00:00:01 -j RETURN",
+			"FORWARD -p tcp --dport 8443 -j TCPMSS --set-mss 1300",
+			"OUTPUT -m mark --mark 0x40 -j ACCEPT",
+			"OUTPUT -p udp --dport 53 -j NFQUEUE --queue-num 200",
+			"OUTPUT -p tcp --dport 8443 -j TCPMSS --set-mss 1300",
+		} {
+			if out, err := h.run(append([]string{bin, "-w", "-t", "mangle", "-A"}, strings.Fields(rule)...)...); err != nil {
+				t.Fatalf("%s %s: %v %s", bin, rule, err, out)
+			}
+		}
+	}
+}
+
+func skipSetupTurnedOn(cfg *config.Config) *config.Config {
+	next := *cfg
+	next.System.Tables.SkipSetup = true
+	return &next
+}
+
+func skipSetupStopConfig(backend string) *config.Config {
+	cfg := goldenConfig(backend, config.DSCPConfig{Enabled: true, Value: 7})
+	cfg.Queue.IPv6Enabled = true
+	cfg.Queue.MSSClamp.Enabled, cfg.Queue.MSSClamp.Size = true, 1200
+	cfg.Queue.Devices.Enabled, cfg.Queue.Devices.WhiteIsBlack = true, true
+	cfg.Queue.Devices.Devices = []config.Device{{MAC: "02:00:00:00:00:02", Selected: true, MSSClamp: 900}}
+	cfg.System.Tables.Masquerade.Enabled = true
+	return cfg
+}
+
+func TestStoppingAfterSkipSetupWasSwitchedOnRemovesOnlyB4Rules(t *testing.T) {
+	for _, backend := range []string{backendIPTables, backendIPTablesLegacy, backendNFTables} {
+		t.Run(backend, func(t *testing.T) {
+			h := newGoldenHost(t)
+			goldenIsolate(t, h)
+			h.addManualRules(t)
+			before := h.firewallState()
+
+			cfg := skipSetupStopConfig(backend)
+			if err := AddRules(cfg); err != nil {
+				t.Fatalf("add: %v", err)
+			}
+			if h.firewallState() == before {
+				t.Fatal("b4 installed no rules, so there is nothing to remove")
+			}
+			if err := ClearAppliedRules(skipSetupTurnedOn(cfg)); err != nil {
+				t.Fatalf("clear: %v", err)
+			}
+			if after := h.firewallState(); after != before {
+				t.Errorf("after a stop with the switch turned on the firewall is\n%s\nwant it as it was before b4 started\n%s", after, before)
+			}
+			h.take()
+			if err := ClearAppliedRules(skipSetupTurnedOn(cfg)); err != nil {
+				t.Fatalf("second clear: %v", err)
+			}
+			if lines := h.take(); len(lines) != 0 {
+				t.Errorf("clearing again with nothing left ran %q", lines)
+			}
+		})
+	}
+}
+
+func TestStoppingInNFQUEUEModeWithSkipSetupOnSinceStartRunsNoFirewallCommand(t *testing.T) {
+	for _, backend := range []string{backendIPTables, backendNFTables} {
+		t.Run(backend, func(t *testing.T) {
+			h := newGoldenHost(t)
+			goldenIsolate(t, h)
+			if err := saveSysctlSnapshot(map[string]string{collectedAccounting.Name: "0", conntrackLiberalSysctl: "0"}); err != nil {
+				t.Fatal(err)
+			}
+			cfg := skipSetupTurnedOn(skipSetupStopConfig(backend))
+			if err := AddRules(cfg); err != nil {
+				t.Fatalf("add: %v", err)
+			}
+			if err := ClearAppliedRules(cfg); err != nil {
+				t.Fatalf("clear: %v", err)
+			}
+			if lines := h.take(); len(lines) != 0 {
+				t.Fatalf("stopping b4 with the switch on since start ran %q", lines)
+			}
+		})
+	}
+}
+
+func TestClearInstalledRulesIgnoresSkipSetupAndKeepsManualRules(t *testing.T) {
+	for _, backend := range []string{backendIPTables, backendIPTablesLegacy, backendNFTables} {
+		t.Run(backend, func(t *testing.T) {
+			h := newGoldenHost(t)
+			goldenIsolate(t, h)
+			h.addManualRules(t)
+			before := h.firewallState()
+
+			cfg := skipSetupStopConfig(backend)
+			if err := AddRules(cfg); err != nil {
+				t.Fatalf("add: %v", err)
+			}
+			if h.firewallState() == before {
+				t.Fatal("b4 installed no rules, so there is nothing to remove")
+			}
+			resetDSCPState(t)
+			rulesMu.Lock()
+			rulesAppliedCfg, rulesAppliedBackend = nil, ""
+			rulesMu.Unlock()
+
+			saved := skipSetupTurnedOn(skipSetupStopConfig(backend))
+			for _, set := range saved.Sets {
+				set.Targets.IpsToMatch = nil
+			}
+			if err := ClearInstalledRules(saved); err != nil {
+				t.Fatalf("clear: %v", err)
+			}
+			if after := h.firewallState(); after != before {
+				t.Errorf("after --clear-tables with the switch on the firewall is\n%s\nwant it as it was before b4 started\n%s", after, before)
+			}
+			if !saved.System.Tables.SkipSetup {
+				t.Error("clearing the rules turned the switch off in the caller's configuration")
+			}
+		})
+	}
+}
+
+func TestClearRulesWithSkipSetupOffStillSweepsOldRules(t *testing.T) {
+	h := newGoldenHost(t)
+	goldenIsolate(t, h)
+	h.addManualRules(t)
+	if err := ClearInstalledRules(skipSetupStopConfig(backendIPTables)); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	for _, chain := range []string{"PREROUTING", "FORWARD", "OUTPUT"} {
+		if rules := goldenIptRules(h, backendIPTables, "mangle", chain); len(rules) != 0 {
+			t.Errorf("mangle %s = %q, want the rules that look like those of an older b4 swept while b4 manages the firewall", chain, rules)
+		}
 	}
 }
 
