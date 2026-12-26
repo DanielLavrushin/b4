@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/daniellavrushin/b4/sock"
+	"golang.org/x/sys/unix"
 )
 
 func earlyTestSynAck(options []byte) []byte {
@@ -112,6 +113,15 @@ func TestTheEarlyPacketSwitchTakesAModeAndAnInterface(t *testing.T) {
 	for _, value := range []string{"byte", "byte@", "other@eth3", "@eth3", "1"} {
 		if _, _, err := parseEarlyPacket(value); err == nil {
 			t.Errorf("%q was accepted", value)
+		}
+	}
+}
+
+func TestTheEarlyPacketFilterReadsHeadersOneByteAtATime(t *testing.T) {
+	for i, ins := range earlyPacketFilter {
+		load := ins.Code&0x07 == unix.BPF_LD && ins.Code&0xe0 == unix.BPF_ABS
+		if load && ins.K < bpfProtocol && ins.Code&0x18 != unix.BPF_B {
+			t.Errorf("instruction %d: the BPF compiler of little-endian MIPS kernels returns a wider load at a network offset byte-swapped", i)
 		}
 	}
 }

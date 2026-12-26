@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -34,6 +35,7 @@ var earlyRecordHead = []byte{tlsRecordHandshake, 0x03, 0x03}
 type earlyPacketSender struct {
 	mode    string
 	iface   string
+	ports   []uint16
 	ifindex int
 	linkLen int
 	proto   uint16
@@ -69,8 +71,7 @@ func startEarlyPacketSender(mode, iface string, ports []uint16) (*earlyPacketSen
 		return nil, fmt.Errorf("packet socket: %w", err)
 	}
 	file := os.NewFile(uintptr(fd), "mtproto-early")
-	filter := earlyPacketFilter(ports)
-	if err := unix.SetsockoptSockFprog(fd, unix.SOL_SOCKET, unix.SO_ATTACH_FILTER, &unix.SockFprog{Len: uint16(len(filter)), Filter: &filter[0]}); err != nil {
+	if err := unix.SetsockoptSockFprog(fd, unix.SOL_SOCKET, unix.SO_ATTACH_FILTER, &unix.SockFprog{Len: uint16(len(earlyPacketFilter)), Filter: &earlyPacketFilter[0]}); err != nil {
 		_ = file.Close()
 		return nil, fmt.Errorf("packet filter: %w", err)
 	}
@@ -91,6 +92,7 @@ func startEarlyPacketSender(mode, iface string, ports []uint16) (*earlyPacketSen
 	e := &earlyPacketSender{
 		mode:    mode,
 		iface:   iface,
+		ports:   ports,
 		ifindex: link.Index,
 		proto:   networkOrder(unix.ETH_P_IP),
 		file:    file,
@@ -108,44 +110,26 @@ func networkOrder(v uint16) uint16 {
 	return binary.NativeEndian.Uint16(binary.BigEndian.AppendUint16(nil, v))
 }
 
-func earlyPacketFilter(ports []uint16) []unix.SockFilter {
-	const (
-		adProtocol = 0xfffff000
-		adPktType  = 0xfffff004
-		netOff     = 0xfff00000
-	)
-	load := func(size uint16, k uint32) unix.SockFilter {
-		return unix.SockFilter{Code: unix.BPF_LD | size | unix.BPF_ABS, K: k}
-	}
-	var prog []unix.SockFilter
-	var toDrop []int
-	want := func(k uint32) {
-		toDrop = append(toDrop, len(prog))
-		prog = append(prog, unix.SockFilter{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, K: k})
-	}
-	prog = append(prog, load(unix.BPF_W, adPktType))
-	want(unix.PACKET_OUTGOING)
-	prog = append(prog, load(unix.BPF_W, adProtocol))
-	want(unix.ETH_P_IP)
-	prog = append(prog, load(unix.BPF_B, netOff))
-	want(0x45)
-	prog = append(prog, load(unix.BPF_B, netOff+9))
-	want(unix.IPPROTO_TCP)
-	prog = append(prog, load(unix.BPF_B, netOff+33))
-	prog = append(prog, unix.SockFilter{Code: unix.BPF_ALU | unix.BPF_AND | unix.BPF_K, K: 0x17})
-	want(tcpFlagSYN | tcpFlagACK)
-	prog = append(prog, load(unix.BPF_H, netOff+20))
-	for i, p := range ports {
-		prog = append(prog, unix.SockFilter{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, Jt: uint8(len(ports) - i), K: uint32(p)})
-	}
-	drop := len(prog)
-	prog = append(prog,
-		unix.SockFilter{Code: unix.BPF_RET | unix.BPF_K, K: 0},
-		unix.SockFilter{Code: unix.BPF_RET | unix.BPF_K, K: 0xffff})
-	for _, i := range toDrop {
-		prog[i].Jf = uint8(drop - i - 1)
-	}
-	return prog
+const (
+	bpfProtocol = 0xfffff000
+	bpfPktType  = 0xfffff004
+	bpfNetwork  = 0xfff00000
+)
+
+var earlyPacketFilter = []unix.SockFilter{
+	{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS, K: bpfPktType},
+	{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, Jf: 10, K: unix.PACKET_OUTGOING},
+	{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS, K: bpfProtocol},
+	{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, Jf: 8, K: unix.ETH_P_IP},
+	{Code: unix.BPF_LD | unix.BPF_B | unix.BPF_ABS, K: bpfNetwork},
+	{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, Jf: 6, K: 0x45},
+	{Code: unix.BPF_LD | unix.BPF_B | unix.BPF_ABS, K: bpfNetwork + 9},
+	{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, Jf: 4, K: unix.IPPROTO_TCP},
+	{Code: unix.BPF_LD | unix.BPF_B | unix.BPF_ABS, K: bpfNetwork + 33},
+	{Code: unix.BPF_ALU | unix.BPF_AND | unix.BPF_K, K: 0x17},
+	{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, Jf: 1, K: tcpFlagSYN | tcpFlagACK},
+	{Code: unix.BPF_RET | unix.BPF_K, K: 0xffff},
+	{Code: unix.BPF_RET | unix.BPF_K, K: 0},
 }
 
 func (e *earlyPacketSender) loop() {
@@ -168,11 +152,18 @@ func (e *earlyPacketSender) loop() {
 			}
 			continue
 		}
-		if n <= e.linkLen {
+		if n < e.linkLen+40 {
+			log.Debugf("MTProto early packet: skipped a SYN+ACK of %d bytes on %s", n, e.iface)
 			continue
 		}
-		packet := buildEarlyPacket(buf[e.linkLen:n], e.mode)
+		synAck := buf[e.linkLen:n]
+		if port := binary.BigEndian.Uint16(synAck[20:]); !slices.Contains(e.ports, port) {
+			log.Debugf("MTProto early packet: skipped a SYN+ACK from port %d on %s, the proxy uses %v", port, e.iface, e.ports)
+			continue
+		}
+		packet := buildEarlyPacket(synAck, e.mode)
 		if packet == nil {
+			log.Debugf("MTProto early packet: skipped a SYN+ACK on %s, no TCP timestamps or an unexpected header", e.iface)
 			continue
 		}
 		frame := append(append([]byte(nil), buf[:e.linkLen]...), packet...)
