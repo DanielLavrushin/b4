@@ -15,7 +15,9 @@ func TestTheFallbackMarkRuleMatchesOnlyTheOriginalDirection(t *testing.T) {
 	}{
 		{"nftables", &routeNftBackend{}, []string{
 			"nft add rule inet b4_route b4r_fb_pre iifname \"br0\" meta mark & 0x27fff == 0x0 ip daddr @b4r_fb_v4 ct direction original meta mark set meta mark & 0xfffd8000 or 0x5179",
+			"nft add rule inet b4_route b4r_fb_pre iifname \"br0\" meta mark & 0x27fff == 0x0 ip daddr @b4r_fb_v4_d ct direction original meta mark set meta mark & 0xfffd8000 or 0x5179",
 			"nft add rule inet b4_route b4r_fb_pre iifname \"br0\" meta mark & 0x27fff == 0x0 ip6 daddr @b4r_fb_v6 ct direction original meta mark set meta mark & 0xfffd8000 or 0x5179",
+			"nft add rule inet b4_route b4r_fb_pre iifname \"br0\" meta mark & 0x27fff == 0x0 ip6 daddr @b4r_fb_v6_d ct direction original meta mark set meta mark & 0xfffd8000 or 0x5179",
 		}},
 		{"iptables", &routeIptBackend{}, []string{
 			"iptables -w -t mangle -A b4r_fb_pre -i br0 -m mark --mark 0x0/0x27fff -m set --match-set b4r_fb_v4 dst -m conntrack --ctdir ORIGINAL -j MARK --set-xmark 0x5179/0x27fff",
