@@ -78,8 +78,6 @@ type Server struct {
 	originKick  chan struct{}
 	originsDone chan struct{}
 
-	early *earlyPacketSender
-
 	mu       sync.Mutex
 	running  bool
 	listener net.Listener
@@ -557,9 +555,12 @@ func (s *Server) startLocked() error {
 
 	addr := net.JoinHostPort(mtCfg.BindAddress, strconv.Itoa(mtCfg.Port))
 
-	ln, err := net.Listen("tcp", addr)
+	ln, err := listenProxy(addr)
 	if err != nil {
 		return fmt.Errorf("MTProto listen: %w", err)
+	}
+	if serverFirst() {
+		log.Infof("MTProto server-first mode is on")
 	}
 	s.listener = ln
 	s.secrets.Store(&secrets)
@@ -592,7 +593,6 @@ func (s *Server) startLocked() error {
 		s.workerPool.Store(nil)
 	}
 
-	s.startEarlyPacketsLocked(mtCfg)
 	s.running = true
 	go s.acceptLoop(ln)
 	ctx, done := s.ctx, make(chan struct{})
@@ -626,7 +626,6 @@ func (s *Server) stopLocked() error {
 	}
 	s.workerPool.Swap(nil).close()
 	s.stopWebListenerLocked()
-	s.stopEarlyPacketsLocked()
 	var err error
 	if s.listener != nil {
 		err = s.listener.Close()
@@ -664,10 +663,6 @@ func (s *Server) UpdateConfig(newCfg *config.Config) {
 		}
 		if s.running {
 			s.reconcileWebListenerLocked(newCfg)
-		}
-		if s.early != nil && old.System.MTProto.PublicPort != newCfg.System.MTProto.PublicPort {
-			s.stopEarlyPacketsLocked()
-			s.startEarlyPacketsLocked(&newCfg.System.MTProto)
 		}
 		return
 	}
@@ -784,7 +779,9 @@ func (s *Server) acceptLoop(ln net.Listener) {
 
 		if tc, ok := conn.(*net.TCPConn); ok {
 			_ = tc.SetNoDelay(true)
-			_ = tc.SetReadBuffer(256 * 1024)
+			if !serverFirst() {
+				_ = tc.SetReadBuffer(256 * 1024)
+			}
 			_ = tc.SetWriteBuffer(256 * 1024)
 			setTCPUserTimeout(tc, mtprotoTCPUserTimeout(s.cfg.Load()))
 		}
@@ -822,12 +819,22 @@ func (s *Server) handleConn(raw net.Conn) {
 		return
 	}
 
-	tlsConn, secret, err := AcceptFakeTLSMulti(raw, secrets, s.originFor)
+	conn := raw
+	if serverFirst() {
+		first, err := speakFirst(raw)
+		if err != nil {
+			log.Debugf("%s proxy could not speak first to %s: %v", tag, clientAddr, err)
+			return
+		}
+		conn = first
+	}
+
+	tlsConn, secret, err := AcceptFakeTLSMulti(conn, secrets, s.originFor)
 	if err != nil {
 		log.Debugf("%s proxy fake-TLS failed from %s: %v", tag, clientAddr, err)
 		var vErr *FakeTLSVerifyError
 		if errors.As(err, &vErr) && cfg.System.MTProto.FakeSNI != "" {
-			proxyToMaskingDomain(raw, vErr.Initial, cfg.System.MTProto.FakeSNI, coverDialMark())
+			proxyToMaskingDomain(conn, vErr.Initial, cfg.System.MTProto.FakeSNI, coverDialMark())
 		}
 		return
 	}
