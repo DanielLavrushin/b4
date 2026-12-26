@@ -78,6 +78,8 @@ type Server struct {
 	originKick  chan struct{}
 	originsDone chan struct{}
 
+	early *earlyPacketSender
+
 	mu       sync.Mutex
 	running  bool
 	listener net.Listener
@@ -590,6 +592,7 @@ func (s *Server) startLocked() error {
 		s.workerPool.Store(nil)
 	}
 
+	s.startEarlyPacketsLocked(mtCfg)
 	s.running = true
 	go s.acceptLoop(ln)
 	ctx, done := s.ctx, make(chan struct{})
@@ -623,6 +626,7 @@ func (s *Server) stopLocked() error {
 	}
 	s.workerPool.Swap(nil).close()
 	s.stopWebListenerLocked()
+	s.stopEarlyPacketsLocked()
 	var err error
 	if s.listener != nil {
 		err = s.listener.Close()
@@ -660,6 +664,10 @@ func (s *Server) UpdateConfig(newCfg *config.Config) {
 		}
 		if s.running {
 			s.reconcileWebListenerLocked(newCfg)
+		}
+		if s.early != nil && old.System.MTProto.PublicPort != newCfg.System.MTProto.PublicPort {
+			s.stopEarlyPacketsLocked()
+			s.startEarlyPacketsLocked(&newCfg.System.MTProto)
 		}
 		return
 	}
