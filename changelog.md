@@ -19,6 +19,7 @@ All notable changes to b4 are recorded in this file.
 
 ### Fixed
 
+- On routers with nftables whose firmware overwrites the connection mark and with `.conntrack-mark` at `0`, only the first packet of a connection to an address a set learned from DNS went through the set's interface, the rest took the ordinary route. [#817](https://github.com/DanielLavrushin/b4/issues/817)
 - Connections to the router's public address on a forwarded port hung, from the home network or from the internet, when a set in **Network interface** mode covered that address, for example with **Match any IP address** on: the set sent them into its interface.
 - In a set with the **Combo** method, connections opened with a delay, or hung with a raised **TCP Connection Packets Limit**, when the **Overlap Length** made the first piece of the ClientHello larger than the link's MTU. ([#830](https://github.com/DanielLavrushin/b4/pull/830), thanks [@fazal-bhinder](https://github.com/fazal-bhinder); [#827](https://github.com/DanielLavrushin/b4/issues/827))
 - On routers with iptables where `ip6tables` cannot take b4's rules, the firewall monitor found them missing on every check, rebuilt the firewall rules each time and added to **Rules Restored by the Monitor**. ([#829](https://github.com/DanielLavrushin/b4/pull/829), thanks [@jeevanparajuli856](https://github.com/jeevanparajuli856); [#759](https://github.com/DanielLavrushin/b4/issues/759))
