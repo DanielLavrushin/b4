@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"syscall"
 	"testing"
@@ -178,6 +179,40 @@ func TestTheBytesSentFirstAreNotSentTwice(t *testing.T) {
 	}
 	if !bytes.Equal(got, cover) {
 		t.Fatalf("the client got %d bytes starting % x, want %d starting % x", len(got), got[:min(8, len(got))], len(cover), cover[:8])
+	}
+}
+
+func TestAReplySplitInsideTheBytesSentFirstArrivesWhole(t *testing.T) {
+	reply := append(bytes.Clone(serverFirstHead), 0, 2, 7, 9)
+	for _, size := range []int{1, 2, 3} {
+		client, accept := dialServerFirst(t, true)
+		conn, err := speakFirst(accept())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for piece := range slices.Chunk(reply, size) {
+			if n, err := conn.Write(piece); err != nil || n != len(piece) {
+				t.Fatalf("pieces of %d: wrote %d of % x: %v", size, n, piece, err)
+			}
+		}
+		_ = conn.Close()
+		if got, err := io.ReadAll(client); err != nil || !bytes.Equal(got, reply) {
+			t.Fatalf("pieces of %d: the client got % x, want % x: %v", size, got, reply, err)
+		}
+	}
+}
+
+func TestAReplyThatDiffersInItsSecondPieceIsNotSent(t *testing.T) {
+	_, accept := dialServerFirst(t, true)
+	conn, err := speakFirst(accept())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Write([]byte{tlsRecordHandshake}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Write([]byte{0x03, 0x01, 0, 2}); !errors.Is(err, errServerFirstHead) {
+		t.Fatalf("a reply with another version returned %v", err)
 	}
 }
 

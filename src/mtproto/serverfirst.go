@@ -67,17 +67,17 @@ func speakFirst(conn net.Conn) (net.Conn, error) {
 }
 
 func (c *serverFirstConn) Write(p []byte) (int, error) {
-	if c.sent == nil {
+	if len(c.sent) == 0 {
 		return c.Conn.Write(p)
 	}
-	if !bytes.HasPrefix(p, c.sent) {
+	skipped := min(len(p), len(c.sent))
+	if !bytes.Equal(p[:skipped], c.sent[:skipped]) {
 		return 0, errServerFirstHead
 	}
 	if err := setSocketOption(c.raw, unix.IPPROTO_TCP, unix.TCP_WINDOW_CLAMP, serverFirstWindow); err != nil {
 		return 0, fmt.Errorf("open the window: %w", err)
 	}
-	skipped := len(c.sent)
-	c.sent = nil
+	c.sent = c.sent[skipped:]
 	n, err := c.Conn.Write(p[skipped:])
 	return skipped + n, err
 }
