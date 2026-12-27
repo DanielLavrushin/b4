@@ -2,6 +2,7 @@ package dhcp
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -151,6 +152,21 @@ func TestADeviceWithTwoAddressesIsListedOnce(t *testing.T) {
 	}
 }
 
+func TestADeviceStaysListedWhenItsLastAddressIsAddedByHand(t *testing.T) {
+	useLeaseFiles(t)
+	useARPTable(t, "192.168.50.21    0x1         0x2         dc:56:e7:48:99:ec     *        br0\n"+
+		"192.168.50.13    0x1         0x2         dc:56:e7:48:99:ec     *        br0\n")
+
+	m := NewManager()
+	m.SetManualDevices([]config.Device{{MAC: "02:B4:C0:A8:32:0D", IP: "192.168.50.13", IsManual: true}})
+	m.refresh()
+
+	want := map[string]string{"192.168.50.21": "DC:56:E7:48:99:EC", "192.168.50.13": "02:B4:C0:A8:32:0D"}
+	if got := m.GetDeviceMappings(); !maps.Equal(got, want) {
+		t.Errorf("listed %v, want %v", got, want)
+	}
+}
+
 func TestCallbackReceivesSnapshot(t *testing.T) {
 	m := newTestManager()
 	m.ipToMAC["10.0.0.1"] = "AA:BB:CC:DD:EE:FF"
@@ -268,19 +284,8 @@ func TestSourceInfoWithManualDevices(t *testing.T) {
 
 func TestRefreshNamesDevicesFromTheRouter(t *testing.T) {
 	useLeaseFiles(t)
-	arp := filepath.Join(t.TempDir(), "arp")
-	table := "IP address       HW type     Flags       HW address            Mask     Device\n" +
-		"192.168.0.50     0x1         0x2         fc:b2:14:00:00:01     *        br0\n" +
-		"192.168.0.60     0x1         0x2         00:11:22:00:00:04     *        br0\n"
-	if err := os.WriteFile(arp, []byte(table), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	savedARP, savedLocal := arpPath, localAddrs
-	arpPath = arp
-	localAddrs = func() (map[string]struct{}, map[string]struct{}) {
-		return map[string]struct{}{}, map[string]struct{}{}
-	}
-	t.Cleanup(func() { arpPath, localAddrs = savedARP, savedLocal })
+	useARPTable(t, "192.168.0.50     0x1         0x2         fc:b2:14:00:00:01     *        br0\n"+
+		"192.168.0.60     0x1         0x2         00:11:22:00:00:04     *        br0\n")
 
 	m := NewManager()
 	m.SetRouterNames(func() map[string]string {

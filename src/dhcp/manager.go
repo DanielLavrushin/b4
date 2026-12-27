@@ -143,6 +143,13 @@ func (m *Manager) refresh() {
 
 	m.addManualDevicesLocked()
 
+	for _, entry := range entries {
+		mac := normalizeMAC(entry.MAC)
+		if m.ipToMAC[entry.IP] == mac && m.ipToMAC[m.macToIP[mac]] != mac {
+			m.macToIP[mac] = entry.IP
+		}
+	}
+
 	count := len(m.ipToMAC)
 	m.mu.Unlock()
 
