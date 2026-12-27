@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -233,22 +234,37 @@ func TestClearInstalledRulesIgnoresSkipSetupAndKeepsManualRules(t *testing.T) {
 			before := h.firewallState()
 
 			cfg := skipSetupStopConfig(backend)
+			sources := goldenSet("golden-source-mss", "")
+			sources.Targets.IPs, sources.Targets.IpsToMatch = nil, nil
+			sources.Targets.SourceIPs = []string{"192.168.5.0/24"}
+			sources.MSSClamp.Enabled, sources.MSSClamp.Size = true, 99
+			cfg.Sets = append(cfg.Sets, sources)
+			if err := cfg.Validate(); err != nil {
+				t.Fatalf("validate: %v", err)
+			}
 			if err := AddRules(cfg); err != nil {
 				t.Fatalf("add: %v", err)
 			}
 			if h.firewallState() == before {
 				t.Fatal("b4 installed no rules, so there is nothing to remove")
 			}
+			if backend != backendNFTables && !strings.Contains(h.firewallState(), "192.168.5.0/24") {
+				t.Fatal("the MSS clamp of the set limited by Source IPs was not installed")
+			}
 			resetDSCPState(t)
 			rulesMu.Lock()
 			rulesAppliedCfg, rulesAppliedBackend = nil, ""
 			rulesMu.Unlock()
 
-			saved := skipSetupTurnedOn(skipSetupStopConfig(backend))
-			for _, set := range saved.Sets {
-				set.Targets.IpsToMatch = nil
+			path := filepath.Join(t.TempDir(), "b4.json")
+			if err := skipSetupTurnedOn(cfg).SaveToFile(path); err != nil {
+				t.Fatalf("save: %v", err)
 			}
-			if err := ClearInstalledRules(saved); err != nil {
+			saved := config.NewConfig()
+			if _, err := saved.LoadWithMigration(path); err != nil {
+				t.Fatalf("load: %v", err)
+			}
+			if err := ClearInstalledRules(&saved); err != nil {
 				t.Fatalf("clear: %v", err)
 			}
 			if after := h.firewallState(); after != before {

@@ -83,6 +83,9 @@ func ClearInstalledRules(cfg *config.Config) error {
 	rulesMu.Lock()
 	defer rulesMu.Unlock()
 	installed := *cfg
+	if err := installed.Validate(); err != nil {
+		log.Warnf("The configuration is not valid, so some rules may stay: %v", err)
+	}
 	installed.System.Tables.SkipSetup = false
 	err := clearRulesKeepingManual(&installed, cfg.System.Tables.SkipSetup)
 	if cfg.System.Tables.SkipSetup && cfg.Queue.Mode == "tun" {
