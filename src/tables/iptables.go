@@ -1589,14 +1589,7 @@ func (ipt *IPTablesManager) clearB4JumpRules() {
 			iptRemoveRawDNSJumps(iptBin)
 		}
 
-		for _, mk := range []string{ipt.masqClientMark(), ipt.masqMarkAccept()} {
-			for {
-				_, err := run(iptBin, "-w", "-t", "nat", "-D", "POSTROUTING", "-m", "mark", "--mark", mk, "-j", "RETURN")
-				if err != nil {
-					break
-				}
-			}
-		}
+		ipt.clearMasqueradeReturns(iptBin)
 
 		// Clean MSS clamp rules (TCPMSS target) from OUTPUT, FORWARD, PREROUTING
 		for _, chain := range []string{"OUTPUT", "FORWARD", "PREROUTING"} {

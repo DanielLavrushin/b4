@@ -135,18 +135,19 @@ func (h *goldenHost) firewallState() string {
 
 func (h *goldenHost) addManualRules(t *testing.T) {
 	t.Helper()
-	for _, bin := range []string{backendIPTables, backendIP6Tables} {
+	for _, bin := range goldenIptBinaries {
 		for _, rule := range []string{
-			"PREROUTING -p tcp --sport 8443 -j NFQUEUE --queue-num 200",
-			"PREROUTING -p udp --sport 53 -j NFQUEUE --queue-num 200",
-			"PREROUTING -p tcp --dport 8443 -j TCPMSS --set-mss 1300",
-			"FORWARD -m mac --mac-source 02:00:00:00:00:01 -j RETURN",
-			"FORWARD -p tcp --dport 8443 -j TCPMSS --set-mss 1300",
-			"OUTPUT -m mark --mark 0x40 -j ACCEPT",
-			"OUTPUT -p udp --dport 53 -j NFQUEUE --queue-num 200",
-			"OUTPUT -p tcp --dport 8443 -j TCPMSS --set-mss 1300",
+			"mangle -A PREROUTING -p tcp --sport 8443 -j NFQUEUE --queue-num 200",
+			"mangle -A PREROUTING -p udp --sport 53 -j NFQUEUE --queue-num 200",
+			"mangle -A PREROUTING -p tcp --dport 8443 -j TCPMSS --set-mss 1300",
+			"mangle -A FORWARD -m mac --mac-source 02:00:00:00:00:01 -j RETURN",
+			"mangle -A FORWARD -p tcp --dport 8443 -j TCPMSS --set-mss 1300",
+			"mangle -A OUTPUT -m mark --mark 0x40 -j ACCEPT",
+			"mangle -A OUTPUT -p udp --dport 53 -j NFQUEUE --queue-num 200",
+			"mangle -A OUTPUT -p tcp --dport 8443 -j TCPMSS --set-mss 1300",
+			"nat -A POSTROUTING -m mark --mark 0x8000/0x8000 -j RETURN",
 		} {
-			if out, err := h.run(append([]string{bin, "-w", "-t", "mangle", "-A"}, strings.Fields(rule)...)...); err != nil {
+			if out, err := h.run(append([]string{bin, "-w", "-t"}, strings.Fields(rule)...)...); err != nil {
 				t.Fatalf("%s %s: %v %s", bin, rule, err, out)
 			}
 		}
@@ -261,15 +262,21 @@ func TestClearInstalledRulesIgnoresSkipSetupAndKeepsManualRules(t *testing.T) {
 }
 
 func TestClearRulesWithSkipSetupOffStillSweepsOldRules(t *testing.T) {
-	h := newGoldenHost(t)
-	goldenIsolate(t, h)
-	h.addManualRules(t)
-	if err := ClearInstalledRules(skipSetupStopConfig(backendIPTables)); err != nil {
-		t.Fatalf("clear: %v", err)
-	}
-	for _, chain := range []string{"PREROUTING", "FORWARD", "OUTPUT"} {
-		if rules := goldenIptRules(h, backendIPTables, "mangle", chain); len(rules) != 0 {
-			t.Errorf("mangle %s = %q, want the rules that look like those of an older b4 swept while b4 manages the firewall", chain, rules)
+	for name, clearFn := range map[string]func(*config.Config) error{"stop": ClearAppliedRules, "clear-tables": ClearInstalledRules} {
+		for _, backend := range []string{backendIPTables, backendIPTablesLegacy} {
+			t.Run(name+"/"+backend, func(t *testing.T) {
+				h := newGoldenHost(t)
+				goldenIsolate(t, h)
+				h.addManualRules(t)
+				if err := clearFn(skipSetupStopConfig(backend)); err != nil {
+					t.Fatalf("clear: %v", err)
+				}
+				for _, at := range [][2]string{{"mangle", "PREROUTING"}, {"mangle", "FORWARD"}, {"mangle", "OUTPUT"}, {"nat", "POSTROUTING"}} {
+					if rules := goldenIptRules(h, backend, at[0], at[1]); len(rules) != 0 {
+						t.Errorf("%s %s = %q, want the rules that look like those of an older b4 swept while b4 manages the firewall", at[0], at[1], rules)
+					}
+				}
+			})
 		}
 	}
 }

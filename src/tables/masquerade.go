@@ -123,9 +123,17 @@ func (im *IPTablesManager) teardownMasqueradeChain(ipt string) {
 func (im *IPTablesManager) ClearMasquerade() {
 	for _, iptBin := range im.teardownBinaries() {
 		im.teardownMasqueradeChain(iptBin)
-		for _, mk := range []string{im.masqClientMark(), im.masqMarkAccept()} {
-			im.delAll(iptBin, "nat", "POSTROUTING", []string{"-m", "mark", "--mark", mk, "-j", "RETURN"})
-		}
+		im.clearMasqueradeReturns(iptBin)
+	}
+}
+
+func (im *IPTablesManager) clearMasqueradeReturns(iptBin string) {
+	marks := []string{im.masqClientMark()}
+	if !keepManualRules {
+		marks = append(marks, im.masqMarkAccept())
+	}
+	for _, mk := range marks {
+		im.delAll(iptBin, "nat", "POSTROUTING", []string{"-m", "mark", "--mark", mk, "-j", "RETURN"})
 	}
 }
 

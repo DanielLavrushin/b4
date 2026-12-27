@@ -69,6 +69,8 @@ func tunNATExemptDevices() []string {
 func ClearTUNFirewall(cfg *config.Config) {
 	rulesMu.Lock()
 	defer rulesMu.Unlock()
+	keepManualRules = cfg.System.Tables.SkipSetup
+	defer func() { keepManualRules = false }()
 	tunFirewallClosed.Store(true)
 	dscpSyncClosed.Store(true)
 	IPTablesLockBudgetReset()

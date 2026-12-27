@@ -971,6 +971,8 @@ func tunStopApplied(t *testing.T, cfg *config.Config) *config.Config {
 	next.System.Tables.SkipSetup = false
 	ApplyConntrackSysctls()
 	t.Cleanup(func() { conntrackSysctlsApplied.Store(false) })
+	masqLast.Store(nil)
+	mssLast.Store(nil)
 	if err := RefreshTUNFirewall(&next); err != nil {
 		t.Fatalf("refresh: %v", err)
 	}
