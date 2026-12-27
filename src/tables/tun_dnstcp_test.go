@@ -1032,6 +1032,17 @@ func TestStoppingAfterSkipSetupWasSwitchedOnRemovesTheOtherTUNRules(t *testing.T
 	})
 }
 
+func TestStoppingInTUNModeWithSkipSetupOffStillSweepsTheOldQueueMarkReturn(t *testing.T) {
+	h, cfg := tunDNSTCPRig(t, backendIPTables)
+	h.addManualRules(t)
+	live := *tunStopApplied(t, cfg)
+	live.System.Tables.SkipSetup = false
+	ClearTUNFirewallAtStop(&live)
+	if rules := goldenIptRules(h, backendIPTables, "nat", "POSTROUTING"); len(rules) != 0 {
+		t.Errorf("nat POSTROUTING = %q, want the RETURN on the queue mark swept while b4 manages the firewall", rules)
+	}
+}
+
 func TestClearInstalledRulesWithSkipSetupOnRemovesTheTUNMSSClamp(t *testing.T) {
 	for _, backend := range []string{backendIPTables, backendIPTablesLegacy} {
 		for _, mode := range []string{"tun", "nfqueue"} {
