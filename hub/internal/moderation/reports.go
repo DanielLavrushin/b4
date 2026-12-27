@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/daniellavrushin/b4hub/internal/hubdata"
 	"github.com/daniellavrushin/b4hub/internal/store"
 )
 
@@ -30,7 +31,7 @@ func (s *Service) Reports(ctx context.Context, a Actor, ids []int64, action, not
 		return Result{}, fail(CodeTooMany, "at most 200 reports at once", map[string]interface{}{"max": MaxBatch})
 	}
 	ids = uniqueIDs(ids)
-	note = CleanText(note, MaxReasonRunes)
+	note = hubdata.CleanText(note, MaxReasonRunes)
 	changed := 0
 	err := s.Store.Update(ctx, func(t *store.Tx) error {
 		reports, err := t.Reports(ctx, ids)
@@ -78,7 +79,7 @@ func (s *Service) VersionReports(ctx context.Context, a Actor, setID string, ver
 	if !ok || state == store.ReportOpen {
 		return Result{}, fail(CodeUnknownAction, "a version's open reports can be dismissed or resolved", nil)
 	}
-	note = CleanText(note, MaxReasonRunes)
+	note = hubdata.CleanText(note, MaxReasonRunes)
 	changed := 0
 	err := s.Store.Update(ctx, func(t *store.Tx) error {
 		if _, err := t.Version(ctx, setID, version); err != nil {

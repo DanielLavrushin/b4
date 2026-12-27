@@ -153,15 +153,11 @@ func (api *API) handleConvertApply(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, err)
 		return
 	}
-	if api.PerformSoftRestart(newCfg, oldCfg) {
-		log.Infof("Soft restart completed successfully")
-	}
+	api.softRestartAndLog(newCfg, oldCfg)
 
 	log.Infof("Converted %s configuration into %d set(s)", res.Tool, len(created))
 	res.Sets = derefSets(created)
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(ConvertApplyResult{Result: res, MovedFrom: moved})
+	writeJSON(w, http.StatusCreated, ConvertApplyResult{Result: res, MovedFrom: moved})
 }
 
 const convertNothingApplicable = "None of the options that do the bypass were recognized, so the sets would carry no strategy. "
@@ -242,7 +238,7 @@ type ConvertApplyResult struct {
 func releasableDomains(created []*config.SetConfig) []string {
 	var out []string
 	for _, set := range created {
-		if set == nil || !set.Enabled {
+		if set == nil || !set.Enabled || set.HasPortFilter() {
 			continue
 		}
 		out = append(out, set.Targets.SNIDomains...)

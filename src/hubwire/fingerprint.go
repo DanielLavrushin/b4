@@ -1,8 +1,6 @@
 package hubwire
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"sort"
 	"strings"
@@ -28,8 +26,7 @@ func Fingerprint(projection map[string]interface{}) string {
 		}
 	}
 	data, _ := json.Marshal(subset)
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
+	return sha256Hex(data)
 }
 
 func deepCopy(v interface{}) interface{} {

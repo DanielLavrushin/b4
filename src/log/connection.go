@@ -1,7 +1,6 @@
 package log
 
 import (
-	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -14,11 +13,7 @@ const connectionTimestampLayout = "2006/01/02 15:04:05.000000"
 const connectionRingSize = 500
 
 type ConnectionHub struct {
-	mu        sync.RWMutex
-	listeners []chan string
-	ring      [connectionRingSize]string
-	ringHead  int
-	ringFull  bool
+	lineHub
 }
 
 var (
@@ -28,68 +23,9 @@ var (
 
 func GetConnectionHub() *ConnectionHub {
 	connectionHubOnce.Do(func() {
-		connectionHub = &ConnectionHub{}
+		connectionHub = &ConnectionHub{lineHub{ring: make([]string, connectionRingSize)}}
 	})
 	return connectionHub
-}
-
-func (h *ConnectionHub) Subscribe() (chan string, []string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	ch := make(chan string, 256)
-	h.listeners = append(h.listeners, ch)
-	return ch, h.snapshotLocked()
-}
-
-// Snapshot returns the buffered connection lines without registering a
-// listener, for callers that want a one-shot read rather than a live stream.
-func (h *ConnectionHub) Snapshot() []string {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	return h.snapshotLocked()
-}
-
-func (h *ConnectionHub) snapshotLocked() []string {
-	if h.ringFull {
-		snap := make([]string, 0, connectionRingSize)
-		snap = append(snap, h.ring[h.ringHead:]...)
-		snap = append(snap, h.ring[:h.ringHead]...)
-		return snap
-	}
-	snap := make([]string, h.ringHead)
-	copy(snap, h.ring[:h.ringHead])
-	return snap
-}
-
-func (h *ConnectionHub) Unsubscribe(ch chan string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for i, l := range h.listeners {
-		if l == ch {
-			h.listeners = append(h.listeners[:i], h.listeners[i+1:]...)
-			return
-		}
-	}
-}
-
-func (h *ConnectionHub) Broadcast(msg string) {
-	h.mu.Lock()
-	h.ring[h.ringHead] = msg
-	h.ringHead++
-	if h.ringHead >= connectionRingSize {
-		h.ringHead = 0
-		h.ringFull = true
-	}
-	listeners := make([]chan string, len(h.listeners))
-	copy(listeners, h.listeners)
-	h.mu.Unlock()
-
-	for _, ch := range listeners {
-		select {
-		case ch <- msg:
-		default:
-		}
-	}
 }
 
 func LogConnection(protocol, sniSet, domain, srcIP string, srcPort uint16, ipSet, dstIP string, dstPort uint16, srcMac, tlsVersion, metadata string) {
@@ -108,13 +44,18 @@ func LogConnectionStr(protocol, sniSet, domain, source, ipSet, destination, srcM
 	emitConnection(true, protocol, sniSet, domain, source, ipSet, destination, srcMac, tlsVersion, metadata)
 }
 
-func formatConnectionCSV(protocol, sniSet, domain, source, ipSet, destination, srcMac, tlsVersion, metadata string) string {
-	if metadata != "" {
-		return fmt.Sprintf("%s,%s,%s,%s,%s,%s,%s,%s,%s",
-			protocol, sniSet, domain, source, ipSet, destination, srcMac, tlsVersion, metadata)
+func connectionLine(at time.Time, protocol, sniSet, domain, source, ipSet, destination, srcMac, tlsVersion, metadata string) string {
+	var buf [256]byte
+	line := at.AppendFormat(buf[:0], connectionTimestampLayout)
+	for _, field := range [...]string{protocol, sniSet, domain, source, ipSet, destination, srcMac, tlsVersion} {
+		line = append(line, ',')
+		line = append(line, field...)
 	}
-	return fmt.Sprintf("%s,%s,%s,%s,%s,%s,%s,%s",
-		protocol, sniSet, domain, source, ipSet, destination, srcMac, tlsVersion)
+	if metadata != "" {
+		line = append(line, ',')
+		line = append(line, metadata...)
+	}
+	return string(line)
 }
 
 func formatConnectionHuman(protocol, sniSet, domain, source, ipSet, destination, srcMac, tlsVersion, metadata string) string {
@@ -172,8 +113,7 @@ func emitConnection(feed bool, protocol, sniSet, domain, source, ipSet, destinat
 	srcMac = sanitizeConnField(srcMac)
 	metadata = sanitizeConnField(metadata)
 	if feed {
-		csv := formatConnectionCSV(protocol, sniSet, domain, source, ipSet, destination, srcMac, tlsVersion, metadata)
-		GetConnectionHub().Broadcast(time.Now().Format(connectionTimestampLayout) + "," + csv)
+		GetConnectionHub().Broadcast(connectionLine(time.Now(), protocol, sniSet, domain, source, ipSet, destination, srcMac, tlsVersion, metadata))
 	}
 
 	if Level(CurLevel.Load()) >= LevelInfo {

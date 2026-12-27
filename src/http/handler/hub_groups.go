@@ -230,27 +230,12 @@ func hubFoldedSets(groups []HubGroup) map[string]bool {
 	return folded
 }
 
-func hubAPIErrorOf(err error) *APIError {
-	var ae *APIError
-	if errors.As(err, &ae) {
-		return ae
-	}
-	var ve *config.ValidationError
-	if errors.As(err, &ve) {
-		return fromValidationError(ve)
-	}
-	log.Errorf("internal API error: %v", err)
-	return ErrInternal("Internal server error")
-}
-
 func writeHubMemberError(w http.ResponseWriter, e HubMemberError) {
-	setJsonHeader(w)
-	w.WriteHeader(e.Status)
-	_ = json.NewEncoder(w).Encode(e)
+	writeJSON(w, e.Status, e)
 }
 
 func hubMemberErrorOf(member int, err error) HubMemberError {
-	ae := hubAPIErrorOf(err)
+	ae := apiErrorOf(err)
 	return HubMemberError{Status: ae.Status, Code: ae.Code, Message: ae.Message, Fields: ae.Fields, Member: member}
 }
 
@@ -430,7 +415,7 @@ func (api *API) handleHubGroupShare(w http.ResponseWriter, r *http.Request) {
 
 	if _, _, err := api.editConfig(func(next *config.Config) error {
 		for i, local := range members {
-			set := hubSetByLocalID(next, local.Id)
+			set := next.GetSetById(local.Id)
 			if set == nil {
 				continue
 			}
@@ -455,9 +440,7 @@ func (api *API) handleHubGroupShare(w http.ResponseWriter, r *http.Request) {
 		out.Members = append(out.Members, HubGroupShareMember{SetID: set.Id, Name: set.Name, HubID: m.SetID, Version: m.Version, Status: m.Status, Linked: m.Linked, Result: hubGroupShareResult(m)})
 	}
 	log.Infof("Hub: group '%s' shared as %s v%d (%s) with %d sets", label, resp.GroupID, resp.Version, resp.Status, len(members))
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(out)
+	writeJSON(w, http.StatusAccepted, out)
 }
 
 // @Summary Vote on an applied hub set group
@@ -564,9 +547,7 @@ func (api *API) handleHubGroupVote(w http.ResponseWriter, r *http.Request) {
 		log.Errorf("Hub: %s vote for group %s could not be remembered: %v", kind, g.ID, err)
 	}
 	log.Infof("Hub: %s vote for group %s v%d %s", kind, g.ID, g.Version, map[bool]string{true: "sent", false: "queued"}[sent])
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(HubVoteResponse{Queued: queued, Sent: sent})
+	writeJSON(w, http.StatusAccepted, HubVoteResponse{Queued: queued, Sent: sent})
 }
 
 type hubGroupPlacement struct {
@@ -655,10 +636,7 @@ func (api *API) placeHubGroup(next *config.Config, g *hubwire.CatalogueGroup, pr
 	}
 	outside := slices.DeleteFunc(slices.Clone(next.Sets), func(set *config.SetConfig) bool { return slices.Contains(place.block, set) })
 	for i, set := range place.block {
-		place.moved[i] = api.releaseDomainsFromOtherSets(outside, set.Id, set.Targets.SNIDomains)
-		if place.moved[i] == nil {
-			place.moved[i] = []DomainReassignment{}
-		}
+		place.moved[i] = api.releaseDomainsToHubSet(outside, set)
 	}
 	return place, nil
 }
@@ -694,30 +672,34 @@ func hubGroupJointOwner(sets []*config.SetConfig, ids map[string]bool, name stri
 		if !hubJointFilter(&t.TLSVersion, set.Targets.TLSVersion) || !hubJointFilter(&t.IPVersion, set.Targets.IPVersion) {
 			return sets, false
 		}
+		if len(set.Targets.DomainsToMatch) > 0 && (!hubJointFilter(&joint.TCP.DPortFilter, set.TCP.DPortFilter) || !hubJointFilter(&joint.UDP.DPortFilter, set.UDP.DPortFilter)) {
+			return sets, false
+		}
 		t.GeoSiteCategories = append(t.GeoSiteCategories, set.Targets.GeoSiteCategories...)
 		t.GeoIpCategories = append(t.GeoIpCategories, set.Targets.GeoIpCategories...)
 		t.ASNs = append(t.ASNs, set.Targets.ASNs...)
 		t.DomainsToMatch = append(t.DomainsToMatch, set.Targets.DomainsToMatch...)
 		t.IpsToMatch = append(t.IpsToMatch, set.TargetIPs()...)
 	}
+	joint.TCPPortRanges, joint.UDPPortRanges = config.ParsePortRanges(joint.TCP.DPortFilter), config.ParsePortRanges(joint.UDP.DPortFilter)
 	return out, true
 }
 
-func hubGroupJointIdle(before, after []*config.SetConfig, block []*config.SetConfig, name string) []CoveredSet {
+func hubGroupJointIdle(before, after coverScope, block []*config.SetConfig, name string) []CoveredSet {
 	ids := map[string]bool{}
 	for _, set := range block {
 		ids[set.Id] = true
 	}
-	now, ok := hubGroupJointOwner(after, ids, name)
-	if !ok {
+	var ok bool
+	if after.sets, ok = hubGroupJointOwner(after.sets, ids, name); !ok {
 		return nil
 	}
-	was, _ := hubGroupJointOwner(before, ids, name)
-	return slices.DeleteFunc(setsCoveredBy(was, now, hubGroupJointID, hubGroupJointID), func(c CoveredSet) bool { return !c.Idle })
+	before.sets, _ = hubGroupJointOwner(before.sets, ids, name)
+	return slices.DeleteFunc(setsCoveredBy(before, after, hubGroupJointID, hubGroupJointID), func(c CoveredSet) bool { return !c.Idle })
 }
 
 // @Summary Apply a hub set group
-// @Description Fetches every member's payloads, opens each member as POST /hub/sets/{id}/apply does and saves them in one write as one block at the top of the list, in member order, under the group's title (a number appended when the name is taken), with escalation links between members pointed at their local sets. A member with an enabled local copy outside any group takes that copy over: it is replaced in place, keeps its id, and moves into the block. Domains are taken only from sets outside the block. With replace, the local copy of the group is updated instead: each member replaces its earlier copy in place, keeping the local group name, a new member takes over its copy in the group or an enabled one outside any group, or else joins the block at its position as a new set, and a set the group no longer lists leaves the group and stays as a set after it.
+// @Description Fetches every member's payloads, opens each member as POST /hub/sets/{id}/apply does and saves them in one write as one block at the top of the list, in member order, under the group's title (a number appended when the name is taken), with escalation links between members pointed at their local sets. A member with an enabled local copy outside any group takes that copy over: it is replaced in place, keeps its id, and moves into the block. Domains are taken only from sets outside the block, and none for a member with a port filter. With replace, the local copy of the group is updated instead: each member replaces its earlier copy in place, keeping the local group name, a new member takes over its copy in the group or an enabled one outside any group, or else joins the block at its position as a new set, and a set the group no longer lists leaves the group and stays as a set after it.
 // @Tags Hub
 // @Accept json
 // @Produce json
@@ -788,10 +770,7 @@ func (api *API) handleHubGroupApply(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		if !isRefusal(err) {
-			log.Errorf("Hub group apply: failed to save config: %v", err)
-		}
-		writeAPIError(w, err)
+		writeEditError(w, err, "Hub group apply: failed to save config")
 		return
 	}
 	resp := HubGroupApplyResponse{Group: place.label, Sets: make([]HubGroupAppliedSet, 0, len(place.block)), Created: place.created, Ungrouped: place.ungrouped}
@@ -801,13 +780,14 @@ func (api *API) handleHubGroupApply(w http.ResponseWriter, r *http.Request) {
 	if resp.Ungrouped == nil {
 		resp.Ungrouped = []string{}
 	}
-	jointIdle := hubGroupJointIdle(oldCfg.Sets, newCfg.Sets, place.block, place.label)
+	before, after := coverScopeOf(oldCfg), coverScopeOf(newCfg)
+	jointIdle := hubGroupJointIdle(before, after, place.block, place.label)
 	idle, listed := map[string]bool{}, map[string]bool{}
 	for _, c := range jointIdle {
 		idle[c.SetId] = true
 	}
 	for i, set := range place.block {
-		covered := slices.DeleteFunc(setsCoveredBy(oldCfg.Sets, newCfg.Sets, set.Id, set.Id), func(c CoveredSet) bool {
+		covered := slices.DeleteFunc(setsCoveredBy(before, after, set.Id, set.Id), func(c CoveredSet) bool {
 			return slices.ContainsFunc(place.block, func(member *config.SetConfig) bool { return member.Id == c.SetId })
 		})
 		for j := range covered {
@@ -834,15 +814,11 @@ func (api *API) handleHubGroupApply(w http.ResponseWriter, r *http.Request) {
 	if asnRefresh {
 		config.RequestASNRefresh()
 	}
-	if api.PerformSoftRestart(newCfg, oldCfg) {
-		log.Infof("Soft restart completed successfully")
-	}
+	api.softRestartAndLog(newCfg, oldCfg)
 	verb := "applied"
 	if req.Replace {
 		verb = "updated"
 	}
 	log.Infof("Hub: %s group %s v%d as '%s' (%d sets, %d new, %d taken out of the group)", verb, g.ID, g.Version, place.label, len(place.block), len(place.created), len(place.ungrouped))
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(resp)
+	writeJSON(w, http.StatusAccepted, resp)
 }

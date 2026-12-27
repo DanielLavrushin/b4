@@ -90,9 +90,7 @@ func (ds *DiscoverySuite) upgradeDeadEndCheckURLs(presets, cached []ConfigPreset
 	ds.storeResultsMulti(scoped[0], baseline)
 	ds.markBadLinks(baseline)
 	if testable := ds.testableOf(upgraded); len(testable) < len(upgraded) {
-		ds.CheckSuite.mu.Lock()
-		ds.TotalChecks -= (len(upgraded) - len(testable)) * (len(presets) - 1)
-		ds.CheckSuite.mu.Unlock()
+		ds.addChecks((len(testable) - len(upgraded)) * (len(presets) - 1))
 		if upgraded = testable; len(upgraded) == 0 {
 			return nil
 		}
@@ -134,9 +132,7 @@ func (ds *DiscoverySuite) retestEarlyPresets(early []ConfigPreset) {
 	for _, p := range early {
 		checks += len(p.Domains)
 	}
-	ds.CheckSuite.mu.Lock()
-	ds.TotalChecks += checks
-	ds.CheckSuite.mu.Unlock()
+	ds.addChecks(checks)
 
 	ds.setPhase(PhaseCached)
 	log.DiscoveryLogf("Re-testing %d set, cached and community strategies on the upgraded https addresses", len(early))

@@ -9,11 +9,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/daniellavrushin/b4/config"
 )
 
 const (
 	cfProxySuffix      = ".co.uk"
-	DefaultCFProxyURL  = "https://raw.githubusercontent.com/Flowseal/tg-ws-proxy/main/.github/cfproxy-domains.txt"
 	cfProxyRefreshInt  = time.Hour
 	cfProxyMinValid    = 3
 	cfProxyFetchMaxLen = 65536
@@ -269,7 +270,7 @@ func (b *cfBalancer) size() int {
 // decodes + validates, and replaces the pool if the new list is sane.
 func (b *cfBalancer) refreshFromURL(url string) error {
 	if url == "" {
-		url = DefaultCFProxyURL
+		url = config.TGCFProxyURL
 	}
 	// match tg-ws-proxy: random querystring suffix to defeat caches
 	req, err := http.NewRequest("GET", url+"?cb="+cfproxyCacheBust(), nil)

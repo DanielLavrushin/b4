@@ -23,7 +23,6 @@ var hostRunBudget = 2 * time.Minute
 const (
 	maxPageReads    = 3
 	maxHistoryHosts = 32
-	pageUserAgent   = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
 	pageAccept      = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
 
 	hostsSkippedByUser = "stopped"
@@ -369,7 +368,7 @@ func (ds *DiscoverySuite) readPageVia(ctx context.Context, di DomainInput, ip st
 	if err != nil {
 		return &pageRead{skipped: pageNotRead, detail: err.Error()}
 	}
-	req.Header.Set("User-Agent", pageUserAgent)
+	req.Header.Set("User-Agent", netprobe.BrowserUserAgent)
 	req.Header.Set("Accept", pageAccept)
 
 	resp, err := client.Do(req)

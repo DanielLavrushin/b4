@@ -1,10 +1,6 @@
 package quic
 
-import (
-	"crypto/aes"
-	"crypto/cipher"
-	"encoding/binary"
-)
+import "encoding/binary"
 
 // LocateSNIOffset returns the byte offset in the original packet where SNI value starts,
 // and the length of the SNI. Returns (-1, 0) if SNI cannot be located.
@@ -13,18 +9,12 @@ func LocateSNIOffset(packet []byte) (offset int, length int) {
 		return -1, 0
 	}
 
-	// Parse header to find payload start
-	headerLen, pnLen, ok := parseHeaderLength(packet)
-	if !ok {
-		return -1, 0
-	}
-
 	dcid := ParseDCID(packet)
 	if dcid == nil {
 		return -1, 0
 	}
 
-	plain, ok := DecryptInitial(dcid, packet)
+	plain, payloadOff, ok := openInitial(dcid, packet)
 	if !ok {
 		return -1, 0
 	}
@@ -36,116 +26,8 @@ func LocateSNIOffset(packet []byte) (offset int, length int) {
 	}
 
 	// Map back to original packet
-	// Encrypted payload starts at headerLen + pnLen
 	// AES-GCM preserves byte positions (ciphertext[i] = encrypt(plaintext[i]))
-	return headerLen + pnLen + sniOffsetInPlain, sniLen
-}
-
-// parseHeaderLength returns (headerLen, pnLen, ok)
-// headerLen is bytes before packet number, pnLen is packet number length
-func parseHeaderLength(packet []byte) (int, int, bool) {
-	if len(packet) < 7 {
-		return 0, 0, false
-	}
-
-	off := 1 + 4 // flags + version
-
-	// DCID
-	if len(packet) < off+1 {
-		return 0, 0, false
-	}
-	dlen := int(packet[off])
-	off++
-	if len(packet) < off+dlen {
-		return 0, 0, false
-	}
-	dcid := packet[off : off+dlen]
-	off += dlen
-
-	// SCID
-	if len(packet) < off+1 {
-		return 0, 0, false
-	}
-	slen := int(packet[off])
-	off++
-	if len(packet) < off+slen {
-		return 0, 0, false
-	}
-	off += slen
-
-	// Token (varint length + bytes)
-	tlen, n := readVar(packet[off:])
-	if n == 0 {
-		return 0, 0, false
-	}
-	if tlen > uint64(len(packet)) || off+n+int(tlen) > len(packet) {
-		return 0, 0, false
-	}
-	off += n + int(tlen)
-
-	// Length field (varint)
-	_, m := readVar(packet[off:])
-	if m == 0 {
-		return 0, 0, false
-	}
-	pnOff := off + m
-
-	// Need HP sample to unmask first byte for PN length
-	if pnOff+4+16 > len(packet) {
-		return 0, 0, false
-	}
-
-	// Derive HP key to unmask
-	ver := binary.BigEndian.Uint32(packet[1:5])
-	hp, ok := deriveHP(dcid, ver)
-	if !ok {
-		// Fallback: assume 2-byte PN (most common)
-		return pnOff, 2, true
-	}
-
-	// Get sample and compute mask
-	var sample [16]byte
-	copy(sample[:], packet[pnOff+4:pnOff+4+16])
-	var mask [16]byte
-	hp.Encrypt(mask[:], sample[:])
-
-	// Unmask first byte to get actual PN length
-	first := packet[0] ^ (mask[0] & 0x0f)
-	pnLen := int((first & 0x03) + 1)
-
-	return pnOff, pnLen, true
-}
-
-// deriveHP derives just the header protection key
-func deriveHP(dcid []byte, version uint32) (cipher.Block, bool) {
-	var salt []byte
-	var labelPrefix string
-
-	switch version {
-	case versionV1:
-		salt = saltV1
-		labelPrefix = "quic"
-	case versionV2:
-		salt = saltV2
-		labelPrefix = "quicv2"
-	default:
-		return nil, false
-	}
-
-	secret := hkdfExtractSHA256(salt, dcid)
-	client, err := hkdfExpandLabel(secret, "client in", secretSize)
-	if err != nil {
-		return nil, false
-	}
-	hpkey, err := hkdfExpandLabel(client, labelPrefix+" hp", keySize)
-	if err != nil {
-		return nil, false
-	}
-	hp, err := aes.NewCipher(hpkey)
-	if err != nil {
-		return nil, false
-	}
-	return hp, true
+	return payloadOff + sniOffsetInPlain, sniLen
 }
 
 // locateSNIInCrypto finds SNI position within decrypted QUIC CRYPTO frames

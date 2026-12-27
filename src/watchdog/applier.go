@@ -39,9 +39,10 @@ func dscpPathMoved(cfg *config.Config, set, tested *config.SetConfig, path *conf
 type domainWithSet struct {
 	domain string
 	set    *config.SetConfig
+	port   uint16
 }
 
-func applyBatchResults(cfg *config.Config, domains []string, suite *discovery.CheckSuite, saveFunc func(*config.Config) error) map[string]error {
+func applyBatchResults(cfg *config.Config, domains []string, ports map[string]uint16, suite *discovery.CheckSuite, saveFunc func(*config.Config) error) map[string]error {
 	results := make(map[string]error)
 
 	var successful []domainWithSet
@@ -73,7 +74,7 @@ func applyBatchResults(cfg *config.Config, domains []string, suite *discovery.Ch
 			results[input] = errUnconfirmed
 			continue
 		}
-		successful = append(successful, domainWithSet{domain: input, set: set})
+		successful = append(successful, domainWithSet{domain: input, set: set, port: ports[input]})
 	}
 
 	var applied []domainWithSet
@@ -132,25 +133,37 @@ func presetConfirmed(dr *discovery.DomainDiscoveryResult, name string) bool {
 
 func groupBySet(items []domainWithSet) [][]domainWithSet {
 	var groups [][]domainWithSet
-	index := make(map[*config.SetConfig]int)
+	type target struct {
+		set  *config.SetConfig
+		port uint16
+	}
+	index := make(map[target]int)
 	for _, item := range items {
-		if i, ok := index[item.set]; ok {
+		key := target{item.set, item.port}
+		if i, ok := index[key]; ok {
 			groups[i] = append(groups[i], item)
 			continue
 		}
-		index[item.set] = len(groups)
+		index[key] = len(groups)
 		groups = append(groups, []domainWithSet{item})
 	}
 	return groups
 }
 
-func listingSet(cfg *config.Config, domains []string) *config.SetConfig {
+func listingSet(cfg *config.Config, domains []string, port uint16) *config.SetConfig {
+	var first *config.SetConfig
 	for _, set := range cfg.Sets {
-		if set.Enabled && !set.Routing.Enabled && setListsAnyDomain(set, domains) {
+		if !set.Enabled || set.Routing.Enabled || !setListsAnyDomain(set, domains) {
+			continue
+		}
+		if set.MatchesTCPDPort(port) {
 			return set
 		}
+		if first == nil {
+			first = set
+		}
 	}
-	return nil
+	return first
 }
 
 func newHealSet(domains []string, refSet *config.SetConfig) config.SetConfig {
@@ -168,7 +181,7 @@ func newHealSet(domains []string, refSet *config.SetConfig) config.SetConfig {
 
 func healTarget(cfg *config.Config, ds domainWithSet) *config.SetConfig {
 	domains := []string{ExtractDomain(ds.domain)}
-	if set := listingSet(cfg, domains); set != nil {
+	if set := listingSet(cfg, domains, ds.port); set != nil {
 		return set
 	}
 	set := newHealSet(domains, ds.set)
@@ -182,7 +195,7 @@ func applyGroup(cfg *config.Config, group []domainWithSet, path *config.DSCPPath
 	}
 	refSet := group[0].set
 
-	if existingSet := listingSet(cfg, groupDomains); existingSet != nil {
+	if existingSet := listingSet(cfg, groupDomains, group[0].port); existingSet != nil {
 		if err := dscpPathMoved(cfg, existingSet, refSet, path); err != nil {
 			return err
 		}

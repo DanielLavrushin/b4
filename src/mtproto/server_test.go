@@ -60,6 +60,7 @@ func TestMTProtoNeedsRestart_SecretsAreLive(t *testing.T) {
 		{"change port", func(m *config.MTProtoConfig) { m.Port = 4000 }, true},
 		{"toggle proxy", func(m *config.MTProtoConfig) { m.Enabled = false }, true},
 		{"change bind address", func(m *config.MTProtoConfig) { m.BindAddress = "127.0.0.1" }, true},
+		{"server speaks first", func(m *config.MTProtoConfig) { m.ServerFirst = true }, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

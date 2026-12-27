@@ -32,8 +32,10 @@ export interface DomainReassignment {
 export interface CoveredSet {
   set_id: string;
   set_name: string;
+  domains: string[];
   geosite: string[];
   geoip: string[];
   asns: string[];
   idle: boolean;
+  replaceable: boolean;
 }

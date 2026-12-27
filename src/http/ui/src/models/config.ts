@@ -366,6 +366,7 @@ export interface MTProtoConfig {
   bridge_wait_sec: number;
   secrets?: MTProtoSecret[];
   fake_sni: string;
+  server_first?: boolean;
   dc_relay: string;
   upstream_mode: "tcp" | "ws" | "auto";
   ws_custom_domain: string;

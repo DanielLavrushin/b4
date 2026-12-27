@@ -30,25 +30,11 @@ func ParseInitialCIDs(b []byte) (dcid, scid []byte, version uint32, ok bool) {
 	if !IsInitial(b) {
 		return nil, nil, 0, false
 	}
-	version = binary.BigEndian.Uint32(b[1:5])
-	off := 1 + 4
-	if len(b) < off+1 {
+	dcid, scid, ok = longHeaderCIDs(b)
+	if !ok {
 		return nil, nil, 0, false
 	}
-	dlen := int(b[off])
-	off++
-	if dlen > maxCIDLen || len(b) < off+dlen+1 {
-		return nil, nil, 0, false
-	}
-	dcid = b[off : off+dlen]
-	off += dlen
-	slen := int(b[off])
-	off++
-	if slen > maxCIDLen || len(b) < off+slen {
-		return nil, nil, 0, false
-	}
-	scid = b[off : off+slen]
-	return dcid, scid, version, true
+	return dcid, scid, binary.BigEndian.Uint32(b[1:5]), true
 }
 
 func initialFirstByte(version uint32) (byte, bool) {

@@ -1,0 +1,68 @@
+package log
+
+import "sync"
+
+type lineHub struct {
+	mu        sync.RWMutex
+	listeners []chan string
+	ring      []string
+	ringHead  int
+	ringFull  bool
+}
+
+func (h *lineHub) Subscribe() (chan string, []string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	ch := make(chan string, 256)
+	h.listeners = append(h.listeners, ch)
+	return ch, h.snapshotLocked()
+}
+
+func (h *lineHub) Snapshot() []string {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.snapshotLocked()
+}
+
+func (h *lineHub) snapshotLocked() []string {
+	if h.ringFull {
+		snap := make([]string, 0, len(h.ring))
+		snap = append(snap, h.ring[h.ringHead:]...)
+		snap = append(snap, h.ring[:h.ringHead]...)
+		return snap
+	}
+	snap := make([]string, h.ringHead)
+	copy(snap, h.ring[:h.ringHead])
+	return snap
+}
+
+func (h *lineHub) Unsubscribe(ch chan string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for i, l := range h.listeners {
+		if l == ch {
+			h.listeners = append(h.listeners[:i], h.listeners[i+1:]...)
+			return
+		}
+	}
+}
+
+func (h *lineHub) Broadcast(msg string) {
+	h.mu.Lock()
+	h.ring[h.ringHead] = msg
+	h.ringHead++
+	if h.ringHead >= len(h.ring) {
+		h.ringHead = 0
+		h.ringFull = true
+	}
+	listeners := make([]chan string, len(h.listeners))
+	copy(listeners, h.listeners)
+	h.mu.Unlock()
+
+	for _, ch := range listeners {
+		select {
+		case ch <- msg:
+		default:
+		}
+	}
+}

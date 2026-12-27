@@ -559,7 +559,7 @@ func (api *API) addMCPImportTools(srv *mcp.Server) {
 		Title: "Import a zapret or byedpi strategy",
 		Description: "Turns a zapret (nfqws, winws) or byedpi command line or config file into b4 sets; use it instead of translating their options yourself. " +
 			"Without apply it writes nothing and previews: the sets, each option that did not convert and why, and the files b4 cannot read. " +
-			"apply='true' creates the sets above the existing ones and takes their domains from other enabled sets; each such call adds another copy.",
+			"apply='true' creates the sets at the top; those without a port filter take their domains from other enabled sets; each such call adds another copy.",
 		Annotations: mcpDestructiveEachCall,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in mcpImportIn) (*mcp.CallToolResult, any, error) {
 		if !api.getCfg().System.WebServer.MCP.AllowWrites {
@@ -606,10 +606,10 @@ func (api *API) addMCPImportTools(srv *mcp.Server) {
 				note.WriteString("apply would be refused, for the reason in blocked.")
 			} else {
 				out.CanApply = true
-				fmt.Fprintf(&note, "Calling again with the same arguments and apply='true' creates these %d set(s) at the top of the list, above the %d existing ones. For DPI the most specific match wins and position only breaks ties; between routing sets, source-limited ones come first, then position decides. "+
+				fmt.Fprintf(&note, "Calling again with the same arguments and apply='true' creates these %d set(s) at the top of the list, above the %d existing ones. For DPI the most specific domain or address wins, and position breaks ties and decides between a domain and a regexp: pattern; between routing sets, source-limited ones come first, then position decides. "+
 					"Show the user the sets, what did not convert and the warnings before that.", len(staged), len(cfg.Sets))
 				if len(out.WouldMoveFrom) > 0 {
-					note.WriteString(" A domain belongs to one enabled set, so applying takes the domains in would_move_from away from the sets that hold them now.")
+					note.WriteString(" Applying takes the domains in would_move_from away from the sets that hold them now.")
 				}
 			}
 			note.WriteString(mcpImportFollowUp(out, res.ToolLabel, false))
@@ -667,7 +667,7 @@ func (api *API) addMCPImportTools(srv *mcp.Server) {
 		}
 		note.WriteString(". Calling this again with apply='true' creates another copy of the sets.")
 		if len(out.MovedFrom) > 0 {
-			note.WriteString(" A domain belongs to one enabled set, so b4 took the domains in moved_from away from the sets that held them.")
+			note.WriteString(" b4 took the domains in moved_from away from the sets that held them.")
 		}
 		if payloads > 0 {
 			fmt.Fprintf(&note, " %d fake payload(s) written out in the text were saved as payload files; an undo removes the sets and leaves those files, which the web interface lists under Settings, Payloads.", payloads)

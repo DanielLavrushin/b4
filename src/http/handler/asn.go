@@ -216,9 +216,7 @@ func (a *API) deleteAsn(w http.ResponseWriter, r *http.Request) {
 	usedBy := asnUsers(a.getCfg())[id]
 	if len(usedBy) > 0 {
 		unlock()
-		setJsonHeader(w)
-		w.WriteHeader(http.StatusConflict)
-		_ = json.NewEncoder(w).Encode(AsnInUseError{
+		writeJSON(w, http.StatusConflict, AsnInUseError{
 			APIError: APIError{
 				Code:    "asn_in_use",
 				Message: fmt.Sprintf("AS%s is used by %s; remove it from those sets first", id, strings.Join(usedBy, ", ")),

@@ -29,12 +29,10 @@ func (ds *DiscoverySuite) testPresetInternal(preset ConfigPreset) CheckResult {
 	di := DomainInput{Domain: ds.Domain, CheckURL: ds.CheckURL}
 	testConfig := ds.buildTestConfig(preset)
 
-	ds.applyPoolConfig(testConfig)
-
-	time.Sleep(time.Duration(ds.cfg.System.Checker.ConfigPropagateMs) * time.Millisecond)
+	ds.deployConfig(testConfig)
 
 	// Run validation tries with early exit on first failure.
-	timeout := time.Duration(ds.cfg.System.Checker.DiscoveryTimeoutSec) * time.Second
+	timeout := ds.checkTimeout()
 	successCount := 0
 	var lastResult CheckResult
 
@@ -75,6 +73,12 @@ func (ds *DiscoverySuite) testPresetInternal(preset ConfigPreset) CheckResult {
 		log.DiscoveryLogf("    → FAILED (%s)", lastResult.Error)
 	}
 	return lastResult
+}
+
+func (ds *DiscoverySuite) addChecks(n int) {
+	ds.CheckSuite.mu.Lock()
+	ds.TotalChecks += n
+	ds.CheckSuite.mu.Unlock()
 }
 
 func (ds *DiscoverySuite) testPreset(preset ConfigPreset) CheckResult {
@@ -119,11 +123,9 @@ func (ds *DiscoverySuite) testPresetAllDomains(preset ConfigPreset) map[string]C
 
 	testConfig := ds.buildTestConfigMulti(preset)
 
-	ds.applyPoolConfig(testConfig)
+	ds.deployConfig(testConfig)
 
-	time.Sleep(time.Duration(ds.cfg.System.Checker.ConfigPropagateMs) * time.Millisecond)
-
-	timeout := time.Duration(ds.cfg.System.Checker.DiscoveryTimeoutSec) * time.Second
+	timeout := ds.checkTimeout()
 
 	var mu sync.Mutex
 	var wg sync.WaitGroup

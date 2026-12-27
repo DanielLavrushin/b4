@@ -1,6 +1,7 @@
 package nfq
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/binary"
 	"net"
@@ -20,23 +21,10 @@ type DesyncAttacker struct {
 // Uses config TTL (user-tuned hop count to DPI) but clamps it to never
 // exceed the original packet's TTL, preventing impossible values that DPI detects.
 func dynamicTTL(packet []byte, isIPv6 bool, configTTL uint8) uint8 {
-	var realTTL uint8
 	if isIPv6 {
-		realTTL = packet[7]
-	} else {
-		realTTL = packet[8]
+		return sock.FakeTTL(configTTL, packet[7])
 	}
-	ttl := configTTL
-	if ttl == 0 {
-		ttl = 5
-	}
-	if ttl >= realTTL && realTTL > 1 {
-		ttl = realTTL - 1
-	}
-	if ttl < 1 {
-		ttl = 1
-	}
-	return ttl
+	return sock.FakeTTL(configTTL, packet[8])
 }
 
 func corruptTCPChecksum(pkt []byte, ipHdrLen int) {
@@ -54,6 +42,27 @@ func corruptUDPChecksum(pkt []byte, udpOffset int) {
 		bad = sum ^ 0x00FF
 	}
 	binary.BigEndian.PutUint16(field, bad)
+}
+
+func headersOnlyV4(packet []byte, hdrLen int) []byte {
+	fake := bytes.Clone(packet[:hdrLen])
+	sock.SetDistinctIPID(fake, packet)
+	return fake
+}
+
+func sealFakeV4(fake []byte, ipHdrLen int, ttl uint8) {
+	fake[8] = ttl
+	binary.BigEndian.PutUint16(fake[2:4], uint16(len(fake)))
+	sock.FixIPv4Checksum(fake[:ipHdrLen])
+	sock.FixTCPChecksum(fake)
+	corruptTCPChecksum(fake, ipHdrLen)
+}
+
+func sealFakeV6(fake []byte, hopLimit uint8) {
+	fake[7] = hopLimit
+	binary.BigEndian.PutUint16(fake[4:6], uint16(len(fake)-ipv6HdrLen))
+	sock.FixTCPChecksumV6(fake)
+	corruptTCPChecksum(fake, ipv6HdrLen)
 }
 
 func NewDesyncAttacker(cfg *config.TCPConfig) *DesyncAttacker {
@@ -102,9 +111,7 @@ func (w *Worker) sendDesyncRST(packet []byte, dst net.IP, da *DesyncAttacker) {
 	}
 
 	for i := 0; i < da.count; i++ {
-		fake := make([]byte, ipHdrLen+tcpHdrLen)
-		copy(fake, packet[:ipHdrLen+tcpHdrLen])
-		sock.SetDistinctIPID(fake, packet)
+		fake := headersOnlyV4(packet, ipHdrLen+tcpHdrLen)
 
 		if i%2 == 0 {
 			fake[ipHdrLen+13] = 0x04
@@ -131,12 +138,7 @@ func (w *Worker) sendDesyncRST(packet []byte, dst net.IP, da *DesyncAttacker) {
 			binary.BigEndian.PutUint32(fake[ipHdrLen+8:ipHdrLen+12], 0)
 		}
 
-		fake[8] = dynamicTTL(packet, false, da.ttl)
-		binary.BigEndian.PutUint16(fake[2:4], uint16(ipHdrLen+tcpHdrLen))
-
-		sock.FixIPv4Checksum(fake[:ipHdrLen])
-		sock.FixTCPChecksum(fake)
-		corruptTCPChecksum(fake, ipHdrLen)
+		sealFakeV4(fake, ipHdrLen, dynamicTTL(packet, false, da.ttl))
 
 		_ = w.sock.SendIPv4(fake, dst)
 		w.sleep(100 * time.Microsecond)
@@ -159,9 +161,7 @@ func (w *Worker) sendDesyncFIN(packet []byte, dst net.IP, da *DesyncAttacker) {
 	}
 
 	for i := 0; i < da.count; i++ {
-		fake := make([]byte, ipHdrLen+tcpHdrLen)
-		copy(fake, packet[:ipHdrLen+tcpHdrLen])
-		sock.SetDistinctIPID(fake, packet)
+		fake := headersOnlyV4(packet, ipHdrLen+tcpHdrLen)
 
 		fake[ipHdrLen+13] = 0x11
 
@@ -174,12 +174,7 @@ func (w *Worker) sendDesyncFIN(packet []byte, dst net.IP, da *DesyncAttacker) {
 
 		binary.BigEndian.PutUint32(fake[ipHdrLen+8:ipHdrLen+12], origAck)
 
-		fake[8] = dynamicTTL(packet, false, da.ttl)
-		binary.BigEndian.PutUint16(fake[2:4], uint16(ipHdrLen+tcpHdrLen))
-
-		sock.FixIPv4Checksum(fake[:ipHdrLen])
-		sock.FixTCPChecksum(fake)
-		corruptTCPChecksum(fake, ipHdrLen)
+		sealFakeV4(fake, ipHdrLen, dynamicTTL(packet, false, da.ttl))
 
 		_ = w.sock.SendIPv4(fake, dst)
 		w.sleep(200 * time.Microsecond)
@@ -203,9 +198,7 @@ func (w *Worker) sendDesyncACK(packet []byte, dst net.IP, da *DesyncAttacker) {
 	baseTTL := dynamicTTL(packet, false, da.ttl)
 
 	for i := 0; i < da.count; i++ {
-		fake := make([]byte, ipHdrLen+tcpHdrLen)
-		copy(fake, packet[:ipHdrLen+tcpHdrLen])
-		sock.SetDistinctIPID(fake, packet)
+		fake := headersOnlyV4(packet, ipHdrLen+tcpHdrLen)
 
 		fake[ipHdrLen+13] = 0x10
 
@@ -226,13 +219,7 @@ func (w *Worker) sendDesyncACK(packet []byte, dst net.IP, da *DesyncAttacker) {
 		if ttl < 1 {
 			ttl = 1
 		}
-		fake[8] = ttl
-
-		binary.BigEndian.PutUint16(fake[2:4], uint16(ipHdrLen+tcpHdrLen))
-
-		sock.FixIPv4Checksum(fake[:ipHdrLen])
-		sock.FixTCPChecksum(fake)
-		corruptTCPChecksum(fake, ipHdrLen)
+		sealFakeV4(fake, ipHdrLen, ttl)
 
 		_ = w.sock.SendIPv4(fake, dst)
 		w.sleep(50 * time.Microsecond)
@@ -266,62 +253,38 @@ func (w *Worker) sendDesyncFull(packet []byte, dst net.IP, da *DesyncAttacker) {
 	}
 	ttl := dynamicTTL(packet, false, da.ttl)
 
-	synFake := make([]byte, ipHdrLen+tcpHdrLen)
-	copy(synFake, packet[:ipHdrLen+tcpHdrLen])
-	sock.SetDistinctIPID(synFake, packet)
+	synFake := headersOnlyV4(packet, ipHdrLen+tcpHdrLen)
 	synFake[ipHdrLen+13] = 0x02
 	binary.BigEndian.PutUint32(synFake[ipHdrLen+4:ipHdrLen+8], origSeq-100000)
-	synFake[8] = ttl
-	binary.BigEndian.PutUint16(synFake[2:4], uint16(ipHdrLen+tcpHdrLen))
-	sock.FixIPv4Checksum(synFake[:ipHdrLen])
-	sock.FixTCPChecksum(synFake)
-	corruptTCPChecksum(synFake, ipHdrLen)
+	sealFakeV4(synFake, ipHdrLen, ttl)
 	_ = w.sock.SendIPv4(synFake, dst)
 
 	w.sleep(100 * time.Microsecond)
 
 	for i := 0; i < 3; i++ {
-		rstFake := make([]byte, ipHdrLen+tcpHdrLen)
-		copy(rstFake, packet[:ipHdrLen+tcpHdrLen])
-		sock.SetDistinctIPID(rstFake, packet)
+		rstFake := headersOnlyV4(packet, ipHdrLen+tcpHdrLen)
 		rstFake[ipHdrLen+13] = 0x04
 
 		seq := origSeq + uint32(i*100)
 		binary.BigEndian.PutUint32(rstFake[ipHdrLen+4:ipHdrLen+8], seq)
 
-		rstFake[8] = ttl
-		binary.BigEndian.PutUint16(rstFake[2:4], uint16(ipHdrLen+tcpHdrLen))
-		sock.FixIPv4Checksum(rstFake[:ipHdrLen])
-		sock.FixTCPChecksum(rstFake)
-		corruptTCPChecksum(rstFake, ipHdrLen)
+		sealFakeV4(rstFake, ipHdrLen, ttl)
 
 		_ = w.sock.SendIPv4(rstFake, dst)
 		w.sleep(50 * time.Microsecond)
 	}
 
-	pushFake := make([]byte, ipHdrLen+tcpHdrLen)
-	copy(pushFake, packet[:ipHdrLen+tcpHdrLen])
-	sock.SetDistinctIPID(pushFake, packet)
+	pushFake := headersOnlyV4(packet, ipHdrLen+tcpHdrLen)
 	pushFake[ipHdrLen+13] = 0x18
-	pushFake[8] = ttl
-	binary.BigEndian.PutUint16(pushFake[2:4], uint16(ipHdrLen+tcpHdrLen))
-	sock.FixIPv4Checksum(pushFake[:ipHdrLen])
-	sock.FixTCPChecksum(pushFake)
-	corruptTCPChecksum(pushFake, ipHdrLen)
+	sealFakeV4(pushFake, ipHdrLen, ttl)
 	_ = w.sock.SendIPv4(pushFake, dst)
 
 	w.sleep(100 * time.Microsecond)
 
-	urgFake := make([]byte, ipHdrLen+tcpHdrLen)
-	copy(urgFake, packet[:ipHdrLen+tcpHdrLen])
-	sock.SetDistinctIPID(urgFake, packet)
+	urgFake := headersOnlyV4(packet, ipHdrLen+tcpHdrLen)
 	urgFake[ipHdrLen+13] = 0x39
 	binary.BigEndian.PutUint16(urgFake[ipHdrLen+18:ipHdrLen+20], 0xFFFF)
-	urgFake[8] = ttl
-	binary.BigEndian.PutUint16(urgFake[2:4], uint16(ipHdrLen+tcpHdrLen))
-	sock.FixIPv4Checksum(urgFake[:ipHdrLen])
-	sock.FixTCPChecksum(urgFake)
-	corruptTCPChecksum(urgFake, ipHdrLen)
+	sealFakeV4(urgFake, ipHdrLen, ttl)
 	_ = w.sock.SendIPv4(urgFake, dst)
 }
 
@@ -354,7 +317,6 @@ func (w *Worker) ExecuteDesyncIPv6(cfg *config.SetConfig, packet []byte, dst net
 }
 
 func (w *Worker) sendDesyncRSTv6(packet []byte, dst net.IP, da *DesyncAttacker) {
-	ipv6HdrLen := 40
 	if len(packet) < ipv6HdrLen+20 {
 		return
 	}
@@ -366,8 +328,7 @@ func (w *Worker) sendDesyncRSTv6(packet []byte, dst net.IP, da *DesyncAttacker) 
 	}
 
 	for i := 0; i < da.count; i++ {
-		fake := make([]byte, ipv6HdrLen+tcpHdrLen)
-		copy(fake, packet[:ipv6HdrLen+tcpHdrLen])
+		fake := bytes.Clone(packet[:ipv6HdrLen+tcpHdrLen])
 
 		if i%2 == 0 {
 			fake[ipv6HdrLen+13] = 0x04
@@ -394,11 +355,7 @@ func (w *Worker) sendDesyncRSTv6(packet []byte, dst net.IP, da *DesyncAttacker) 
 			binary.BigEndian.PutUint32(fake[ipv6HdrLen+8:ipv6HdrLen+12], 0)
 		}
 
-		fake[7] = dynamicTTL(packet, true, da.ttl)
-		binary.BigEndian.PutUint16(fake[4:6], uint16(tcpHdrLen))
-
-		sock.FixTCPChecksumV6(fake)
-		corruptTCPChecksum(fake, ipv6HdrLen)
+		sealFakeV6(fake, dynamicTTL(packet, true, da.ttl))
 
 		_ = w.sock.SendIPv6(fake, dst)
 		w.sleep(100 * time.Microsecond)
@@ -406,7 +363,6 @@ func (w *Worker) sendDesyncRSTv6(packet []byte, dst net.IP, da *DesyncAttacker) 
 }
 
 func (w *Worker) sendDesyncFINv6(packet []byte, dst net.IP, da *DesyncAttacker) {
-	ipv6HdrLen := 40
 	if len(packet) < ipv6HdrLen+20 {
 		return
 	}
@@ -419,8 +375,7 @@ func (w *Worker) sendDesyncFINv6(packet []byte, dst net.IP, da *DesyncAttacker) 
 	}
 
 	for i := 0; i < da.count; i++ {
-		fake := make([]byte, ipv6HdrLen+tcpHdrLen)
-		copy(fake, packet[:ipv6HdrLen+tcpHdrLen])
+		fake := bytes.Clone(packet[:ipv6HdrLen+tcpHdrLen])
 
 		fake[ipv6HdrLen+13] = 0x11
 
@@ -433,11 +388,7 @@ func (w *Worker) sendDesyncFINv6(packet []byte, dst net.IP, da *DesyncAttacker) 
 
 		binary.BigEndian.PutUint32(fake[ipv6HdrLen+8:ipv6HdrLen+12], origAck)
 
-		fake[7] = dynamicTTL(packet, true, da.ttl)
-		binary.BigEndian.PutUint16(fake[4:6], uint16(tcpHdrLen))
-
-		sock.FixTCPChecksumV6(fake)
-		corruptTCPChecksum(fake, ipv6HdrLen)
+		sealFakeV6(fake, dynamicTTL(packet, true, da.ttl))
 
 		_ = w.sock.SendIPv6(fake, dst)
 		w.sleep(200 * time.Microsecond)
@@ -445,7 +396,6 @@ func (w *Worker) sendDesyncFINv6(packet []byte, dst net.IP, da *DesyncAttacker) 
 }
 
 func (w *Worker) sendDesyncACKv6(packet []byte, dst net.IP, da *DesyncAttacker) {
-	ipv6HdrLen := 40
 	if len(packet) < ipv6HdrLen+20 {
 		return
 	}
@@ -459,8 +409,7 @@ func (w *Worker) sendDesyncACKv6(packet []byte, dst net.IP, da *DesyncAttacker) 
 	baseTTL := dynamicTTL(packet, true, da.ttl)
 
 	for i := 0; i < da.count; i++ {
-		fake := make([]byte, ipv6HdrLen+tcpHdrLen)
-		copy(fake, packet[:ipv6HdrLen+tcpHdrLen])
+		fake := bytes.Clone(packet[:ipv6HdrLen+tcpHdrLen])
 
 		fake[ipv6HdrLen+13] = 0x10
 
@@ -481,12 +430,7 @@ func (w *Worker) sendDesyncACKv6(packet []byte, dst net.IP, da *DesyncAttacker) 
 		if ttl < 1 {
 			ttl = 1
 		}
-		fake[7] = ttl
-
-		binary.BigEndian.PutUint16(fake[4:6], uint16(tcpHdrLen))
-
-		sock.FixTCPChecksumV6(fake)
-		corruptTCPChecksum(fake, ipv6HdrLen)
+		sealFakeV6(fake, ttl)
 
 		_ = w.sock.SendIPv6(fake, dst)
 		w.sleep(50 * time.Microsecond)
@@ -504,7 +448,6 @@ func (w *Worker) sendDesyncCombov6(packet []byte, dst net.IP, da *DesyncAttacker
 }
 
 func (w *Worker) sendDesyncFullv6(packet []byte, dst net.IP, da *DesyncAttacker) {
-	ipv6HdrLen := 40
 	if len(packet) < ipv6HdrLen+20 {
 		return
 	}
@@ -516,30 +459,22 @@ func (w *Worker) sendDesyncFullv6(packet []byte, dst net.IP, da *DesyncAttacker)
 	}
 	ttl := dynamicTTL(packet, true, da.ttl)
 
-	synFake := make([]byte, ipv6HdrLen+tcpHdrLen)
-	copy(synFake, packet[:ipv6HdrLen+tcpHdrLen])
+	synFake := bytes.Clone(packet[:ipv6HdrLen+tcpHdrLen])
 	synFake[ipv6HdrLen+13] = 0x02
 	binary.BigEndian.PutUint32(synFake[ipv6HdrLen+4:ipv6HdrLen+8], origSeq-100000)
-	synFake[7] = ttl
-	binary.BigEndian.PutUint16(synFake[4:6], uint16(tcpHdrLen))
-	sock.FixTCPChecksumV6(synFake)
-	corruptTCPChecksum(synFake, ipv6HdrLen)
+	sealFakeV6(synFake, ttl)
 	_ = w.sock.SendIPv6(synFake, dst)
 
 	w.sleep(100 * time.Microsecond)
 
 	for i := 0; i < 3; i++ {
-		rstFake := make([]byte, ipv6HdrLen+tcpHdrLen)
-		copy(rstFake, packet[:ipv6HdrLen+tcpHdrLen])
+		rstFake := bytes.Clone(packet[:ipv6HdrLen+tcpHdrLen])
 		rstFake[ipv6HdrLen+13] = 0x04
 
 		seq := origSeq + uint32(i*100)
 		binary.BigEndian.PutUint32(rstFake[ipv6HdrLen+4:ipv6HdrLen+8], seq)
 
-		rstFake[7] = ttl
-		binary.BigEndian.PutUint16(rstFake[4:6], uint16(tcpHdrLen))
-		sock.FixTCPChecksumV6(rstFake)
-		corruptTCPChecksum(rstFake, ipv6HdrLen)
+		sealFakeV6(rstFake, ttl)
 
 		_ = w.sock.SendIPv6(rstFake, dst)
 		w.sleep(50 * time.Microsecond)

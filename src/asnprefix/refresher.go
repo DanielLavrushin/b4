@@ -11,6 +11,7 @@ import (
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 const (
@@ -85,14 +86,7 @@ func compareASN(a, b string) int {
 }
 
 func retryDelay(n int) time.Duration {
-	d := retryBase
-	for i := 1; i < n && d < retryMax; i++ {
-		d *= 2
-	}
-	if d > retryMax {
-		d = retryMax
-	}
-	return d
+	return utils.Backoff(retryBase, retryMax, n)
 }
 
 func shrinksCoverage(previous, fetched *config.AsnInfo) bool {

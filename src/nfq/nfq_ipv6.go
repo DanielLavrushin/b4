@@ -24,7 +24,6 @@ func (w *Worker) dropAndInjectQUICV6(cfg *config.SetConfig, raw []byte, dst net.
 		return
 	}
 
-	ipv6HdrLen := 40
 	var realPayload []byte
 	if len(raw) >= ipv6HdrLen+8 {
 		realPayload = raw[ipv6HdrLen+8:]
@@ -86,7 +85,6 @@ func (w *Worker) injectTCPv6(cfg *config.SetConfig, raw []byte, dst net.IP, fake
 		return nil
 	}
 
-	ipv6HdrLen := 40
 	tcpHdrLen := int((raw[ipv6HdrLen+12] >> 4) * 4)
 	payloadStart := ipv6HdrLen + tcpHdrLen
 	payloadLen := len(raw) - payloadStart
@@ -149,7 +147,6 @@ func (w *Worker) injectTCPv6(cfg *config.SetConfig, raw []byte, dst net.IP, fake
 }
 
 func (w *Worker) sendTCPSegmentsv6(cfg *config.SetConfig, packet []byte, dst net.IP) {
-	ipv6HdrLen := 40
 	tcpHdrLen := int((packet[ipv6HdrLen+12] >> 4) * 4)
 	seg2d := config.ResolveSeg2Delay(cfg.TCP.Seg2Delay, cfg.TCP.Seg2DelayMax)
 
@@ -227,25 +224,9 @@ func (w *Worker) sendTCPSegmentsv6(cfg *config.SetConfig, packet []byte, dst net
 		sock.FixTCPChecksumV6(seg3)
 
 		if cfg.Fragmentation.ReverseOrder {
-			_ = w.sock.SendIPv6(seg2, dst)
-			if seg2d > 0 {
-				w.sleep(time.Duration(seg2d) * time.Millisecond)
-			}
-			_ = w.sock.SendIPv6(seg1, dst)
-			if seg2d > 0 {
-				w.sleep(time.Duration(seg2d) * time.Millisecond)
-			}
-			_ = w.sock.SendIPv6(seg3, dst)
+			w.sendSpaced(w.sock.SendIPv6, dst, seg2d, seg2, seg1, seg3)
 		} else {
-			_ = w.sock.SendIPv6(seg1, dst)
-			if seg2d > 0 {
-				w.sleep(time.Duration(seg2d) * time.Millisecond)
-			}
-			_ = w.sock.SendIPv6(seg2, dst)
-			if seg2d > 0 {
-				w.sleep(time.Duration(seg2d) * time.Millisecond)
-			}
-			_ = w.sock.SendIPv6(seg3, dst)
+			w.sendSpaced(w.sock.SendIPv6, dst, seg2d, seg1, seg2, seg3)
 		}
 		return
 	}
@@ -279,7 +260,6 @@ func (w *Worker) sendTCPSegmentsv6(cfg *config.SetConfig, packet []byte, dst net
 
 func (w *Worker) sendIPFragmentsv6(cfg *config.SetConfig, packet []byte, dst net.IP) {
 	seg2d := config.ResolveSeg2Delay(cfg.TCP.Seg2Delay, cfg.TCP.Seg2DelayMax)
-	ipv6HdrLen := 40
 
 	if len(packet) < ipv6HdrLen+20 {
 		_ = w.sock.SendIPv6(packet, dst)
@@ -391,8 +371,6 @@ func (w *Worker) sendFakeSNISequencev6(cfg *config.SetConfig, original []byte, d
 			sock.CorruptTCPChecksumV6(fake)
 		}
 	}
-
-	ipv6HdrLen := 40
 
 	for i := 0; i < faking.SNISeqLength; i++ {
 		if err := w.sock.SendIPv6(fake, dst); err != nil {

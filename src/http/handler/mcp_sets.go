@@ -236,7 +236,7 @@ func (api *API) addMCPSetTools(srv *mcp.Server) {
 		Name:  "b4_manage_set",
 		Title: "Create, move, enable or remove a strategy set",
 		Description: "Set lifecycle: create, duplicate, move, set_enabled, delete, reset. " +
-			"DPI: the most specific match wins, position breaks ties. Routing: source-limited sets first, then position. New sets go last unless 'position' says otherwise. " +
+			"DPI: the most specific match wins, position ranks ties and regexps. Routing: source-limited sets first, then position. New sets go last unless 'position' is set. " +
 			"delete and reset need confirm_name to equal the set's current name, and are refused on a set holding upstream credentials or DNS pins. " +
 			"Targets belong to b4_edit_set_targets, settings to b4_set_config_value.",
 		Annotations: mcpDestructiveEachCall,
@@ -482,7 +482,7 @@ func (api *API) addMCPSetTools(srv *mcp.Server) {
 			out.Note += " (firewall rules were refreshed to match)"
 		}
 		if out.Set != nil {
-			out.Note += fmt.Sprintf(". %q is at position %d of %d - for DPI the most specific match wins and position breaks ties; between routing sets, source-limited ones come first, then position decides, and a set without routing never takes the route of a connection to a routing set's addresses (its DPI strategy can still apply on an interface route), except a WSSIZE reuse set on TCP/443",
+			out.Note += fmt.Sprintf(". %q is at position %d of %d - for DPI the most specific domain or address wins, and position breaks ties and decides between a domain and a regexp: pattern; between routing sets, source-limited ones come first, then position decides, and a set without routing never takes the route of a connection to a routing set's addresses (its DPI strategy can still apply on an interface route), except a WSSIZE reuse set on TCP/443",
 				out.Set.Name, out.Set.Position, out.TotalSets)
 			switch action {
 			case "create":

@@ -39,15 +39,7 @@ func workerInCooldown(domain string) bool {
 	}
 	workerStallMu.Lock()
 	defer workerStallMu.Unlock()
-	t, ok := workerStallUntil[domain]
-	if !ok {
-		return false
-	}
-	if time.Now().After(t) {
-		delete(workerStallUntil, domain)
-		return false
-	}
-	return true
+	return untilActive(workerStallUntil, domain, time.Now())
 }
 
 func workerRecordStall(domain string) {

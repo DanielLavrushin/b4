@@ -1571,7 +1571,7 @@ func TestPreviewDrawsWhatAnEscalatedHostGets(t *testing.T) {
 						if len(data) < 2 || len(initial) < 2 {
 							t.Fatalf("the engine sent %d ClientHello and %d QUIC packets, want the backup's strategy", len(data), len(initial))
 						}
-						p := RunPreview(backup, hello, PreviewOptions{AddressKnown: learned, EscalatedFrom: primary})
+						p := RunPreview(backup, hello, PreviewOptions{AddressKnown: learned, EscalatedFrom: primary, QUICTaker: primary})
 						if p.PortFilter || p.OutsideTLS || p.Blocked || p.Routed {
 							t.Errorf("port filter %v, outside the TLS filter %v, blocked %v, routed %v; want the strategy", p.PortFilter, p.OutsideTLS, p.Blocked, p.Routed)
 						}
@@ -1609,7 +1609,11 @@ func TestPreviewEscalatesOnlyThePortsThePrimaryTakes(t *testing.T) {
 			if c.tcp != (len(data) > 1) || c.quic != (len(initial) > 1) {
 				t.Fatalf("the engine sent %d ClientHello and %d QUIC packets, want the strategy on TCP %v and QUIC %v", len(data), len(initial), c.tcp, c.quic)
 			}
-			p := RunPreview(backup, hello, PreviewOptions{AddressKnown: true, EscalatedFrom: primary})
+			opts := PreviewOptions{AddressKnown: true, EscalatedFrom: primary}
+			if c.quic {
+				opts.QUICTaker = primary
+			}
+			p := RunPreview(backup, hello, opts)
 			if c.compareTCP {
 				if got := previewSignatures(p.Hello); !slices.Equal(got, data) {
 					t.Errorf("ClientHello stage differs from the engine\npreview: %v\nengine:  %v", got, data)
@@ -1622,6 +1626,50 @@ func TestPreviewEscalatesOnlyThePortsThePrimaryTakes(t *testing.T) {
 				t.Errorf("QUIC stage differs from the engine\npreview: %v\nengine:  %v", got, initial)
 			}
 		})
+	}
+}
+
+func TestPreviewDrawsTheEscalationOfAHostWhoseQUICAnotherSetTakes(t *testing.T) {
+	hello, err := tlsgen.GenerateTLSClientHello("www.youtube.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name    string
+		mod     func(*config.SetConfig)
+		follows bool
+	}{
+		{"leaves QUIC alone", nil, true},
+		{"drops QUIC", func(s *config.SetConfig) { s.UDP.Mode = config.UDPModeDrop }, true},
+		{"blocks", func(s *config.SetConfig) { s.Routing.Enabled, s.Routing.Mode = true, config.RoutingModeBlock }, false},
+	} {
+		for _, below := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/below %v", c.name, below), func(t *testing.T) {
+				taker := previewEscalationPrimary(c.mod)
+				taker.Id, taker.Name, taker.Escalate.To = "quic", "quic", ""
+				taker.TCP.DPortFilter, taker.UDP.DPortFilter = "53", "443"
+				primary, backup := previewEscalationPrimary(nil), previewEscalationBackup(nil)
+				sets := []*config.SetConfig{taker, primary, backup}
+				if below {
+					primary.UDP.DPortFilter = "8443"
+					sets = []*config.SetConfig{primary, taker, backup}
+				}
+				syn, data, initial := liveSetsStages(t, sets, hello, func(w *Worker) {
+					if to := w.tryEscalate(w.getConfig(), primary, "www.youtube.com", "", previewDst, escalateReasonStall, 0x0304, 4); to == nil || to.Id != "backup" {
+						t.Fatalf("the primary escalated to %v, want the backup", to)
+					}
+				})
+				if len(data) < 2 || c.follows != (len(initial) > 1) {
+					t.Fatalf("the engine sent %d ClientHello and %d QUIC packets, want the backup's ClientHello and its QUIC %v", len(data), len(initial), c.follows)
+				}
+				p := RunPreview(backup, hello, PreviewOptions{EscalatedFrom: primary, QUICTaker: taker})
+				if c.follows {
+					previewCompareStages(t, p, syn, data, initial)
+				} else if p.QUIC.Match != QUICMatchNone || len(p.QUIC.Packets) != 1 {
+					t.Errorf("QUIC drawn as %q with %d packets, want none of the backup's", p.QUIC.Match, len(p.QUIC.Packets))
+				}
+			})
+		}
 	}
 }
 
@@ -1677,7 +1725,7 @@ func TestPreviewDrawsABlockSetByItsPortFilters(t *testing.T) {
 			if passed == c.tcpBlocked || (len(initial) == 0) != c.quic {
 				t.Fatalf("the engine passed the ClientHello %v and sent %d QUIC packets; want TCP blocked %v, QUIC blocked %v", passed, len(initial), c.tcpBlocked, c.quic)
 			}
-			p := RunPreview(set, hello, PreviewOptions{AddressKnown: true, EscalatedFrom: from})
+			p := RunPreview(set, hello, PreviewOptions{AddressKnown: true, EscalatedFrom: from, QUICTaker: from})
 			if p.Blocked != c.tcpBlocked || p.PortFilter == c.tcpBlocked {
 				t.Errorf("blocked %v, port filter %v; want blocked %v", p.Blocked, p.PortFilter, c.tcpBlocked)
 			}

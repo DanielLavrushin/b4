@@ -415,26 +415,10 @@ func (w *Worker) sendTCPFragments(cfg *config.SetConfig, packet []byte, dst net.
 
 		if cfg.Fragmentation.ReverseOrder {
 			w.tracef("Sending TCP fragments in reverse order to %s: seg3=%d, seg2=%d, seg1=%d", dst.String(), seg3Len, seg2Len, seg1Len)
-			_ = w.sock.SendIPv4(seg2, dst)
-			if seg2d > 0 {
-				w.sleep(time.Duration(seg2d) * time.Millisecond)
-			}
-			_ = w.sock.SendIPv4(seg1, dst)
-			if seg2d > 0 {
-				w.sleep(time.Duration(seg2d) * time.Millisecond)
-			}
-			_ = w.sock.SendIPv4(seg3, dst)
+			w.sendSpaced(w.sock.SendIPv4, dst, seg2d, seg2, seg1, seg3)
 		} else {
 			w.tracef("Sending TCP fragments to %s: seg1=%d, seg2=%d, seg3=%d", dst.String(), seg1Len, seg2Len, seg3Len)
-			_ = w.sock.SendIPv4(seg1, dst)
-			if seg2d > 0 {
-				w.sleep(time.Duration(seg2d) * time.Millisecond)
-			}
-			_ = w.sock.SendIPv4(seg2, dst)
-			if seg2d > 0 {
-				w.sleep(time.Duration(seg2d) * time.Millisecond)
-			}
-			_ = w.sock.SendIPv4(seg3, dst)
+			w.sendSpaced(w.sock.SendIPv4, dst, seg2d, seg1, seg2, seg3)
 		}
 		return
 	}

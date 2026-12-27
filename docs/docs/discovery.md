@@ -128,7 +128,7 @@ The hosts are tested with the card's strategy only, and **Use instead** opens th
 
 **Copy JSON** copies the set without creating it, in the **Import/Export** format.
 
-**Page hosts** in the dialog repeats the card's [page hosts](#page-hosts) with their ticks. When a host marked **handled by set &lt;set&gt;** is ticked, applying moves it out of that set if the set lists it by its exact name, as with a site. Each of the three choices adds the ticked hosts, even when **Add &lt;sites&gt; to this set** is off, and **Copy JSON** includes them.
+**Page hosts** in the dialog repeats the card's [page hosts](#page-hosts) with their ticks. When a host marked **handled by set &lt;set&gt;** is ticked, applying moves it out of that set if the set lists it by its exact name, by the [same rules](./sets/index.md#moving-domains) as a site. Each of the three choices adds the ticked hosts, even when **Add &lt;sites&gt; to this set** is off, and **Copy JSON** includes them.
 
 A result is applied only to a set whose traffic takes the network path the run tested: the DSCP value of the run's probes, written on the same interfaces. A change to the set's DSCP value, to **Set DSCP** or to its interface list after the run can change that path. The error then names the difference, and a new run for the set tests the new path. For a few seconds after such a change is saved, while b4 applies its DSCP rules, applying and starting a run are refused.
 
@@ -136,11 +136,11 @@ A result is applied only to a set whose traffic takes the network path the run t
 
 **Which set to change** lists the run's set and the enabled sets without routing that already match the site. **Another set** picks any other set without routing. Only the bypass strategy is written: TCP, fragmentation, fake packets and, when the result uses them, a DNS redirect, pinned addresses and removing ECH keys. The port filter, RST protection, UDP, routing and escalation stay as they are. The [fragment order](./advanced/config.md#set-fragment-order) of QUIC packets and DNS queries can change along with the fragmentation. **Use these addresses as the set's discovery URLs** also replaces the set's Discovery addresses.
 
-When the set does not match the sites, **Add &lt;sites&gt; to this set** adds them and moves them out of other enabled sets. The dialog warns when another set handles a site, since the new strategy has no effect there.
+When the set does not match the sites, **Add &lt;sites&gt; to this set** adds them and moves them out of other enabled sets. A set with a **Port Filter** can leave them there too, see [Moving a domain between sets](./sets/index.md#moving-domains). The dialog warns when another set handles a site, since the new strategy has no effect there.
 
 ### Creating a set
 
-The suggested **Set name** is the site without its prefix and top-level domain. **Match** can shorten a single site to a parent domain, so the set also covers its subdomains. A site listed in another enabled set moves into the new one.
+The suggested **Set name** is the site without its prefix and top-level domain. **Match** can shorten a single site to a parent domain, so the set also covers its subdomains. A site listed in another enabled set [moves](./sets/index.md#moving-domains) into the new one.
 
 The new set goes to the top of the list, enabled. It gets a DNS redirect or pinned addresses only for a site that needed them. The tested addresses become its [Discovery addresses](./sets/discovery.md), so the set can be searched again or watched. The drawing on its [Strategy](./sets/strategy.md) tab shows the packets it sends.
 

@@ -61,7 +61,7 @@ func (h *helloHold) settle(v int, how string) {
 
 func actsOnTCPHello(set *config.SetConfig) bool {
 	switch {
-	case set.Routing.Enabled && config.RoutingIsBlock(set.Routing.Mode):
+	case routingBlocks(set):
 		return true
 	case set.Escalate.Active():
 		return true

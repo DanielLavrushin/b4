@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 type StateFunc func() GeoDatConfig
@@ -275,11 +276,7 @@ func downloadFailures(err error) []*DownloadError {
 }
 
 func (s *Scheduler) backoff() time.Duration {
-	d := failureBackoff
-	for i := 1; i < s.failures && d < maxFailureBackoff; i++ {
-		d *= 2
-	}
-	return min(d, maxFailureBackoff)
+	return utils.Backoff(failureBackoff, maxFailureBackoff, s.failures)
 }
 
 func intervalDuration(v string) time.Duration {

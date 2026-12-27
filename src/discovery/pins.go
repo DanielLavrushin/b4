@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/netip"
 	"strings"
-	"time"
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/dns"
@@ -118,7 +117,7 @@ func (ds *DiscoverySuite) checkTrustedServer() error {
 	if ds.dialNetwork() == "tcp6" {
 		record = "AAAA"
 	}
-	timeout := time.Duration(ds.cfg.System.Checker.DiscoveryTimeoutSec) * time.Second
+	timeout := ds.checkTimeout()
 	r := &netprobe.Resolver{Mark: int(ds.flowMark), Timeout: timeout}
 	ctx, cancel := ds.fetchContext(2 * timeout)
 	defer cancel()

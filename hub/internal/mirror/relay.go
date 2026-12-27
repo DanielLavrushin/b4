@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/hubwire"
+	"github.com/daniellavrushin/b4/utils"
 	"github.com/daniellavrushin/b4hub/internal/catalogue"
 	"github.com/daniellavrushin/b4hub/internal/hubdata"
 	"github.com/daniellavrushin/b4hub/internal/ingest"
@@ -511,7 +512,7 @@ func (r *Relay) enqueue(id string, raw []byte) error {
 	if _, err := os.Stat(path); err == nil {
 		return nil
 	}
-	return hubdata.WriteFileAtomic(path, raw, 0o600)
+	return utils.WriteFileAtomic(path, raw, 0o600)
 }
 
 type queuedFile struct {

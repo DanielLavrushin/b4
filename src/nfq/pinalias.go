@@ -374,7 +374,7 @@ func pinnedHostnames(cfg *config.Config) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, set := range cfg.Sets {
-		if set == nil || !set.Enabled || set.Routing.Enabled && config.RoutingIsBlock(set.Routing.Mode) {
+		if set == nil || !set.Enabled || routingBlocks(set) {
 			continue
 		}
 		for name := range set.DNS.Pins {

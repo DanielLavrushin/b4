@@ -5,35 +5,13 @@ import (
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/sni"
 )
-
-var httpMethods = [][]byte{
-	[]byte("GET "),
-	[]byte("POST "),
-	[]byte("HEAD "),
-	[]byte("PUT "),
-	[]byte("DELETE "),
-	[]byte("OPTIONS "),
-	[]byte("PATCH "),
-	[]byte("TRACE "),
-	[]byte("CONNECT "),
-}
 
 var (
 	methodEOL      = []byte("\r\n")
 	userAgentLabel = []byte("user-agent:")
 )
-
-const httpIPv6HdrLen = 40
-
-func looksLikeHTTPRequest(payload []byte) bool {
-	for _, m := range httpMethods {
-		if bytes.HasPrefix(payload, m) {
-			return true
-		}
-	}
-	return false
-}
 
 func payloadStartOf(packet []byte) int {
 	if len(packet) < 1 {
@@ -51,10 +29,10 @@ func payloadStartOf(packet []byte) int {
 		}
 		return start
 	case 6:
-		if len(packet) < httpIPv6HdrLen+20 {
+		if len(packet) < ipv6HdrLen+20 {
 			return -1
 		}
-		start := httpIPv6HdrLen + int((packet[httpIPv6HdrLen+12]>>4)*4)
+		start := ipv6HdrLen + int((packet[ipv6HdrLen+12]>>4)*4)
 		if start > len(packet) {
 			return -1
 		}
@@ -103,7 +81,7 @@ func (w *Worker) applyHTTPMethodEOL(cfg *config.SetConfig, packet []byte) []byte
 		return packet
 	}
 	payload := packet[start:]
-	if !looksLikeHTTPRequest(payload) {
+	if !sni.LooksLikeHTTPRequest(payload) {
 		return packet
 	}
 	valueStart, valueEnd := locateUserAgentValue(payload)

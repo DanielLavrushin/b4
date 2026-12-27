@@ -1,6 +1,8 @@
 package convert
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/daniellavrushin/b4/config"
@@ -835,6 +837,92 @@ func TestByedpi_AnEscalationToAnIdenticalSetIsRemoved(t *testing.T) {
 	}
 	if !told {
 		t.Fatal("removing the escalation link must be reported")
+	}
+}
+
+func TestByedpi_AnEscalationSkipsAnIdenticalSet(t *testing.T) {
+	for _, hosts := range []string{"", "-H:x.com "} {
+		for identical := 1; identical <= 2; identical++ {
+			text := "-H:x.com -s1+s" + strings.Repeat(" -At "+hosts+"-s1+s", identical) + " -At " + hosts + "-d1+s"
+			res := analyze(t, text)
+			last := len(res.Sets) - 1
+			if to := res.Sets[0].Escalate.To; to != res.Sets[last].Id || res.Plan[last].FallbackFor != 0 {
+				t.Errorf("%s: the first set escalates to %q, and the plan names set %d as the source of the last", text, to, res.Plan[last].FallbackFor+1)
+			}
+			if res.Sets[1].Enabled || !res.Sets[last].Enabled {
+				t.Errorf("%s: the identical set is enabled=%v, the last one enabled=%v", text, res.Sets[1].Enabled, res.Sets[last].Enabled)
+			}
+			for _, n := range res.Notes {
+				if n.Reason == "escalationTargetIdentical" && !slices.Equal(n.Fields, []string{"escalate.to=" + res.Sets[last].Name}) {
+					t.Errorf("%s: the report shows %v, want the name %q", text, n.Fields, res.Sets[last].Name)
+				}
+			}
+		}
+	}
+	res := analyze(t, "-H:x.com -s1+s -At -s1+s -Y -At -d1+s")
+	if res.Sets[0].Escalate.To != res.Sets[1].Id {
+		t.Error("-Y makes the second strategy a different one, so the escalation goes through it")
+	}
+}
+
+func TestByedpi_AnEscalationSkipsASetThatCannotHelp(t *testing.T) {
+	for _, c := range []struct {
+		text    string
+		sources []int
+	}{
+		{"-H:x.com -s1+s -At -Ku -H:x.com -a3", []int{-1, -1}},
+		{"-H:x.com -s1+s -At -Ku -H:x.com -a3 -At -H:x.com -d1+s", []int{-1, -1, 0}},
+		{"-Kt -H:x.com -s1+s -At -Kh -H:x.com -Mh -At -Kt -H:x.com -d1+s", []int{-1, -1, 0}},
+		{"-s1+s -At -Ku -H:y.com -a3 -At -d1+s", []int{-1, -1, 0}},
+		{"-H:x.com -s1+s -At --foo -At -Ku -H:y.com -a3 -At -d1+s", []int{-1, -1, -1, 0}},
+		{"-s1+s -At -H:y.com -At -d1+s", []int{-1, -1, 0}},
+		{"-H:x.com -o1 -An -s1+s -At -H:x.com -d1+s -At -r1+s", []int{-1, -1, -1, 1}},
+		{"-H:x.com -o1 -An -s1+s -At -H:x.com -d1+s -At -Ku -H:y.com -a3 -At -r1+s", []int{-1, -1, -1, -1, 1}},
+		{"-H:x.com -s1+s -At -Y -At -d1+s", []int{-1, 0, 1}},
+		{"-H:x.com -s1+s -At -n vk.com -f-1 -At -d1+s", []int{-1, 0, 1}},
+	} {
+		res, err := Analyze(c.text, Options{Tool: "byedpi", Domains: []string{"typed.org"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		skipped, identical := profilesNoted(res.Notes, "escalationTargetSkipped"), profilesNoted(res.Notes, "escalationTargetIdentical")
+		for i, plan := range res.Plan {
+			if plan.FallbackFor != c.sources[i] {
+				t.Errorf("%s: set %d is the fallback of set %d, want %d", c.text, i+1, plan.FallbackFor+1, c.sources[i]+1)
+			}
+			if plan.Role == "fallback" && c.sources[i] < 0 && len(plan.Domains) == 0 && plan.Enabled {
+				t.Errorf("%s: set %d is enabled, but it has no domains and no set escalates to it", c.text, i+1)
+			}
+			if from := c.sources[i]; from >= 0 && (!plan.Enabled || res.Sets[from].Escalate.To != res.Sets[i].Id) {
+				t.Errorf("%s: set %d is enabled=%v, and set %d escalates to %q", c.text, i+1, plan.Enabled, from+1, res.Sets[from].Escalate.To)
+			}
+			past := i+1 < len(res.Sets) && res.Plan[i+1].Role == "fallback" && escalatesTo(res.Sets, i) != i+1
+			if told := skipped[i] || identical[i]; told != past {
+				t.Errorf("%s: set %d escalates past the next set: %v, the report says so: %v", c.text, i+1, past, told)
+			}
+		}
+	}
+}
+
+func TestByedpi_AFallbackIsShownForTheSetThatWorks(t *testing.T) {
+	res := analyze(t, "-s1+s -At -H:x.com -s1+s -At -d1+s")
+	if res.Sets[0].Enabled || !res.Sets[1].Enabled || res.Plan[2].FallbackFor != 1 {
+		t.Fatalf("set 1 has no targets and is disabled, so set 3 backs up set 2, not set %d", res.Plan[2].FallbackFor+1)
+	}
+}
+
+func TestByedpi_TheReportDoesNotAskForTheDomainsOfAFallback(t *testing.T) {
+	res := analyze(t, "-H /h.txt -j /i.txt -s1+s -At -H /h.txt -j /i.txt -d1+s")
+	for _, u := range res.Unresolved {
+		if u.Profile != 0 {
+			t.Errorf("the contents of %s would make the fallback take connections directly", u.Path)
+		}
+	}
+	res = analyze(t, "-H:x.com -s1+s -At -H:x.com,z.com -H:y.com -j:192.0.2.0/24 -d1+s")
+	for _, token := range []string{"-H:x.com,z.com", "-H:y.com", "-j:192.0.2.0/24"} {
+		if n := noteFor(t, res, token); n.Status != StatusApproximated || n.Reason != "targetsDroppedOnFallback" {
+			t.Errorf("%s did not become a target of the set, but the report says %s", token, n.Reason)
+		}
 	}
 }
 

@@ -98,7 +98,7 @@ func (api *API) discoverySuggestions(cfg *config.Config, set *config.SetConfig) 
 				raw = "https://" + raw
 			}
 			_, host, err := utils.NormalizeProbeURL(raw)
-			if err != nil || setMatchedBy(matcher, host) == nil {
+			if err != nil || setMatchedBy(matcher, host, 443) == nil {
 				continue
 			}
 			list.add(raw, suggestSourceDetector)
@@ -119,7 +119,7 @@ func (api *API) discoverySuggestions(cfg *config.Config, set *config.SetConfig) 
 
 	matcher := api.engineMatcher()
 	for i := range list.items {
-		if owner := setMatchedBy(matcher, list.items[i].Host); owner != nil {
+		if owner := setMatchedBy(matcher, list.items[i].Host, uint16(utils.URLPort(list.items[i].URL))); owner != nil {
 			list.items[i].OwnerSetId = owner.Id
 			list.items[i].OwnerSetName = owner.Name
 		}

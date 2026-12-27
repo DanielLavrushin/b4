@@ -21,15 +21,7 @@ var (
 func failOpenPrefersDirect(ip string) bool {
 	failOpenMu.Lock()
 	defer failOpenMu.Unlock()
-	until, ok := failOpenDirect[ip]
-	if !ok {
-		return false
-	}
-	if time.Now().After(until) {
-		delete(failOpenDirect, ip)
-		return false
-	}
-	return true
+	return untilActive(failOpenDirect, ip, time.Now())
 }
 
 func failOpenRemember(ip string, direct bool) {

@@ -34,22 +34,19 @@ func mtprotoMaxConnections(cfg *config.Config) int {
 }
 
 func mtprotoTCPUserTimeout(cfg *config.Config) time.Duration {
-	switch n := cfg.System.MTProto.TCPUserTimeoutSec; {
-	case n < 0:
-		return 0
-	case n == 0:
-		return defaultUserTimeout
-	default:
-		return time.Duration(n) * time.Second
-	}
+	return secondsOr(cfg.System.MTProto.TCPUserTimeoutSec, defaultUserTimeout)
 }
 
 func mtprotoIdleTimeout(cfg *config.Config) time.Duration {
-	switch n := cfg.System.MTProto.IdleTimeoutSec; {
+	return secondsOr(cfg.System.MTProto.IdleTimeoutSec, defaultIdleTimeout)
+}
+
+func secondsOr(n int, def time.Duration) time.Duration {
+	switch {
 	case n < 0:
 		return 0
 	case n == 0:
-		return defaultIdleTimeout
+		return def
 	default:
 		return time.Duration(n) * time.Second
 	}
@@ -118,10 +115,7 @@ type Stats struct {
 }
 
 func (s *Server) secretStat(sec *Secret) *secretStat {
-	key := sec.ID
-	if key == "" {
-		key = sec.Label()
-	}
+	key := sec.idOrLabel()
 	s.statsMu.Lock()
 	defer s.statsMu.Unlock()
 	if s.stats == nil {
@@ -199,11 +193,7 @@ type SessionInfo struct {
 }
 
 func secretIdentity(sec *Secret) string {
-	key := sec.ID
-	if key == "" {
-		key = sec.Label()
-	}
-	return key + "|" + sec.Hex()
+	return sec.idOrLabel() + "|" + sec.Hex()
 }
 
 func (s *Server) trackConn(sec *Secret, c net.Conn) (*connInfo, func(), denyInfo) {
@@ -384,11 +374,7 @@ func (s *Server) pruneRefusals(active []*Secret) {
 func (s *Server) pruneStats(active []*Secret) {
 	keep := make(map[string]struct{}, len(active))
 	for _, sec := range active {
-		key := sec.ID
-		if key == "" {
-			key = sec.Label()
-		}
-		keep[key] = struct{}{}
+		keep[sec.idOrLabel()] = struct{}{}
 	}
 	s.statsMu.Lock()
 	for k := range s.stats {
@@ -436,10 +422,6 @@ func (s *Server) Stats() Stats {
 	s.statsMu.Lock()
 	defer s.statsMu.Unlock()
 	for _, sec := range *secsPtr {
-		key := sec.ID
-		if key == "" {
-			key = sec.Label()
-		}
 		ss := SecretStat{Name: sec.Label()}
 		if keys, ok := networks[secretIdentity(sec)]; ok {
 			ss.Networks = len(keys)
@@ -451,7 +433,7 @@ func (s *Server) Stats() Stats {
 			}
 			ss.NetworkAddrs = keys
 		}
-		if st := s.stats[key]; st != nil {
+		if st := s.stats[sec.idOrLabel()]; st != nil {
 			ss.Active = st.active.Load()
 			ss.Total = st.total.Load()
 			ss.BytesUp = st.up.Load()
@@ -555,9 +537,12 @@ func (s *Server) startLocked() error {
 
 	addr := net.JoinHostPort(mtCfg.BindAddress, strconv.Itoa(mtCfg.Port))
 
-	ln, err := net.Listen("tcp", addr)
+	ln, err := listenProxy(addr, mtCfg.ServerFirst)
 	if err != nil {
 		return fmt.Errorf("MTProto listen: %w", err)
+	}
+	if mtCfg.ServerFirst {
+		log.Infof("MTProto server-first mode is on")
 	}
 	s.listener = ln
 	s.secrets.Store(&secrets)
@@ -591,7 +576,7 @@ func (s *Server) startLocked() error {
 	}
 
 	s.running = true
-	go s.acceptLoop(ln)
+	go s.acceptLoop(ln, mtCfg.ServerFirst)
 	ctx, done := s.ctx, make(chan struct{})
 	s.originsDone = done
 	go func() {
@@ -710,6 +695,7 @@ func mtprotoNeedsRestart(old, newCfg *config.Config) bool {
 		o.Port != n.Port ||
 		o.BindAddress != n.BindAddress ||
 		o.FakeSNI != n.FakeSNI ||
+		o.ServerFirst != n.ServerFirst ||
 		o.UpstreamMode != n.UpstreamMode ||
 		o.WSEndpointHost != n.WSEndpointHost ||
 		o.WSFrontSNI != n.WSFrontSNI ||
@@ -754,7 +740,7 @@ func (s *Server) GetSecret() string {
 	return ""
 }
 
-func (s *Server) acceptLoop(ln net.Listener) {
+func (s *Server) acceptLoop(ln net.Listener, serverFirst bool) {
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -776,7 +762,9 @@ func (s *Server) acceptLoop(ln net.Listener) {
 
 		if tc, ok := conn.(*net.TCPConn); ok {
 			_ = tc.SetNoDelay(true)
-			_ = tc.SetReadBuffer(256 * 1024)
+			if !serverFirst {
+				_ = tc.SetReadBuffer(256 * 1024)
+			}
 			_ = tc.SetWriteBuffer(256 * 1024)
 			setTCPUserTimeout(tc, mtprotoTCPUserTimeout(s.cfg.Load()))
 		}
@@ -786,12 +774,12 @@ func (s *Server) acceptLoop(ln net.Listener) {
 				c.Close()
 				s.active.Add(-1)
 			}()
-			s.handleConn(c)
+			s.handleConn(c, serverFirst)
 		}(conn)
 	}
 }
 
-func (s *Server) handleConn(raw net.Conn) {
+func (s *Server) handleConn(raw net.Conn, serverFirst bool) {
 	clientAddr := raw.RemoteAddr().String()
 	id := nextConnID()
 	tag := tg(id)
@@ -814,12 +802,23 @@ func (s *Server) handleConn(raw net.Conn) {
 		return
 	}
 
-	tlsConn, secret, err := AcceptFakeTLSMulti(raw, secrets, s.originFor)
+	conn := raw
+	if serverFirst {
+		first, err := speakFirst(raw)
+		if err != nil {
+			log.Debugf("%s proxy could not speak first to %s: %v", tag, clientAddr, err)
+			return
+		}
+		conn = first
+	}
+
+	tlsConn, secret, err := AcceptFakeTLSMulti(conn, secrets, s.originFor)
 	if err != nil {
 		log.Debugf("%s proxy fake-TLS failed from %s: %v", tag, clientAddr, err)
 		var vErr *FakeTLSVerifyError
 		if errors.As(err, &vErr) && cfg.System.MTProto.FakeSNI != "" {
-			proxyToMaskingDomain(raw, vErr.Initial, cfg.System.MTProto.FakeSNI, coverDialMark())
+			setTCPUserTimeout(raw, defaultUserTimeout)
+			proxyToMaskingDomain(conn, vErr.Initial, cfg.System.MTProto.FakeSNI, coverDialMark())
 		}
 		return
 	}

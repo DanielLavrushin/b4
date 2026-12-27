@@ -117,15 +117,6 @@ func TestLookupTakesTheMostSpecificOriginInAnyOrder(t *testing.T) {
 	}
 }
 
-func TestCymruNames(t *testing.T) {
-	if n := CymruName(net.ParseIP("8.8.8.8")); n != "8.8.8.8.origin.asn.cymru.com" {
-		t.Errorf("v4 name %s", n)
-	}
-	if n := CymruName(net.ParseIP("2001:db8::1")); n != "1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.origin6.asn.cymru.com" {
-		t.Errorf("v6 name %s", n)
-	}
-}
-
 func TestClientIPHonoursForwardedOnlyFromLoopback(t *testing.T) {
 	req := httptest.NewRequest("GET", "/", nil)
 	req.RemoteAddr = "127.0.0.1:4000"

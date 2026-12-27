@@ -24,23 +24,12 @@ func (c *DNSConfig) PinnedEntry(domain string) (string, []string) {
 	if c == nil || len(c.Pins) == 0 {
 		return "", nil
 	}
-	q := NormalizePinDomain(domain)
-	if q == "" {
-		return "", nil
-	}
-	if ips, ok := c.Pins[q]; ok {
-		return q, ips
-	}
-
-	best := ""
-	var bestIPs []string
-	for pin, ips := range c.Pins {
-		if strings.HasSuffix(q, "."+pin) && len(pin) > len(best) {
-			best = pin
-			bestIPs = ips
+	for name := NormalizePinDomain(domain); name != ""; _, name, _ = strings.Cut(name, ".") {
+		if ips, ok := c.Pins[name]; ok {
+			return name, ips
 		}
 	}
-	return best, bestIPs
+	return "", nil
 }
 
 func sanitizePins(pins map[string][]string, onInvalid func(domain, value string)) map[string][]string {

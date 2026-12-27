@@ -3,10 +3,10 @@ package web
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/daniellavrushin/b4hub/internal/catalogue"
 	"github.com/daniellavrushin/b4hub/internal/score"
 	"github.com/daniellavrushin/b4hub/internal/store"
 )
@@ -170,11 +170,7 @@ func automatedCounted(ctx context.Context, s *Server, p *votePools, v store.Vote
 			pool = append(pool, pv)
 		}
 	}
-	scoreVotes := make([]score.Vote, 0, len(pool))
-	for _, pv := range pool {
-		scoreVotes = append(scoreVotes, pv.ScoreVote())
-	}
-	for i, flag := range score.Counted(scoreVotes, at) {
+	for i, flag := range score.Counted(catalogue.ScoreVotes(pool), at) {
 		p.counted[pool[i].ID] = flag
 	}
 	return p.counted[v.ID]
@@ -193,31 +189,15 @@ func (s *Server) votes(w http.ResponseWriter, r *http.Request) {
 		Verified: q.Get("verified"),
 		Author:   q.Get("author"),
 		Before:   q.Get("before"),
-		Limit:    100,
-	}
-	if raw := q.Get("version"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n <= 0 {
-			writeError(w, http.StatusBadRequest, codeBadRequest, "version must be a positive number")
-			return
-		}
-		f.Version = n
-	}
-	if raw := q.Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n <= 0 {
-			writeError(w, http.StatusBadRequest, codeBadRequest, "limit must be a positive number")
-			return
-		}
-		f.Limit = min(n, 500)
 	}
 	var ok bool
-	if f.Since, ok = parseStamp(q.Get("since")); !ok {
-		writeError(w, http.StatusBadRequest, codeBadRequest, "since must be an RFC 3339 time")
+	if f.Version, ok = positiveParam(w, q, "version", 0); !ok {
 		return
 	}
-	if f.Until, ok = parseStamp(q.Get("until")); !ok {
-		writeError(w, http.StatusBadRequest, codeBadRequest, "until must be an RFC 3339 time")
+	if f.Limit, ok = limitParam(w, q, 100, 500); !ok {
+		return
+	}
+	if f.Since, f.Until, ok = spanParams(w, q); !ok {
 		return
 	}
 	ctx := r.Context()

@@ -117,7 +117,7 @@ func (c *Config) RedactForSharing() {
 	for _, path := range []*string{&ws.TLSCert, &ws.TLSKey, &mt.WebProxy.TLSCert, &mt.WebProxy.TLSKey} {
 		*path = maskFilePath(*path, mt.WebProxy.Hostname)
 	}
-	ws.MCP.AllowedOrigins = maskOrigins(ws.MCP.AllowedOrigins)
+	ws.MCP.AllowedOrigins = maskEach(ws.MCP.AllowedOrigins, maskOrigin)
 
 	mt.DCRelay = maskValue(mt.DCRelay)
 	mt.WSCustomDomain = maskValue(mt.WSCustomDomain)
@@ -130,9 +130,9 @@ func (c *Config) RedactForSharing() {
 	c.System.AI.Endpoint = maskURL(c.System.AI.Endpoint)
 	c.System.Geo.GeoSiteURL = GeoURLLabel(c.System.Geo.GeoSiteURL)
 	c.System.Geo.GeoIpURL = GeoURLLabel(c.System.Geo.GeoIpURL)
-	c.System.Update.Mirrors = maskValues(c.System.Update.Mirrors)
-	c.System.Hub.URLs = maskURLs(c.System.Hub.URLs)
-	c.System.Checker.Watchdog.Domains = maskWatchdogEntries(c.System.Checker.Watchdog.Domains)
+	c.System.Update.Mirrors = maskEach(c.System.Update.Mirrors, maskValue)
+	c.System.Hub.URLs = maskEach(c.System.Hub.URLs, maskURL)
+	c.System.Checker.Watchdog.Domains = maskEach(c.System.Checker.Watchdog.Domains, maskWatchdogEntry)
 	c.System.Checker.DNSServer = maskDNSServer(c.System.Checker.DNSServer)
 
 	for _, set := range c.Sets {
@@ -144,7 +144,7 @@ func (c *Config) RedactForSharing() {
 		for i, upstream := range set.DNS.Upstreams {
 			set.DNS.Upstreams[i] = maskDNSServer(upstream)
 		}
-		set.Discovery.URLs = maskURLs(set.Discovery.URLs)
+		set.Discovery.URLs = maskEach(set.Discovery.URLs, maskURL)
 		set.Routing.Upstream.Host = maskProxyHost(set.Routing.Upstream.Host)
 	}
 	c.UI.NewSetTemplate = redactSetTemplateForSharing(c.UI.NewSetTemplate)
@@ -203,13 +203,13 @@ func maskCustomValue(v, publicDefault string) string {
 	return RedactedMarker
 }
 
-func maskValues(values []string) []string {
+func maskEach(values []string, mask func(string) string) []string {
 	if values == nil {
 		return nil
 	}
 	out := make([]string, len(values))
 	for i, v := range values {
-		out[i] = maskValue(v)
+		out[i] = mask(v)
 	}
 	return out
 }
@@ -237,17 +237,6 @@ func maskFilePath(path, host string) string {
 	return strings.Join(segments, "/")
 }
 
-func maskOrigins(origins []string) []string {
-	if origins == nil {
-		return nil
-	}
-	out := make([]string, len(origins))
-	for i, origin := range origins {
-		out[i] = maskOrigin(origin)
-	}
-	return out
-}
-
 func maskOrigin(raw string) string {
 	if raw == "" || strings.TrimSpace(raw) == "*" {
 		return raw
@@ -267,17 +256,6 @@ func maskOrigin(raw string) string {
 	return masked
 }
 
-func maskURLs(urls []string) []string {
-	if urls == nil {
-		return nil
-	}
-	out := make([]string, len(urls))
-	for i, u := range urls {
-		out[i] = maskURL(u)
-	}
-	return out
-}
-
 func maskURL(raw string) string {
 	return redactURL(raw, keepHost, plainPath)
 }
@@ -289,22 +267,15 @@ func GeoURLLabel(raw string) string {
 	return maskURL(raw)
 }
 
-func maskWatchdogEntries(entries []string) []string {
-	if entries == nil {
-		return nil
+func maskWatchdogEntry(entry string) string {
+	switch {
+	case strings.Contains(entry, "://"):
+		return maskURL(entry)
+	case strings.ContainsAny(entry, "@?#/"):
+		return strings.TrimPrefix(maskURL("https://"+entry), "https://")
+	default:
+		return entry
 	}
-	out := make([]string, len(entries))
-	for i, entry := range entries {
-		switch {
-		case strings.Contains(entry, "://"):
-			out[i] = maskURL(entry)
-		case strings.ContainsAny(entry, "@?#/"):
-			out[i] = strings.TrimPrefix(maskURL("https://"+entry), "https://")
-		default:
-			out[i] = entry
-		}
-	}
-	return out
 }
 
 func maskDoHURL(raw string) string {

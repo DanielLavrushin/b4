@@ -383,10 +383,7 @@ func (api *API) handleWatchdogSet(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, errConfigUnchanged):
 	case err != nil:
-		if !isRefusal(err) {
-			log.Errorf("Failed to save watchdog config: %v", err)
-		}
-		writeAPIError(w, err)
+		writeEditError(w, err, "Failed to save watchdog config")
 		return
 	default:
 		log.Infof("[WATCHDOG] set %q: watchdog turned %s", name, state)
@@ -545,10 +542,7 @@ func (api *API) handleWatchdogMoveDomain(w http.ResponseWriter, r *http.Request)
 		return nil
 	})
 	if err != nil {
-		if !isRefusal(err) {
-			log.Errorf("Failed to save watchdog config: %v", err)
-		}
-		writeAPIError(w, err)
+		writeEditError(w, err, "Failed to save watchdog config")
 		return
 	}
 	if globalWatchdog != nil {

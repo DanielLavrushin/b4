@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
@@ -27,8 +26,6 @@ const (
 
 	adminUser = "admin"
 )
-
-var catalogueFilePattern = regexp.MustCompile(`^catalogue-[0-9]+-[0-9]+\.json\.gz$`)
 
 type Server struct {
 	Store         *store.Store
@@ -82,12 +79,16 @@ func (s *Server) manifest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) catalogueFile(w http.ResponseWriter, r *http.Request) {
+	ServeCatalogueFile(w, r, s.PublicDir)
+}
+
+func ServeCatalogueFile(w http.ResponseWriter, r *http.Request, dir string) {
 	name := r.PathValue("file")
-	if !catalogueFilePattern.MatchString(name) {
+	if !catalogue.ValidFileName(name) {
 		writeError(w, http.StatusNotFound, "not_found", "no such file")
 		return
 	}
-	f, err := os.Open(filepath.Join(s.PublicDir, name))
+	f, err := os.Open(filepath.Join(dir, name))
 	if errors.Is(err, os.ErrNotExist) {
 		writeError(w, http.StatusNotFound, "not_found", "no such catalogue")
 		return
@@ -108,12 +109,16 @@ func (s *Server) catalogueFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) blob(w http.ResponseWriter, r *http.Request) {
+	ServeBlob(w, r, s.Blobs)
+}
+
+func ServeBlob(w http.ResponseWriter, r *http.Request, blobs hubdata.Blobs) {
 	hash := strings.ToLower(r.PathValue("hash"))
-	if !hubdata.ValidBlobHash(hash) || !s.Blobs.Exists(hash) {
+	if !hubdata.ValidBlobHash(hash) || !blobs.Exists(hash) {
 		writeError(w, http.StatusNotFound, "not_found", "no such payload")
 		return
 	}
-	data, err := s.Blobs.Read(hash)
+	data, err := blobs.Read(hash)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", "no such payload")
 		return
@@ -123,16 +128,24 @@ func (s *Server) blob(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, hash, time.Time{}, bytes.NewReader(data))
 }
 
-func (s *Server) message(w http.ResponseWriter, r *http.Request) {
+func ReadMessage(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, ingest.MaxBodyBytes)
 	raw, err := io.ReadAll(r.Body)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			writeError(w, http.StatusRequestEntityTooLarge, ingest.CodeTooLarge, "record exceeds the message limit")
-			return
+			return nil, false
 		}
 		writeError(w, http.StatusBadRequest, ingest.CodeBadRecord, err.Error())
+		return nil, false
+	}
+	return raw, true
+}
+
+func (s *Server) message(w http.ResponseWriter, r *http.Request) {
+	raw, ok := ReadMessage(w, r)
+	if !ok {
 		return
 	}
 	resp := s.Ingest.HandleFrom(r.Context(), raw, ingest.Source{IP: asn.ClientIP(r), Relay: r.Header.Get(hubdata.HeaderRelay)})

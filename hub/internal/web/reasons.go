@@ -3,10 +3,10 @@ package web
 import (
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/daniellavrushin/b4hub/internal/hubdata"
 	"github.com/daniellavrushin/b4hub/internal/moderation"
 	"github.com/daniellavrushin/b4hub/internal/store"
 )
@@ -64,7 +64,7 @@ func (s *Server) presetFromRequest(w http.ResponseWriter, r *http.Request) (stor
 	if !s.readJSON(w, r, &req) {
 		return store.ReasonPreset{}, false
 	}
-	p := store.ReasonPreset{Scope: strings.TrimSpace(req.Scope), Label: clipRunes(req.Label, maxPresetLabel), Text: cleanReason(req.Text), Position: req.Position}
+	p := store.ReasonPreset{Scope: strings.TrimSpace(req.Scope), Label: hubdata.CleanText(req.Label, maxPresetLabel), Text: cleanReason(req.Text), Position: req.Position}
 	if !store.ValidScope(p.Scope) {
 		writeError(w, http.StatusBadRequest, "bad_scope", "unknown reason scope")
 		return p, false
@@ -94,9 +94,8 @@ func (s *Server) createReason(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateReason(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a preset")
+	id, ok := idPath(w, r, "a preset")
+	if !ok {
 		return
 	}
 	p, ok := s.presetFromRequest(w, r)
@@ -104,7 +103,7 @@ func (s *Server) updateReason(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.ID = id
-	err = s.Store.UpdateReasonPreset(r.Context(), p)
+	err := s.Store.UpdateReasonPreset(r.Context(), p)
 	if errors.Is(err, store.ErrPresetExists) {
 		writeError(w, http.StatusConflict, "preset_exists", err.Error())
 		return
@@ -117,9 +116,8 @@ func (s *Server) updateReason(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) moveReason(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a preset")
+	id, ok := idPath(w, r, "a preset")
+	if !ok {
 		return
 	}
 	var req ReasonMoveRequest
@@ -138,9 +136,8 @@ func (s *Server) moveReason(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteReason(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a preset")
+	id, ok := idPath(w, r, "a preset")
+	if !ok {
 		return
 	}
 	if err := s.Store.DeleteReasonPreset(r.Context(), id); err != nil {
@@ -151,9 +148,8 @@ func (s *Server) deleteReason(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setText(w http.ResponseWriter, r *http.Request) {
-	id, version, ok := versionPath(r)
+	id, version, ok := setVersionPath(w, r)
 	if !ok {
-		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a set version")
 		return
 	}
 	var req TextEditRequest
@@ -165,9 +161,5 @@ func (s *Server) setText(w http.ResponseWriter, r *http.Request) {
 		edit.Expect = *req.Expect
 	}
 	res, err := s.Moderation.EditText(r.Context(), s.actor(r), moderation.Ref{SetID: id, Version: version}, edit)
-	if err != nil {
-		s.failModeration(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, s.result(r.Context(), res))
+	s.finish(w, r, res, err)
 }

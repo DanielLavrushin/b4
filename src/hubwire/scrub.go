@@ -205,7 +205,7 @@ func scrubResolver(m map[string]interface{}, r *Report) {
 	deletePath(m, "dns.doh_url")
 }
 
-func domainTargeted(domain string, entries []string) bool {
+func DomainTargeted(domain string, entries []string) bool {
 	for _, entry := range entries {
 		rel, _ := sni.MatchDomainEntry(entry, domain)
 		if rel == sni.RelationExact || rel == sni.RelationCovered || rel == sni.RelationRegexp {
@@ -242,7 +242,7 @@ func scrubPins(m map[string]interface{}, r *Report) {
 	targetsRaw, _ := lookupPath(m, "targets.sni_domains")
 	targets := stringList(targetsRaw)
 	for _, domain := range sortedKeys(pins) {
-		if !domainTargeted(domain, targets) {
+		if !DomainTargeted(domain, targets) {
 			r.strip("dns.pins."+domain, "pin_not_targeted")
 			delete(pins, domain)
 			continue

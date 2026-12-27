@@ -139,7 +139,7 @@ func parseStatTicks(data []byte) (uint64, bool) {
 	return utime + stime, true
 }
 
-func clkTck() uint64 {
+func ClockTicks() uint64 {
 	data, err := os.ReadFile(procSelfAuxv)
 	if err != nil {
 		return 100

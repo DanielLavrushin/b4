@@ -47,7 +47,7 @@ func storedHint(w *Worker, client, dest string) string {
 }
 
 func hintedSet(w *Worker) string {
-	set, _, _, _ := w.lookupHostHint(w.getConfig(), "10.0.0.1", "1.2.3.4", w.getMacByIp("10.0.0.1"))
+	set, _, _, _ := w.lookupHostHint(w.getConfig(), "10.0.0.1", "1.2.3.4", w.getMacByIp("10.0.0.1"), 443)
 	if set == nil {
 		return ""
 	}

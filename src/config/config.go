@@ -167,7 +167,7 @@ var DefaultSetConfig = SetConfig{
 		PayloadDomain:     "",
 		PayloadData:       []byte{},
 		TLSMod:            []string{},
-		TimestampDecrease: 600000, // Default value for timestamp faking strategy
+		TimestampDecrease: DefaultTimestampDecrease,
 		TCPMD5:            false,
 
 		SNIMutation: SNIMutationConfig{

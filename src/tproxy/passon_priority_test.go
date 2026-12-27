@@ -209,6 +209,34 @@ func TestPassOnSetPutsTheAddressFirstOnlyForAViableSetWithIPPriorityRankedAboveT
 	}
 }
 
+func TestPassOnSetPassesOverANameSetWhosePortFilterLeavesThePortOut(t *testing.T) {
+	dnsOnly := proxySetFor("dns-only", []string{"api.telegram.org"}, nil)
+	dnsOnly.Routing.Enabled = false
+	dnsOnly.TCPPortRanges = []config.PortRange{{Min: 53, Max: 53}}
+	byName := proxySetFor("by-name", []string{"api.telegram.org"}, nil)
+	otherPort := proxySetFor("other-port", []string{"api.telegram.org"}, nil)
+	otherPort.TCPPortRanges = []config.PortRange{{Min: 8443, Max: 8443}}
+	anyDomain := proxySetFor("any-domain", []string{"regexp:.*"}, nil)
+	anyDomain.Routing.Enabled = false
+	everything := func(*config.SetConfig) bool { return true }
+	for _, tc := range []struct {
+		name string
+		sets []*config.SetConfig
+		want string
+	}{
+		{"another set lists the name", []*config.SetConfig{dnsOnly, byName}, "by-name"},
+		{"no other set lists the name", []*config.SetConfig{dnsOnly}, "dns-only"},
+		{"a proxy set takes every port", []*config.SetConfig{dnsOnly, otherPort, anyDomain}, "other-port"},
+	} {
+		r := NewResolver(nil)
+		r.Set(sni.NewSuffixSet(tc.sets))
+		set, _ := r.PassOnSet("api.telegram.org", net.ParseIP("127.0.0.1"), 443, "", everything, func(*config.SetConfig, bool) bool { return true })
+		if set == nil || set.Id != tc.want {
+			t.Errorf("%s: PassOnSet = %v, want %s", tc.name, set, tc.want)
+		}
+	}
+}
+
 func TestPassOnSetWithoutAMatcher(t *testing.T) {
 	takes := func(*config.SetConfig, bool) bool { return true }
 	if set, byName := NewResolver(nil).PassOnSet("api.telegram.org", net.ParseIP("127.0.0.1"), 443, "", func(*config.SetConfig) bool { return true }, takes); set != nil || byName {

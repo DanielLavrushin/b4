@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"sort"
 	"time"
@@ -41,11 +40,8 @@ func (s *Store) GetKey(ctx context.Context, keyHMAC string) (*Key, error) {
 func getKey(ctx context.Context, q querier, keyHMAC string) (*Key, error) {
 	var k Key
 	err := scanKey(q.QueryRowContext(ctx, `SELECT `+keyColumns+` FROM keys WHERE key_hmac = ?`, keyHMAC), &k)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
 	if err != nil {
-		return nil, err
+		return nil, notFound(err)
 	}
 	return &k, nil
 }
@@ -87,12 +83,8 @@ func (s *Store) UnbanKey(ctx context.Context, keyHMAC string) error {
 }
 
 func unbanKeyTx(ctx context.Context, q querier, keyHMAC string) error {
-	res, err := q.ExecContext(ctx, `UPDATE keys SET banned = 0, ban_reason = '', banned_at = '' WHERE key_hmac = ?`, keyHMAC)
-	if err != nil {
+	if err := execFound(ctx, q, `UPDATE keys SET banned = 0, ban_reason = '', banned_at = '' WHERE key_hmac = ?`, keyHMAC); err != nil {
 		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
 	}
 	return markDirtyTx(ctx, q)
 }
@@ -117,14 +109,7 @@ func (s *Store) UntrustKey(ctx context.Context, keyHMAC string) error {
 }
 
 func untrustKeyTx(ctx context.Context, q querier, keyHMAC string) error {
-	res, err := q.ExecContext(ctx, `UPDATE keys SET trusted = 0, trusted_at = '' WHERE key_hmac = ?`, keyHMAC)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return execFound(ctx, q, `UPDATE keys SET trusted = 0, trusted_at = '' WHERE key_hmac = ?`, keyHMAC)
 }
 
 type VersionRef struct {
@@ -217,11 +202,8 @@ func (s *Store) GetRecord(ctx context.Context, id string) (*Record, error) {
 	var receivedAt string
 	err := s.db.QueryRowContext(ctx, `SELECT id, kind, key_hmac, set_id, version, received_at FROM records WHERE id = ?`, id).
 		Scan(&r.ID, &r.Kind, &r.KeyHMAC, &r.SetID, &r.Version, &receivedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
 	if err != nil {
-		return nil, err
+		return nil, notFound(err)
 	}
 	r.ReceivedAt = parseTime(receivedAt)
 	return &r, nil

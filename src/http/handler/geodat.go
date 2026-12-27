@@ -335,9 +335,7 @@ func (api *API) saveGeoConfig(update func(geo *geodat.GeoDatConfig), replaced ge
 			log.Warnf("Set '%s': geoip categories %v match nothing in %s", miss.SetName, miss.GeoIP, newCfg.System.Geo.GeoIpPath)
 		}
 	}
-	if api.PerformSoftRestart(newCfg, oldCfg) {
-		log.Infof("Soft restart completed successfully")
-	}
+	api.softRestartAndLog(newCfg, oldCfg)
 	return unmatched, nil
 }
 
@@ -578,37 +576,33 @@ func (api *API) handleGeodatRemove(w http.ResponseWriter, r *http.Request) {
 	removed := []string{}
 	kept := []string{}
 	cleared := []string{}
-
-	if req.Type == "geosite" || req.Type == "both" {
-		deleted, err := deleteGeodatFile(geo.GeoSitePath, "geosite.dat")
+	remove := func(kind, path string) bool {
+		deleted, err := deleteGeodatFile(path, kind+".dat")
 		switch {
 		case errors.Is(err, errUnmanagedGeodat):
-			log.Warnf("geodat remove: keeping %s on disk, %v", geo.GeoSitePath, err)
-			kept = append(kept, geo.GeoSitePath)
+			log.Warnf("geodat remove: keeping %s on disk, %v", path, err)
+			kept = append(kept, path)
 		case err != nil:
 			log.Errorf("geodat remove: %v", err)
 			writeJsonError(w, http.StatusInternalServerError, err.Error())
-			return
+			return false
 		case deleted != "":
 			removed = append(removed, deleted)
 		}
-		cleared = append(cleared, "geosite")
+		cleared = append(cleared, kind)
+		return true
+	}
+
+	if req.Type == "geosite" || req.Type == "both" {
+		if !remove("geosite", geo.GeoSitePath) {
+			return
+		}
 	}
 
 	if req.Type == "geoip" || req.Type == "both" {
-		deleted, err := deleteGeodatFile(geo.GeoIpPath, "geoip.dat")
-		switch {
-		case errors.Is(err, errUnmanagedGeodat):
-			log.Warnf("geodat remove: keeping %s on disk, %v", geo.GeoIpPath, err)
-			kept = append(kept, geo.GeoIpPath)
-		case err != nil:
-			log.Errorf("geodat remove: %v", err)
-			writeJsonError(w, http.StatusInternalServerError, err.Error())
+		if !remove("geoip", geo.GeoIpPath) {
 			return
-		case deleted != "":
-			removed = append(removed, deleted)
 		}
-		cleared = append(cleared, "geoip")
 	}
 
 	_, err := api.saveGeoConfig(func(geo *geodat.GeoDatConfig) {

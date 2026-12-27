@@ -169,7 +169,7 @@ Without `apply`, the tool writes nothing. Its answer lists:
 
 The answer does not carry the sets' full configuration: `b4_get_set` reads a created set.
 
-With `apply=true`, the sets are created ahead of the existing ones, as **Create N sets** creates them, and their domains leave the other enabled sets. A repeated call creates another copy of the sets. `b4_revert_last_change` removes the created sets and returns the domains. Fake data written out in the text is saved as a payload file, and an undo leaves that file in place.
+With `apply=true`, the sets are created ahead of the existing ones, as **Create N sets** creates them, and the domains of the sets without a port filter leave the other enabled sets. A repeated call creates another copy of the sets. `b4_revert_last_change` removes the created sets and returns the domains. Fake data written out in the text is saved as a payload file, and an undo leaves that file in place.
 
 An import is refused in these cases:
 

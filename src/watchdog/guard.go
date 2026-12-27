@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/utils"
-	"golang.org/x/sys/unix"
 )
 
 type ErrUnhandledFamily struct {
@@ -74,13 +73,7 @@ func (g *dialGuard) dialer(mark uint, timeout time.Duration) *net.Dialer {
 			if mark == 0 {
 				return nil
 			}
-			var ctrlErr error
-			if err := c.Control(func(fd uintptr) {
-				ctrlErr = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_MARK, int(mark))
-			}); err != nil {
-				return err
-			}
-			return ctrlErr
+			return utils.SetSocketMark(c, int(mark))
 		},
 	}
 }

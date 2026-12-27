@@ -9,6 +9,7 @@ import (
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 const (
@@ -68,11 +69,11 @@ func legacyWatchers(cfg *config.Config, owners map[string]*config.SetConfig) map
 	watchers := map[string]setRef{}
 	for _, d := range cfg.System.Checker.Watchdog.Domains {
 		host := normalizeHost(ExtractDomain(d))
-		if ref, ok := hosts[host]; ok {
+		owner := owners[d]
+		if ref, ok := hosts[host]; ok && (owner == nil || owner.Id == ref.id) {
 			watchers[d] = ref
 			continue
 		}
-		owner := owners[host]
 		if owner == nil {
 			continue
 		}
@@ -398,7 +399,7 @@ func (w *Watchdog) classifyOwnership(setId string, u *URLWatchStatus) bool {
 	if w.engine == nil {
 		return true
 	}
-	owner := w.engine.Owner(u.Host)
+	owner := w.engine.Owner(u.Host, uint16(utils.URLPort(u.URL)))
 	if owner == nil || owner.Id != setId {
 		u.Status = URLStatusNotOwned
 		if owner != nil {

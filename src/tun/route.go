@@ -190,22 +190,14 @@ func (r *routeManager) installNotrack(markStr, label string) bool {
 }
 
 func (r *routeManager) removeNotrack(markStr string) {
-	for {
-		if _, err := run("iptables", "-t", "raw", "-D", "OUTPUT", "-m", "mark", "--mark", markStr, "-j", "CT", "--notrack"); err != nil {
-			break
-		}
-	}
+	runUntilFails("iptables", "-t", "raw", "-D", "OUTPUT", "-m", "mark", "--mark", markStr, "-j", "CT", "--notrack")
 }
 
 func (r *routeManager) removeSNAT() {
 	if !r.snatAdded || r.srcIP == "" {
 		return
 	}
-	for {
-		if _, err := run("iptables", "-t", "nat", "-D", "POSTROUTING", "-o", r.tunName, "-j", "SNAT", "--to-source", r.srcIP); err != nil {
-			break
-		}
-	}
+	runUntilFails("iptables", "-t", "nat", "-D", "POSTROUTING", "-o", r.tunName, "-j", "SNAT", "--to-source", r.srcIP)
 	r.snatAdded = false
 }
 
@@ -249,11 +241,7 @@ func (r *routeManager) teardownForwarding() {
 		return
 	}
 	for _, dir := range []string{"-i", "-o"} {
-		for {
-			if _, err := run("iptables", "-D", "FORWARD", dir, r.tunName, "-j", "ACCEPT"); err != nil {
-				break
-			}
-		}
+		runUntilFails("iptables", "-D", "FORWARD", dir, r.tunName, "-j", "ACCEPT")
 	}
 }
 
@@ -409,26 +397,16 @@ func (r *routeManager) setupBypassTable() error {
 	return r.addBypassDefault(tableStr)
 }
 
-func ruleFieldValue(line, key string) string {
-	fields := strings.Fields(line)
-	for i := 0; i+1 < len(fields); i++ {
-		if fields[i] == key {
-			return fields[i+1]
-		}
-	}
-	return ""
-}
-
 func (r *routeManager) ownsBypassTable(markStr, tableStr string) bool {
 	out, err := run("ip", "rule", "show")
 	if err != nil {
 		return false
 	}
 	for _, line := range strings.Split(out, "\n") {
-		if !tables.RouteLookupMatchesTable(ruleFieldValue(line, "lookup"), tableStr) {
+		if !tables.RouteLookupMatchesTable(extractField(line, "lookup"), tableStr) {
 			continue
 		}
-		fw := ruleFieldValue(line, "fwmark")
+		fw := extractField(line, "fwmark")
 		bare := strings.SplitN(markStr, "/", 2)[0]
 		legacy := fmt.Sprintf("0x%x", r.mark)
 		if fw == markStr || fw == bare || strings.HasPrefix(fw, bare+"/") ||
@@ -443,11 +421,7 @@ func (r *routeManager) delFwmarkRule(markStr, tableStr string) {
 	bare := strings.SplitN(markStr, "/", 2)[0]
 	legacy := fmt.Sprintf("0x%x", r.mark)
 	for _, m := range []string{markStr, bare, legacy, legacy + "/" + legacy} {
-		for {
-			if _, err := run("ip", "rule", "del", "fwmark", m, "lookup", tableStr); err != nil {
-				break
-			}
-		}
+		runUntilFails("ip", "rule", "del", "fwmark", m, "lookup", tableStr)
 	}
 }
 
@@ -612,7 +586,7 @@ func (r *routeManager) ensureNAT() {
 }
 
 func (r *routeManager) keepNatRuleAhead(spec []string, label string) {
-	own := "-o " + r.tunName + " -j " + ruleFieldValue(strings.Join(spec, " "), "-j")
+	own := "-o " + r.tunName + " -j " + extractField(strings.Join(spec, " "), "-j")
 	out, err := run("iptables", "-t", "nat", "-S", "POSTROUTING")
 	if err != nil || !natRuleShadowed(out, own, r.tunName) {
 		return
@@ -681,26 +655,8 @@ func (r *routeManager) ensureNotrack(added *bool, markStr string) {
 	}
 }
 
-func (r *routeManager) reinjectLocalPresent() bool {
-	out, err := run("ip", "rule", "show")
-	if err != nil {
-		return false
-	}
-	bare := strings.SplitN(reinjectMarkMatch(), "/", 2)[0]
-	for _, line := range strings.Split(out, "\n") {
-		if ruleFieldValue(line, "lookup") != "main" || !strings.Contains(line, "suppress_prefixlength 0") {
-			continue
-		}
-		fw := ruleFieldValue(line, "fwmark")
-		if fw == reinjectMarkMatch() || fw == bare || strings.HasPrefix(fw, bare+"/") {
-			return true
-		}
-	}
-	return false
-}
-
 func (r *routeManager) ensureReinjectLocalRule() {
-	if r.reinjectLocalPresent() {
+	if markRulePresent(reinjectMarkMatch(), "main") {
 		r.reinjectLocalAdded = true
 		r.reinjectWarned = false
 		return
@@ -720,11 +676,7 @@ func (r *routeManager) ensureReinjectLocalRule() {
 }
 
 func (r *routeManager) removeReinjectLocalRule() {
-	for {
-		if _, err := run("ip", "rule", "del", "fwmark", reinjectMarkMatch(), "lookup", "main", "suppress_prefixlength", "0"); err != nil {
-			break
-		}
-	}
+	runUntilFails("ip", "rule", "del", "fwmark", reinjectMarkMatch(), "lookup", "main", "suppress_prefixlength", "0")
 	r.reinjectLocalAdded = false
 }
 
@@ -768,13 +720,13 @@ func markRulePresent(mark, table string) bool {
 	}
 	bare := strings.SplitN(mark, "/", 2)[0]
 	for _, line := range strings.Split(out, "\n") {
-		if !tables.RouteLookupMatchesTable(ruleFieldValue(line, "lookup"), table) {
+		if !tables.RouteLookupMatchesTable(extractField(line, "lookup"), table) {
 			continue
 		}
 		if table == "main" && !strings.Contains(line, "suppress_prefixlength 0") {
 			continue
 		}
-		fw := ruleFieldValue(line, "fwmark")
+		fw := extractField(line, "fwmark")
 		if fw == mark || fw == bare || strings.HasPrefix(fw, bare+"/") {
 			return true
 		}
@@ -819,10 +771,8 @@ func (r *routeManager) ensureQueueBypass() {
 func (r *routeManager) removeQueueBypass() {
 	mark := r.queueMarkMatch()
 	for _, table := range []string{"main", strconv.Itoa(r.routeTable)} {
-		for mark != "" {
-			if _, err := run(markRuleArgs("del", mark, table)...); err != nil {
-				break
-			}
+		if mark != "" {
+			runUntilFails(markRuleArgs("del", mark, table)...)
 		}
 	}
 	r.queueBypassAdded = false
@@ -866,11 +816,7 @@ func (r *routeManager) ensureClientBypass() {
 func (r *routeManager) removeClientBypass() {
 	tableStr := strconv.Itoa(r.routeTable)
 	for _, table := range []string{"main", tableStr} {
-		for {
-			if _, err := run(r.clientMarkRuleArgs("del", table)...); err != nil {
-				break
-			}
-		}
+		runUntilFails(r.clientMarkRuleArgs("del", table)...)
 	}
 	r.clientBypassAdded = false
 }
@@ -969,14 +915,8 @@ func (r *routeManager) teardown() {
 	log.Infof("TUN: routing teardown complete")
 }
 
-func extractField(routeLine, keyword string) string {
-	parts := strings.Fields(routeLine)
-	for i, p := range parts {
-		if p == keyword && i+1 < len(parts) {
-			return parts[i+1]
-		}
-	}
-	return ""
+func extractField(line, key string) string {
+	return tables.RuleField(line, key)
 }
 
 func extractGateway(routeLine string) string {
@@ -984,6 +924,16 @@ func extractGateway(routeLine string) string {
 }
 
 var run = runExec
+
+func runUntilFails(args ...string) bool {
+	succeeded := false
+	for {
+		if _, err := run(args...); err != nil {
+			return succeeded
+		}
+		succeeded = true
+	}
+}
 
 var iptablesChoice sync.Map
 

@@ -187,7 +187,7 @@ func checkDNSWhenSetPinsAreDead(domain string, pinned *DNSDiscoveryResult, check
 func (ds *DiscoverySuite) checkDNS(di DomainInput) *DNSDiscoveryResult {
 	log.DiscoveryLogf("  DNS: Checking DNS poisoning for %s", di.Domain)
 
-	port := checkURLPort(di.CheckURL)
+	port := utils.URLPort(di.CheckURL)
 	tlsPort := checkURLTLSPort(di.CheckURL)
 	prober := NewDNSProber(
 		di.Domain,
@@ -224,7 +224,7 @@ func (ds *DiscoverySuite) pinnedResult(di DomainInput, pins []string, fromSet bo
 	}
 	prober := NewDNSProber(
 		di.Domain,
-		checkURLPort(di.CheckURL),
+		utils.URLPort(di.CheckURL),
 		checkURLTLSPort(di.CheckURL),
 		time.Duration(ds.cfg.System.Checker.DiscoveryTimeoutSec)*time.Second,
 		ds.pool,

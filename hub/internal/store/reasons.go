@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"slices"
 	"strings"
@@ -80,31 +79,22 @@ func (s *Store) CreateReasonPreset(ctx context.Context, p ReasonPreset, now time
 }
 
 func (s *Store) UpdateReasonPreset(ctx context.Context, p ReasonPreset) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE reason_presets SET label = ?, text = ?,
+	err := execFound(ctx, s.db, `UPDATE reason_presets SET label = ?, text = ?,
 		position = CASE WHEN scope = ? THEN ? ELSE COALESCE((SELECT MAX(position) + 1 FROM reason_presets WHERE scope = ?), 0) END,
 		scope = ?
 		WHERE id = ?`, p.Label, p.Text, p.Scope, p.Position, p.Scope, p.Scope, p.ID)
 	if uniqueViolation(err) {
 		return ErrPresetExists
 	}
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return err
 }
 
 func (s *Store) MoveReasonPreset(ctx context.Context, id int64, delta int) error {
 	return s.Update(ctx, func(t *Tx) error {
 		var scope string
 		err := t.tx.QueryRowContext(ctx, `SELECT scope FROM reason_presets WHERE id = ?`, id).Scan(&scope)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
 		if err != nil {
-			return err
+			return notFound(err)
 		}
 		rows, err := t.tx.QueryContext(ctx, `SELECT id FROM reason_presets WHERE scope = ? ORDER BY position, id`, scope)
 		if err != nil {
@@ -139,14 +129,7 @@ func (s *Store) MoveReasonPreset(ctx context.Context, id int64, delta int) error
 }
 
 func (s *Store) DeleteReasonPreset(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM reason_presets WHERE id = ?`, id)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return execFound(ctx, s.db, `DELETE FROM reason_presets WHERE id = ?`, id)
 }
 
 func touchReasonTx(ctx context.Context, q querier, scope, text string, now time.Time) error {

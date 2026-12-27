@@ -310,6 +310,7 @@ b4 хранит конфигурацию в одном JSON-файле, по у�
 | MTProto Прокси | **Макс. подключений** | `system.mtproto.max_connections` |
 | MTProto Прокси | **TCP User Timeout (сек)** | `system.mtproto.tcp_user_timeout_sec` |
 | MTProto Прокси | **Тайм-аут простоя (сек)** | `system.mtproto.idle_timeout_sec` |
+| MTProto Прокси | **Сервер говорит первым** | `system.mtproto.server_first` |
 | Секреты | Список секретов | `system.mtproto.secrets` |
 | Транспорт к Telegram (общий) | **Режим транспорта** | `system.mtproto.upstream_mode` |
 | Транспорт к Telegram (общий) | **DC Relay** | `system.mtproto.dc_relay` |

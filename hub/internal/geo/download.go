@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/hubwire"
-	"github.com/daniellavrushin/b4hub/internal/hubdata"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 const (
@@ -120,7 +120,7 @@ func (s *Service) saveState() {
 	if err != nil {
 		return
 	}
-	_ = hubdata.WriteFileAtomic(s.statePath(), raw, 0o644)
+	_ = utils.WriteFileAtomic(s.statePath(), raw, 0o644)
 }
 
 func (s *Service) record(st FileStatus) {

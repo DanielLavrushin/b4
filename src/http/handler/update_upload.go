@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"debug/elf"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -187,17 +186,17 @@ func (api *API) handleUpdateUpload(w http.ResponseWriter, r *http.Request) {
 
 	if !api.webAuthConfigured() {
 		log.Warnf("Refused an archive upload: the web server has no username and password set")
-		writeUploadRefusal(w, serviceManager,
+		writeUpdateRefusal(w, serviceManager,
 			"Installing from a file needs a web server username and password to be set. Without them b4 accepts every request on this port, and this route replaces the binary that runs as root. Set credentials under Settings, System, Web Server.")
 		return
 	}
 
 	if serviceManager == "docker" {
-		writeUploadRefusal(w, serviceManager, "Cannot update: B4 is running inside Docker. Pull the latest image and recreate your container to update.")
+		writeUpdateRefusal(w, serviceManager, updateRefusedInDocker)
 		return
 	}
 	if serviceManager == "standalone" {
-		writeUploadRefusal(w, serviceManager, "Cannot update: B4 is not running as a service. Please update manually.")
+		writeUpdateRefusal(w, serviceManager, updateRefusedStandalone)
 		return
 	}
 
@@ -211,20 +210,20 @@ func (api *API) handleUpdateUpload(w http.ResponseWriter, r *http.Request) {
 		if archivePath != "" {
 			os.Remove(archivePath)
 		}
-		writeUploadRefusal(w, serviceManager, err.Error())
+		writeUpdateRefusal(w, serviceManager, err.Error())
 		return
 	}
 
 	if want != "" && want != sum {
 		os.Remove(archivePath)
-		writeUploadRefusal(w, serviceManager, fmt.Sprintf("Checksum does not match: the upload is %s, expected %s", sum, want))
+		writeUpdateRefusal(w, serviceManager, fmt.Sprintf("Checksum does not match: the upload is %s, expected %s", sum, want))
 		return
 	}
 
 	uploaded, err := inspectUpdateArchive(archivePath)
 	if err != nil {
 		os.Remove(archivePath)
-		writeUploadRefusal(w, serviceManager, err.Error())
+		writeUpdateRefusal(w, serviceManager, err.Error())
 		return
 	}
 
@@ -232,7 +231,7 @@ func (api *API) handleUpdateUpload(w http.ResponseWriter, r *http.Request) {
 		log.Warnf("Cannot read the running binary to compare architectures: %v", err)
 	} else if running != uploaded {
 		os.Remove(archivePath)
-		writeUploadRefusal(w, serviceManager, fmt.Sprintf(
+		writeUpdateRefusal(w, serviceManager, fmt.Sprintf(
 			"Wrong architecture: the archive holds a %s build, this router runs %s",
 			uploaded, running))
 		return
@@ -261,7 +260,7 @@ func (api *API) handleUpdateUpload(w http.ResponseWriter, r *http.Request) {
 		localArchive:   archivePath,
 		cachePath:      api.installerCachePath(),
 	}); err != nil {
-		writeUploadRefusal(w, serviceManager, "Cannot install the archive: "+err.Error())
+		writeUpdateRefusal(w, serviceManager, "Cannot install the archive: "+err.Error())
 		return
 	}
 
@@ -333,12 +332,11 @@ func stageUploadedArchive(r *http.Request) (path, filename string, size int64, s
 	return path, filename, size, hex.EncodeToString(digest.Sum(nil)), want, nil
 }
 
-func writeUploadRefusal(w http.ResponseWriter, serviceManager, message string) {
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusBadRequest)
-	json.NewEncoder(w).Encode(UpdateResponse{
-		Success:        false,
-		Message:        message,
-		ServiceManager: serviceManager,
-	})
+const (
+	updateRefusedInDocker   = "Cannot update: B4 is running inside Docker. Pull the latest image and recreate your container to update."
+	updateRefusedStandalone = "Cannot update: B4 is not running as a service. Please update manually."
+)
+
+func writeUpdateRefusal(w http.ResponseWriter, serviceManager, message string) {
+	writeJSON(w, http.StatusBadRequest, UpdateResponse{Message: message, ServiceManager: serviceManager})
 }

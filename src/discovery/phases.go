@@ -30,9 +30,7 @@ func (ds *DiscoverySuite) runPhase1Multi(presets []ConfigPreset) []StrategyFamil
 
 	if ds.setMode() && len(ds.Domains) > 1 && !ds.interrupted() {
 		if variant, ok := ds.bestPayloadVariant(presets); ok {
-			ds.CheckSuite.mu.Lock()
-			ds.TotalChecks += len(ds.presetDomains(variant))
-			ds.CheckSuite.mu.Unlock()
+			ds.addChecks(len(ds.presetDomains(variant)))
 			log.DiscoveryLogf("  Re-testing '%s' on every address of the set", variant.Name)
 			results := ds.testPresetAllDomains(variant)
 			ds.storeResultsMulti(variant, results)
@@ -157,9 +155,7 @@ func (ds *DiscoverySuite) runPhase2WithRepresentative(families []StrategyFamily)
 
 		// Validate optimized config against all domains
 		if bestPreset.Name != "" {
-			ds.CheckSuite.mu.Lock()
-			ds.TotalChecks += len(ds.Domains)
-			ds.CheckSuite.mu.Unlock()
+			ds.addChecks(len(ds.Domains))
 			validationResults := ds.testPresetAllDomains(bestPreset)
 			ds.storeResultsMulti(bestPreset, validationResults)
 		}
@@ -200,9 +196,7 @@ func (ds *DiscoverySuite) runPhase3Multi(workingFamilies []StrategyFamily, bestP
 		return
 	}
 
-	ds.CheckSuite.mu.Lock()
-	ds.TotalChecks += len(presets) * len(ds.Domains)
-	ds.CheckSuite.mu.Unlock()
+	ds.addChecks(len(presets) * len(ds.Domains))
 
 	log.DiscoveryLogf("Phase 3: Testing %d combination presets across %d domains", len(presets), len(ds.Domains))
 
@@ -265,9 +259,7 @@ func (ds *DiscoverySuite) runExtendedSearch() []StrategyFamily {
 
 		presets := GetPhase2Presets(family)
 
-		ds.CheckSuite.mu.Lock()
-		ds.TotalChecks += len(presets)
-		ds.CheckSuite.mu.Unlock()
+		ds.addChecks(len(presets))
 
 		log.DiscoveryLogf("  Extended search: %s (%d variants)", family, len(presets))
 

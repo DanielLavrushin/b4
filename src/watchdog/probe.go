@@ -141,7 +141,7 @@ func probe(ctx context.Context, host, target string, opt ProbeOptions, guard *di
 	if err != nil {
 		return CheckResult{Error: err.Error(), Verdict: netprobe.DomainError}, nil
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36")
+	req.Header.Set("User-Agent", netprobe.ProbeUserAgent)
 
 	start := time.Now()
 	resp, err := client.Do(req)

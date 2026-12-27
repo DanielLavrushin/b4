@@ -8,6 +8,7 @@ import (
 	"net"
 	stdhttp "net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -80,12 +81,7 @@ func StartServer(cfgPtr *atomic.Pointer[config.Config], pool *nfq.Pool) (*stdhtt
 		bindAddr = "0.0.0.0"
 	}
 
-	var addr string
-	if strings.Contains(bindAddr, ":") {
-		addr = fmt.Sprintf("[%s]:%d", bindAddr, cfg.System.WebServer.Port)
-	} else {
-		addr = fmt.Sprintf("%s:%d", bindAddr, cfg.System.WebServer.Port)
-	}
+	addr := net.JoinHostPort(bindAddr, strconv.Itoa(cfg.System.WebServer.Port))
 
 	mc := metrics.GetMetricsCollector()
 

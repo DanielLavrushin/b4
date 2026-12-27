@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	importZapretLine  = "--filter-tcp=443 --hostlist-domains=youtube.com --dpi-desync=fake,multisplit --dpi-desync-repeats=6 --dpi-desync-fooling=md5sig"
+	importZapretLine  = "--hostlist-domains=youtube.com --dpi-desync=fake,multisplit --dpi-desync-repeats=6 --dpi-desync-fooling=md5sig"
 	importKeeneticCfg = "../../convert/testdata/nfqws-keenetic.conf"
 )
 
@@ -197,9 +197,14 @@ func TestMCPImportStrategyGivesReasonsAndWarningsInEnglish(t *testing.T) {
 		t.Fatalf("unresolved_files = %+v, want the host list and the address list once each", out.UnresolvedFiles)
 	}
 	for _, f := range out.UnresolvedFiles {
-		if f.Path == "" || f.Kind == "" || len(f.Sets) != 2 {
-			t.Errorf("unresolved file %+v must carry its path, kind and both sets", f)
+		if f.Path == "" || f.Kind == "" || len(f.Sets) != 1 {
+			t.Errorf("unresolved file %+v must carry its path, kind and the set that joins its TCP and QUIC profiles", f)
 		}
+	}
+	shared := decodeImport(t, callImport(t, session, ctx, map[string]any{"text": "--filter-tcp=80 --hostlist=/l.txt --dpi-desync=fake " +
+		"--new --filter-tcp=443 --hostlist=/l.txt --dpi-desync=multisplit"}))
+	if len(shared.UnresolvedFiles) != 1 || len(shared.UnresolvedFiles[0].Sets) != 2 {
+		t.Errorf("a file that two sets use is listed once with both: %+v", shared.UnresolvedFiles)
 	}
 	if !strings.Contains(out.Note, "b4 cannot read the files") || !strings.Contains(out.Note, "b4_edit_set_targets") {
 		t.Errorf("the note must say b4 cannot read the list files and how to add their contents: %q", out.Note)
@@ -329,6 +334,28 @@ func TestMCPImportStrategyApplyCreatesTheSetsFirstAndTakesTheirDomains(t *testin
 	}
 }
 
+func TestMCPImportStrategyFallbackTakesNoDomainFromAnotherSet(t *testing.T) {
+	t.Cleanup(mcpResetHistory)
+	srv, api := newMCPTestServerAPI(t, writableCfg(t))
+	session, ctx := connectMCP(t, srv)
+
+	out := decodeImport(t, callImport(t, session, ctx, map[string]any{
+		"text": "-H:example.org -s1+s -At -H:example.org,youtube.com -d1+s", "tool": "byedpi", "apply": "true"}))
+	live := api.getCfg()
+	if len(out.Sets) != 2 || len(live.Sets) != 4 {
+		t.Fatalf("the import must add two sets to the two existing: %+v, live %v", out, setNames(live))
+	}
+	entry, fallback := live.Sets[0], live.Sets[1]
+	if !entry.Enabled || !fallback.Enabled || entry.Escalate.To != fallback.Id {
+		t.Errorf("entry enabled=%v, fallback enabled=%v, the entry escalates to %q, want %q",
+			entry.Enabled, fallback.Enabled, entry.Escalate.To, fallback.Id)
+	}
+	if held := live.Sets[2].Targets.SNIDomains; live.Sets[2].Name != "video" || len(held) != 1 || len(out.MovedFrom) != 0 {
+		t.Errorf("a fallback takes no new connection, so youtube.com stays in %q: it holds %v, moved_from %+v",
+			live.Sets[2].Name, held, out.MovedFrom)
+	}
+}
+
 func TestMCPImportStrategyIsUndoneByRevert(t *testing.T) {
 	t.Cleanup(mcpResetHistory)
 	srv, api := newMCPTestServerAPI(t, writableCfg(t))
@@ -394,10 +421,10 @@ func TestMCPImportStrategyNamesTheShadowingSetAsItIsSaved(t *testing.T) {
 	srv, api := newMCPTestServerAPI(t, writableCfg(t))
 	session, ctx := connectMCP(t, srv)
 
-	text := "--filter-tcp=443 --hostlist-domains=example.com --dpi-desync=fake --new --filter-tcp=80 --hostlist-domains=example.com --dpi-desync=multisplit"
+	text := "--filter-tcp=443 --hostlist-domains=example.com --dpi-desync=fake --new --filter-tcp=443 --hostlist-domains=example.com --dpi-desync=multisplit"
 	first := decodeImport(t, callImport(t, session, ctx, map[string]any{"text": text, "apply": "true"}))
 	if len(first.Sets) != 2 || first.Sets[1].Enabled {
-		t.Fatalf("precondition: the second profile shares example.com and comes out disabled: %+v", first.Sets)
+		t.Fatalf("precondition: the second profile shares example.com and the port, and comes out disabled: %+v", first.Sets)
 	}
 
 	for _, args := range []map[string]any{{"text": text}, {"text": text, "apply": "true"}} {
@@ -406,7 +433,7 @@ func TestMCPImportStrategyNamesTheShadowingSetAsItIsSaved(t *testing.T) {
 		if owner.Name == first.Sets[0].Name {
 			t.Fatalf("precondition: a second import of the text gets names of its own, got %q again", owner.Name)
 		}
-		want := owner.Name + " already claims example.com"
+		want := owner.Name + " among them,"
 		if !strings.Contains(shadowed.DisabledWhy, want) {
 			t.Errorf("apply=%v: %q is shadowed by %q of this import, but disabled_because names another set: %q",
 				args["apply"], shadowed.Name, owner.Name, shadowed.DisabledWhy)
@@ -414,7 +441,7 @@ func TestMCPImportStrategyNamesTheShadowingSetAsItIsSaved(t *testing.T) {
 		named := false
 		for _, row := range out.NotConverted {
 			named = named || strings.Contains(row.Why, want)
-			if strings.Contains(row.Why, first.Sets[0].Name+" already claims") {
+			if strings.Contains(row.Why, first.Sets[0].Name+" among them,") {
 				t.Errorf("apply=%v: a row names the set of the earlier import as the one that shadows: %q", args["apply"], row.Why)
 			}
 		}
@@ -555,8 +582,8 @@ func TestMCPImportStrategyGivesTargetAdviceOnlyToSetsThatLackTargets(t *testing.
 		{"a set without a strategy", "--filter-tcp=443 --hostlist-domains=example.com --hostcase", []bool{false},
 			[]string{"carries no bypass option"}},
 		{"a set shadowed by an earlier one",
-			"--filter-tcp=443 --hostlist-domains=example.com --dpi-desync=fake --new --filter-tcp=80 --hostlist-domains=example.com --dpi-desync=multisplit",
-			[]bool{false, false}, []string{"", "already claims example.com"}},
+			"--filter-tcp=443 --hostlist-domains=example.com --dpi-desync=fake --new --filter-tcp=443 --hostlist-domains=example.com --dpi-desync=multisplit",
+			[]bool{false, false}, []string{"", "already take all of its domains"}},
 		{"a skipped profile", "--filter-tcp=443 --dpi-desync=fake,multisplit --skip", []bool{false}, []string{"marked skipped"}},
 		{"a skipped profile that has a domain", "--filter-tcp=443 --hostlist-domains=example.com --dpi-desync=fake --skip", []bool{false},
 			[]string{"marked skipped"}},
@@ -691,7 +718,7 @@ func TestMCPImportStrategyRefusesAWildcardHost(t *testing.T) {
 	}
 
 	plain := decodeImport(t, callImport(t, session, ctx, map[string]any{
-		"text": "--filter-tcp=443 --hostlist-domains=YouTube.com. --dpi-desync=fake",
+		"text": "--hostlist-domains=YouTube.com. --dpi-desync=fake",
 	}))
 	if !plain.CanApply || len(plain.WouldMoveFrom) != 1 {
 		t.Errorf("a host that only differs in case or a trailing dot is matched as the same domain and must import: can_apply=%v blocked=%q would_move_from=%+v",

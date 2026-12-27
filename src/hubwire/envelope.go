@@ -1,8 +1,6 @@
 package hubwire
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -214,9 +212,8 @@ func validatePayload(data []byte, protocol string) (Payload, error) {
 	default:
 		return Payload{}, fmt.Errorf("unknown payload protocol %q", protocol)
 	}
-	sum := sha256.Sum256(data)
 	return Payload{
-		SHA256:   hex.EncodeToString(sum[:]),
+		SHA256:   sha256Hex(data),
 		Protocol: protocol,
 		Domain:   domain,
 		Size:     len(data),

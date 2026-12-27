@@ -201,14 +201,7 @@ func setReportStateTx(ctx context.Context, q querier, id int64, state, resolutio
 		resolution = ""
 		resolvedAt = ""
 	}
-	res, err := q.ExecContext(ctx, `UPDATE reports SET state = ?, resolution = ?, note = ?, resolved_at = ? WHERE id = ?`, state, resolution, note, resolvedAt, id)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return execFound(ctx, q, `UPDATE reports SET state = ?, resolution = ?, note = ?, resolved_at = ? WHERE id = ?`, state, resolution, note, resolvedAt, id)
 }
 
 type ReportFilter struct {

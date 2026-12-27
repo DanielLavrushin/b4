@@ -52,16 +52,17 @@ b4 reads a byedpi or zapret command line, or a whole configuration file, and tur
 7. Click **Create N sets**.
 
 :::warning Importing a command line moves domains away from existing sets
-A domain works in one set only. When a set imported from a command line claims a domain that an enabled set already targets, the domain is removed from that set. The message after the import names the sets that lost domains. The imported sets are placed ahead of the existing ones.
+When a set imported from a command line claims a domain that an enabled set already targets, the domain is removed from that set. The message after the import names the sets that lost domains. An imported set with a **Port Filter**, such as one from a profile with `--filter-tcp=443`, removes nothing: the older set keeps the domain for the other ports. The imported sets are placed ahead of the existing ones.
 :::
 
 ## Profiles become sets
 
-byedpi and zapret split a configuration into profiles, and each profile becomes a separate set, in the same order.
+byedpi and zapret split a configuration into profiles, and each profile becomes a set, in the same order. Only a UDP profile can share the set of a TCP one.
 
 - **byedpi** starts a profile with `-A/--auto`: "try this when the previous attempt failed". The sets are linked with [Escalation](./escalation.md), and only the first one needs domains. byedpi's triggers on an HTTP redirect or a TLS error are reported as approximated.
 - **zapret** starts a profile with `--new`, an alternative chosen by its own filters. These sets are independent.
-- A byedpi profile limited to UDP, without filters of its own, joins the set that handles the rest of the traffic, since one b4 set covers both protocols.
+- A profile limited to UDP joins the set of a TCP profile with the same host and address lists, since one b4 set covers both protocols. The joint set takes the earlier of the two places. A TCP profile takes in one UDP profile. The next one with the same lists joins the next such TCP profile, or becomes a separate set when none is left.
+- A UDP profile without lists joins the TCP profile when the command line has only one of each.
 - A set whose profile does nothing to UDP still sends the fake UDP packets of a new b4 set. Its report row says so. With **Action Mode** set to **Off** under [Strategy > UDP](./udp.md#how-to-handle-matched-traffic), the set leaves UDP unchanged.
 - zapret's `--wssize` turns on [Real TCP window (wssize)](./tcp/general.md#wssize) with the same window and scale. Without a scale, or with scale `0`, **Window Scale option** becomes **Remove the option**. In a profile that also has `--dup`, the window is not carried over.
 
@@ -69,11 +70,12 @@ A configuration file is read the way its launch script reads it, so the sets fol
 
 ## Domains {#domains}
 
-A b4 set acts only on its [targets](./targets.md). A byedpi command line usually has no host list, and a zapret one points at a file on its machine, so the import asks for domains per set. A set left without targets is created disabled, unless it handles only calls.
+A b4 set acts only on its [targets](./targets.md). A byedpi command line usually has no host list, and a zapret one points at a file on its machine, so the import asks for domains per set. A set left without targets is created disabled, unless another set escalates to it or it handles only calls.
 
-- A fallback set gets no domain field. It is reached through escalation from the set before it, and the same domains would make it compete with that set.
+- A fallback set gets no domain field. It is reached through escalation from the set before it, and the same domains would make it compete with that set. For the same reason, the host and address lists of its own profile are left out when the first set of the chain has a list too and a set before this one has a strategy and targets.
 - A set for calls gets no domain field either. Such a set comes from a zapret profile with `--filter-l7` naming `discord` or `stun`. The profile covers UDP only and has no host list or ipset of its own. The set gets **(auto: STUN request)** as its fake payload. With a `--filter-udp` port list, it [handles only calls](./udp.md#protocol-selection) and is created enabled when the profile sends fakes. Without a UDP port list, it is created disabled, with **Calls** on **Pass call setup**. Its report row says to add the ports, choose **Handle only calls** in **Calls** and enable the set. The Discord line `--filter-udp=19294-19344,50000-50100 --filter-l7=discord,stun --dpi-desync=fake` becomes the voice set of [Discord voice calls](../guides/discord-voice.md).
-- Only one set acts on a domain. Profiles that share a host list and differ only by port become sets that are created disabled and named in the report. Each needs its own domains, or it can be deleted.
+- Profiles that share a host list and differ by TCP port become sets that work side by side, each on its own ports. A subdomain that only one of them lists is added to the sets that list its parent domain.
+- A set is created disabled when the sets before it already take all of its domains on every port its strategy is for, and it has no address of its own. The report shows such sets. One case is a TCP and a UDP profile that stayed separate, with different lists or with none, and share domains, including those entered during the import: a b4 set covers both protocols, so the earlier set takes the shared domains for both. The disabled set needs domains of its own, or its strategy can be carried over to the earlier set.
 - **A host list file** (`--hostlist=...`, `-H ...`) is named next to the domain field of its set. Its contents are copied from the other machine and pasted there.
 - **A fake payload file** (`--dpi-desync-fake-tls=/opt/.../tls_clienthello.bin`) is replaced by a built-in payload. The original can be uploaded under [Settings > Payloads](../settings/payloads.md). An all-zero hex pattern becomes b4's all-zero payload over TCP and the default [**Fake Packet Payload**](./udp.md#fake-settings) over UDP: a STUN request before QUIC and zeros before other UDP.
 - **Fake data written out in the command line**, as a hex pattern (`--dpi-desync-fake-tls=0x...`, `--dpi-desync-fake-quic=0x...`) or byedpi text (`-l :...`), is saved byte for byte under [Settings > Payloads](../settings/payloads.md) as a TLS or QUIC payload, and the set's fakes carry it. A zapret profile that also names a fake SNI (`--dpi-desync-fake-tls-mod=sni=...`) gets a ClientHello for that name instead of its TLS pattern.

@@ -15,15 +15,9 @@ func (api *API) engineMatcher() *sni.SuffixSet {
 }
 
 func (api *API) engineSetFor(host string) *config.SetConfig {
-	return setMatchedBy(api.engineMatcher(), host)
+	return setMatchedBy(api.engineMatcher(), host, 443)
 }
 
-func setMatchedBy(matcher *sni.SuffixSet, host string) *config.SetConfig {
-	if matcher == nil || host == "" {
-		return nil
-	}
-	if matched, set := matcher.MatchSNI(host); matched && set != nil {
-		return set
-	}
-	return nil
+func setMatchedBy(matcher *sni.SuffixSet, host string, port uint16) *config.SetConfig {
+	return matcher.AnyDeviceSiteSet(host, sni.ServesTCPSite(port))
 }

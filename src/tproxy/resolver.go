@@ -67,9 +67,9 @@ func (r *Resolver) NameListedAbove(setID, host, srcMAC string, tlsVersion uint16
 	if m == nil || host == "" || dst == nil {
 		return nil, ""
 	}
-	owner := m.DomainOwner(host, srcMAC, tlsVersion, ipVersionOf(dst), sni.SourceIPFilter(client))
+	owner := m.DomainOwner(host, srcMAC, tlsVersion, ipVersionOf(dst), sni.SourceIPFilter(client), sni.TakesTCPPort(dport))
 	if owner == nil || config.ProducerSetID(owner.Id) == config.ProducerSetID(setID) || !m.ListedBefore(owner.Id, setID) ||
-		!owner.MatchesTCPDPort(dport) || !passOnApplies(owner, srcMAC, isRouterClient(client)) {
+		!passOnApplies(owner, srcMAC, isRouterClient(client)) {
 		return nil, ""
 	}
 	listed, _, ones := m.MatchIPWithSourceDetail(dst, srcMAC, func(set *config.SetConfig) bool { return set.Id == setID })
@@ -93,7 +93,7 @@ func (r *Resolver) PassOnSet(host string, dst net.IP, dport uint16, srcMAC strin
 		applies = sni.SourceIPFilter(nil)
 	}
 	if host != "" {
-		if named, set := m.MatchSNIWithSource(host, srcMAC, applies); named {
+		if set := m.TCPSiteSet(host, srcMAC, dport, applies); set != nil {
 			if holder := addressHolder(m, set, dst, dport, srcMAC, applies); holder != nil {
 				if passOnEligible(holder, false) && takes(holder, false) {
 					return holder, false

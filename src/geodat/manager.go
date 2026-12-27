@@ -97,162 +97,102 @@ func (gm *GeodataManager) UpdatePaths(geositePath, geoipPath string) {
 	gm.geoipPath = geoipPath
 
 	if pathsChanged {
-		gm.categoryDomains = make(map[string][]string)
-		gm.categoryDomainsCounts = make(map[string]int)
-		gm.categoryIps = make(map[string][]string)
-		gm.categoryIpsCounts = make(map[string]int)
-		gm.categoryList = make(map[string][]string)
-		gm.categoryListStamp = make(map[string]string)
-		gm.unreadSite = make(map[string]unreadCategory)
-		gm.unreadIP = make(map[string]unreadCategory)
+		gm.resetCachesLocked()
 		log.Infof("Geodata paths updated, cache cleared")
 	}
 }
 
+func (gm *GeodataManager) cacheLocked(t GeodataType) (path string, lists map[string][]string, counts map[string]int) {
+	if t == GEOIP {
+		return gm.geoipPath, gm.categoryIps, gm.categoryIpsCounts
+	}
+	return gm.geositePath, gm.categoryDomains, gm.categoryDomainsCounts
+}
+
 func (gm *GeodataManager) LoadGeoipCategory(category string) ([]string, error) {
-	gm.mu.RLock()
-	ips, exists := gm.categoryIps[category]
-	path := gm.geoipPath
-	gm.mu.RUnlock()
-
-	if exists {
-		log.Tracef("Using cached IPs for category: %s (%d IPs)", category, len(ips))
-		return ips, nil
-	}
-
-	if path == "" {
-		return nil, log.Errorf("geoip path not configured")
-	}
-
-	stamp, _ := fileStamp(path)
-	if err := gm.unread(GEOIP, category, stamp); err != nil {
-		return nil, err
-	}
-	ips, err := LoadIpsFromCategories(path, []string{category})
-	if err != nil {
-		gm.noteUnread(GEOIP, category, stamp, err)
-		return nil, err
-	}
-
-	// Cache the result
-	gm.mu.Lock()
-	gm.categoryIps[category] = ips
-	gm.categoryIpsCounts[category] = len(ips)
-	gm.mu.Unlock()
-
-	log.Tracef("Loaded and cached %d IPs for category: %s", len(ips), category)
-	return ips, nil
+	return gm.loadCategory(GEOIP, category)
 }
 
 func (gm *GeodataManager) LoadGeositeCategory(category string) ([]string, error) {
+	return gm.loadCategory(GEOSITE, category)
+}
+
+func (gm *GeodataManager) loadCategory(t GeodataType, category string) ([]string, error) {
+	name, noun, load := "geosite", "domains", LoadDomainsFromCategories
+	if t == GEOIP {
+		name, noun, load = "geoip", "IPs", LoadIpsFromCategories
+	}
+
 	gm.mu.RLock()
-	domains, exists := gm.categoryDomains[category]
-	path := gm.geositePath
+	path, lists, _ := gm.cacheLocked(t)
+	list, exists := lists[category]
 	gm.mu.RUnlock()
 
 	if exists {
-		log.Tracef("Using cached domains for category: %s (%d domains)", category, len(domains))
-		return domains, nil
+		log.Tracef("Using cached %s for category: %s (%d %s)", noun, category, len(list), noun)
+		return list, nil
 	}
 
 	if path == "" {
-		return nil, log.Errorf("geosite path not configured")
+		return nil, log.Errorf("%s path not configured", name)
 	}
 
 	stamp, _ := fileStamp(path)
-	if err := gm.unread(GEOSITE, category, stamp); err != nil {
+	if err := gm.unread(t, category, stamp); err != nil {
 		return nil, err
 	}
-	domains, err := LoadDomainsFromCategories(path, []string{category})
+	list, err := load(path, []string{category})
 	if err != nil {
-		gm.noteUnread(GEOSITE, category, stamp, err)
+		gm.noteUnread(t, category, stamp, err)
 		return nil, err
 	}
 
 	gm.mu.Lock()
-	gm.categoryDomains[category] = domains
-	gm.categoryDomainsCounts[category] = len(domains)
+	_, lists, counts := gm.cacheLocked(t)
+	lists[category] = list
+	counts[category] = len(list)
 	gm.mu.Unlock()
 
-	log.Tracef("Loaded and cached %d domains for category: %s", len(domains), category)
-	return domains, nil
+	log.Tracef("Loaded and cached %d %s for category: %s", len(list), noun, category)
+	return list, nil
 }
 
 func (gm *GeodataManager) GetGeositeCategoryCounts(categories []string) (map[string]int, error) {
-	if len(categories) == 0 {
-		return make(map[string]int), nil
-	}
-
-	counts := make(map[string]int, len(categories))
-	missing := make([]string, 0, len(categories))
-
-	gm.mu.RLock()
-	for _, category := range categories {
-		if count, exists := gm.categoryDomainsCounts[category]; exists {
-			counts[category] = count
-			continue
-		}
-		missing = append(missing, category)
-	}
-	path := gm.geositePath
-	gm.mu.RUnlock()
-
-	stamp, _ := fileStamp(path)
-	readable := missing[:0]
-	for _, category := range missing {
-		if gm.unread(GEOSITE, category, stamp) != nil {
-			counts[category] = 0
-			continue
-		}
-		readable = append(readable, category)
-	}
-	missing = readable
-	if len(missing) == 0 {
-		return counts, nil
-	}
-
-	streamed, err := CountDomainsInCategories(path, missing)
-	if err != nil {
-		log.Debugf("Failed to count geosite categories %v: %v", missing, err)
-		for _, category := range missing {
-			counts[category] = 0
-		}
-		return counts, nil
-	}
-
-	gm.mu.Lock()
-	for _, category := range missing {
-		counts[category] = streamed[category]
-		gm.categoryDomainsCounts[category] = streamed[category]
-	}
-	gm.mu.Unlock()
-
-	return counts, nil
+	return gm.categoryCounts(GEOSITE, categories)
 }
 
 func (gm *GeodataManager) GetGeoipCategoryCounts(categories []string) (map[string]int, error) {
+	return gm.categoryCounts(GEOIP, categories)
+}
+
+func (gm *GeodataManager) categoryCounts(t GeodataType, categories []string) (map[string]int, error) {
 	if len(categories) == 0 {
 		return make(map[string]int), nil
+	}
+
+	name, countIn := "geosite", CountDomainsInCategories
+	if t == GEOIP {
+		name, countIn = "geoip", CountIpsInCategories
 	}
 
 	counts := make(map[string]int, len(categories))
 	missing := make([]string, 0, len(categories))
 
 	gm.mu.RLock()
+	path, _, cached := gm.cacheLocked(t)
 	for _, category := range categories {
-		if count, exists := gm.categoryIpsCounts[category]; exists {
+		if count, exists := cached[category]; exists {
 			counts[category] = count
 			continue
 		}
 		missing = append(missing, category)
 	}
-	path := gm.geoipPath
 	gm.mu.RUnlock()
 
 	stamp, _ := fileStamp(path)
 	readable := missing[:0]
 	for _, category := range missing {
-		if gm.unread(GEOIP, category, stamp) != nil {
+		if gm.unread(t, category, stamp) != nil {
 			counts[category] = 0
 			continue
 		}
@@ -263,9 +203,9 @@ func (gm *GeodataManager) GetGeoipCategoryCounts(categories []string) (map[strin
 		return counts, nil
 	}
 
-	streamed, err := CountIpsInCategories(path, missing)
+	streamed, err := countIn(path, missing)
 	if err != nil {
-		log.Debugf("Failed to count geoip categories %v: %v", missing, err)
+		log.Debugf("Failed to count %s categories %v: %v", name, missing, err)
 		for _, category := range missing {
 			counts[category] = 0
 		}
@@ -273,9 +213,10 @@ func (gm *GeodataManager) GetGeoipCategoryCounts(categories []string) (map[strin
 	}
 
 	gm.mu.Lock()
+	_, _, cached = gm.cacheLocked(t)
 	for _, category := range missing {
 		counts[category] = streamed[category]
-		gm.categoryIpsCounts[category] = streamed[category]
+		cached[category] = streamed[category]
 	}
 	gm.mu.Unlock()
 
@@ -385,12 +326,9 @@ func (gm *GeodataManager) PreloadCategories(t GeodataType, categories []string) 
 	missing := make([]string, 0, len(categories))
 
 	gm.mu.RLock()
-	path, cache := gm.geositePath, gm.categoryDomains
-	if t == GEOIP {
-		path, cache = gm.geoipPath, gm.categoryIps
-	}
+	path, lists, _ := gm.cacheLocked(t)
 	for _, category := range categories {
-		if list, ok := cache[category]; ok {
+		if list, ok := lists[category]; ok {
 			counts[category] = len(list)
 			continue
 		}
@@ -415,6 +353,7 @@ func (gm *GeodataManager) PreloadCategories(t GeodataType, categories []string) 
 		}
 
 		gm.mu.Lock()
+		_, lists, sizes := gm.cacheLocked(t)
 		for _, category := range missing {
 			list, ok := found[category]
 			if !ok && err != nil {
@@ -424,13 +363,8 @@ func (gm *GeodataManager) PreloadCategories(t GeodataType, categories []string) 
 			if list == nil {
 				list = []string{}
 			}
-			if t == GEOIP {
-				gm.categoryIps[category] = list
-				gm.categoryIpsCounts[category] = len(list)
-			} else {
-				gm.categoryDomains[category] = list
-				gm.categoryDomainsCounts[category] = len(list)
-			}
+			lists[category] = list
+			sizes[category] = len(list)
 			counts[category] = len(list)
 		}
 		gm.mu.Unlock()
@@ -453,6 +387,11 @@ func (gm *GeodataManager) ClearCache() {
 	gm.mu.Lock()
 	defer gm.mu.Unlock()
 
+	gm.resetCachesLocked()
+	log.Infof("Geodata cache cleared")
+}
+
+func (gm *GeodataManager) resetCachesLocked() {
 	gm.categoryDomains = make(map[string][]string)
 	gm.categoryDomainsCounts = make(map[string]int)
 	gm.categoryIps = make(map[string][]string)
@@ -461,7 +400,6 @@ func (gm *GeodataManager) ClearCache() {
 	gm.categoryListStamp = make(map[string]string)
 	gm.unreadSite = make(map[string]unreadCategory)
 	gm.unreadIP = make(map[string]unreadCategory)
-	log.Infof("Geodata cache cleared")
 }
 
 func (gm *GeodataManager) IsGeositeConfigured() bool {

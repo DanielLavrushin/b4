@@ -6,6 +6,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -111,11 +112,8 @@ func ShrinkExposure(keep []config.ExposedPort) {
 	}
 	var kept []config.ExposedPort
 	for _, p := range exposeWanted {
-		for _, k := range keep {
-			if p == k {
-				kept = append(kept, p)
-				break
-			}
+		if slices.Contains(keep, p) {
+			kept = append(kept, p)
 		}
 	}
 	if len(kept) == len(exposeWanted) {
@@ -123,14 +121,7 @@ func ShrinkExposure(keep []config.ExposedPort) {
 	}
 	var closed []config.ExposedPort
 	for _, p := range exposeWanted {
-		gone := true
-		for _, k := range kept {
-			if p == k {
-				gone = false
-				break
-			}
-		}
-		if gone {
+		if !slices.Contains(kept, p) {
 			closed = append(closed, p)
 		}
 	}
@@ -426,20 +417,7 @@ func xtIsNftVariant(bin string) bool {
 }
 
 func legacyFilterTableExists(v6 bool) bool {
-	path := "/proc/net/ip_tables_names"
-	if v6 {
-		path = "/proc/net/ip6_tables_names"
-	}
-	raw, err := readProcNetFile(path)
-	if err != nil {
-		return false
-	}
-	for _, name := range strings.Fields(string(raw)) {
-		if name == "filter" {
-			return true
-		}
-	}
-	return false
+	return iptTableListed(v6, "filter")
 }
 
 func xtNftInputChainExists(family, bin string) bool {
@@ -753,7 +731,7 @@ func sameInts(a, b []int) bool {
 	y := append([]int{}, b...)
 	sort.Ints(x)
 	sort.Ints(y)
-	return reflect.DeepEqual(x, y)
+	return slices.Equal(x, y)
 }
 
 type nftExposeTarget struct {

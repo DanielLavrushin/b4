@@ -1,6 +1,9 @@
 package utils
 
-import "net"
+import (
+	"net"
+	"slices"
+)
 
 func FilterUniqueStrings(input []string) []string {
 	seen := make(map[string]bool)
@@ -14,6 +17,15 @@ func FilterUniqueStrings(input []string) []string {
 	}
 
 	return result
+}
+
+func AppendUnique(list []string, items ...string) []string {
+	for _, item := range items {
+		if !slices.Contains(list, item) {
+			list = append(list, item)
+		}
+	}
+	return list
 }
 
 func IsPrivateIP(ip net.IP) bool {

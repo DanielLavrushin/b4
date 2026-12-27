@@ -80,12 +80,7 @@ func (r *routeManager) ensureNatGuard() {
 }
 
 func (r *routeManager) deleteNatGuardRules() {
-	guard := r.natGuardSpec()
-	for {
-		if _, err := run(append([]string{"iptables", "-t", "nat", "-D", "POSTROUTING"}, guard...)...); err != nil {
-			return
-		}
-	}
+	runUntilFails(append([]string{"iptables", "-t", "nat", "-D", "POSTROUTING"}, r.natGuardSpec()...)...)
 }
 
 func (r *routeManager) removeNatGuard() {

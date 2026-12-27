@@ -86,6 +86,7 @@ func noteQueueRulesCleared() {
 	queueDirectionMu.Lock()
 	defer queueDirectionMu.Unlock()
 	queueRulesPortSelected = nil
+	refusedBinaries = nil
 	config.ClearCapturedFamilies()
 	publishQueueDirectionExactLocked(false, false)
 }

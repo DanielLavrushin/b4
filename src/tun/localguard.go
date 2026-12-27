@@ -20,7 +20,7 @@ func isLocalGuardPriority(prio int) bool {
 func localLookupPriority(ruleShow string) (int, bool) {
 	lowest, found := 0, false
 	for _, line := range strings.Split(ruleShow, "\n") {
-		if !isLocalLookup(ruleFieldValue(line, "lookup")) || ruleFieldValue(line, "fwmark") != "" {
+		if !isLocalLookup(extractField(line, "lookup")) || extractField(line, "fwmark") != "" {
 			continue
 		}
 		if !ruleMatchesAllTraffic(strings.Fields(line)) {
@@ -45,10 +45,10 @@ func localGuardNeeded(ruleShow string, capturePrio int) bool {
 func localGuardPresent(ruleShow, steer string, prio int) bool {
 	for _, line := range strings.Split(ruleShow, "\n") {
 		p, ok := rulePriority(line)
-		if !ok || p != prio || !isLocalLookup(ruleFieldValue(line, "lookup")) {
+		if !ok || p != prio || !isLocalLookup(extractField(line, "lookup")) {
 			continue
 		}
-		if ruleFieldValue(line, "fwmark") == steer && ruleMatchesAllTraffic(strings.Fields(line)) {
+		if extractField(line, "fwmark") == steer && ruleMatchesAllTraffic(strings.Fields(line)) {
 			return true
 		}
 	}
@@ -109,11 +109,7 @@ func (r *routeManager) syncLocalGuard(ruleShow string) {
 }
 
 func (r *routeManager) removeLocalGuard() {
-	for {
-		if _, err := run(r.localGuardArgs("del", 0)...); err != nil {
-			break
-		}
-	}
+	runUntilFails(r.localGuardArgs("del", 0)...)
 	r.localGuardAdded = false
 }
 
@@ -174,10 +170,8 @@ func (r *routeManager) syncBypassGuards(ruleShow string) {
 
 func (r *routeManager) removeBypassGuards() {
 	for _, g := range r.bypassGuards() {
-		for g.mark != "" {
-			if _, err := run(localLookupRuleArgs("del", g.mark, 0)...); err != nil {
-				break
-			}
+		if g.mark != "" {
+			runUntilFails(localLookupRuleArgs("del", g.mark, 0)...)
 		}
 	}
 	r.bypassGuardAdded = [3]bool{}

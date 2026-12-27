@@ -13,6 +13,7 @@ import (
 	"github.com/daniellavrushin/b4/discovery"
 	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/netprobe"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 const (
@@ -144,10 +145,7 @@ func (w *Watchdog) legacyOwners(cfg *config.Config) map[string]*config.SetConfig
 		return owners
 	}
 	for _, d := range cfg.System.Checker.Watchdog.Domains {
-		host := normalizeHost(ExtractDomain(d))
-		if _, done := owners[host]; !done {
-			owners[host] = w.engine.Owner(host)
-		}
+		owners[d] = w.engine.Owner(ExtractDomain(d), uint16(utils.URLPort(checkedURL(d))))
 	}
 	return owners
 }
@@ -192,7 +190,7 @@ func (w *Watchdog) GetState() WatchdogState {
 		domain := ExtractDomain(d)
 		copy.DisplayDomain = domain
 		copy.OwnerSetId, copy.OwnerSetName = "", ""
-		if owner := owners[normalizeHost(domain)]; owner != nil {
+		if owner := owners[d]; owner != nil {
 			copy.OwnerSetId, copy.OwnerSetName = owner.Id, owner.Name
 		}
 		copy.WatchedBySetId, copy.WatchedBySetName = "", ""
@@ -347,6 +345,7 @@ func (w *Watchdog) tickLegacy(cfg *config.Config, watchers map[string]setRef) {
 		st.Status = StatusDegraded
 		st.Interval = wdCfg.FailureInterval
 		st.LastError = result.Error
+		st.failedPort = result.port
 
 		if result.Verdict == netprobe.DomainMTLS {
 			st.CooldownUntil = now.Add(time.Duration(wdCfg.Cooldown) * time.Second)
@@ -405,7 +404,21 @@ func (w *Watchdog) legacyProbeDSCP(cfg *config.Config, domain string) *config.DS
 	if w.engine == nil {
 		return nil
 	}
-	return cfg.ProbeDSCP(w.engine.Owner(ExtractDomain(domain)))
+	return cfg.ProbeDSCP(w.engine.Owner(ExtractDomain(domain), w.failedPorts([]string{domain})[domain]))
+}
+
+func (w *Watchdog) failedPorts(domains []string) map[string]uint16 {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	ports := make(map[string]uint16, len(domains))
+	for _, domain := range domains {
+		if st := w.domainStates[domain]; st != nil && st.failedPort > 0 {
+			ports[domain] = st.failedPort
+		} else {
+			ports[domain] = uint16(utils.URLPort(checkedURL(domain)))
+		}
+	}
+	return ports
 }
 
 func legacyIPVersion(dscp *config.DSCPProbe) string {
@@ -663,10 +676,11 @@ type setUndo struct {
 func (w *Watchdog) writeBatch(domains []string, cs *discovery.CheckSuite) (map[string]error, []setUndo) {
 	var applyErrors map[string]error
 	var before, written *config.Config
+	ports := w.failedPorts(domains)
 	err := w.update(func(current *config.Config) (*config.Config, error) {
 		before = current.Clone()
 		written = nil
-		applyErrors = applyBatchResults(current.Clone(), domains, cs, func(c *config.Config) error {
+		applyErrors = applyBatchResults(current.Clone(), domains, ports, cs, func(c *config.Config) error {
 			written = c
 			return nil
 		})

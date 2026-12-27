@@ -53,22 +53,28 @@ func LooksLikeQUIC(b []byte) bool {
 	if len(b) < 7 || b[0]&longHdrMask != longHdrMask {
 		return false
 	}
+	_, _, ok := longHeaderCIDs(b)
+	return ok
+}
+
+func longHeaderCIDs(b []byte) (dcid, scid []byte, ok bool) {
 	off := 1 + 4
 	if len(b) < off+1 {
-		return false
+		return nil, nil, false
 	}
 	dlen := int(b[off])
 	off++
-	if dlen > 20 || len(b) < off+dlen+1 {
-		return false
+	if dlen > maxCIDLen || len(b) < off+dlen+1 {
+		return nil, nil, false
 	}
+	dcid = b[off : off+dlen]
 	off += dlen
 	slen := int(b[off])
 	off++
-	if slen > 20 || len(b) < off+slen {
-		return false
+	if slen > maxCIDLen || len(b) < off+slen {
+		return nil, nil, false
 	}
-	return true
+	return dcid, b[off : off+slen], true
 }
 
 func LooksLikeShortHeader(b []byte) bool {
@@ -84,26 +90,23 @@ func LooksLikeVersionedLongHeader(b []byte) bool {
 	default:
 		return false
 	}
-	off := 1 + 4
-	dlen := int(b[off])
-	off++
-	if dlen > maxCIDLen || len(b) < off+dlen+1 {
-		return false
-	}
-	off += dlen
-	slen := int(b[off])
-	off++
-	return slen <= maxCIDLen && len(b) >= off+slen
+	_, _, ok := longHeaderCIDs(b)
+	return ok
 }
 
 func DecryptInitial(dcid, packet []byte) ([]byte, bool) {
+	plain, _, ok := openInitial(dcid, packet)
+	return plain, ok
+}
+
+func openInitial(dcid, packet []byte) (plain []byte, payloadOff int, ok bool) {
 	if len(packet) < 7 || packet[0]&0x80 == 0 {
-		return nil, false
+		return nil, 0, false
 	}
 	ver := binary.BigEndian.Uint32(packet[1:5])
 	hp, aead, iv, err := deriveInitial(dcid, ver)
 	if err != nil {
-		return nil, false
+		return nil, 0, false
 	}
 
 	// flags+ver
@@ -111,12 +114,12 @@ func DecryptInitial(dcid, packet []byte) ([]byte, bool) {
 
 	// DCID len + DCID
 	if len(packet) < off+1 {
-		return nil, false
+		return nil, 0, false
 	}
 	dlen := int(packet[off])
 	off++
 	if len(packet) < off+dlen+1 {
-		return nil, false
+		return nil, 0, false
 	}
 	off += dlen
 
@@ -124,27 +127,27 @@ func DecryptInitial(dcid, packet []byte) ([]byte, bool) {
 	slen := int(packet[off])
 	off++
 	if len(packet) < off+slen {
-		return nil, false
+		return nil, 0, false
 	}
 	off += slen
 
 	// Token (varint + bytes)
 	tlen, n := readVar(packet[off:])
 	if n == 0 || tlen > uint64(len(packet)) || len(packet) < off+n+int(tlen) {
-		return nil, false
+		return nil, 0, false
 	}
 	off += n + int(tlen)
 
 	// Length (varint) -> PN offset
 	length, m := readVar(packet[off:])
 	if m == 0 {
-		return nil, false
+		return nil, 0, false
 	}
 	pnOff := off + m
 
 	// HP sample (pnOff + 4)
 	if pnOff+4+16 > len(packet) {
-		return nil, false
+		return nil, 0, false
 	}
 	var sample [16]byte
 	copy(sample[:], packet[pnOff+4:pnOff+4+16])
@@ -156,7 +159,7 @@ func DecryptInitial(dcid, packet []byte) ([]byte, bool) {
 	first := packet[0] ^ (mask[0] & 0x0f)
 	pnLen := int((first & 0x03) + 1)
 	if pnOff+pnLen > len(packet) {
-		return nil, false
+		return nil, 0, false
 	}
 
 	// Unmasked PN bytes (don’t write back)
@@ -189,11 +192,11 @@ func DecryptInitial(dcid, packet []byte) ([]byte, bool) {
 		ctEnd = pnOff + int(length)
 	}
 	ct := packet[pnOff+pnLen : ctEnd]
-	plain, err := aead.Open(nil, nonce, ct, aad)
+	plain, err = aead.Open(nil, nonce, ct, aad)
 	if err != nil {
-		return nil, false
+		return nil, 0, false
 	}
-	return plain, true
+	return plain, pnOff + pnLen, true
 }
 
 func deriveInitial(dcid []byte, version uint32) (cipher.Block, cipher.AEAD, []byte, error) {

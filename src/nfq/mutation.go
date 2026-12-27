@@ -53,11 +53,8 @@ func (w *Worker) MutateClientHello(cfg *config.SetConfig, packet []byte, dst net
 		return packet
 	}
 
-	ipHdrLen := int((packet[0] & 0x0F) * 4)
-	tcpHdrLen := int((packet[ipHdrLen+12] >> 4) * 4)
-	payloadStart := ipHdrLen + tcpHdrLen
-
-	if len(packet) <= payloadStart+5 {
+	payloadStart := payloadStartOf(packet)
+	if payloadStart < 0 || len(packet) <= payloadStart+5 {
 		return packet
 	}
 
@@ -97,9 +94,10 @@ func (w *Worker) duplicateSNI(packet []byte, cfg *config.SetConfig) []byte {
 		return packet
 	}
 
-	ipHdrLen := int((packet[0] & 0x0F) * 4)
-	tcpHdrLen := int((packet[ipHdrLen+12] >> 4) * 4)
-	payloadStart := ipHdrLen + tcpHdrLen
+	payloadStart := payloadStartOf(packet)
+	if payloadStart < 0 {
+		return packet
+	}
 
 	extOffset := w.findExtensionsOffset(packet[payloadStart:])
 	if extOffset < 0 {
@@ -198,9 +196,10 @@ func (w *Worker) reorderExtensions(packet []byte, cfg *config.SetConfig) []byte 
 		return packet
 	}
 
-	ipHdrLen := int((packet[0] & 0x0F) * 4)
-	tcpHdrLen := int((packet[ipHdrLen+12] >> 4) * 4)
-	payloadStart := ipHdrLen + tcpHdrLen
+	payloadStart := payloadStartOf(packet)
+	if payloadStart < 0 {
+		return packet
+	}
 
 	extOffset := w.findExtensionsOffset(packet[payloadStart:])
 	if extOffset < 0 {
@@ -544,9 +543,10 @@ func (w *Worker) parseExtensions(data []byte) [][]byte {
 
 // Helper: Insert extensions into packet with size limits
 func (w *Worker) insertExtensions(packet []byte, newExts []byte) []byte {
-	ipHdrLen := int((packet[0] & 0x0F) * 4)
-	tcpHdrLen := int((packet[ipHdrLen+12] >> 4) * 4)
-	payloadStart := ipHdrLen + tcpHdrLen
+	payloadStart := payloadStartOf(packet)
+	if payloadStart < 0 {
+		return packet
+	}
 
 	extOffset := w.findExtensionsOffset(packet[payloadStart:])
 	if extOffset < 0 {
@@ -604,9 +604,10 @@ func (w *Worker) insertExtensions(packet []byte, newExts []byte) []byte {
 
 // Helper: Replace all extensions with safety checks
 func (w *Worker) replaceExtensions(packet []byte, newExts []byte) []byte {
-	ipHdrLen := int((packet[0] & 0x0F) * 4)
-	tcpHdrLen := int((packet[ipHdrLen+12] >> 4) * 4)
-	payloadStart := ipHdrLen + tcpHdrLen
+	payloadStart := payloadStartOf(packet)
+	if payloadStart < 0 {
+		return packet
+	}
 
 	extOffset := w.findExtensionsOffset(packet[payloadStart:])
 	if extOffset < 0 {
@@ -666,7 +667,6 @@ func (w *Worker) updatePacketLengths(packet []byte) {
 
 	if version == 6 {
 		// IPv6 handling
-		ipv6HdrLen := 40
 		if len(packet) < ipv6HdrLen+20 {
 			return
 		}

@@ -222,7 +222,7 @@ func Analyze(input string, opts Options) (*Result, error) {
 	prog, resolved := buildProgram(spec, version, tokens, notes)
 	runNormalizer(spec.Normalize, prog, resolved, notes)
 	resolved = dropTrailing(prog, resolved, spec.ProfileModel)
-	resolved = foldUDPProfiles(prog, resolved, notes)
+	joinUDPProfiles(prog, resolved, notes)
 	sets, sharedUnused := emit(prog, resolved, notes, emitOpts{
 		NamePrefix:     opts.NamePrefix,
 		Domains:        opts.Domains,
@@ -233,6 +233,7 @@ func Analyze(input string, opts Options) (*Result, error) {
 	})
 	reconcileRepeats(resolved, notes)
 	noteUnaccounted(resolved, notes)
+	moveJoinedNotes(prog, notes)
 
 	res := &Result{
 		Tool:            spec.Tool,
@@ -247,6 +248,7 @@ func Analyze(input string, opts Options) (*Result, error) {
 		Unresolved:      collectUnresolved(prog),
 	}
 	flagUnrecognisedProfiles(prog, sets, notes)
+	skipDeadFallbacks(prog, sets, notes)
 	res.Notes = notes.list()
 	res.Applicable = anyProfileCarriesStrategy(prog)
 	res.Plan = buildPlan(prog, sets, res.Notes)
@@ -294,7 +296,7 @@ func buildPlan(prog *Program, sets []config.SetConfig, notes []Note) []SetPlan {
 	notUnderstood := profilesNoted(notes, "profileNotUnderstood")
 	fallbackFor := make(map[string]int, len(sets))
 	for i, s := range sets {
-		if s.Escalate.To != "" {
+		if j, known := fallbackFor[s.Escalate.To]; !known || !sets[j].Enabled && s.Enabled {
 			fallbackFor[s.Escalate.To] = i
 		}
 	}

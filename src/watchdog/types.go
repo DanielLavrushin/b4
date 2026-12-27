@@ -27,6 +27,7 @@ type DomainStatus struct {
 	WatchedBySetId      string    `json:"watched_by_set_id,omitempty"`
 	WatchedBySetName    string    `json:"watched_by_set_name,omitempty"`
 	startRefusal        string
+	failedPort          uint16
 }
 
 type CheckResult struct {
@@ -39,6 +40,7 @@ type CheckResult struct {
 	StatusCode int
 	RedirectTo string
 	Answered   bool
+	port       uint16
 }
 
 type WatchdogState struct {

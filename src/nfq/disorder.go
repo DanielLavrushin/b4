@@ -5,14 +5,21 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
-	"github.com/daniellavrushin/b4/sock"
 )
 
 func (w *Worker) sendDisorderFragments(cfg *config.SetConfig, packet []byte, dst net.IP) {
+	w.sendDisorder(&tcpOverIPv4, cfg, packet, dst)
+}
+
+func (w *Worker) sendDisorderFragmentsV6(cfg *config.SetConfig, packet []byte, dst net.IP) {
+	w.sendDisorder(&tcpOverIPv6, cfg, packet, dst)
+}
+
+func (w *Worker) sendDisorder(ip *tcpFamily, cfg *config.SetConfig, packet []byte, dst net.IP) {
 	disorder := &cfg.Fragmentation.Disorder
-	pi, ok := ExtractPacketInfoV4(packet)
+	pi, ok := ip.parse(packet)
 	if !ok || pi.PayloadLen < 10 {
-		_ = w.sock.SendIPv4(packet, dst)
+		_ = ip.send(w, packet, dst)
 		return
 	}
 
@@ -26,10 +33,10 @@ func (w *Worker) sendDisorderFragments(cfg *config.SetConfig, packet []byte, dst
 		start, end := validSplits[i], validSplits[i+1]
 		realPayload := pi.Payload[start:end]
 
-		seg := BuildSegmentV4(packet, pi, realPayload, uint32(start), uint16(i))
+		seg := ip.segment(packet, pi, realPayload, uint32(start), uint16(i))
 		if i < len(validSplits)-2 {
 			ClearPSH(seg, pi.IPHdrLen)
-			sock.FixTCPChecksum(seg)
+			ip.fixChecksum(seg)
 		}
 		segments = append(segments, Segment{Data: seg, Seq: pi.Seq0 + uint32(start)})
 	}
@@ -41,10 +48,10 @@ func (w *Worker) sendDisorderFragments(cfg *config.SetConfig, packet []byte, dst
 			payloadLen := len(second.Data) - pi.PayloadStart
 			if startOff+payloadLen <= pi.PayloadLen {
 				origPayload := pi.Payload[startOff : startOff+payloadLen]
-				newData := BuildSeqOverlapSegmentV4(packet, pi, origPayload, startOff, seqovlLength, seqovlPattern, 1)
+				newData := ip.seqOverlap(packet, pi, origPayload, startOff, seqovlLength, seqovlPattern, 1)
 				if len(segments) > 2 {
 					ClearPSH(newData, pi.IPHdrLen)
-					sock.FixTCPChecksum(newData)
+					ip.fixChecksum(newData)
 				}
 				segments[1] = Segment{
 					Data: newData,
@@ -56,36 +63,19 @@ func (w *Worker) sendDisorderFragments(cfg *config.SetConfig, packet []byte, dst
 
 	r := w.rand()
 	orderDisorderSegments(segments, disorder.ShuffleMode, pi.Seq0, pi.Seq0+uint32(validSplits[1]), r)
-	SetMaxSeqPSH(segments, pi.IPHdrLen, sock.FixTCPChecksum)
+	SetMaxSeqPSH(segments, pi.IPHdrLen, ip.fixChecksum)
 
 	minJitter, maxJitter := GetDisorderJitter(disorder)
 
-	fakePerSeg := disorder.FakePerSegment
-	fakePerSegCount := config.ResolveRange(disorder.FakePerSegCount, disorder.FakePerSegCountMax)
-	if fakePerSegCount <= 0 {
-		fakePerSegCount = 1
-	} else if fakePerSegCount > 11 {
-		fakePerSegCount = 11
-	}
+	fakes := fakesPerSegment(disorder.FakePerSegCount, disorder.FakePerSegCountMax)
 
 	seg2d := config.ResolveSeg2Delay(cfg.TCP.Seg2Delay, cfg.TCP.Seg2DelayMax)
 	for i, seg := range segments {
-		sendFake := (fakePerSeg || i == 0) && seqovlLen > 0
-		if sendFake {
-			payloadLen := len(seg.Data) - pi.PayloadStart
-			if seqovlLen <= payloadLen {
-				seqOffset := seg.Seq - pi.Seq0
-				for f := 0; f < fakePerSegCount; f++ {
-					fakeSeg := BuildFakeOverlapSegmentV4(packet, pi, payloadLen, seqOffset, seqovlPattern, cfg.Faking.TTL)
-					if fakeSeg != nil {
-						_ = w.sock.SendIPv4(fakeSeg, dst)
-						w.sleep(50 * time.Microsecond)
-					}
-				}
-			}
+		if disorder.FakePerSegment || i == 0 {
+			w.sendOverlapFakes(ip, cfg, packet, pi, seg, dst, fakes)
 		}
 
-		_ = w.sock.SendIPv4(seg.Data, dst)
+		_ = ip.send(w, seg.Data, dst)
 		if i < len(segments)-1 {
 			if seg2d > 0 {
 				jitter := r.Intn(seg2d/2 + 1)

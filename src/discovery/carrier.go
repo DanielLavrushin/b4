@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
@@ -156,6 +157,11 @@ func (ds *DiscoverySuite) applyPoolConfig(cfg *config.Config) {
 		cfg = carrierPoolConfig(cfg)
 	}
 	ds.pool.UpdateConfig(cfg)
+}
+
+func (ds *DiscoverySuite) deployConfig(cfg *config.Config) {
+	ds.applyPoolConfig(cfg)
+	time.Sleep(time.Duration(ds.cfg.System.Checker.ConfigPropagateMs) * time.Millisecond)
 }
 
 func (ds *DiscoverySuite) skipOnCarrier(preset ConfigPreset) bool {

@@ -2,7 +2,6 @@ package nfq
 
 import (
 	"encoding/binary"
-	"fmt"
 	"net"
 	"net/netip"
 	"time"
@@ -394,9 +393,9 @@ func (w *Worker) watchHelloSilence(cfg *config.Config, set *config.SetConfig, pk
 		if !ok {
 			return
 		}
-		h.replyKey = fmt.Sprintf(connKeyFormat, net.IP(h.wire).String(), h.cport, h.dst.String(), h.port)
+		h.replyKey = connKeyOf(net.IP(h.wire).String(), h.cport, h.dst.String(), h.port)
 		if flow.ReplyDestination.IsValid() {
-			h.replyKey = fmt.Sprintf(connKeyFormat, flow.ReplyDestination.Addr().String(), flow.ReplyDestination.Port(), h.dst.String(), h.port)
+			h.replyKey = connKeyOf(flow.ReplyDestination.Addr().String(), flow.ReplyDestination.Port(), h.dst.String(), h.port)
 		}
 		h.flowID = flow.ID
 		h.observedReplyBytes, h.observedReplyPackets = flow.ReplyBytes, flow.ReplyPackets

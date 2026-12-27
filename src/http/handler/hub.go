@@ -413,7 +413,7 @@ func (api *API) handleHubSetByID(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Apply a hub set
-// @Description Fetches the set's payloads from the hub, opens the envelope and creates a local set from it in front of the others; with a replace id the new set takes that local set's id, position and enabled flag instead. A discard id next to replace names an earlier local copy of this hub set, removed in the same save. The reply lists the domains moved out of other sets and, in covered, the enabled sets further down whose geosite, geoip or ASN targets the applied set now takes from them; idle marks one left matching nothing.
+// @Description Fetches the set's payloads from the hub, opens the envelope and creates a local set from it in front of the others; with a replace id the new set takes that local set's id, position and enabled flag instead. A discard id next to replace names an earlier local copy of this hub set, removed in the same save. The reply lists the domains moved out of other sets, none when the set has a port filter, and, in covered, the enabled sets further down whose manual domains, geosite, geoip or ASN targets the applied set now takes from them; idle marks one left matching nothing, and replaceable an idle one with no enabled set above it that could take targets of the applied set back after a replace.
 // @Tags Hub
 // @Accept json
 // @Produce json
@@ -441,7 +441,7 @@ func (api *API) handleHubApply(w http.ResponseWriter, r *http.Request) {
 	}
 	replace := strings.TrimSpace(req.Replace)
 	discard := strings.TrimSpace(req.Discard)
-	if replace != "" && hubSetByLocalID(api.getCfg(), replace) == nil {
+	if replace != "" && api.getCfg().GetSetById(replace) == nil {
 		writeAPIError(w, ErrNotFound("Set not found"))
 		return
 	}
@@ -470,7 +470,7 @@ func (api *API) handleHubApply(w http.ResponseWriter, r *http.Request) {
 	asnWarnings := prepared.asnWarnings
 
 	replaced := false
-	moved := []DomainReassignment{}
+	var moved []DomainReassignment
 	oldCfg, newCfg, err := api.editConfig(func(next *config.Config) error {
 		if refusal := hubDiscardRefusal(next, replace, discard, cs.ID); refusal != nil {
 			return refusal
@@ -487,28 +487,21 @@ func (api *API) handleHubApply(w http.ResponseWriter, r *http.Request) {
 		if discard != "" {
 			next.Sets = slices.DeleteFunc(next.Sets, func(s *config.SetConfig) bool { return s != nil && s.Id == discard })
 		}
-		if released := api.releaseDomainsFromOtherSets(next.Sets, set.Id, set.Targets.SNIDomains); released != nil {
-			moved = released
-		}
+		moved = api.releaseDomainsToHubSet(next.Sets, &set)
 		if !replaced {
 			next.Sets = append([]*config.SetConfig{&set}, next.Sets...)
 		}
 		return nil
 	})
 	if err != nil {
-		if !isRefusal(err) {
-			log.Errorf("Hub apply: failed to save config: %v", err)
-		}
-		writeAPIError(w, err)
+		writeEditError(w, err, "Hub apply: failed to save config")
 		return
 	}
-	covered := setsCoveredBy(oldCfg.Sets, newCfg.Sets, set.Id, set.Id, discard)
+	covered := setsCoveredBy(coverScopeOf(oldCfg), coverScopeOf(newCfg), set.Id, set.Id, discard)
 	if len(asnWarnings) > 0 {
 		config.RequestASNRefresh()
 	}
-	if api.PerformSoftRestart(newCfg, oldCfg) {
-		log.Infof("Soft restart completed successfully")
-	}
+	api.softRestartAndLog(newCfg, oldCfg)
 	if discard != "" {
 		log.Infof("Hub: replaced set '%s' with %s v%d and removed the copy %s applied before it", set.Name, cs.ID, cs.Version, discard)
 	} else if replaced {
@@ -517,9 +510,14 @@ func (api *API) handleHubApply(w http.ResponseWriter, r *http.Request) {
 		log.Infof("Hub: applied set %s v%d as '%s'", cs.ID, cs.Version, set.Name)
 	}
 
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(HubApplyResponse{ID: set.Id, Name: set.Name, Moved: moved, Covered: covered, Warnings: warnings, Payloads: installed})
+	writeJSON(w, http.StatusAccepted, HubApplyResponse{ID: set.Id, Name: set.Name, Moved: moved, Covered: covered, Warnings: warnings, Payloads: installed})
+}
+
+func (api *API) releaseDomainsToHubSet(sets []*config.SetConfig, set *config.SetConfig) []DomainReassignment {
+	if set.HasPortFilter() {
+		return []DomainReassignment{}
+	}
+	return append([]DomainReassignment{}, api.releaseDomainsFromOtherSets(sets, set.Id, set.Targets.SNIDomains)...)
 }
 
 type hubPreparedSet struct {
@@ -581,14 +579,7 @@ func (api *API) openHubSet(ctx context.Context, svc *hub.Service, cs *hubwire.Ca
 	if set.Name == "" {
 		set.Name = cs.ID
 	}
-	if len(set.Targets.GeoSiteCategories) > 0 && !api.geodataManager.IsGeositeConfigured() {
-		log.Warnf("Set '%s': dropping geosite categories %v, no geosite database is installed", set.Name, set.Targets.GeoSiteCategories)
-		set.Targets.GeoSiteCategories = []string{}
-	}
-	if len(set.Targets.GeoIpCategories) > 0 && !api.geodataManager.IsGeoipConfigured() {
-		log.Warnf("Set '%s': dropping geoip categories %v, no geoip database is installed", set.Name, set.Targets.GeoIpCategories)
-		set.Targets.GeoIpCategories = []string{}
-	}
+	api.dropUninstalledGeoCategories(&set)
 	if len(set.Targets.SNIDomains) == 0 && len(set.Targets.IPs) == 0 && len(set.Targets.GeoSiteCategories) == 0 && len(set.Targets.GeoIpCategories) == 0 && len(set.Targets.ASNs) == 0 {
 		switch {
 		case !config.SelectsKnownL7(set.UDP.FilterL7):
@@ -625,7 +616,7 @@ func hubDiscardRefusal(cfg *config.Config, replace, discard, hubID string) *APIE
 	if replace == "" || discard == replace {
 		return ErrBadRequest("discard needs a replace id that names another set")
 	}
-	copied := hubSetByLocalID(cfg, discard)
+	copied := cfg.GetSetById(discard)
 	if copied == nil {
 		return ErrNotFound("Set not found")
 	}
@@ -699,9 +690,7 @@ func (api *API) handleHubVote(w http.ResponseWriter, r *http.Request) {
 	}
 	api.stampHubVote(id, kind)
 	log.Infof("Hub: %s vote for %s v%d %s", kind, id, local.Hub.Version, map[bool]string{true: "sent", false: "queued"}[sent])
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(HubVoteResponse{Queued: queued, Sent: sent})
+	writeJSON(w, http.StatusAccepted, HubVoteResponse{Queued: queued, Sent: sent})
 }
 
 // @Summary Report a hub set to the moderators
@@ -759,9 +748,7 @@ func (api *API) handleHubReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Infof("Hub: report on %s v%d %s", id, version, map[bool]string{true: "sent", false: "queued"}[sent])
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(HubReportResponse{Queued: queued, Sent: sent})
+	writeJSON(w, http.StatusAccepted, HubReportResponse{Queued: queued, Sent: sent})
 }
 
 // @Summary Share a saved set with the hub
@@ -793,13 +780,7 @@ func (api *API) handleHubShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := api.getCfg()
-	var set *config.SetConfig
-	for _, candidate := range cfg.Sets {
-		if candidate != nil && candidate.Id == req.SetID {
-			set = candidate
-			break
-		}
-	}
+	set := cfg.GetSetById(req.SetID)
 	if set == nil {
 		writeAPIError(w, ErrNotFound("Set not found"))
 		return
@@ -831,9 +812,7 @@ func (api *API) handleHubShare(w http.ResponseWriter, r *http.Request) {
 		status = "duplicate"
 	}
 	log.Infof("Hub: set '%s' shared as %s v%d (%s)", set.Name, resp.SetID, resp.Version, status)
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(HubShareResponse{HubID: resp.SetID, Version: resp.Version, Status: status})
+	writeJSON(w, http.StatusAccepted, HubShareResponse{HubID: resp.SetID, Version: resp.Version, Status: status})
 }
 
 func (api *API) stampHubVote(hubID, kind string) {

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/daniellavrushin/b4/hubwire"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 const (
@@ -61,7 +62,7 @@ func (l Layout) LoadOrCreateSecret() ([]byte, error) {
 	if _, err := rand.Read(secret); err != nil {
 		return nil, err
 	}
-	if err := WriteFileAtomic(l.SecretPath(), secret, 0o600); err != nil {
+	if err := utils.WriteFileAtomic(l.SecretPath(), secret, 0o600); err != nil {
 		return nil, err
 	}
 	return secret, nil
@@ -88,36 +89,5 @@ func (l Layout) WriteIdentity(id *hubwire.Identity, overwrite bool) error {
 			return ErrIdentityPresent
 		}
 	}
-	return WriteFileAtomic(l.KeyPath(), []byte(hubwire.EncodeSeed(id.Seed())+"\n"), 0o600)
-}
-
-func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	discard := func(err error) error {
-		tmp.Close()
-		os.Remove(name)
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		return discard(err)
-	}
-	if err := tmp.Chmod(perm); err != nil {
-		return discard(err)
-	}
-	if err := tmp.Sync(); err != nil {
-		return discard(err)
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(name)
-		return err
-	}
-	if err := os.Rename(name, path); err != nil {
-		os.Remove(name)
-		return err
-	}
-	return nil
+	return utils.WriteFileAtomic(l.KeyPath(), []byte(hubwire.EncodeSeed(id.Seed())+"\n"), 0o600)
 }

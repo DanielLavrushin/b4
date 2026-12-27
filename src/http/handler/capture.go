@@ -703,9 +703,7 @@ func (api *API) handleUploadCapture(w http.ResponseWriter, r *http.Request) {
 		if c, ok := manager.GetCapture(protocol, domain); ok {
 			usedBy = append(usedBy, setsNamingCapture(api.getCfg(), c.Filepath)...)
 		}
-		setJsonHeader(w)
-		w.WriteHeader(http.StatusConflict)
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		writeJSON(w, http.StatusConflict, map[string]interface{}{
 			"code":    "exists",
 			"error":   fmt.Sprintf("A %s payload named %s already exists; send replace=1 to replace it", protocol, domain),
 			"used_by": usedBy,

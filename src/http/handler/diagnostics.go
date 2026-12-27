@@ -182,8 +182,7 @@ func collectB4Info(configPath, serviceManager string) DiagB4 {
 			fields := strings.Fields(string(data))
 			if len(fields) > 21 {
 				startTicks, _ := strconv.ParseUint(fields[21], 10, 64)
-				clkTck := getClkTck()
-				startSec := btime + int64(startTicks/clkTck)
+				startSec := btime + int64(startTicks/metrics.ClockTicks())
 				runningSecs := time.Now().Unix() - startSec
 				if runningSecs > 0 {
 					if runningSecs < 3600 {
@@ -217,38 +216,6 @@ func readBootTime() int64 {
 		}
 	}
 	return 0
-}
-
-func getClkTck() uint64 {
-	data, err := os.ReadFile("/proc/self/auxv")
-	if err != nil {
-		return 100
-	}
-	const atClkTck = 17
-	wordSize := 8
-	if runtime.GOARCH == "arm" || runtime.GOARCH == "mipsle" || runtime.GOARCH == "mips" || runtime.GOARCH == "386" {
-		wordSize = 4
-	}
-	entrySize := wordSize * 2
-	for i := 0; i+entrySize <= len(data); i += entrySize {
-		var tag, val uint64
-		if wordSize == 8 {
-			tag = uint64(data[i]) | uint64(data[i+1])<<8 | uint64(data[i+2])<<16 | uint64(data[i+3])<<24 |
-				uint64(data[i+4])<<32 | uint64(data[i+5])<<40 | uint64(data[i+6])<<48 | uint64(data[i+7])<<56
-			val = uint64(data[i+8]) | uint64(data[i+9])<<8 | uint64(data[i+10])<<16 | uint64(data[i+11])<<24 |
-				uint64(data[i+12])<<32 | uint64(data[i+13])<<40 | uint64(data[i+14])<<48 | uint64(data[i+15])<<56
-		} else {
-			tag = uint64(data[i]) | uint64(data[i+1])<<8 | uint64(data[i+2])<<16 | uint64(data[i+3])<<24
-			val = uint64(data[i+4]) | uint64(data[i+5])<<8 | uint64(data[i+6])<<16 | uint64(data[i+7])<<24
-		}
-		if tag == atClkTck && val > 0 {
-			return val
-		}
-		if tag == 0 {
-			break
-		}
-	}
-	return 100
 }
 
 func collectPaths(configPath, errorLog, geositePath, geoipPath string) DiagPaths {
@@ -1221,6 +1188,15 @@ func quicDropPersistenceRow(cfg *config.Config) DiagCapability {
 	return tunQUICDropPersistenceCapability(st, ct, ctnl.Stats())
 }
 
+func (c *DiagCapability) markConntrackMissing(ct ctnl.Status) {
+	c.Missing = []string{conntrackNetlinkModule}
+	c.Packages = tables.KernelModulePackages(c.Missing)
+	c.Reasons = tables.KernelModuleReasons(c.Missing)
+	if ct.Reason != "" {
+		c.Reasons = append(c.Reasons, "conntrack netlink: "+ct.Reason)
+	}
+}
+
 func tunQUICDropPersistenceCapability(st b4tun.QUICDropPersistence, ct ctnl.Status, counts ctnl.Counters) DiagCapability {
 	c := DiagCapability{Name: "quic_drop_persistence"}
 	if st.FirstN {
@@ -1242,12 +1218,7 @@ func tunQUICDropPersistenceCapability(st b4tun.QUICDropPersistence, ct ctnl.Stat
 		return c
 	}
 	if !ct.Available {
-		c.Missing = []string{conntrackNetlinkModule}
-		c.Packages = tables.KernelModulePackages(c.Missing)
-		c.Reasons = tables.KernelModuleReasons(c.Missing)
-		if ct.Reason != "" {
-			c.Reasons = append(c.Reasons, "conntrack netlink: "+ct.Reason)
-		}
+		c.markConntrackMissing(ct)
 	}
 	c.Detail = "Conntrack netlink is unavailable: a QUIC connection that a set drops, rejects or blocks is dropped for the first datagrams steered into the TUN device, and its later datagrams reach the server" + tally
 	return c
@@ -1289,12 +1260,7 @@ func quicDropPersistenceCapability(cfg *config.Config, st nfq.QUICDropPersistenc
 	case ct.Available:
 		c.Detail = "A QUIC connection that a set drops, rejects or blocks stays dropped: b4 deletes its conntrack entry, so its later datagrams reach b4 again" + tally
 	default:
-		c.Missing = []string{conntrackNetlinkModule}
-		c.Packages = tables.KernelModulePackages(c.Missing)
-		c.Reasons = tables.KernelModuleReasons(c.Missing)
-		if ct.Reason != "" {
-			c.Reasons = append(c.Reasons, "conntrack netlink: "+ct.Reason)
-		}
+		c.markConntrackMissing(ct)
 		c.Detail = "Conntrack netlink is unavailable"
 		if len(bySet) > 0 {
 			c.Detail += fmt.Sprintf(" and b4's nftables drop set holds %s connections only", strings.Join(bySet, " and "))
@@ -1390,6 +1356,14 @@ func markKeeneticHints(caps []DiagCapability, keenetic bool) {
 	}
 }
 
+func diagTool(versions *toolVersions, name, missing string) DiagTool {
+	path, ok := config.LookupTool(name)
+	if !ok {
+		return DiagTool{Name: name, Detail: missing}
+	}
+	return DiagTool{Name: name, Found: true, Detail: path, Version: versions.of(name, path)}
+}
+
 func collectTools() DiagTools {
 	firewallTools := []string{"iptables", "iptables-legacy", "nft"}
 
@@ -1422,37 +1396,15 @@ func collectTools() DiagTools {
 	versions := newToolVersions()
 
 	for _, name := range firewallTools {
-		dt := DiagTool{Name: name}
-		if path, ok := config.LookupTool(name); ok {
-			dt.Found = true
-			dt.Detail = path
-			dt.Version = versions.of(name, path)
-		}
-		result.Firewall = append(result.Firewall, dt)
+		result.Firewall = append(result.Firewall, diagTool(versions, name, ""))
 	}
 
 	for _, t := range required {
-		dt := DiagTool{Name: t.name}
-		if path, ok := config.LookupTool(t.name); ok {
-			dt.Found = true
-			dt.Detail = path
-			dt.Version = versions.of(t.name, path)
-		} else {
-			dt.Detail = t.missing
-		}
-		result.Required = append(result.Required, dt)
+		result.Required = append(result.Required, diagTool(versions, t.name, t.missing))
 	}
 
 	for _, t := range optional {
-		dt := DiagTool{Name: t.name}
-		if path, ok := config.LookupTool(t.name); ok {
-			dt.Found = true
-			dt.Detail = path
-			dt.Version = versions.of(t.name, path)
-		} else {
-			dt.Detail = t.missing
-		}
-		result.Optional = append(result.Optional, dt)
+		result.Optional = append(result.Optional, diagTool(versions, t.name, t.missing))
 	}
 
 	return result

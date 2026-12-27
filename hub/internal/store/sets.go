@@ -361,10 +361,7 @@ const setColumns = `id, author_hmac, current_version, derived_from_id, derived_f
 
 func getSet(ctx context.Context, q querier, id string) (*Set, error) {
 	set, err := scanSet(q.QueryRowContext(ctx, `SELECT `+setColumns+` FROM sets WHERE id = ?`, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	return set, err
+	return set, notFound(err)
 }
 
 func queryVersions(ctx context.Context, q querier, query string, args ...interface{}) ([]Version, error) {
@@ -402,10 +399,7 @@ func (s *Store) GetSet(ctx context.Context, id string) (*Set, []Version, error) 
 
 func getVersion(ctx context.Context, q querier, setID string, version int) (*Version, error) {
 	v, err := scanVersion(q.QueryRowContext(ctx, `SELECT `+versionColumns+` FROM set_versions WHERE set_id = ? AND version = ?`, setID, version))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	return v, err
+	return v, notFound(err)
 }
 
 func (s *Store) GetVersion(ctx context.Context, setID string, version int) (*Version, error) {
@@ -414,10 +408,7 @@ func (s *Store) GetVersion(ctx context.Context, setID string, version int) (*Ver
 
 func (s *Store) LatestVersion(ctx context.Context, setID string) (*Version, error) {
 	v, err := scanVersion(s.db.QueryRowContext(ctx, `SELECT `+versionColumns+` FROM set_versions WHERE set_id = ? ORDER BY version DESC LIMIT 1`, setID))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	return v, err
+	return v, notFound(err)
 }
 
 func (s *Store) FindDuplicate(ctx context.Context, fp, targetsKey string) (*Version, error) {
@@ -427,10 +418,7 @@ func (s *Store) FindDuplicate(ctx context.Context, fp, targetsKey string) (*Vers
 func (s *Store) FindDuplicateExcept(ctx context.Context, fp, targetsKey string, rowID int64) (*Version, error) {
 	v, err := scanVersion(s.db.QueryRowContext(ctx, `SELECT `+versionColumns+` FROM set_versions WHERE fp = ? AND targets_key = ? AND status <> ? AND id <> ? ORDER BY
 		CASE status WHEN ? THEN 0 WHEN ? THEN 1 ELSE 2 END, created_at LIMIT 1`, fp, targetsKey, hubwire.SetStatusRejected, rowID, hubwire.SetStatusActive, hubwire.SetStatusPending))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	return v, err
+	return v, notFound(err)
 }
 
 func currentMatchesTx(ctx context.Context, q querier, fp, targetsKey string) ([]Version, error) {
@@ -578,15 +566,11 @@ func (s *Store) setStatus(ctx context.Context, setID string, version int, status
 }
 
 func setStatusTx(ctx context.Context, q querier, setID string, version int, status, reason string, now time.Time) error {
-	res, err := q.ExecContext(ctx, `UPDATE set_versions SET
+	if err := execFound(ctx, q, `UPDATE set_versions SET
 		hidden_from = CASE WHEN ?1 = 'hidden' THEN (CASE WHEN status = 'hidden' THEN hidden_from ELSE status END) ELSE '' END,
 		status = ?1, status_reason = ?2, updated_at = ?3 WHERE set_id = ?4 AND version = ?5`,
-		status, reason, formatTime(now), setID, version)
-	if err != nil {
+		status, reason, formatTime(now), setID, version); err != nil {
 		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
 	}
 	if status == hubwire.SetStatusActive {
 		if _, err := q.ExecContext(ctx, `UPDATE sets SET current_version = MAX(current_version, ?), updated_at = ? WHERE id = ?`, version, formatTime(now), setID); err != nil {
@@ -596,36 +580,32 @@ func setStatusTx(ctx context.Context, q querier, setID string, version int, stat
 	return markDirtyTx(ctx, q)
 }
 
+func RestoredStatus(hiddenFrom string) string {
+	if hiddenFrom == hubwire.SetStatusPending {
+		return hubwire.SetStatusPending
+	}
+	return hubwire.SetStatusActive
+}
+
 func restoreTx(ctx context.Context, q querier, setID string, version int, now time.Time) (string, error) {
 	v, err := getVersion(ctx, q, setID, version)
 	if err != nil {
 		return "", err
 	}
-	target := hubwire.SetStatusActive
-	if v.HiddenFrom == hubwire.SetStatusPending {
-		target = hubwire.SetStatusPending
-	}
+	target := RestoredStatus(v.HiddenFrom)
 	return target, setStatusTx(ctx, q, setID, version, target, "", now)
 }
 
 func withdrawSetTx(ctx context.Context, q querier, setID, reason string, now time.Time) error {
-	res, err := q.ExecContext(ctx, `UPDATE sets SET withdrawn_at = ?, withdraw_reason = ? WHERE id = ?`, formatTime(now), reason, setID)
-	if err != nil {
+	if err := execFound(ctx, q, `UPDATE sets SET withdrawn_at = ?, withdraw_reason = ? WHERE id = ?`, formatTime(now), reason, setID); err != nil {
 		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
 	}
 	return markDirtyTx(ctx, q)
 }
 
 func reinstateSetTx(ctx context.Context, q querier, setID string) error {
-	res, err := q.ExecContext(ctx, `UPDATE sets SET withdrawn_at = '', withdraw_reason = '' WHERE id = ?`, setID)
-	if err != nil {
+	if err := execFound(ctx, q, `UPDATE sets SET withdrawn_at = '', withdraw_reason = '' WHERE id = ?`, setID); err != nil {
 		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
 	}
 	return markDirtyTx(ctx, q)
 }
@@ -685,12 +665,8 @@ func deleteSetTx(ctx context.Context, tx querier, setID string) ([]string, error
 			return nil, err
 		}
 	}
-	res, err := tx.ExecContext(ctx, `DELETE FROM sets WHERE id = ?`, setID)
-	if err != nil {
+	if err := execFound(ctx, tx, `DELETE FROM sets WHERE id = ?`, setID); err != nil {
 		return nil, err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return nil, ErrNotFound
 	}
 	orphaned := make([]string, 0, len(hashes))
 	for hash := range hashes {

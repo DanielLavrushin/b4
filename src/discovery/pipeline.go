@@ -241,9 +241,7 @@ func (ds *DiscoverySuite) RunDiscovery() {
 		for _, preset := range ds.hubPresets {
 			checks += len(ds.presetDomains(preset))
 		}
-		ds.CheckSuite.mu.Lock()
-		ds.TotalChecks += checks
-		ds.CheckSuite.mu.Unlock()
+		ds.addChecks(checks)
 	}
 	if len(ds.hubPresets) > 0 {
 		ds.setPhase(PhaseCached)

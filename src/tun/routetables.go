@@ -90,7 +90,7 @@ func readTableUsage(pinned []int) tableUsage {
 	}
 	if out, err := run("ip", "rule", "show"); err == nil {
 		for _, line := range strings.Split(out, "\n") {
-			if l := ruleFieldValue(line, "lookup"); l != "" {
+			if l := extractField(line, "lookup"); l != "" {
 				u.lookups = append(u.lookups, l)
 			}
 		}
@@ -246,8 +246,8 @@ func ownedTunTables(explicit int) map[string]bool {
 }
 
 func isStaleTunRule(line string, owned map[string]bool, queueMark uint) bool {
-	fw := ruleFieldValue(line, "fwmark")
-	lookup := ruleFieldValue(line, "lookup")
+	fw := extractField(line, "fwmark")
+	lookup := extractField(line, "lookup")
 	if fw == "" || lookup == "" || !ruleMatchesAllTraffic(strings.Fields(line)) {
 		return false
 	}
@@ -277,7 +277,7 @@ func planTunRuleSweep(ruleShow string, owned map[string]bool, queueMark uint) (d
 	doomed := make(map[string]bool)
 	var kept []string
 	for _, line := range strings.Split(ruleShow, "\n") {
-		lookup := ruleFieldValue(line, "lookup")
+		lookup := extractField(line, "lookup")
 		if lookup == "" {
 			continue
 		}
@@ -289,7 +289,7 @@ func planTunRuleSweep(ruleShow string, owned map[string]bool, queueMark uint) (d
 		if prio, ok := rulePriority(line); ok {
 			args = append(args, "priority", strconv.Itoa(prio))
 		}
-		args = append(args, "fwmark", ruleFieldValue(line, "fwmark"), "lookup", lookup)
+		args = append(args, "fwmark", extractField(line, "fwmark"), "lookup", lookup)
 		dels = append(dels, staleRule{table: lookup, args: args})
 		if !isBuiltinTable(lookup) {
 			doomed[lookup] = true
@@ -330,7 +330,7 @@ func sweepTunPolicyRouting(explicit int, queueMark uint) int {
 	}
 	stillLooked := make(map[string]bool)
 	for _, line := range strings.Split(after, "\n") {
-		if l := ruleFieldValue(line, "lookup"); l != "" {
+		if l := extractField(line, "lookup"); l != "" {
 			stillLooked[l] = true
 		}
 	}

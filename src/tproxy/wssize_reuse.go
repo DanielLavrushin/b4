@@ -16,6 +16,7 @@ import (
 	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/metrics"
 	"github.com/daniellavrushin/b4/socks5"
+	"github.com/daniellavrushin/b4/utils"
 	"github.com/daniellavrushin/b4/warmtuple"
 	"golang.org/x/sys/unix"
 )
@@ -204,10 +205,7 @@ func (c *passClient) Write(p []byte) (int, error) {
 }
 
 func (c *passClient) CloseWrite() error {
-	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
-		return cw.CloseWrite()
-	}
-	return nil
+	return utils.CloseWrite(c.Conn)
 }
 
 const warmWarnInterval = time.Minute

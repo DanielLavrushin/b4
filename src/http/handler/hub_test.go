@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -578,6 +579,9 @@ func hubApplyOK(t *testing.T, env *hubEnv, id string, body map[string]interface{
 	}
 	var resp HubApplyResponse
 	decodeInto(t, rec, &resp)
+	if resp.Moved == nil || slices.ContainsFunc(resp.Covered, func(c CoveredSet) bool { return c.Domains == nil }) {
+		t.Errorf("the reply holds lists, never null: %+v", resp)
+	}
 	return resp
 }
 
@@ -662,6 +666,231 @@ func TestHubApplyReportsTheSetsWhoseCategoriesItTakes(t *testing.T) {
 	updated := hubApplyOK(t, env, "vid-1", map[string]interface{}{"replace": resp.ID})
 	if len(updated.Covered) != 1 || updated.Covered[0].SetId != "local-mixed" || !slices.Equal(updated.Covered[0].GeoSite, []string{"google"}) || updated.Covered[0].Idle {
 		t.Errorf("the new version adds google, so only that category is news: %+v", updated.Covered)
+	}
+}
+
+func TestHubApplyLeavesASetInUseOnThePortsTheAppliedSetLeavesOut(t *testing.T) {
+	env := newHubEnv(t)
+	geosite, geoip := writeTestGeoSite(t), writeTestGeoIP(t)
+	env.api.geodataManager = geodat.NewGeodataManager(geosite, geoip)
+	local := hubStrategySet("local")
+	local.Id = "local"
+	local.Targets.GeoSiteCategories = []string{"youtube"}
+	env.update(func(cfg *config.Config) {
+		cfg.System.Geo.GeoSitePath, cfg.System.Geo.GeoIpPath = geosite, geoip
+		cfg.Sets = []*config.SetConfig{&local}
+		env.api.loadTargetsForSetCached(&local)
+	})
+
+	applied := ""
+	for i, step := range []struct {
+		name, category, tcp string
+		reported            bool
+		geosite             []string
+		idle                bool
+		https               string
+	}{
+		{name: "HTTPS stays with the local set", category: "youtube", tcp: "80", reported: true, geosite: []string{"youtube"}, https: "local"},
+		{name: "the update takes the last captured port", category: "youtube", tcp: "443", reported: true, idle: true, https: "applied"},
+		{name: "a port only the update captures is no news", category: "youtube", tcp: "443,8443", https: "applied"},
+		{name: "another category leaves the local set alone", category: "netflix", tcp: "443,8443", https: "local"},
+		{name: "a port captured only before the update does not count", category: "youtube", tcp: "443", reported: true, geosite: []string{"youtube"}, idle: true, https: "applied"},
+	} {
+		shared := hubStrategySet("video")
+		shared.Targets.GeoSiteCategories = []string{step.category}
+		shared.TCP.DPortFilter, shared.UDP.DPortFilter = step.tcp, "443"
+		cs, _ := hubtest.CatalogueSet(t, "vid-1", i+1, &shared, nil)
+		env.hub.Publish(t, &hubwire.Catalogue{Epoch: 1, Seq: int64(i + 1), Sets: []hubwire.CatalogueSet{cs}}, time.Now().Add(time.Hour))
+		if _, err := env.svc.Sync(context.Background()); err != nil {
+			t.Fatalf("sync: %v", err)
+		}
+		body := map[string]interface{}{}
+		if applied != "" {
+			body["replace"] = applied
+		}
+		resp := hubApplyOK(t, env, "vid-1", body)
+		applied = resp.ID
+
+		switch {
+		case !step.reported && len(resp.Covered) == 0:
+		case step.reported && len(resp.Covered) == 1 && slices.Equal(resp.Covered[0].GeoSite, step.geosite) && resp.Covered[0].Idle == step.idle:
+		default:
+			t.Errorf("%s: want reported %v with geosite %v and idle %v, got %+v", step.name, step.reported, step.geosite, step.idle, resp.Covered)
+		}
+		owner := applied
+		if step.https == "local" {
+			owner = "local"
+		}
+		if _, set := sni.NewSuffixSet(env.api.getCfg().Sets).MatchSNIOnPort("www.youtube.com", "", 0x0304, 4, sni.TakesTCPPort(443)); set == nil || set.Id != owner {
+			t.Errorf("%s: HTTPS must match the %s set, got %v", step.name, step.https, set)
+		}
+	}
+}
+
+func TestHubApplyWithAPortFilterLeavesDomainsInTheOtherSets(t *testing.T) {
+	env := newHubEnv(t)
+	env.api.mux.HandleFunc("/api/sets/batch-delete", env.api.handleBatchDeleteSets)
+	only := hubStrategySet("only", "Video.example")
+	only.Id = "only"
+	wider := hubStrategySet("wider", "video.example", "kept.example")
+	wider.Id = "wider"
+	web := hubStrategySet("web", "web.example")
+	web.Id = "web"
+	web.TCP.DPortFilter = "80,443"
+	env.update(func(cfg *config.Config) {
+		cfg.Sets = []*config.SetConfig{&only, &wider, &web}
+		for _, set := range cfg.Sets {
+			env.api.loadTargetsForSetCached(set)
+		}
+	})
+	owner := func(host string, port uint16) string {
+		if _, set := sni.NewSuffixSet(env.api.getCfg().Sets).MatchSNIOnPort(host, "", 0x0304, 4, sni.TakesTCPPort(port)); set != nil {
+			return set.Id
+		}
+		return ""
+	}
+
+	type covered struct {
+		id      string
+		domains []string
+		idle    bool
+	}
+	applied, moved := "", []DomainReassignment{}
+	for i, step := range []struct {
+		name, tcp, udp, tls string
+		moved               []string
+		covered             []covered
+		http, https         string
+	}{
+		{name: "a set for TLS 1.3 over HTTPS", tcp: "443", udp: "443", tls: "1.3", covered: []covered{{"only", []string{"Video.example"}, false}, {"wider", []string{"video.example"}, false}}, http: "only", https: "applied"},
+		{name: "an update for plain HTTP", tcp: "80", covered: []covered{{"only", []string{"Video.example"}, false}, {"wider", []string{"video.example"}, false}}, http: "applied", https: "only"},
+		{name: "the same ports again", tcp: "80", http: "applied", https: "only"},
+		{name: "an update for both protocols", tcp: "80,443", udp: "443", covered: []covered{{"only", []string{"Video.example"}, true}, {"wider", []string{"video.example"}, false}}, http: "applied", https: "applied"},
+		{name: "an update for QUIC alone", udp: "443", http: "applied", https: "applied"},
+		{name: "an update without a port filter", moved: []string{"only", "wider"}, http: "applied", https: "applied"},
+	} {
+		shared := hubStrategySet("video", "video.example")
+		shared.TCP.DPortFilter, shared.UDP.DPortFilter, shared.Targets.TLSVersion = step.tcp, step.udp, step.tls
+		cs, _ := hubtest.CatalogueSet(t, "vid-1", i+1, &shared, nil)
+		env.hub.Publish(t, &hubwire.Catalogue{Epoch: 1, Seq: int64(i + 1), Sets: []hubwire.CatalogueSet{cs}}, time.Now().Add(time.Hour))
+		if _, err := env.svc.Sync(context.Background()); err != nil {
+			t.Fatalf("sync: %v", err)
+		}
+		body := map[string]interface{}{}
+		if applied != "" {
+			body["replace"] = applied
+		}
+		resp := hubApplyOK(t, env, "vid-1", body)
+		applied, moved = resp.ID, resp.Moved
+
+		from := []string{}
+		for _, m := range moved {
+			from = append(from, m.SetId)
+		}
+		if !slices.Equal(from, step.moved) {
+			t.Errorf("%s: want the domain moved out of %v, got %+v", step.name, step.moved, moved)
+		}
+		if listed := slices.Contains(env.localSet("wider").Targets.SNIDomains, "video.example"); listed != (len(step.moved) == 0) {
+			t.Errorf("%s: the other set lists the domain: %v", step.name, listed)
+		}
+		if !slices.EqualFunc(resp.Covered, step.covered, func(got CoveredSet, want covered) bool {
+			return got.SetId == want.id && slices.Equal(got.Domains, want.domains) && got.Idle == want.idle
+		}) {
+			t.Errorf("%s: want %+v reported, got %+v", step.name, step.covered, resp.Covered)
+		}
+		for port, want := range map[uint16]string{80: step.http, 443: step.https} {
+			if want == "applied" {
+				want = applied
+			}
+			if got := owner("video.example", port); got != want {
+				t.Errorf("%s: port %d must match %q, got %q", step.name, port, want, got)
+			}
+		}
+	}
+
+	rec := postJSON(t, env.mux, "/api/sets/batch-delete", map[string]interface{}{"ids": []string{applied}, "restore": moved})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("undo: expected 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if got := owner("video.example", 443); got != "only" || !slices.Contains(env.localSet("wider").Targets.SNIDomains, "video.example") {
+		t.Errorf("undo gives the moved domain back to both sets, HTTPS matches %q", got)
+	}
+}
+
+func TestHubApplyOffersReplaceOnlyWhereTheSetKeepsItsTargets(t *testing.T) {
+	geosite, geoip := writeTestGeoSite(t), writeTestGeoIP(t)
+	idle := func() *config.SetConfig {
+		set := hubStrategySet("idle", "b.example")
+		set.Id = "idle"
+		return &set
+	}
+	other := func(change func(*config.SetConfig)) *config.SetConfig {
+		set := hubStrategySet("other", "kept.example")
+		set.Id = "other"
+		change(&set)
+		return &set
+	}
+	domain := func(set *config.SetConfig) { set.Targets.SNIDomains = append(set.Targets.SNIDomains, "A.example") }
+	for name, c := range map[string]struct {
+		sets        []*config.SetConfig
+		ports       string
+		replaceable bool
+	}{
+		"nothing above":                {sets: []*config.SetConfig{idle()}, ports: "443", replaceable: true},
+		"an unrelated set above":       {sets: []*config.SetConfig{other(func(*config.SetConfig) {}), idle()}, ports: "443", replaceable: true},
+		"a shared domain above":        {sets: []*config.SetConfig{other(domain), idle()}, ports: "443"},
+		"a shared domain below":        {sets: []*config.SetConfig{idle(), other(domain)}, ports: "443", replaceable: true},
+		"a domain moved out of above":  {sets: []*config.SetConfig{other(domain), idle()}, replaceable: true},
+		"a shared category above":      {sets: []*config.SetConfig{other(func(set *config.SetConfig) { set.Targets.GeoSiteCategories = []string{"youtube"} }), idle()}},
+		"a domain of the category":     {sets: []*config.SetConfig{other(func(set *config.SetConfig) { set.Targets.SNIDomains = append(set.Targets.SNIDomains, "youtube.com") }), idle()}, ports: "443"},
+		"a switched-off set above":     {sets: []*config.SetConfig{other(func(set *config.SetConfig) { domain(set); set.Enabled = false }), idle()}, ports: "443", replaceable: true},
+		"a set limited to a device":    {sets: []*config.SetConfig{other(func(set *config.SetConfig) { domain(set); set.Targets.SourceDevices = []string{"aa:bb:cc:dd:ee:ff"} }), idle()}, ports: "443", replaceable: true},
+		"a shared domain further away": {sets: []*config.SetConfig{other(domain), other(func(set *config.SetConfig) { set.Id, set.Name = "between", "between" }), idle()}, ports: "443"},
+		"a pattern above":              {sets: []*config.SetConfig{other(func(set *config.SetConfig) { set.Targets.SNIDomains = []string{`regexp:(^|\.)a\.example$`} }), idle()}, ports: "443"},
+		"unrelated addresses above":    {sets: []*config.SetConfig{other(func(set *config.SetConfig) { set.Targets.IPs = []string{"192.0.2.0/24"} }), idle()}, ports: "443", replaceable: true},
+		"IP priority above": {sets: []*config.SetConfig{other(func(set *config.SetConfig) {
+			set.Targets.IPs, set.Targets.IPPriority = []string{"192.0.2.0/24"}, true
+		}), idle()}, ports: "443"},
+		"a shared domain right above": {sets: []*config.SetConfig{other(func(set *config.SetConfig) { set.Id, set.Name = "first", "first" }), other(domain), idle()}, ports: "443"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newHubEnv(t)
+			env.api.geodataManager = geodat.NewGeodataManager(geosite, geoip)
+			env.update(func(cfg *config.Config) {
+				cfg.System.Geo.GeoSitePath, cfg.System.Geo.GeoIpPath = geosite, geoip
+				cfg.Sets = c.sets
+				for _, set := range cfg.Sets {
+					env.api.loadTargetsForSetCached(set)
+				}
+			})
+			shared := hubStrategySet("video", "a.example", "b.example")
+			shared.Targets.GeoSiteCategories = []string{"youtube"}
+			shared.TCP.DPortFilter, shared.UDP.DPortFilter = c.ports, c.ports
+			cs, _ := hubtest.CatalogueSet(t, "vid-1", 1, &shared, nil)
+			env.publish(t, cs)
+
+			copied := hubApplyOK(t, env, "vid-1", nil)
+			row := slices.IndexFunc(copied.Covered, func(c CoveredSet) bool { return c.SetId == "idle" })
+			if row < 0 || !copied.Covered[row].Idle || copied.Covered[row].Replaceable != c.replaceable {
+				t.Fatalf("want the idle set reported with replaceable %v, got %+v", c.replaceable, copied.Covered)
+			}
+			for _, got := range copied.Covered {
+				if got.Replaceable && !got.Idle {
+					t.Errorf("a set in use is never replaceable, got %+v", got)
+				}
+			}
+
+			replaced := hubApplyOK(t, env, "vid-1", map[string]interface{}{"replace": "idle", "discard": copied.ID})
+			kept, matcher := true, sni.NewSuffixSet(env.api.getCfg().Sets)
+			_, byAddress, prefix := matcher.MatchIPWithSourceDetail(net.ParseIP("192.0.2.5"), "")
+			for _, host := range []string{"a.example", "b.example", "www.youtube.com"} {
+				_, set := matcher.MatchSNIOnPort(host, "", 0x0304, 4, sni.TakesTCPPort(443))
+				kept = kept && set != nil && set.Id == replaced.ID && !matcher.AddressHolds(byAddress, prefix, set, "")
+			}
+			if kept != c.replaceable {
+				t.Errorf("after Replace the community set keeps its targets: %v, the dialog said %v", kept, c.replaceable)
+			}
+		})
 	}
 }
 
@@ -813,6 +1042,41 @@ func TestHubApplyDoesNotCallAnEscalationBackupIdle(t *testing.T) {
 	unlinked := apply(t, false)
 	if len(unlinked.Covered) != 1 || unlinked.Covered[0].SetId != "local-backup" || !unlinked.Covered[0].Idle {
 		t.Errorf("with the escalating set disabled nothing reaches the backup, so it is idle: %+v", unlinked.Covered)
+	}
+}
+
+func TestHubApplyDoesNotCallASetB4UsesItselfIdle(t *testing.T) {
+	for name, c := range map[string]struct {
+		choose func(*config.Config)
+		idle   bool
+	}{
+		"not chosen": {choose: func(*config.Config) {}, idle: true},
+		"Telegram":   {choose: func(cfg *config.Config) { cfg.System.MTProto.UpstreamSet = "local" }},
+		"AI Assistant": {choose: func(cfg *config.Config) {
+			cfg.System.AI.Enabled, cfg.System.AI.UpstreamSet = true, "local"
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newHubEnv(t)
+			shared := hubStrategySet("Video", "youtube.com")
+			cs, _ := hubtest.CatalogueSet(t, "set-video", 1, &shared, nil)
+			env.publish(t, cs)
+			local := hubStrategySet("Proxy", "youtube.com")
+			local.Id = "local"
+			local.Routing = config.RoutingConfig{Enabled: true, Mode: config.RoutingModeProxy, Upstream: config.UpstreamProxyConfig{Host: "192.0.2.1", Port: 1080}}
+			env.update(func(cfg *config.Config) {
+				c.choose(cfg)
+				cfg.Sets = []*config.SetConfig{&local}
+				env.api.loadTargetsForSetCached(&local)
+			})
+			resp := hubApplyOK(t, env, "set-video", map[string]interface{}{})
+			if len(resp.Moved) != 1 {
+				t.Fatalf("the only domain must move to the applied set: %+v", resp.Moved)
+			}
+			if idle := len(resp.Covered) == 1 && resp.Covered[0].Idle; idle != c.idle {
+				t.Errorf("want idle %v for the proxy set left without targets, got %+v", c.idle, resp.Covered)
+			}
+		})
 	}
 }
 

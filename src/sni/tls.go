@@ -1,6 +1,8 @@
 package sni
 
 import (
+	"bytes"
+
 	"github.com/daniellavrushin/b4/log"
 )
 
@@ -64,7 +66,11 @@ func ParseTLSClientHelloSNI(b []byte) (string, uint16, bool) {
 	i := 0
 	for i+5 <= len(b) {
 		if b[i] != 0x16 {
-			i++
+			next := bytes.IndexByte(b[i:], 0x16)
+			if next < 0 {
+				break
+			}
+			i += next
 			continue
 		}
 
@@ -103,7 +109,7 @@ func ParseTLSClientHelloSNI(b []byte) (string, uint16, bool) {
 			}
 
 			ch := rec[4 : 4+hl]
-			sni, hasECH, _, tlsVer := parseTLSClientHelloMeta(ch)
+			sni, hasECH, tlsVer := parseTLSClientHelloMeta(ch)
 			if sni == "" {
 				if hasECH {
 					log.Tracef("TLS: ECH present, no clear SNI")
@@ -132,7 +138,7 @@ func IsValidSNI(name []byte) bool {
 }
 
 func ParseTLSClientHelloBodySNI(ch []byte) (string, bool) {
-	sni, _, _, _ := parseTLSClientHelloMeta(ch)
+	sni, _, _ := parseTLSClientHelloMeta(ch)
 	if sni == "" {
 		return "", false
 	}
@@ -144,71 +150,71 @@ func ParseTLSClientHelloBodySNI(ch []byte) (string, bool) {
 	return sni, true
 }
 
-func parseTLSClientHelloMeta(ch []byte) (string, bool, []string, uint16) {
+func parseTLSClientHelloMeta(ch []byte) (string, bool, uint16) {
 	p := 0
 	chLen := len(ch)
 
 	// Version (2 bytes) - legacy version field
 	if p+2 > chLen {
-		return "", false, nil, 0
+		return "", false, 0
 	}
 	legacyVersion := uint16(ch[p])<<8 | uint16(ch[p+1])
 	p += 2
 
 	// Random (32 bytes)
 	if p+32 > chLen {
-		return "", false, nil, 0
+		return "", false, 0
 	}
 	p += 32
 
 	// Session ID
 	if p+1 > chLen {
-		return "", false, nil, 0
+		return "", false, 0
 	}
 	sidLen := int(ch[p])
 	p++
 	if p+sidLen > chLen {
-		return "", false, nil, 0
+		return "", false, 0
 	}
 	p += sidLen
 
 	// Cipher suites
 	if p+2 > chLen {
-		return "", false, nil, 0
+		return "", false, 0
 	}
 	csLen := int(ch[p])<<8 | int(ch[p+1])
 	p += 2
 	if p+csLen > chLen {
-		return "", false, nil, 0
+		return "", false, 0
 	}
 	p += csLen
 
 	// Compression methods
 	if p+1 > chLen {
-		return "", false, nil, 0
+		return "", false, 0
 	}
 	cmLen := int(ch[p])
 	p++
 	if p+cmLen > chLen {
-		return "", false, nil, 0
+		return "", false, 0
 	}
 	p += cmLen
 
 	// Extensions - be tolerant if truncated
 	if p+2 > chLen {
-		return "", false, nil, 0
+		return "", false, 0
 	}
 	extLen := int(ch[p])<<8 | int(ch[p+1])
 	p += 2
 	if extLen == 0 {
-		return "", false, nil, 0
+		return "", false, 0
 	}
 
 	// Handle truncated extensions
 	if p+extLen > chLen {
 		extLen = chLen - p
 		if extLen <= 0 {
-			return "", false, nil, 0
+			return "", false, 0
 		}
 	}
 
@@ -217,7 +223,6 @@ func parseTLSClientHelloMeta(ch []byte) (string, bool, []string, uint16) {
 
 	var sni string
 	var hasECH bool
-	var alpns []string
 	var maxTLSVersion uint16
 
 	q := 0
@@ -242,9 +247,6 @@ func parseTLSClientHelloMeta(ch []byte) (string, bool, []string, uint16) {
 				sni = sniStr
 			}
 
-		case 16: // ALPN extension
-			alpns = extractALPNFromExtension(ed)
-
 		case 43: // supported_versions extension (0x002B)
 			maxTLSVersion = extractMaxSupportedVersion(ed)
 
@@ -261,7 +263,7 @@ func parseTLSClientHelloMeta(ch []byte) (string, bool, []string, uint16) {
 		maxTLSVersion = legacyVersion
 	}
 
-	return sni, hasECH, alpns, maxTLSVersion
+	return sni, hasECH, maxTLSVersion
 }
 
 // extractMaxSupportedVersion parses the supported_versions extension data
@@ -318,57 +320,18 @@ func extractSNIFromExtension(ed []byte) string {
 		}
 
 		if nameType == 0 {
-			sniBytes := make([]byte, nameLen)
-			copy(sniBytes, ed[r:r+nameLen])
-
-			for i, b := range sniBytes {
+			name := ed[r : r+nameLen]
+			for i, b := range name {
 				if !isValidSNIChar(b) {
-					if i > 0 {
-						return string(sniBytes[:i])
-					}
-					return ""
+					return string(name[:i])
 				}
 			}
 
-			return string(sniBytes)
+			return string(name)
 		}
 
 		r += nameLen
 	}
 
 	return ""
-}
-
-func extractALPNFromExtension(ed []byte) []string {
-	var alpns []string
-
-	if len(ed) < 2 {
-		return alpns
-	}
-
-	listLen := int(ed[0])<<8 | int(ed[1])
-	if listLen <= 0 || 2+listLen > len(ed) {
-		return alpns
-	}
-
-	r := 2
-	listEnd := 2 + listLen
-
-	for r < listEnd {
-		if r >= len(ed) {
-			break
-		}
-
-		protoLen := int(ed[r])
-		r++
-
-		if protoLen <= 0 || r+protoLen > listEnd || r+protoLen > len(ed) {
-			break
-		}
-
-		alpns = append(alpns, string(ed[r:r+protoLen]))
-		r += protoLen
-	}
-
-	return alpns
 }

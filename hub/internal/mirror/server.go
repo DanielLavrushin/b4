@@ -6,26 +6,20 @@ import (
 	"encoding/json"
 	"errors"
 	"html/template"
-	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/daniellavrushin/b4/hubwire"
+	"github.com/daniellavrushin/b4hub/internal/api"
 	"github.com/daniellavrushin/b4hub/internal/asn"
 	"github.com/daniellavrushin/b4hub/internal/catalogue"
-	"github.com/daniellavrushin/b4hub/internal/hubdata"
-	"github.com/daniellavrushin/b4hub/internal/ingest"
 )
 
-const (
-	cacheForever = "public, max-age=31536000, immutable"
-	cacheNever   = "no-cache"
-)
+const cacheNever = "no-cache"
 
 //go:embed templates/index.html
 var templateFS embed.FS
@@ -85,58 +79,16 @@ func (s *Service) manifest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) catalogueFile(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("file")
-	if !catalogue.ValidFileName(name) {
-		writeError(w, http.StatusNotFound, "not_found", "no such file")
-		return
-	}
-	f, err := os.Open(filepath.Join(s.opts.Layout.Public(), name))
-	if errors.Is(err, os.ErrNotExist) {
-		writeError(w, http.StatusNotFound, "not_found", "no such catalogue")
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", err.Error())
-		return
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", err.Error())
-		return
-	}
-	w.Header().Set("Content-Type", "application/gzip")
-	w.Header().Set("Cache-Control", cacheForever)
-	http.ServeContent(w, r, name, info.ModTime(), f)
+	api.ServeCatalogueFile(w, r, s.opts.Layout.Public())
 }
 
 func (s *Service) blob(w http.ResponseWriter, r *http.Request) {
-	hash := strings.ToLower(r.PathValue("hash"))
-	blobs := s.opts.Layout.Blobs()
-	if !hubdata.ValidBlobHash(hash) || !blobs.Exists(hash) {
-		writeError(w, http.StatusNotFound, "not_found", "no such payload")
-		return
-	}
-	data, err := blobs.Read(hash)
-	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "no such payload")
-		return
-	}
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Cache-Control", cacheForever)
-	http.ServeContent(w, r, hash, time.Time{}, bytes.NewReader(data))
+	api.ServeBlob(w, r, s.opts.Layout.Blobs())
 }
 
 func (s *Service) message(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, ingest.MaxBodyBytes)
-	raw, err := io.ReadAll(r.Body)
-	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			writeError(w, http.StatusRequestEntityTooLarge, ingest.CodeTooLarge, "record exceeds the message limit")
-			return
-		}
-		writeError(w, http.StatusBadRequest, ingest.CodeBadRecord, err.Error())
+	raw, ok := api.ReadMessage(w, r)
+	if !ok {
 		return
 	}
 	client := asn.ClientIP(r)

@@ -150,7 +150,7 @@ func (s *Suite) telegramDownload() TelegramThroughput {
 		tp.Detail = err.Error()
 		return tp
 	}
-	req.Header.Set("User-Agent", fetchUserAgent)
+	req.Header.Set("User-Agent", netprobe.BrowserUserAgent)
 	resp, err := client.Do(req)
 	if err != nil {
 		tp.Verdict = TGBlocked
@@ -192,7 +192,7 @@ func (s *Suite) telegramUpload() TelegramThroughput {
 		return tp
 	}
 	req.ContentLength = cfg.UploadSize
-	req.Header.Set("User-Agent", fetchUserAgent)
+	req.Header.Set("User-Agent", netprobe.BrowserUserAgent)
 	req.Header.Set("Content-Type", "application/octet-stream")
 
 	start := time.Now()

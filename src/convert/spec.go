@@ -4,6 +4,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 )
@@ -38,15 +39,7 @@ type OptionSpec struct {
 }
 
 func (o OptionSpec) appliesTo(version string) bool {
-	if len(o.Versions) == 0 {
-		return true
-	}
-	for _, v := range o.Versions {
-		if v == version {
-			return true
-		}
-	}
-	return false
+	return len(o.Versions) == 0 || slices.Contains(o.Versions, version)
 }
 
 func (o OptionSpec) display() string {
@@ -143,21 +136,11 @@ func (s *Spec) versionLabel(id string) string {
 }
 
 func (s *Spec) hasVersion(id string) bool {
-	for _, v := range s.Versions {
-		if v.ID == id {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(s.Versions, func(v VersionSpec) bool { return v.ID == id })
 }
 
 func (s *Spec) isBreak(key string) bool {
-	for _, k := range s.ProfileBreak {
-		if k == key {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s.ProfileBreak, key)
 }
 
 type optionTable struct {

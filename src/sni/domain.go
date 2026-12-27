@@ -52,6 +52,14 @@ func ParseDomainEntry(entry string) (value string, isRegex bool) {
 	return strings.TrimRight(e, "."), false
 }
 
+func IsCatchAllPattern(pattern string) bool {
+	switch pattern {
+	case ".*", "^.*$", ".+", "^.+$", "(.*)", "^(.*)$":
+		return true
+	}
+	return false
+}
+
 func CanonicalDomainEntry(entry string) string {
 	value, isRegex := ParseDomainEntry(entry)
 	if value == "" {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/daniellavrushin/b4/dns"
 	"github.com/daniellavrushin/b4/sni"
+	"github.com/daniellavrushin/b4/utils"
 	"golang.org/x/sys/unix"
 )
 
@@ -191,10 +192,7 @@ func (c *namingConn) Read(b []byte) (int, error) {
 }
 
 func (c *namingConn) CloseWrite() error {
-	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
-		return cw.CloseWrite()
-	}
-	return nil
+	return utils.CloseWrite(c.Conn)
 }
 
 func isClientHelloRecord(b []byte) bool {

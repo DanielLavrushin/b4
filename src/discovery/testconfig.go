@@ -31,7 +31,7 @@ func (ds *DiscoverySuite) ipFilterVersion() string {
 	}
 }
 
-func (ds *DiscoverySuite) buildTestConfig(preset ConfigPreset) *config.Config {
+func (ds *DiscoverySuite) presetTestSet(preset ConfigPreset) config.SetConfig {
 	testSet := config.NewSetConfig()
 	testSet.Name = preset.Name
 	testSet.TCP = preset.Config.TCP
@@ -64,6 +64,12 @@ func (ds *DiscoverySuite) buildTestConfig(preset ConfigPreset) *config.Config {
 	if testSet.Faking.SNIMutation.FakeSNIs == nil {
 		testSet.Faking.SNIMutation.FakeSNIs = []string{}
 	}
+
+	return testSet
+}
+
+func (ds *DiscoverySuite) buildTestConfig(preset ConfigPreset) *config.Config {
+	testSet := ds.presetTestSet(preset)
 
 	if preset.Name == presetNoBypass {
 		testSet.Enabled = false
@@ -102,16 +108,7 @@ func (ds *DiscoverySuite) buildTestConfig(preset ConfigPreset) *config.Config {
 				ipsToAdd = append(ipsToAdd, dnsResult.ExpectedIPs...)
 				for _, probe := range dnsResult.ProbeResults {
 					if probe.ResolvedIP != "" && !dnsResult.isGateway(probe.ResolvedIP) {
-						found := false
-						for _, ip := range ipsToAdd {
-							if ip == probe.ResolvedIP {
-								found = true
-								break
-							}
-						}
-						if !found {
-							ipsToAdd = append(ipsToAdd, probe.ResolvedIP)
-						}
+						ipsToAdd = appendUnique(ipsToAdd, probe.ResolvedIP)
 					}
 				}
 			}
@@ -125,48 +122,12 @@ func (ds *DiscoverySuite) buildTestConfig(preset ConfigPreset) *config.Config {
 		}
 	}
 
-	return &config.Config{
-		ConfigPath: ds.cfg.ConfigPath,
-		Queue:      ds.cfg.Queue,
-		System:     ds.cfg.System,
-		Sets:       []*config.SetConfig{&testSet},
-	}
+	return withSet(ds.cfg, &testSet)
 }
 
 // buildTestConfigMulti creates a test config targeting ALL domains simultaneously.
 func (ds *DiscoverySuite) buildTestConfigMulti(preset ConfigPreset) *config.Config {
-	testSet := config.NewSetConfig()
-	testSet.Name = preset.Name
-	testSet.TCP = preset.Config.TCP
-	if testSet.TCP.IPBlockDetect.Action == "collect" {
-		testSet.TCP.IPBlockDetect = config.DefaultSetConfig.TCP.IPBlockDetect
-	}
-	testSet.TCP.WSSizeReuse = config.DefaultSetConfig.TCP.WSSizeReuse
-	testSet.UDP = preset.Config.UDP
-	testSet.Fragmentation = preset.Config.Fragmentation
-	testSet.Faking = preset.Config.Faking
-	testSet.Hub = preset.Config.Hub
-	testSet.DNS = ds.discoveredDNS
-	testSet.DNS.StripECH = preset.Config.DNS.StripECH
-
-	config.ApplySetDefaultsKeepingFakeType(&testSet)
-	testSet.Fragmentation.FillSeqOverlapBytes()
-	testSet.ClampStrategy()
-	testSet.DSCP = ds.resultDSCP()
-
-	if testSet.TCP.Win.Mode == "" {
-		testSet.TCP.Win.Mode = config.ConfigOff
-	}
-	if testSet.TCP.Desync.Mode == "" {
-		testSet.TCP.Desync.Mode = config.ConfigOff
-	}
-
-	if testSet.Faking.SNIMutation.Mode == "" {
-		testSet.Faking.SNIMutation.Mode = config.ConfigOff
-	}
-	if testSet.Faking.SNIMutation.FakeSNIs == nil {
-		testSet.Faking.SNIMutation.FakeSNIs = []string{}
-	}
+	testSet := ds.presetTestSet(preset)
 
 	if preset.Name == presetNoBypass {
 		testSet.Enabled = false
@@ -175,7 +136,6 @@ func (ds *DiscoverySuite) buildTestConfigMulti(preset ConfigPreset) *config.Conf
 		testSet.Enabled = true
 
 		var allDomains []string
-		var allIPs []string
 
 		for _, di := range ds.Domains {
 			allDomains = append(allDomains, di.Domain)
@@ -186,18 +146,6 @@ func (ds *DiscoverySuite) buildTestConfigMulti(preset ConfigPreset) *config.Conf
 				testSet.Targets.GeoIpCategories = appendUnique(testSet.Targets.GeoIpCategories, geoip...)
 				testSet.Targets.GeoSiteCategories = appendUnique(testSet.Targets.GeoSiteCategories, geosite...)
 			}
-
-			// Collect IPs from per-domain DNS results
-			if dnsResult, ok := ds.dnsResults[di.Domain]; ok && dnsResult != nil {
-				for _, ip := range dnsResult.ExpectedIPs {
-					allIPs = appendUnique(allIPs, ip)
-				}
-				for _, probe := range dnsResult.ProbeResults {
-					if probe.ResolvedIP != "" && !dnsResult.isGateway(probe.ResolvedIP) {
-						allIPs = appendUnique(allIPs, probe.ResolvedIP)
-					}
-				}
-			}
 		}
 
 		testSet.Targets.SNIDomains = ds.withECHCoverNames(allDomains)
@@ -206,7 +154,7 @@ func (ds *DiscoverySuite) buildTestConfigMulti(preset ConfigPreset) *config.Conf
 		testSet.Targets.IPVersion = ds.ipFilterVersion()
 		testSet.DNS.Pins = ds.pinsFor(allDomains)
 
-		if cidrIPs := asCIDRs(allIPs); len(cidrIPs) > 0 {
+		if cidrIPs := ds.targetIPsFor(allDomains); len(cidrIPs) > 0 {
 			testSet.Targets.IPs = cidrIPs
 			testSet.Targets.IpsToMatch = cidrIPs
 		}
@@ -223,12 +171,7 @@ func (ds *DiscoverySuite) buildTestConfigMulti(preset ConfigPreset) *config.Conf
 		testSet.Targets.IpsToMatch = plusMatchIPs(testSet.Targets.IpsToMatch, ds.seedsFor(allDomains...))
 	}
 
-	return &config.Config{
-		ConfigPath: ds.cfg.ConfigPath,
-		Queue:      ds.cfg.Queue,
-		System:     ds.cfg.System,
-		Sets:       []*config.SetConfig{&testSet},
-	}
+	return withSet(ds.cfg, &testSet)
 }
 
 func (ds *DiscoverySuite) resultDSCP() config.SetDSCPConfig {

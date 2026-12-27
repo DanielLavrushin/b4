@@ -22,6 +22,7 @@ import (
 	"github.com/daniellavrushin/b4/metrics"
 	"github.com/daniellavrushin/b4/sni"
 	"github.com/daniellavrushin/b4/socks5"
+	"github.com/daniellavrushin/b4/utils"
 	"golang.org/x/sys/unix"
 )
 
@@ -47,21 +48,7 @@ func setTCPUserTimeout(c net.Conn, d time.Duration) {
 		}
 		c = inner.NetConn()
 	}
-	tc, ok := c.(*net.TCPConn)
-	if !ok || d <= 0 {
-		return
-	}
-	ms := int(d.Milliseconds())
-	if ms <= 0 {
-		return
-	}
-	raw, err := tc.SyscallConn()
-	if err != nil {
-		return
-	}
-	_ = raw.Control(func(fd uintptr) {
-		_ = unix.SetsockoptInt(int(fd), unix.IPPROTO_TCP, unix.TCP_USER_TIMEOUT, ms)
-	})
+	utils.SetTCPUserTimeout(c, d)
 }
 
 type MTProtoBridge interface {
@@ -374,51 +361,7 @@ func (l *Listener) serve(client net.Conn, given *sniffResult) {
 	}
 
 	if l.MTProtoWS {
-		src := ""
-		if r := client.RemoteAddr(); r != nil {
-			src = r.String()
-		}
-		dest := net.JoinHostPort(origIP.String(), strconv.Itoa(origPort))
-		if peer := l.ownDialUpstream(client, tcpAddr); peer != nil {
-			log.LogConnectionStr("TCP", "", "", src, l.SetName, dest, from.MAC, "", "direct")
-			peer.relayDirect(client, dest, nil)
-			return
-		}
-		log.LogConnectionStr("TCP", "", "", src, l.SetName, dest, from.MAC, "", "mtproto-ws")
-		if l.Bridge == nil {
-			l.failOpenDirect(client, origIP, origPort)
-			return
-		}
-		if handled, failover := l.Bridge.Handle(client, origIP, origPort); handled {
-			return
-		} else if failover != nil {
-			client = failover
-		}
-		rest, passed := l.passOnToSet(client, origIP, origPort, from)
-		if passed {
-			return
-		}
-		client = rest
-		untrack := l.Bridge.Track(client)
-		defer untrack()
-		directFirst, workerFallback := l.Bridge.FailOpenOrder(origIP, origPort)
-		if directFirst {
-			timeout := failOpenDirectTimeout
-			if workerFallback {
-				timeout = failOpenDirectFirstTimeout
-			}
-			dialed, received := l.relayDirectCounted(client, dest, nil, timeout)
-			l.Bridge.NoteFailOpenDirect(origIP, dialed, received)
-			if !dialed && workerFallback {
-				l.Bridge.FailOpenViaWorker(client, origIP, origPort)
-			}
-			return
-		}
-		if l.Bridge.FailOpenViaWorker(client, origIP, origPort) {
-			return
-		}
-		dialed, received := l.relayDirectCounted(client, dest, nil, failOpenDirectTimeout)
-		l.Bridge.NoteFailOpenDirect(origIP, dialed, received)
+		l.serveMTProtoWS(client, tcpAddr, from)
 		return
 	}
 
@@ -530,6 +473,56 @@ func (l *Listener) serve(client net.Conn, given *sniffResult) {
 	pipe(client, replies)
 }
 
+func (l *Listener) serveMTProtoWS(client net.Conn, tcpAddr *net.TCPAddr, from metrics.Device) {
+	origIP := tcpAddr.IP
+	origPort := tcpAddr.Port
+	src := ""
+	if r := client.RemoteAddr(); r != nil {
+		src = r.String()
+	}
+	dest := net.JoinHostPort(origIP.String(), strconv.Itoa(origPort))
+	if peer := l.ownDialUpstream(client, tcpAddr); peer != nil {
+		log.LogConnectionStr("TCP", "", "", src, l.SetName, dest, from.MAC, "", "direct")
+		peer.relayDirect(client, dest, nil)
+		return
+	}
+	log.LogConnectionStr("TCP", "", "", src, l.SetName, dest, from.MAC, "", "mtproto-ws")
+	if l.Bridge == nil {
+		l.failOpenDirect(client, origIP, origPort)
+		return
+	}
+	if handled, failover := l.Bridge.Handle(client, origIP, origPort); handled {
+		return
+	} else if failover != nil {
+		client = failover
+	}
+	rest, passed := l.passOnToSet(client, origIP, origPort, from)
+	if passed {
+		return
+	}
+	client = rest
+	untrack := l.Bridge.Track(client)
+	defer untrack()
+	directFirst, workerFallback := l.Bridge.FailOpenOrder(origIP, origPort)
+	if directFirst {
+		timeout := failOpenDirectTimeout
+		if workerFallback {
+			timeout = failOpenDirectFirstTimeout
+		}
+		dialed, received := l.relayDirectCounted(client, dest, nil, timeout)
+		l.Bridge.NoteFailOpenDirect(origIP, dialed, received)
+		if !dialed && workerFallback {
+			l.Bridge.FailOpenViaWorker(client, origIP, origPort)
+		}
+		return
+	}
+	if l.Bridge.FailOpenViaWorker(client, origIP, origPort) {
+		return
+	}
+	dialed, received := l.relayDirectCounted(client, dest, nil, failOpenDirectTimeout)
+	l.Bridge.NoteFailOpenDirect(origIP, dialed, received)
+}
+
 type answeredConn struct {
 	net.Conn
 	answered func()
@@ -544,10 +537,7 @@ func (c *answeredConn) Read(p []byte) (int, error) {
 }
 
 func (c *answeredConn) CloseWrite() error {
-	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
-		return cw.CloseWrite()
-	}
-	return nil
+	return utils.CloseWrite(c.Conn)
 }
 
 type chosenTarget struct {
@@ -1011,10 +1001,7 @@ func (c *replayConn) Read(p []byte) (int, error) {
 }
 
 func (c *replayConn) CloseWrite() error {
-	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
-		return cw.CloseWrite()
-	}
-	return nil
+	return utils.CloseWrite(c.Conn)
 }
 
 func (c *replayConn) NetConn() net.Conn {
@@ -1034,10 +1021,7 @@ func (c *heldConn) Close() error {
 }
 
 func (c *heldConn) CloseWrite() error {
-	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
-		return cw.CloseWrite()
-	}
-	return nil
+	return utils.CloseWrite(c.Conn)
 }
 
 func (l *Listener) dialUpstream(host string, port int) (net.Conn, error) {
@@ -1179,8 +1163,5 @@ func (c *countingConn) Read(p []byte) (int, error) {
 }
 
 func (c *countingConn) CloseWrite() error {
-	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
-		return cw.CloseWrite()
-	}
-	return nil
+	return utils.CloseWrite(c.Conn)
 }

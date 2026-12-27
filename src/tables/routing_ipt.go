@@ -16,17 +16,11 @@ type routeIptBackend struct {
 func (b *routeIptBackend) name() string { return b.ipt4() }
 
 func (b *routeIptBackend) ipt4() string {
-	if b.legacy {
-		return backendIPTablesLegacy
-	}
-	return backendIPTables
+	return iptCmdFor(false, b.legacy)
 }
 
 func (b *routeIptBackend) ipt6() string {
-	if b.legacy {
-		return backendIP6TablesLegacy
-	}
-	return backendIP6Tables
+	return iptCmdFor(true, b.legacy)
 }
 
 func (b *routeIptBackend) iptBoth() []string {
@@ -126,15 +120,18 @@ func (b *routeIptBackend) delElements(setName string, ips []string) []string {
 }
 
 func (b *routeIptBackend) ensureChain(chain string, isMangle bool) error {
-	table := iptTable(isMangle)
-	ipt4 := b.ipt4()
-	for _, cmd := range b.iptBoth() {
+	return iptCreateChain(iptTable(isMangle), chain, b.legacy)
+}
+
+func iptCreateChain(table, chain string, legacy bool) error {
+	for _, v6 := range []bool{false, true} {
+		cmd := iptCmdFor(v6, legacy)
 		if !hasBinary(cmd) {
 			continue
 		}
 		out, err := run(cmd, "-w", "-t", table, "-N", chain)
 		if err != nil && !strings.Contains(strings.TrimSpace(out), "already exists") {
-			if cmd == ipt4 {
+			if !v6 {
 				return fmt.Errorf("%s -N %s in %s: %w", cmd, chain, table, errWithOutput(err, out))
 			}
 			log.Tracef("routing: %s -N %s in %s failed (non-fatal): %s", cmd, chain, table, strings.TrimSpace(out))

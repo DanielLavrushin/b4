@@ -23,17 +23,11 @@ type discoveryIptBackend struct {
 func (b *discoveryIptBackend) name() string { return b.ipt4() }
 
 func (b *discoveryIptBackend) ipt4() string {
-	if b.legacy {
-		return backendIPTablesLegacy
-	}
-	return backendIPTables
+	return iptCmdFor(false, b.legacy)
 }
 
 func (b *discoveryIptBackend) ipt6() string {
-	if b.legacy {
-		return backendIP6TablesLegacy
-	}
-	return backendIP6Tables
+	return iptCmdFor(true, b.legacy)
 }
 
 func (b *discoveryIptBackend) available() bool {

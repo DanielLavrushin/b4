@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -45,21 +44,29 @@ func ErrInternal(msg string) *APIError {
 	return &APIError{Status: http.StatusInternalServerError, Code: "internal", Message: msg}
 }
 
-func writeAPIError(w http.ResponseWriter, err error) {
+func apiErrorOf(err error) *APIError {
 	var ae *APIError
 	if errors.As(err, &ae) {
-		setJsonHeader(w)
-		w.WriteHeader(ae.Status)
-		_ = json.NewEncoder(w).Encode(ae)
-		return
+		return ae
 	}
 	var ve *config.ValidationError
 	if errors.As(err, &ve) {
-		writeAPIError(w, fromValidationError(ve))
-		return
+		return fromValidationError(ve)
 	}
 	log.Errorf("internal API error: %v", err)
-	writeAPIError(w, ErrInternal("Internal server error"))
+	return ErrInternal("Internal server error")
+}
+
+func writeAPIError(w http.ResponseWriter, err error) {
+	ae := apiErrorOf(err)
+	writeJSON(w, ae.Status, ae)
+}
+
+func writeEditError(w http.ResponseWriter, err error, what string) {
+	if !isRefusal(err) {
+		log.Errorf("%s: %v", what, err)
+	}
+	writeAPIError(w, err)
 }
 
 func fromValidationError(ve *config.ValidationError) *APIError {

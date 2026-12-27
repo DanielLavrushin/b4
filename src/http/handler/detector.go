@@ -50,11 +50,8 @@ func (api *API) detectorSetLookup() detector.SetLookup {
 			}
 		}
 		out := &detector.SetMatch{Id: best.SetId, Name: best.SetName, Enabled: best.Enabled}
-		for _, set := range cfg.Sets {
-			if set.Id == best.SetId {
-				out.DNS = set.DNS
-				break
-			}
+		if set := cfg.GetSetById(best.SetId); set != nil {
+			out.DNS = set.DNS
 		}
 		return out
 	}
@@ -124,9 +121,7 @@ func (api *API) handleStartDetector(w http.ResponseWriter, r *http.Request) {
 	total := suite.Progress.Total
 	go suite.Run(cfg.ConfigPath)
 
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusAccepted)
-	json.NewEncoder(w).Encode(DetectorResponse{
+	writeJSON(w, http.StatusAccepted, DetectorResponse{
 		Id:      suite.Id,
 		Total:   total,
 		Message: "Detector run started",

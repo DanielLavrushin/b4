@@ -92,20 +92,28 @@ const AccessCard = ({
   );
 };
 
+const CreditLink = ({ repo }: { repo: string }) => (
+  <Link
+    href={`https://github.com/${repo}`}
+    target="_blank"
+    rel="noreferrer"
+    sx={{ display: "inline-flex", alignItems: "center", gap: 0.25 }}
+  >
+    {repo.split("/")[1]}
+    <OpenInNewIcon sx={{ fontSize: 12 }} />
+  </Link>
+);
+
 const CreditLine = () => {
   const { t } = useTranslation();
   return (
     <Typography variant="caption" sx={{ px: 0.5 }}>
       {t("settings.MTProto.credit")}{" "}
-      <Link
-        href="https://github.com/Flowseal/tg-ws-proxy"
-        target="_blank"
-        rel="noreferrer"
-        sx={{ display: "inline-flex", alignItems: "center", gap: 0.25 }}
-      >
-        tg-ws-proxy
-        <OpenInNewIcon sx={{ fontSize: 12 }} />
-      </Link>
+      <CreditLink repo="Flowseal/tg-ws-proxy" />
+      <br />
+      {t("settings.MTProto.serverFirstCredit")}{" "}
+      <CreditLink repo="ugDeDe/mtdd" />,{" "}
+      <CreditLink repo="Mekotofeuka/MTPROTO_FIX_By_MEKO" />
     </Typography>
   );
 };

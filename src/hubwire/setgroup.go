@@ -1,8 +1,6 @@
 package hubwire
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"strings"
 
@@ -44,8 +42,7 @@ func GroupFingerprint(members []GroupFingerprintMember) string {
 		canon[i] = GroupFingerprintMember{FP: strings.ToLower(m.FP), Escalate: m.Escalate}
 	}
 	raw, _ := json.Marshal(canon)
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
+	return sha256Hex(raw)
 }
 
 type GroupBody struct {

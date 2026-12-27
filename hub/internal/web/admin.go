@@ -130,12 +130,8 @@ func (s *Server) mountAPI(mux *http.ServeMux) {
 	}))
 }
 
-func clipRunes(raw string, max int) string {
-	return moderation.CleanText(raw, max)
-}
-
 func cleanReason(raw string) string {
-	return clipRunes(raw, maxReasonRunes)
+	return hubdata.CleanText(raw, maxReasonRunes)
 }
 
 func (s *Server) actor(r *http.Request) moderation.Actor {
@@ -185,6 +181,14 @@ func (s *Server) failModeration(w http.ResponseWriter, err error) {
 
 func (s *Server) result(ctx context.Context, res moderation.Result) ActionResult {
 	return ActionResult{Notice: res.Notice, Code: res.Code, Params: res.Params, Build: s.buildState(ctx)}
+}
+
+func (s *Server) finish(w http.ResponseWriter, r *http.Request, res moderation.Result, err error) {
+	if err != nil {
+		s.failModeration(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.result(r.Context(), res))
 }
 
 func (s *Server) readJSON(w http.ResponseWriter, r *http.Request, into interface{}) bool {
@@ -245,6 +249,24 @@ func (s *Server) tabs(ctx context.Context) (*versionTabs, error) {
 	}
 	sort.SliceStable(g.listed, func(i, j int) bool { return g.listed[i].UpdatedAt.After(g.listed[j].UpdatedAt) })
 	return g, nil
+}
+
+func (g *versionTabs) of(tab string) []store.Version {
+	switch tab {
+	case TabPending:
+		return g.pending
+	case TabListed:
+		return g.listed
+	case TabSuperseded:
+		return g.superseded
+	case TabWithheld:
+		return g.withheld
+	case TabHidden:
+		return g.hidden
+	case TabRejected:
+		return g.rejected
+	}
+	return nil
 }
 
 func (g *versionTabs) supersededBy(v store.Version) (int, *time.Time) {
@@ -313,9 +335,8 @@ func (s *Server) sets(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setDetail(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if !hubdata.ValidSetID(id) {
-		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a set")
+	id, ok := setIDPath(w, r)
+	if !ok {
 		return
 	}
 	ctx := r.Context()
@@ -384,10 +405,35 @@ func versionPath(r *http.Request) (string, int, bool) {
 	return id, version, true
 }
 
-func (s *Server) setAction(w http.ResponseWriter, r *http.Request) {
+func setVersionPath(w http.ResponseWriter, r *http.Request) (string, int, bool) {
 	id, version, ok := versionPath(r)
 	if !ok {
 		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a set version")
+	}
+	return id, version, ok
+}
+
+func setIDPath(w http.ResponseWriter, r *http.Request) (string, bool) {
+	id := r.PathValue("id")
+	if !hubdata.ValidSetID(id) {
+		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a set")
+		return "", false
+	}
+	return id, true
+}
+
+func idPath(w http.ResponseWriter, r *http.Request, subject string) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name "+subject)
+		return 0, false
+	}
+	return id, true
+}
+
+func (s *Server) setAction(w http.ResponseWriter, r *http.Request) {
+	id, version, ok := setVersionPath(w, r)
+	if !ok {
 		return
 	}
 	action := r.PathValue("action")
@@ -406,11 +452,7 @@ func (s *Server) setAction(w http.ResponseWriter, r *http.Request) {
 		Withdraw:    req.Withdraw,
 		KeepReports: req.KeepReports,
 	})
-	if err != nil {
-		s.failModeration(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, s.result(ctx, res))
+	s.finish(w, r, res, err)
 }
 
 func (s *Server) moderate(w http.ResponseWriter, r *http.Request) {
@@ -446,9 +488,8 @@ func (s *Server) moderate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setWithdraw(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if !hubdata.ValidSetID(id) {
-		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a set")
+	id, ok := setIDPath(w, r)
+	if !ok {
 		return
 	}
 	var req actionRequest
@@ -456,31 +497,21 @@ func (s *Server) setWithdraw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := s.Moderation.Withdraw(r.Context(), s.actor(r), id, req.Reason)
-	if err != nil {
-		s.failModeration(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, s.result(r.Context(), res))
+	s.finish(w, r, res, err)
 }
 
 func (s *Server) setReinstate(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if !hubdata.ValidSetID(id) {
-		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a set")
+	id, ok := setIDPath(w, r)
+	if !ok {
 		return
 	}
 	res, err := s.Moderation.Reinstate(r.Context(), s.actor(r), id)
-	if err != nil {
-		s.failModeration(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, s.result(r.Context(), res))
+	s.finish(w, r, res, err)
 }
 
 func (s *Server) setDelete(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if !hubdata.ValidSetID(id) {
-		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a set")
+	id, ok := setIDPath(w, r)
+	if !ok {
 		return
 	}
 	var req deleteRequest
@@ -488,17 +519,12 @@ func (s *Server) setDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := s.Moderation.Delete(r.Context(), s.actor(r), id, req.Confirm)
-	if err != nil {
-		s.failModeration(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, s.result(r.Context(), res))
+	s.finish(w, r, res, err)
 }
 
 func (s *Server) versionReports(w http.ResponseWriter, r *http.Request) {
-	id, version, ok := versionPath(r)
+	id, version, ok := setVersionPath(w, r)
 	if !ok {
-		writeError(w, http.StatusNotFound, codeNotFound, "the address does not name a set version")
 		return
 	}
 	var req noteRequest
@@ -548,11 +574,7 @@ func (s *Server) keyAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := s.Moderation.Key(r.Context(), s.actor(r), key, action, moderation.KeyOptions{Reason: req.Reason, Create: true})
-	if err != nil {
-		s.failModeration(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, s.result(r.Context(), res))
+	s.finish(w, r, res, err)
 }
 
 func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
@@ -605,14 +627,9 @@ func limitsMap(l LimitsView) map[string]interface{} {
 }
 
 func (s *Server) feedback(w http.ResponseWriter, r *http.Request) {
-	limit := feedbackLimit
-	if raw := r.URL.Query().Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n <= 0 {
-			writeError(w, http.StatusBadRequest, codeBadRequest, "limit must be a positive number")
-			return
-		}
-		limit = min(n, maxFeedback)
+	limit, ok := limitParam(w, r.URL.Query(), feedbackLimit, maxFeedback)
+	if !ok {
+		return
 	}
 	ctx := r.Context()
 	votes, err := s.Store.RecentVotes(ctx, limit)
@@ -769,14 +786,10 @@ func (s *Server) catalogueStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) catalogueBuilds(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := store.BuildQuery{Limit: 50}
-	if raw := q.Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n <= 0 {
-			writeError(w, http.StatusBadRequest, codeBadRequest, "limit must be a positive number")
-			return
-		}
-		f.Limit = min(n, 200)
+	var f store.BuildQuery
+	var ok bool
+	if f.Limit, ok = limitParam(w, q, 50, 200); !ok {
+		return
 	}
 	if raw := q.Get("before"); raw != "" {
 		n, err := strconv.ParseInt(raw, 10, 64)
@@ -837,11 +850,7 @@ func (s *Server) catalogueBuild(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) catalogueEpoch(w http.ResponseWriter, r *http.Request) {
 	res, err := s.Moderation.NewEpoch(r.Context(), s.actor(r))
-	if err != nil {
-		s.failModeration(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, s.result(r.Context(), res))
+	s.finish(w, r, res, err)
 }
 
 func (s *Server) catalogueRevoke(w http.ResponseWriter, r *http.Request) {
@@ -850,9 +859,5 @@ func (s *Server) catalogueRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := s.Moderation.Revoke(r.Context(), s.actor(r), req.KeyID, moderation.RevokeOptions{Confirm: req.Confirm, AllowBuiltin: req.AllowBuiltin})
-	if err != nil {
-		s.failModeration(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, s.result(r.Context(), res))
+	s.finish(w, r, res, err)
 }

@@ -471,18 +471,21 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 
 				clientIP := append(net.IP(nil), pkt.src...)
 				originalDst := append(net.IP(nil), pkt.dst...)
+				event := func(action string) {
+					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, action)
+				}
 
 				addressable := w.dnsClientAddressable(pkt, sport, dport)
-				if set.Routing.Enabled && config.RoutingIsBlock(set.Routing.Mode) && !cfg.Queue.IsDiscovery &&
+				if routingBlocks(set) && !cfg.Queue.IsDiscovery &&
 					(!addressable || config.NormalizeBlockAction(set.Routing.BlockAction) == config.BlockActionDrop) {
-					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionBlock)
+					event(dnsActionBlock)
 					recordBlockedDNS(cfg, set, domain, srcMac)
 					vc.dropUnanswered()
 					return 0
 				}
 
 				if !addressable {
-					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionNoClient)
+					event(dnsActionNoClient)
 					if w.failsClosed(cfg, set, domain, payload, srcMac, clientIP, keep) {
 						vc.dropUnanswered()
 						return 0
@@ -490,13 +493,13 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 					return vc.accept()
 				}
 
-				if set.Routing.Enabled && config.RoutingIsBlock(set.Routing.Mode) && !cfg.Queue.IsDiscovery {
+				if routingBlocks(set) && !cfg.Queue.IsDiscovery {
 					ipv6Disabled := ipVersion == IPv6 && !cfg.Queue.IPv6Enabled
 					if !ipv6Disabled {
 						if resp := dns.BuildBlockResponse(payload); resp != nil {
 							w.sendDNSResponseToClient(ipVersion, originalDst, clientIP, clientPort, resp)
 							log.Tracef("DNS sinkhole: %s -> NXDOMAIN for %s (set: %s)", dns.SafeName(domain), clientIP, set.Name)
-							logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionSinkhole)
+							event(dnsActionSinkhole)
 							recordBlockedDNS(cfg, set, domain, srcMac)
 							vc.drop()
 							return 0
@@ -509,7 +512,7 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 						return 0
 					}
 					action, routeWaits := w.applyPinnedAnswerAwait(cfg, set, clientIP, domain, pinned, vc.scope.learns(domain))
-					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, action)
+					event(action)
 					send := func() { w.sendDNSResponseToClient(ipVersion, originalDst, clientIP, clientPort, pinned) }
 					if !w.holdForRoutes(vc, routeWaits, domain, send) {
 						send()
@@ -545,28 +548,28 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 				if len(servers) == 0 {
 					if dnsBadTarget(set) {
 						log.Tracef("DNS redirect: %s matched set %s, whose redirect target does not parse, passing through", dns.SafeName(domain), set.Name)
-						logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionBadTarget)
+						event(dnsActionBadTarget)
 						return passOn()
 					}
 					log.Tracef("DNS redirect: %s matched set %s but no redirect target configured, passing through", dns.SafeName(domain), set.Name)
-					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionPassthrough)
+					event(dnsActionPassthrough)
 					return passOn()
 				}
 
 				if queryFromTarget(servers, clientIP) {
 					log.Tracef("DNS redirect: %s comes from %s, the set's own resolver passing a lookup upstream, forwarding it unchanged (set %s)", dns.SafeName(domain), clientIP, set.Name)
-					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionFromTarget)
+					event(dnsActionFromTarget)
 					return passOn()
 				}
 
 				if servers = w.serversToAsk(cfg, set, servers, domain, payload, srcMac, originalDst, keep); len(servers) == 0 {
 					log.Tracef("DNS redirect: the resolvers of set %s are reached through %s, forwarding its lookup unchanged", set.Name, dns.SafeName(domain))
-					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionDoHHost)
+					event(dnsActionDoHHost)
 					return passOn()
 				}
 
 				if ipVersion == IPv6 && !cfg.Queue.IPv6Enabled {
-					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionIPv6Disabled)
+					event(dnsActionIPv6Disabled)
 					return passOn()
 				}
 
@@ -576,12 +579,12 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 
 				named := namedServer(servers)
 				log.Tracef("DNS redirect: intercepting %s -> %s (set %s)", dns.SafeName(domain), serverNames(servers), set.Name)
-				logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsRedirectAction(named))
+				event(dnsRedirectAction(named))
 
 				select {
 				case dnsResolveInflight <- struct{}{}:
 				default:
-					logDNSEvent("UDP", set, domain, clientIP, originalDst, clientPort, srcMac, dnsActionOverload)
+					event(dnsActionOverload)
 					if set.DNS.Strict {
 						vc.dropUnanswered()
 						return 0

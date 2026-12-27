@@ -14,6 +14,7 @@ import (
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/discovery"
+	"github.com/daniellavrushin/b4/geodat"
 	"github.com/daniellavrushin/b4/hub/hubtest"
 	"github.com/daniellavrushin/b4/hubwire"
 )
@@ -288,7 +289,10 @@ func TestHubGroupApplyMakesOneBlockAtTheTop(t *testing.T) {
 
 	mine := hubGroupLocalSet("mine", "Mine", "Video", "mine.example")
 	old := hubGroupLocalSet("old", "Old", "", "shared.example", "a.example", "kept.example")
-	env.update(func(cfg *config.Config) { cfg.Sets = []*config.SetConfig{mine, old} })
+	env.update(func(cfg *config.Config) {
+		cfg.Sets = []*config.SetConfig{mine, old}
+		env.api.loadTargetsForSetCached(old)
+	})
 	refreshes := countTableRefreshes(t)
 
 	rec := postJSON(t, env.mux, "/api/hub/groups/g-video/apply", map[string]interface{}{})
@@ -331,11 +335,14 @@ func TestHubGroupApplyMakesOneBlockAtTheTop(t *testing.T) {
 			t.Errorf("member %d must keep shared.example: members never take domains from each other, got %v", i, cfg.Sets[i].Targets.SNIDomains)
 		}
 	}
-	if got := env.localSet("old").Targets.SNIDomains; len(got) != 1 || got[0] != "kept.example" {
-		t.Errorf("a set outside the block gives up the members' domains, got %v", got)
+	if got := env.localSet("old").Targets.SNIDomains; !slices.Equal(got, []string{"a.example", "kept.example"}) {
+		t.Errorf("a set outside the block gives up the domains of the members without a port filter only, got %v", got)
 	}
-	if len(resp.Sets[0].Moved) != 2 || len(resp.Sets[1].Moved) != 0 {
-		t.Errorf("moved lists each member's domains taken from sets outside the block: %+v / %+v", resp.Sets[0].Moved, resp.Sets[1].Moved)
+	if moved := resp.Sets[1].Moved; len(resp.Sets[0].Moved) != 0 || len(moved) != 1 || moved[0].Domain != "shared.example" || moved[0].SetId != "old" {
+		t.Errorf("moved lists each member's domains taken from sets outside the block, none for the member with a port filter: %+v / %+v", resp.Sets[0].Moved, moved)
+	}
+	if covered := resp.Sets[0].Covered; len(covered) != 1 || covered[0].SetId != "old" || !slices.Equal(covered[0].Domains, []string{"a.example"}) || covered[0].Idle {
+		t.Errorf("the domain the member shares with a set below it is reported there, got %+v", covered)
 	}
 	for i, s := range resp.Sets {
 		for _, c := range s.Covered {
@@ -1002,6 +1009,92 @@ func TestHubGroupApplyReportsASetIdleUnderTheWholeBlock(t *testing.T) {
 	}
 	if !slices.ContainsFunc(hubGroupAppliedCovered(resp.Sets[0]), func(id string) bool { return id == "split" }) {
 		t.Errorf("the set idle only under the whole block is reported with the first member, got %+v", resp.Sets)
+	}
+}
+
+func TestHubGroupApplyCountsPortFiltersInTheWholeBlock(t *testing.T) {
+	for name, c := range map[string]struct {
+		tcpA, udpA, tcpB string
+		local            []string
+		idle             bool
+	}{
+		"no filters":                       {idle: true},
+		"one member takes only 443 in UDP": {udpA: "443", idle: true},
+		"one member takes only port 80":    {tcpA: "80"},
+		"one member leaves QUIC out":       {udpA: "53"},
+		"two different TCP filters":        {tcpA: "80", tcpB: "443"},
+		"a set one member covers alone":    {tcpA: "443", tcpB: "443", local: []string{"youtube"}, idle: true},
+		"another member brings a new port": {tcpA: "443", tcpB: "8443", local: []string{"youtube"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if c.local == nil {
+				c.local = []string{"youtube", "netflix"}
+			}
+			env := newHubEnv(t)
+			geosite, geoip := writeTestGeoSite(t), writeTestGeoIP(t)
+			env.api.geodataManager = geodat.NewGeodataManager(geosite, geoip)
+			member := func(id, category, tcp, udp string) hubwire.CatalogueSet {
+				return hubCatalogueMemberWith(t, id, 1, "alice", func(set *config.SetConfig) {
+					set.Targets.GeoSiteCategories = []string{category}
+					set.TCP.DPortFilter, set.UDP.DPortFilter = tcp, udp
+				})
+			}
+			calls := hubCatalogueMemberWith(t, "calls", 1, "alice", func(set *config.SetConfig) {
+				set.UDP.DPortFilter, set.UDP.FilterL7 = "50000-50100", []string{config.UDPL7STUN}
+			})
+			group := hubwire.CatalogueGroup{ID: "g", Version: 1, Title: "video", Author: "alice", Members: []hubwire.CatalogueGroupMember{{SetID: "calls"}, {SetID: "a"}, {SetID: "b"}}}
+			env.publishCatalogue(t, 1, []hubwire.CatalogueSet{calls, member("a", "youtube", c.tcpA, c.udpA), member("b", "netflix", c.tcpB, "")}, []hubwire.CatalogueGroup{group})
+			local := hubGroupLocalSet("local", "local", "")
+			local.Targets.GeoSiteCategories = c.local
+			env.update(func(cfg *config.Config) {
+				cfg.System.Geo.GeoSitePath, cfg.System.Geo.GeoIpPath = geosite, geoip
+				cfg.Sets = []*config.SetConfig{local}
+				env.api.loadTargetsForSetCached(local)
+			})
+			countTableRefreshes(t)
+
+			listed := 0
+			for _, applied := range hubApplyGroupOK(t, env, "g", nil).Sets {
+				for _, covered := range applied.Covered {
+					listed++
+					if covered.SetId != "local" || covered.Idle != c.idle {
+						t.Errorf("under %s: want the local set with idle %v, got %+v", applied.Name, c.idle, covered)
+					}
+				}
+			}
+			if listed != len(c.local) {
+				t.Errorf("the members that share a category must each list the local set, got %d entries", listed)
+			}
+		})
+	}
+}
+
+func TestHubGroupApplyDoesNotCallTheBackupOfAMemberIdle(t *testing.T) {
+	for _, backup := range []string{"", "fallback"} {
+		env := newHubEnv(t)
+		member := func(id, network string) hubwire.CatalogueSet {
+			return hubCatalogueMemberWith(t, id, 1, "alice", func(set *config.SetConfig) { set.Targets.IPs = []string{network} })
+		}
+		group := hubwire.CatalogueGroup{ID: "g", Version: 1, Title: "video", Author: "alice", Members: []hubwire.CatalogueGroupMember{{SetID: "a"}, {SetID: "b"}}}
+		env.publishCatalogue(t, 1, []hubwire.CatalogueSet{member("a", "10.1.0.0/24"), member("b", "10.2.0.0/24")}, []hubwire.CatalogueGroup{group})
+		mine := hubGroupStamp(hubGroupLocalSet("mine", "mine", ""), "a", 1, "", 0)
+		mine.Escalate = config.EscalateConfig{To: backup, RstThreshold: 3}
+		fallback := hubGroupLocalSet("fallback", "fallback", "")
+		fallback.Targets.IPs = []string{"10.1.0.0/24", "10.2.0.0/24"}
+		fallback.Targets.IpsToMatch = fallback.Targets.IPs
+		env.update(func(cfg *config.Config) { cfg.Sets = []*config.SetConfig{mine, fallback} })
+		countTableRefreshes(t)
+
+		resp := hubApplyGroupOK(t, env, "g", nil)
+		if got := env.localSet("mine"); got == nil || got.Escalate.To != backup {
+			t.Fatalf("the member takes the local copy over and keeps its escalation, got %+v", got)
+		}
+		idle := slices.ContainsFunc(resp.Sets, func(applied HubGroupAppliedSet) bool {
+			return slices.ContainsFunc(applied.Covered, func(c CoveredSet) bool { return c.SetId == "fallback" && c.Idle })
+		})
+		if idle != (backup == "") {
+			t.Errorf("a member escalates to %q: want idle %v, got %+v", backup, backup == "", resp.Sets)
+		}
 	}
 }
 

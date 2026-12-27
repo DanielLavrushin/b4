@@ -68,7 +68,7 @@ func GetPhase1Presets() []ConfigPreset {
 					SeqOffset:         10000,
 					SNISeqLength:      1,
 					SNIType:           config.FakePayloadSTUN,
-					TimestampDecrease: 600000,
+					TimestampDecrease: config.DefaultTimestampDecrease,
 				},
 			},
 		},
@@ -146,7 +146,7 @@ func GetPhase1Presets() []ConfigPreset {
 					SNISeqLength:      1,
 					SNIType:           config.FakePayloadSTUN,
 					TCPMD5:            true,
-					TimestampDecrease: 600000,
+					TimestampDecrease: config.DefaultTimestampDecrease,
 				},
 			},
 		},
@@ -209,7 +209,7 @@ func GetPhase1Presets() []ConfigPreset {
 					SeqOffset:         10000,
 					SNISeqLength:      1,
 					SNIType:           config.FakePayloadSTUN,
-					TimestampDecrease: 600000,
+					TimestampDecrease: config.DefaultTimestampDecrease,
 				},
 			},
 		},
@@ -512,7 +512,7 @@ func GetPhase1Presets() []ConfigPreset {
 					SNISeqLength:      1,
 					SNIType:           config.FakePayloadSTUN,
 					TCPMD5:            true,
-					TimestampDecrease: 600000,
+					TimestampDecrease: config.DefaultTimestampDecrease,
 				},
 			},
 		},
@@ -659,7 +659,7 @@ func mirrorFaking(strategy string) config.FakingConfig {
 		SNISeqLength:      1,
 		SNIType:           config.FakePayloadDefault1,
 		FakeLenMode:       "match",
-		TimestampDecrease: 600000,
+		TimestampDecrease: config.DefaultTimestampDecrease,
 	}
 }
 
@@ -1255,7 +1255,7 @@ func GetPhase2Presets(family StrategyFamily) []ConfigPreset {
 			}
 			// Set default timestamp decrease for timestamp strategy
 			if strat == "timestamp" {
-				cfg.TimestampDecrease = 600000
+				cfg.TimestampDecrease = config.DefaultTimestampDecrease
 			}
 			presets = append(presets, ConfigPreset{
 				Name:     formatName("fake-%s", strat),

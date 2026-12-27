@@ -10,9 +10,7 @@ import (
 func (ds *DiscoverySuite) optimizeFakeSNI() ConfigPreset {
 	log.DiscoveryLogf("  Optimizing FakeSNI with TTL scan + strategy rotation")
 
-	ds.CheckSuite.mu.Lock()
-	ds.TotalChecks += 3 + ds.ttlSweepChecks()
-	ds.CheckSuite.mu.Unlock()
+	ds.addChecks(3 + ds.ttlSweepChecks())
 
 	base := baseConfig()
 	base.Faking.SNI = true
@@ -53,7 +51,7 @@ func (ds *DiscoverySuite) optimizeFakeSNI() ConfigPreset {
 		preset.Name = fmt.Sprintf("fake-%s-ttl%d", strat, optimalTTL)
 		preset.Config.Faking.Strategy = strat
 		if strat == "timestamp" {
-			preset.Config.Faking.TimestampDecrease = 600000
+			preset.Config.Faking.TimestampDecrease = config.DefaultTimestampDecrease
 		}
 
 		result := ds.testPresetWithBestPayload(preset)
@@ -67,7 +65,7 @@ func (ds *DiscoverySuite) optimizeFakeSNI() ConfigPreset {
 
 	basePreset.Config.Faking.Strategy = bestStrategy
 	if bestStrategy == "timestamp" {
-		basePreset.Config.Faking.TimestampDecrease = 600000
+		basePreset.Config.Faking.TimestampDecrease = config.DefaultTimestampDecrease
 	}
 	basePreset.Name = fmt.Sprintf("fake-%s-ttl%d-optimized", bestStrategy, optimalTTL)
 
@@ -78,9 +76,7 @@ func (ds *DiscoverySuite) optimizeFakeSNI() ConfigPreset {
 func (ds *DiscoverySuite) optimizeCombo() ConfigPreset {
 	log.DiscoveryLogf("  Optimizing Combo with TTL scan + strategy rotation")
 
-	ds.CheckSuite.mu.Lock()
-	ds.TotalChecks += 11 + ds.ttlSweepChecks()
-	ds.CheckSuite.mu.Unlock()
+	ds.addChecks(11 + ds.ttlSweepChecks())
 
 	combo := comboFrag()
 	base := baseConfig()
@@ -117,7 +113,7 @@ func (ds *DiscoverySuite) optimizeCombo() ConfigPreset {
 	bestStrategy, bestSpeed := ds.optimizeComboStrategy(basePreset, optimalTTL, speed)
 	basePreset.Config.Faking.Strategy = bestStrategy
 	if bestStrategy == "timestamp" {
-		basePreset.Config.Faking.TimestampDecrease = 600000
+		basePreset.Config.Faking.TimestampDecrease = config.DefaultTimestampDecrease
 	}
 
 	// Step 3: Test shuffle modes and delays with best strategy + TTL
@@ -148,7 +144,7 @@ func (ds *DiscoverySuite) optimizeComboStrategy(basePreset ConfigPreset, optimal
 		preset.Name = fmt.Sprintf("combo-%s-ttl%d", strat, optimalTTL)
 		preset.Config.Faking.Strategy = strat
 		if strat == "timestamp" {
-			preset.Config.Faking.TimestampDecrease = 600000
+			preset.Config.Faking.TimestampDecrease = config.DefaultTimestampDecrease
 		}
 
 		result := ds.testPresetWithBestPayload(preset)
@@ -201,9 +197,7 @@ func (ds *DiscoverySuite) optimizeComboShuffleDelay(basePreset ConfigPreset, opt
 func (ds *DiscoverySuite) optimizeTCPFrag() ConfigPreset {
 	log.DiscoveryLogf("  Optimizing TCPFrag with binary search")
 
-	ds.CheckSuite.mu.Lock()
-	ds.TotalChecks += 6
-	ds.CheckSuite.mu.Unlock()
+	ds.addChecks(6)
 
 	base := baseConfig()
 	base.Fragmentation.Strategy = "tcp"
@@ -251,9 +245,7 @@ func (ds *DiscoverySuite) optimizeTCPFrag() ConfigPreset {
 func (ds *DiscoverySuite) optimizeTLSRec() ConfigPreset {
 	log.DiscoveryLogf("  Optimizing TLSRec with binary search")
 
-	ds.CheckSuite.mu.Lock()
-	ds.TotalChecks += 6
-	ds.CheckSuite.mu.Unlock()
+	ds.addChecks(6)
 
 	base := baseConfig()
 	base.Fragmentation.Strategy = "tls"
@@ -310,9 +302,7 @@ func (ds *DiscoverySuite) optimizeWithPresets(family StrategyFamily) ConfigPrese
 		return ConfigPreset{Family: family}
 	}
 
-	ds.CheckSuite.mu.Lock()
-	ds.TotalChecks += len(presets)
-	ds.CheckSuite.mu.Unlock()
+	ds.addChecks(len(presets))
 
 	log.DiscoveryLogf("  Optimizing %s with %d presets", family, len(presets))
 

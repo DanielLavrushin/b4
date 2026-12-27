@@ -2,9 +2,7 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -99,10 +97,7 @@ func (s *Store) ApprovedMirrorKeys(ctx context.Context) (map[string]bool, error)
 
 func (s *Store) MirrorByURL(ctx context.Context, url string) (*Mirror, error) {
 	m, err := scanMirror(s.db.QueryRowContext(ctx, `SELECT `+mirrorColumns+` FROM mirrors WHERE url = ?`, url))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	return m, err
+	return m, notFound(err)
 }
 
 func (s *Store) GetMirror(ctx context.Context, id int64) (*Mirror, error) {
@@ -111,10 +106,7 @@ func (s *Store) GetMirror(ctx context.Context, id int64) (*Mirror, error) {
 
 func getMirror(ctx context.Context, q querier, id int64) (*Mirror, error) {
 	m, err := scanMirror(q.QueryRowContext(ctx, `SELECT `+mirrorColumns+` FROM mirrors WHERE id = ?`, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	return m, err
+	return m, notFound(err)
 }
 
 func (s *Store) queryMirrors(ctx context.Context, query string, args ...interface{}) ([]Mirror, error) {
@@ -157,12 +149,8 @@ func setMirrorStatusTx(ctx context.Context, q querier, id int64, status, reason 
 	default:
 		return fmt.Errorf("unknown mirror status %q", status)
 	}
-	res, err := q.ExecContext(ctx, `UPDATE mirrors SET status = ?, reason = ? WHERE id = ?`, status, reason, id)
-	if err != nil {
+	if err := execFound(ctx, q, `UPDATE mirrors SET status = ?, reason = ? WHERE id = ?`, status, reason, id); err != nil {
 		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
 	}
 	return markDirtyTx(ctx, q)
 }
@@ -172,12 +160,8 @@ func (s *Store) DeleteMirror(ctx context.Context, id int64) error {
 }
 
 func deleteMirrorTx(ctx context.Context, q querier, id int64) error {
-	res, err := q.ExecContext(ctx, `DELETE FROM mirrors WHERE id = ?`, id)
-	if err != nil {
+	if err := execFound(ctx, q, `DELETE FROM mirrors WHERE id = ?`, id); err != nil {
 		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
 	}
 	return markDirtyTx(ctx, q)
 }
@@ -209,7 +193,11 @@ func (s *Store) AnnounceableMirrors(ctx context.Context, now time.Time, window t
 }
 
 func (s *Store) RevokedKeys(ctx context.Context) ([]string, error) {
-	raw, err := s.Meta(ctx, metaRevokedKeys)
+	return revokedKeysTx(ctx, s.db)
+}
+
+func revokedKeysTx(ctx context.Context, q querier) ([]string, error) {
+	raw, err := metaTx(ctx, q, metaRevokedKeys)
 	if err != nil || raw == "" {
 		return nil, err
 	}
@@ -226,16 +214,9 @@ func (s *Store) RevokeKey(ctx context.Context, keyID string) error {
 }
 
 func revokeKeyTx(ctx context.Context, q querier, keyID string) (bool, error) {
-	var raw string
-	err := q.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, metaRevokedKeys).Scan(&raw)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	keys, err := revokedKeysTx(ctx, q)
+	if err != nil {
 		return false, err
-	}
-	var keys []string
-	if raw != "" {
-		if err := json.Unmarshal([]byte(raw), &keys); err != nil {
-			return false, fmt.Errorf("meta %s holds %q", metaRevokedKeys, raw)
-		}
 	}
 	if slices.Contains(keys, keyID) {
 		return false, nil
@@ -246,7 +227,7 @@ func revokeKeyTx(ctx context.Context, q querier, keyID string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if _, err := q.ExecContext(ctx, `INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, metaRevokedKeys, string(encoded)); err != nil {
+	if err := setMetaTx(ctx, q, metaRevokedKeys, string(encoded)); err != nil {
 		return false, err
 	}
 	return true, markDirtyTx(ctx, q)

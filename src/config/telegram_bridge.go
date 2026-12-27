@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 	"sort"
 	"sync/atomic"
 	"time"
@@ -72,7 +73,7 @@ func SetTelegramCIDRs(source string, updatedAt time.Time, primary []string) (*Te
 	next := buildTelegramCIDRs(source, updatedAt, primary)
 	prev := CurrentTelegramCIDRs()
 	telegramCIDRs.Store(next)
-	return next, !sameStrings(prev.All, next.All)
+	return next, !slices.Equal(prev.All, next.All)
 }
 
 func buildTelegramCIDRs(source string, updatedAt time.Time, primary []string) *TelegramCIDRs {
@@ -138,18 +139,6 @@ func parseTelegramPrefix(entry string) (netip.Prefix, bool) {
 		return netip.Prefix{}, false
 	}
 	return p, true
-}
-
-func sameStrings(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 func (c *Config) TelegramBridgeEnabled() bool {

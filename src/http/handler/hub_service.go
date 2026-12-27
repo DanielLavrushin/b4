@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -127,9 +126,7 @@ func writeHubError(w http.ResponseWriter, err error) {
 	var he *hub.HubError
 	switch {
 	case errors.As(err, &he):
-		setJsonHeader(w)
-		w.WriteHeader(he.Status)
-		_ = json.NewEncoder(w).Encode(HubRemoteError{Code: he.Code, Message: he.Error(), HubID: he.SetID, Version: he.Version, RetryAfter: he.RetryAfter, Scope: he.Scope, Limit: he.Limit, Window: he.Window, GroupID: he.GroupID})
+		writeJSON(w, he.Status, HubRemoteError{Code: he.Code, Message: he.Error(), HubID: he.SetID, Version: he.Version, RetryAfter: he.RetryAfter, Scope: he.Scope, Limit: he.Limit, Window: he.Window, GroupID: he.GroupID})
 	case errors.Is(err, hub.ErrUnreachable), errors.Is(err, hub.ErrShareNotQueued):
 		writeAPIError(w, &APIError{Status: http.StatusBadGateway, Code: "hub_unreachable", Message: err.Error()})
 	case errors.Is(err, hub.ErrRecordTooBig):
@@ -201,15 +198,6 @@ func hubAppliedIndex(svc *hub.Service, cfg *config.Config) map[string]*HubApplie
 		index[set.Hub.ID] = applied
 	}
 	return index
-}
-
-func hubSetByLocalID(cfg *config.Config, id string) *config.SetConfig {
-	for _, set := range cfg.Sets {
-		if set != nil && set.Id == id {
-			return set
-		}
-	}
-	return nil
 }
 
 func hubLocalSet(cfg *config.Config, hubID string) *config.SetConfig {

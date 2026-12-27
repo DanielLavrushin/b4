@@ -214,18 +214,7 @@ type LookupASN struct {
 }
 
 func ParseIP(raw string) (netip.Addr, bool) {
-	s := strings.TrimSpace(raw)
-	if s == "" {
-		return netip.Addr{}, false
-	}
-	if ap, err := netip.ParseAddrPort(s); err == nil {
-		return ap.Addr().WithZone("").Unmap(), true
-	}
-	addr, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(s, "["), "]"))
-	if err != nil {
-		return netip.Addr{}, false
-	}
-	return addr.WithZone("").Unmap(), true
+	return config.ParseLookupAddr(raw)
 }
 
 func IsPublicAddr(addr netip.Addr) bool {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 const (
@@ -118,15 +119,7 @@ func shouldLogDialError(dc int) bool {
 func tcpAddrInCooldown(addr string) bool {
 	tcpStateMu.Lock()
 	defer tcpStateMu.Unlock()
-	t, ok := tcpCooldownTo[addr]
-	if !ok {
-		return false
-	}
-	if time.Now().After(t) {
-		delete(tcpCooldownTo, addr)
-		return false
-	}
-	return true
+	return untilActive(tcpCooldownTo, addr, time.Now())
 }
 
 func tcpRecordFailure(addr string) {
@@ -148,11 +141,7 @@ func tcpResetState() {
 }
 
 func wsKeyFromDC(dc int) wsKey {
-	abs := dc
-	if abs < 0 {
-		abs = -abs
-	}
-	return wsKey{dc: abs, isMedia: dc < 0}
+	return wsKey{dc: dcAbs(dc), isMedia: dc < 0}
 }
 
 func (k wsKey) signed() int {
@@ -186,15 +175,7 @@ func wsCooldownActive(dc int) bool {
 	k := wsKeyFromDC(dc)
 	wsStateMu.Lock()
 	defer wsStateMu.Unlock()
-	t, ok := wsCooldownTo[k]
-	if !ok {
-		return false
-	}
-	if time.Now().After(t) {
-		delete(wsCooldownTo, k)
-		return false
-	}
-	return true
+	return untilActive(wsCooldownTo, k, time.Now())
 }
 
 func wsRecordFailure(dc int, allRedirect bool) {
@@ -241,14 +222,7 @@ func wsAddressFailed(ip string) {
 }
 
 func wsEndpointTTL(base time.Duration, fails int) time.Duration {
-	ttl := base
-	for i := 0; i < fails && ttl < wsEndpointFailMaxTTL; i++ {
-		ttl *= 2
-	}
-	if ttl > wsEndpointFailMaxTTL {
-		ttl = wsEndpointFailMaxTTL
-	}
-	return ttl
+	return utils.Backoff(base, wsEndpointFailMaxTTL, fails+1)
 }
 
 func wsMarkEndpoint(k string, base time.Duration) {
@@ -284,13 +258,13 @@ func wsProbeAllowed(host string) bool {
 	return true
 }
 
-func wsKeyCoolingLocked(k string, now time.Time) bool {
-	t, ok := wsEndpointTo[k]
+func untilActive[K comparable](m map[K]time.Time, k K, now time.Time) bool {
+	t, ok := m[k]
 	if !ok {
 		return false
 	}
 	if now.After(t) {
-		delete(wsEndpointTo, k)
+		delete(m, k)
 		return false
 	}
 	return true
@@ -300,8 +274,8 @@ func wsEndpointCooling(ip, sni string) bool {
 	now := time.Now()
 	wsStateMu.Lock()
 	defer wsStateMu.Unlock()
-	byName := wsKeyCoolingLocked(wsEndpointKey(ip, sni), now)
-	byAddr := wsKeyCoolingLocked(wsAddressKey(ip), now)
+	byName := untilActive(wsEndpointTo, wsEndpointKey(ip, sni), now)
+	byAddr := untilActive(wsEndpointTo, wsAddressKey(ip), now)
 	return byName || byAddr
 }
 
@@ -363,15 +337,7 @@ func wsFrontRefused(host, front string) bool {
 	k := host + "|" + front
 	wsStateMu.Lock()
 	defer wsStateMu.Unlock()
-	t, ok := wsFrontNo[k]
-	if !ok {
-		return false
-	}
-	if time.Now().After(t) {
-		delete(wsFrontNo, k)
-		return false
-	}
-	return true
+	return untilActive(wsFrontNo, k, time.Now())
 }
 
 func wsFrontRefuse(host, front string) {
@@ -397,10 +363,7 @@ func nativeRoutes(dc, absDC int, dialHost, front string) []transportPlan {
 }
 
 func wsNativeDown(dc int, dialHost, front string) bool {
-	absDC := dc
-	if absDC < 0 {
-		absDC = -absDC
-	}
+	absDC := dcAbs(dc)
 	if !wsEdgeServesDC(absDC) {
 		return false
 	}
@@ -607,14 +570,7 @@ func (p *wsPool) idleCount(k wsKey) int {
 }
 
 func wsRefillBackoff(fails int) time.Duration {
-	d := wsRefillBackoffBase
-	for i := 1; i < fails && d < wsRefillBackoffMax; i++ {
-		d *= 2
-	}
-	if d > wsRefillBackoffMax {
-		d = wsRefillBackoffMax
-	}
-	return d
+	return utils.Backoff(wsRefillBackoffBase, wsRefillBackoffMax, fails)
 }
 
 func (p *wsPool) close() {
@@ -865,11 +821,7 @@ func (p *wsPool) dialPlan(dc int, pl transportPlan, timeout time.Duration) (*wsP
 }
 
 func (p *wsPool) dialOnce(dc int, pl transportPlan, timeout time.Duration) (*wsPoolConn, error) {
-	host := pl.dialHost
-	if host == "" {
-		host = pl.sni
-	}
-	conn, err := dialWSAs(host, pl.tlsName(), pl.sni, pl.wsPath, timeout, planDialMark(pl, p.mark))
+	conn, err := dialOneWS(pl, planDialMark(pl, p.mark), timeout)
 	if err != nil {
 		return nil, err
 	}
@@ -905,10 +857,7 @@ func onlyNative(plans []transportPlan) []transportPlan {
 }
 
 func wsPlansForDC(dc int, cfg *MTProtoUpstream) []transportPlan {
-	absDC := dc
-	if absDC < 0 {
-		absDC = -absDC
-	}
+	absDC := dcAbs(dc)
 	var plans []transportPlan
 	override := ""
 	front := ""
@@ -924,12 +873,7 @@ func wsPlansForDC(dc int, cfg *MTProtoUpstream) []transportPlan {
 		plans = append(plans, nativeRoutes(dc, absDC, dh, front)...)
 	}
 	if cfg != nil && cfg.WSCustomDomain != "" {
-		plans = append(plans, transportPlan{
-			kind:   transportWS,
-			dc:     dc,
-			sni:    kwsCustom(absDC, cfg.WSCustomDomain),
-			cfBase: cfg.WSCustomDomain,
-		})
+		plans = append(plans, cfBasePlan(dc, cfg.WSCustomDomain))
 	}
 	// kws2 and kws4 are the only names Telegram's own WebSocket edge answers, so
 	// every other data center had nothing here and could never be pooled. DC 203
@@ -939,12 +883,7 @@ func wsPlansForDC(dc int, cfg *MTProtoUpstream) []transportPlan {
 	// the proxy misconfigured.
 	if cfProxy && (!edge || wsNativeDown(dc, dh, front)) {
 		for _, base := range cfBalancerInst.domainsForDC(dc) {
-			plans = append(plans, transportPlan{
-				kind:   transportWS,
-				dc:     dc,
-				sni:    kwsCustom(absDC, base),
-				cfBase: base,
-			})
+			plans = append(plans, cfBasePlan(dc, base))
 		}
 	}
 	return plans
@@ -985,6 +924,10 @@ func nativeEdgePlans(dc, absDC int, dialHost string) []transportPlan {
 
 func kwsCustom(dc int, domain string) string {
 	return "kws" + strconv.Itoa(dc) + "." + domain
+}
+
+func cfBasePlan(dc int, base string) transportPlan {
+	return transportPlan{kind: transportWS, dc: dc, sni: kwsCustom(dcAbs(dc), base), cfBase: base}
 }
 
 // wsWarmupDCs are the data centers worth holding connections open for before a

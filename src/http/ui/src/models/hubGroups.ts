@@ -60,6 +60,7 @@ export function hubGroupCovered(res: HubGroupApplyResponse): CoveredSet[] {
         seen
           ? {
               ...seen,
+              domains: union(seen.domains, covered.domains),
               geosite: union(seen.geosite, covered.geosite),
               geoip: union(seen.geoip, covered.geoip),
               asns: union(seen.asns, covered.asns),

@@ -9,7 +9,10 @@ import (
 	"github.com/daniellavrushin/b4/log"
 )
 
-const ProbeUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+const (
+	ProbeUserAgent   = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+	BrowserUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
+)
 
 var extraCASources = []string{
 	"/opt/etc/ssl/certs/*.crt",

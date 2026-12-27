@@ -168,21 +168,22 @@ func disorderSplitPoints(frag *config.FragmentationConfig, payload []byte, paylo
 	return []int{1, payloadLen / 2, payloadLen * 3 / 4}
 }
 
+func (w *Worker) sendSpaced(send func(packet []byte, dst net.IP) error, dst net.IP, delayMs int, packets ...[]byte) {
+	for i, packet := range packets {
+		if i > 0 && delayMs > 0 {
+			w.sleep(time.Duration(delayMs) * time.Millisecond)
+		}
+		_ = send(packet, dst)
+	}
+}
+
 func (w *Worker) SendTwoSegmentsV4(seg1, seg2 []byte, dst net.IP, delay int, reverse bool) {
 	if reverse {
 		w.tracef("Sending two segments in reverse order to %s", dst.String())
-		_ = w.sock.SendIPv4(seg2, dst)
-		if delay > 0 {
-			w.sleep(time.Duration(delay) * time.Millisecond)
-		}
-		_ = w.sock.SendIPv4(seg1, dst)
+		w.sendSpaced(w.sock.SendIPv4, dst, delay, seg2, seg1)
 	} else {
 		w.tracef("Sending two segments to %s", dst.String())
-		_ = w.sock.SendIPv4(seg1, dst)
-		if delay > 0 {
-			w.sleep(time.Duration(delay) * time.Millisecond)
-		}
-		_ = w.sock.SendIPv4(seg2, dst)
+		w.sendSpaced(w.sock.SendIPv4, dst, delay, seg1, seg2)
 	}
 }
 
@@ -239,6 +240,26 @@ func (w *Worker) sendOverlapped(cfg *config.SetConfig, seg Segment, dst net.IP, 
 	}
 	w.warnOverlapSend(cfg, len(seg.Data), dst, err)
 	_ = send(Segment{Data: seg.Plain, Seq: seg.Seq + uint32(len(seg.Data)-len(seg.Plain))})
+}
+
+const maxFakesPerSegment = 11
+
+func fakesPerSegment(count, countMax int) int {
+	return min(max(config.ResolveRange(count, countMax), 1), maxFakesPerSegment)
+}
+
+func (w *Worker) sendOverlapFakes(ip *tcpFamily, cfg *config.SetConfig, packet []byte, pi PacketInfo, seg Segment, dst net.IP, count int) {
+	pattern := cfg.Fragmentation.SeqOverlapBytes
+	payloadLen := len(seg.Data) - pi.PayloadStart
+	if len(pattern) == 0 || len(pattern) > payloadLen {
+		return
+	}
+	for range count {
+		if fake := ip.fakeOverlap(packet, pi, payloadLen, seg.Seq-pi.Seq0, pattern, cfg.Faking.TTL); fake != nil {
+			_ = ip.send(w, fake, dst)
+			w.sleep(50 * time.Microsecond)
+		}
+	}
 }
 
 func GetComboSplitPoints(payload []byte, payloadLen int, combo *config.ComboFragConfig, middleSNI bool) []int {

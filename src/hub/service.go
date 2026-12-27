@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -261,7 +262,7 @@ func (s *Service) setPreferredBase(base string) {
 func (s *Service) dropUntrusted(trusted []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.manifest == nil || keyTrusted(s.manifest.KeyID, trusted) {
+	if s.manifest == nil || slices.Contains(trusted, s.manifest.KeyID) {
 		return
 	}
 	log.Infof("hub: dropping the catalogue signed by %s, that key is no longer trusted", s.manifest.KeyID)

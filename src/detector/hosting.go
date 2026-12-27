@@ -99,7 +99,7 @@ func fatProbe(ctx context.Context, mark uint, ip string, port int, sni string, r
 			cancel()
 			return fatOutcome{detail: err.Error()}
 		}
-		req.Header.Set("User-Agent", fetchUserAgent)
+		req.Header.Set("User-Agent", netprobe.BrowserUserAgent)
 		req.Header.Set("Connection", "keep-alive")
 		if effectiveSNI != "" {
 			req.Host = effectiveSNI

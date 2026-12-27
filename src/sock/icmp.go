@@ -44,17 +44,7 @@ func BuildICMPv4Reject(originalPacket []byte, clientIP []byte, clientPort uint16
 	}
 
 	icmpData := pkt[ipEnd:]
-	var sum uint32
-	for i := 0; i < len(icmpData)-1; i += 2 {
-		sum += uint32(binary.BigEndian.Uint16(icmpData[i : i+2]))
-	}
-	if len(icmpData)%2 == 1 {
-		sum += uint32(icmpData[len(icmpData)-1]) << 8
-	}
-	for sum > 0xFFFF {
-		sum = (sum >> 16) + (sum & 0xFFFF)
-	}
-	binary.BigEndian.PutUint16(pkt[ipEnd+2:ipEnd+4], ^uint16(sum))
+	binary.BigEndian.PutUint16(pkt[ipEnd+2:ipEnd+4], foldChecksum(addWords(0, icmpData)))
 
 	FixIPv4Checksum(pkt[:20])
 
@@ -88,27 +78,8 @@ func BuildICMPv6Reject(originalPacket []byte, clientIP, serverIP []byte) []byte 
 
 	copy(pkt[ipEnd+8:], originalPacket[:quotedLen])
 
-	var sum uint32
-	for i := 0; i < 16; i += 2 {
-		sum += uint32(binary.BigEndian.Uint16(serverIP[i : i+2]))
-	}
-	for i := 0; i < 16; i += 2 {
-		sum += uint32(binary.BigEndian.Uint16(clientIP[i : i+2]))
-	}
-	sum += uint32(icmpLen)
-	sum += 58
-
-	icmpData := pkt[ipEnd:]
-	for i := 0; i < len(icmpData)-1; i += 2 {
-		sum += uint32(binary.BigEndian.Uint16(icmpData[i : i+2]))
-	}
-	if len(icmpData)%2 == 1 {
-		sum += uint32(icmpData[len(icmpData)-1]) << 8
-	}
-	for sum > 0xFFFF {
-		sum = (sum >> 16) + (sum & 0xFFFF)
-	}
-	binary.BigEndian.PutUint16(pkt[ipEnd+2:ipEnd+4], ^uint16(sum))
+	sum := addWords(58+uint32(icmpLen), pkt[8:40])
+	binary.BigEndian.PutUint16(pkt[ipEnd+2:ipEnd+4], foldChecksum(addWords(sum, pkt[ipEnd:])))
 
 	return pkt
 }

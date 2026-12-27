@@ -51,8 +51,10 @@ To add the proxy by hand, open **Settings > Data and Storage > Proxy > Add proxy
 
 ## When it does not work
 
-[Telegram problems](./troubleshooting.md) covers each symptom: Telegram [sits at "Connecting"](./troubleshooting.md#telegram-sits-at-connecting), the [client is rejected](./troubleshooting.md#the-client-is-rejected), Telegram [turns the proxy off](./troubleshooting.md#telegram-says-the-proxy-is-misconfigured-and-turns-it-off), or [dialling fails](./troubleshooting.md#dialling-fails).
+[Telegram problems](./troubleshooting.md) covers each symptom: Telegram [sits at "Connecting"](./troubleshooting.md#telegram-sits-at-connecting), the [proxy goes silent](./troubleshooting.md#proxy-goes-silent), the [client is rejected](./troubleshooting.md#the-client-is-rejected), Telegram [turns the proxy off](./troubleshooting.md#telegram-says-the-proxy-is-misconfigured-and-turns-it-off), or [dialling fails](./troubleshooting.md#dialling-fails).
 
 ## What an unrecognised connection sees
 
 A connection that fails the secret check, such as a probe by the network, is passed through to the Fake SNI domain on port 443, so the real site answers it rather than b4. Data that is not a TLS handshake at all is dropped.
+
+With **Server speaks first** on, the first three bytes of the answer come from b4, before the connection has sent its whole request. A real site never answers first, so a probe can tell the proxy from one.

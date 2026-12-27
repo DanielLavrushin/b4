@@ -381,22 +381,11 @@ func StripECH(payload []byte, maxSize int) ([]byte, int) {
 }
 
 func readPortableRR(payload []byte, offset int) (answerRR, int, bool) {
-	name, next, ok := readName(payload, offset)
-	if !ok || next+10 > len(payload) {
+	rr, end, ok := readRawRR(payload, offset)
+	if !ok {
 		return answerRR{}, 0, false
 	}
-	rr := answerRR{
-		name:  name,
-		typ:   binary.BigEndian.Uint16(payload[next : next+2]),
-		class: binary.BigEndian.Uint16(payload[next+2 : next+4]),
-		ttl:   binary.BigEndian.Uint32(payload[next+4 : next+8]),
-	}
-	start := next + 10
-	end := start + int(binary.BigEndian.Uint16(payload[next+8:next+10]))
-	if end > len(payload) {
-		return answerRR{}, 0, false
-	}
-	rdata, target, ok := portableRData(payload, rr.typ, start, end)
+	rdata, target, ok := portableRData(payload, rr.typ, end-len(rr.rdata), end)
 	if !ok {
 		return answerRR{}, 0, false
 	}

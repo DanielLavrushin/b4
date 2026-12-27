@@ -110,16 +110,11 @@ func (api *API) handleBatchSetGroup(w http.ResponseWriter, r *http.Request) {
 		sendResponse(w, map[string]interface{}{"success": true, "updated": 0})
 		return
 	case err != nil:
-		if !isRefusal(err) {
-			log.Errorf("Failed to save config after grouping sets: %v", err)
-		}
-		writeAPIError(w, err)
+		writeEditError(w, err, "Failed to save config after grouping sets")
 		return
 	}
 
-	if api.PerformSoftRestart(newCfg, oldCfg) {
-		log.Infof("Soft restart completed successfully")
-	}
+	api.softRestartAndLog(newCfg, oldCfg)
 	log.Infof("Set group %q on %d sets", group, updated)
 	sendResponse(w, map[string]interface{}{"success": true, "updated": updated})
 }
@@ -184,18 +179,11 @@ func (api *API) handleImportSets(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		if !isRefusal(err) {
-			log.Errorf("Failed to save config after importing sets: %v", err)
-		}
-		writeAPIError(w, err)
+		writeEditError(w, err, "Failed to save config after importing sets")
 		return
 	}
 
-	if api.PerformSoftRestart(newCfg, oldCfg) {
-		log.Infof("Soft restart completed successfully")
-	}
+	api.softRestartAndLog(newCfg, oldCfg)
 	log.Infof("Imported %d sets into group %q", len(created), group)
-	setJsonHeader(w)
-	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(ImportSetsResult{Group: group, Sets: created})
+	writeJSON(w, http.StatusCreated, ImportSetsResult{Group: group, Sets: created})
 }

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/sock"
-	"golang.org/x/sys/unix"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 type ForwardOptions struct {
@@ -36,13 +36,7 @@ func ResolveUpstreamContext(ctx context.Context, query []byte, target net.IP, op
 	if opts.Mark != 0 {
 		mark := opts.Mark
 		d.Control = func(_, _ string, c syscall.RawConn) error {
-			var serr error
-			if cerr := c.Control(func(fd uintptr) {
-				serr = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_MARK, mark)
-			}); cerr != nil {
-				return cerr
-			}
-			return serr
+			return utils.SetSocketMark(c, mark)
 		}
 	}
 

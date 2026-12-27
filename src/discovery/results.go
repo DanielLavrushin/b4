@@ -15,7 +15,14 @@ func (ds *DiscoverySuite) recordResult(preset ConfigPreset, result CheckResult) 
 	ds.CheckSuite.mu.Lock()
 	defer ds.CheckSuite.mu.Unlock()
 
-	domainResult := ds.domainResults[ds.Domain]
+	ds.recordDomainResultLocked(ds.Domain, preset, result, "★ ")
+
+	ds.DomainDiscoveryResults = ds.domainResults
+	ds.refreshOutcomes(false)
+}
+
+func (ds *DiscoverySuite) recordDomainResultLocked(domain string, preset ConfigPreset, result CheckResult, logPrefix string) {
+	domainResult := ds.domainResults[domain]
 
 	switch result.Status {
 	case CheckStatusComplete:
@@ -36,6 +43,7 @@ func (ds *DiscoverySuite) recordResult(preset ConfigPreset, result CheckResult) 
 		Error:      result.Error,
 		StatusCode: result.StatusCode,
 		Set:        setForResult(result),
+		cutShort:   result.cutShort,
 		usedIP:     result.UsedIP,
 	}
 	domainResult.noteAddresses(result)
@@ -45,7 +53,7 @@ func (ds *DiscoverySuite) recordResult(preset ConfigPreset, result CheckResult) 
 	}
 
 	if preset.Name == presetNoBypass {
-		ds.recordPlainFix(ds.Domain, domainResult, result)
+		ds.recordPlainFix(domain, domainResult, result)
 	}
 
 	if result.Status == CheckStatusComplete && preset.Name != presetNoBypass {
@@ -56,15 +64,12 @@ func (ds *DiscoverySuite) recordResult(preset ConfigPreset, result CheckResult) 
 			domainResult.BestSuccess = true
 			if oldBest > 0 {
 				improvement := ((result.Speed - oldBest) / oldBest) * 100
-				log.DiscoveryLogf("★ New best: %s at %.2f KB/s (+%.0f%%)", preset.Name, result.Speed/1024, improvement)
+				log.DiscoveryLogf("%sNew best: %s at %.2f KB/s (+%.0f%%)", logPrefix, preset.Name, result.Speed/1024, improvement)
 			} else {
-				log.DiscoveryLogf("★ First success: %s at %.2f KB/s", preset.Name, result.Speed/1024)
+				log.DiscoveryLogf("%sFirst success: %s at %.2f KB/s", logPrefix, preset.Name, result.Speed/1024)
 			}
 		}
 	}
-
-	ds.DomainDiscoveryResults = ds.domainResults
-	ds.refreshOutcomes(false)
 }
 
 // storeResultsMulti stores per-domain results from testPresetAllDomains.
@@ -78,57 +83,10 @@ func (ds *DiscoverySuite) recordResultsMulti(preset ConfigPreset, results map[st
 	defer ds.CheckSuite.mu.Unlock()
 
 	for domain, result := range results {
-		domainResult := ds.domainResults[domain]
 		if result.untried {
 			continue
 		}
-
-		switch result.Status {
-		case CheckStatusComplete:
-			ds.SuccessfulChecks++
-		case CheckStatusFailed:
-			ds.FailedChecks++
-		}
-
-		domainResult.Results[preset.Name] = &DomainPresetResult{
-			PresetName: preset.Name,
-			Family:     preset.Family,
-			Phase:      preset.Phase,
-			Priority:   preset.Priority,
-			Status:     result.Status,
-			Duration:   result.Duration,
-			Speed:      result.Speed,
-			BytesRead:  result.BytesRead,
-			Error:      result.Error,
-			StatusCode: result.StatusCode,
-			Set:        setForResult(result),
-			cutShort:   result.cutShort,
-			usedIP:     result.UsedIP,
-		}
-		domainResult.noteAddresses(result)
-
-		if result.Status == CheckStatusComplete && result.FinalHost != "" {
-			domainResult.FinalHost = result.FinalHost
-		}
-
-		if preset.Name == presetNoBypass {
-			ds.recordPlainFix(domain, domainResult, result)
-		}
-
-		if result.Status == CheckStatusComplete && preset.Name != presetNoBypass {
-			if result.Speed > domainResult.BestSpeed {
-				oldBest := domainResult.BestSpeed
-				domainResult.BestPreset = preset.Name
-				domainResult.BestSpeed = result.Speed
-				domainResult.BestSuccess = true
-				if oldBest > 0 {
-					improvement := ((result.Speed - oldBest) / oldBest) * 100
-					log.DiscoveryLogf("  ★ [%s] New best: %s at %.2f KB/s (+%.0f%%)", domain, preset.Name, result.Speed/1024, improvement)
-				} else {
-					log.DiscoveryLogf("  ★ [%s] First success: %s at %.2f KB/s", domain, preset.Name, result.Speed/1024)
-				}
-			}
-		}
+		ds.recordDomainResultLocked(domain, preset, result, "  ★ ["+domain+"] ")
 	}
 
 	ds.DomainDiscoveryResults = ds.domainResults

@@ -104,7 +104,7 @@ func (u *UDPUpstream) Read(buf []byte) (int, error) {
 	if buf[2] != 0 {
 		return 0, fmt.Errorf("fragmented datagram")
 	}
-	_, off, perr := parseUDPAddress(buf[:n])
+	off, perr := udpPayloadOffset(buf[:n])
 	if perr != nil {
 		return 0, perr
 	}

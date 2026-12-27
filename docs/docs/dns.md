@@ -16,7 +16,7 @@ An encrypted forwarder on the router is not a problem, since devices still ask t
 
 ## How a set handles a query
 
-A query name matches a set the way a server name does: a domain covers its subdomains, and a domain listed in one set wins over a `regexp:` entry in another. A [block set](sets/blocking.md) answers first, then the set's [pins](#pinned-addresses), then the [set's resolvers](#resolver-types) while **Enable DNS Redirect** is on. Otherwise the query goes to the device's resolver unchanged. b4 can then remove [ECH keys](#removing-ech-keys) and [IPv6 addresses](#the-ipv4-fallback) from the answer (see [the full sequence](internals/dns.md#how-a-set-handles-a-query)).
+A query name matches a set the way a server name does: a domain covers its subdomains, and between a domain in one set and a `regexp:` entry in another the [set order](sets/index.md#set-order) decides. A [block set](sets/blocking.md) answers first, then the set's [pins](#pinned-addresses), then the [set's resolvers](#resolver-types) while **Enable DNS Redirect** is on. Otherwise the query goes to the device's resolver unchanged. b4 can then remove [ECH keys](#removing-ech-keys) and [IPv6 addresses](#the-ipv4-fallback) from the answer (see [the full sequence](internals/dns.md#how-a-set-handles-a-query)).
 
 ## Sending a set's domains to another resolver {#resolver-types}
 
@@ -132,7 +132,7 @@ The set changes no packets, and its port filters of 53 keep it off TLS and QUIC 
 | --- | --- |
 | Domains listed in other sets | They stay with those sets. A set with resolvers of its own asks them. The domains of a set without any go to the device's resolver unchanged, not over DoH, until the set gets an entry in **Resolvers**. |
 | Router host names and `.lan` names | They stop resolving, since the public resolver does not know them. [Pins](#pinned-addresses) keep the ones that matter working. |
-| Every name with IPv6 addresses | While **Enable IPv6 Support** is off, [the IPv4 fallback](#the-ipv4-fallback) applies to all of them, and devices connect over IPv4. |
+| Every name with IPv6 addresses | While **Enable IPv6 Support** is off or the firewall rules do not cover IPv6, [the IPv4 fallback](#the-ipv4-fallback) applies to all of them, and devices connect over IPv4. |
 | The host name of the DoH resolver | The router's resolver looks it up, outside the set. A URL with the server's IP address in place of the name needs no lookup, where the server accepts it. |
 | Every name while the resolver is unreachable | It [falls back](#when-the-resolver-fails), so a resolver reachable from the connection matters more than its features. |
 

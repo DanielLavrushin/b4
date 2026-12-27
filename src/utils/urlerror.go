@@ -56,3 +56,17 @@ func ValidURLPort(u *url.URL) bool {
 	_, err := strconv.ParseUint(u.Port(), 10, 16)
 	return err == nil
 }
+
+func URLPort(raw string) int {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return 443
+	}
+	if port, err := strconv.ParseUint(u.Port(), 10, 16); err == nil && port > 0 {
+		return int(port)
+	}
+	if u.Scheme == "http" {
+		return 80
+	}
+	return 443
+}

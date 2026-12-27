@@ -60,3 +60,17 @@ func TestAnAddressThatDoesNotParseIsNotRepeated(t *testing.T) {
 		}
 	}
 }
+
+func TestAPortOutOfRangeLeavesTheDefaultOfTheScheme(t *testing.T) {
+	for raw, want := range map[string]int{
+		"https://example.com:65535/": 65535,
+		"https://example.com:65536/": 443,
+		"https://example.com:70000/": 443,
+		"http://example.com:70000/":  80,
+		"https://example.com:0/":     443,
+	} {
+		if got := URLPort(raw); got != want {
+			t.Errorf("%s: port %d, want %d", raw, got, want)
+		}
+	}
+}

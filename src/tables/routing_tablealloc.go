@@ -325,6 +325,14 @@ func RouteTableName(table int) (string, bool) {
 	return routeTableName(table)
 }
 
+func RuleField(line, key string) string {
+	return routeRuleField(line, key)
+}
+
+func RulePriority(line string) (int, bool) {
+	return routeRulePriority(line)
+}
+
 func RouteLookupMatchesTable(lookup, table string) bool {
 	if lookup == table {
 		return true

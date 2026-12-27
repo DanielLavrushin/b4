@@ -10,6 +10,7 @@ import (
 
 	"github.com/daniellavrushin/b4/hubwire"
 	"github.com/daniellavrushin/b4hub/internal/hubdata"
+	"github.com/daniellavrushin/b4hub/internal/score"
 	"github.com/daniellavrushin/b4hub/internal/store"
 )
 
@@ -35,7 +36,7 @@ func (s *Service) group(ctx context.Context, entry record) Response {
 	case len(body.Members) > hubwire.MaxGroupMembers:
 		return fail(http.StatusBadRequest, CodeTooManyMembers, "a group holds at most "+strconv.Itoa(hubwire.MaxGroupMembers)+" sets")
 	}
-	title := clip(body.Title, MaxTitleRunes)
+	title := hubdata.CleanText(body.Title, MaxTitleRunes)
 	if title == "" {
 		return fail(http.StatusBadRequest, CodeInvalidGroup, "the group has no title")
 	}
@@ -74,7 +75,7 @@ func (s *Service) group(ctx context.Context, entry record) Response {
 }
 
 func (s *Service) fileGroup(ctx context.Context, t *store.Tx, entry record, body *hubwire.GroupBody, title string, members []*member) (Response, error) {
-	description := clip(body.Description, MaxDescriptionRunes)
+	description := hubdata.CleanText(body.Description, MaxDescriptionRunes)
 	h := hints{ASN: body.ASNHint, Country: body.CountryHint, Engine: body.Engine, B4Version: body.B4Version}
 	taken := make(map[string]bool, len(members))
 	versions := make([]*store.Version, len(members))
@@ -175,8 +176,8 @@ func (s *Service) fileGroup(ctx context.Context, t *store.Tx, entry record, body
 		UploaderHMAC:    entry.keyHMAC,
 		ASNObserved:     entry.origin.ASN,
 		CountryObserved: entry.origin.Country,
-		ASNHint:         clip(h.ASN, MaxHintRunes),
-		CountryHint:     strings.ToUpper(clip(h.Country, 2)),
+		ASNHint:         hubdata.CleanText(h.ASN, MaxHintRunes),
+		CountryHint:     strings.ToUpper(hubdata.CleanText(h.Country, 2)),
 		GFP:             groupFingerprintOf(versions, body.Members),
 		CreatedAt:       entry.now,
 		UpdatedAt:       entry.now,
@@ -186,7 +187,7 @@ func (s *Service) fileGroup(ctx context.Context, t *store.Tx, entry record, body
 	for i, v := range versions {
 		gv.Members[i] = store.GroupMember{SetID: v.SetID, SetVersion: v.Version, Brought: !linked[i], Escalate: body.Members[i].Escalate}
 		results[i] = hubwire.GroupMemberResult{SetID: v.SetID, Version: v.Version, Status: v.Status, Linked: linked[i]}
-		if err := t.UpsertVote(ctx, uploadVote(entry, v, h)); err != nil {
+		if err := t.UpsertVote(ctx, newVote(entry, v, score.KindUpload, h)); err != nil {
 			return Response{}, err
 		}
 	}
@@ -209,7 +210,7 @@ func (s *Service) fileGroup(ctx context.Context, t *store.Tx, entry record, body
 			return Response{}, err
 		}
 	}
-	upload := uploadVote(entry, &store.Version{SetID: gv.GroupID, Version: gv.Version, FP: gv.GFP}, h)
+	upload := newVote(entry, &store.Version{SetID: gv.GroupID, Version: gv.Version, FP: gv.GFP}, score.KindUpload, h)
 	if err := t.UpsertGroupVote(ctx, upload); err != nil {
 		return Response{}, err
 	}

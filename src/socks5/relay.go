@@ -8,6 +8,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/daniellavrushin/b4/utils"
 )
 
 var (
@@ -104,9 +106,7 @@ func Relay(a, b net.Conn) error {
 			errs <- err
 			return
 		}
-		if c, ok := dst.(interface{ CloseWrite() error }); ok {
-			_ = c.CloseWrite()
-		}
+		_ = utils.CloseWrite(dst)
 		st.halfClosed.Store(true)
 		errs <- nil
 	}

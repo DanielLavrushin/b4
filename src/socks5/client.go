@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 type ClientConfig struct {
@@ -32,14 +32,7 @@ func ApplyBypassMark(d *net.Dialer, mark uint32) {
 		return
 	}
 	d.Control = func(network, address string, c syscall.RawConn) error {
-		var sockErr error
-		err := c.Control(func(fd uintptr) {
-			sockErr = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_MARK, int(mark))
-		})
-		if err != nil {
-			return err
-		}
-		return sockErr
+		return utils.SetSocketMark(c, int(mark))
 	}
 }
 

@@ -42,6 +42,10 @@ type hostProbe struct {
 	err      string
 }
 
+func (ds *DiscoverySuite) checkTimeout() time.Duration {
+	return time.Duration(ds.cfg.System.Checker.DiscoveryTimeoutSec) * time.Second
+}
+
 func (ds *DiscoverySuite) hostTimeout() time.Duration {
 	if ds.cfg == nil || ds.cfg.System.Checker.DiscoveryTimeoutSec <= 0 {
 		return 5 * time.Second

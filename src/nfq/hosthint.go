@@ -95,22 +95,33 @@ func (c *hostHintCache) Lookup(clientIP, destIP string) (string, string, bool) {
 }
 
 func (c *hostHintCache) LookupTLS(clientIP, destIP string) (hostHintCandidate, bool) {
+	return c.LookupFor(clientIP, destIP, storedHintSet)
+}
+
+func storedHintSet(hint hostHintCandidate) string { return hint.setId }
+
+func (c *hostHintCache) LookupFor(clientIP, destIP string, setFor func(hostHintCandidate) string) (hostHintCandidate, bool) {
 	if c == nil {
 		return hostHintCandidate{}, false
 	}
 
 	now := time.Now()
 	c.mu.RLock()
-	defer c.mu.RUnlock()
-
 	entry := c.keys[hostHintKey{client: clientIP, dest: destIP}]
 	if entry == nil {
+		c.mu.RUnlock()
 		return hostHintCandidate{}, false
 	}
+	var candidates [maxHostHintCandidates]hostHintCandidate
+	count := copy(candidates[:], entry.candidates)
+	c.mu.RUnlock()
 
 	var hint hostHintCandidate
-	for _, candidate := range entry.candidates {
+	for _, candidate := range candidates[:count] {
 		if candidate.aside || !now.Before(candidate.expires) {
+			continue
+		}
+		if candidate.setId = setFor(candidate); candidate.setId == "" {
 			continue
 		}
 		if hint.setId == "" {
@@ -124,11 +135,7 @@ func (c *hostHintCache) LookupTLS(clientIP, destIP string) (hostHintCandidate, b
 		}
 	}
 
-	if hint.setId == "" {
-		return hostHintCandidate{}, false
-	}
-
-	return hint, true
+	return hint, hint.setId != ""
 }
 
 func pruneCandidates(candidates []hostHintCandidate, now time.Time) []hostHintCandidate {
@@ -392,12 +399,21 @@ func (w *Worker) rematchHostHints(matcher *sni.SuffixSet, only []hostHintKey) {
 	})
 }
 
-func (w *Worker) lookupHostHint(cfg *config.Config, clientIP, destIP, srcMac string, keep ...sni.SetFilter) (*config.SetConfig, string, uint16, uint8) {
+func (w *Worker) lookupHostHint(cfg *config.Config, clientIP, destIP, srcMac string, dport uint16, keep ...sni.SetFilter) (*config.SetConfig, string, uint16, uint8) {
 	if w == nil || cfg == nil {
 		return nil, "", 0, 0
 	}
 
-	hint, ok := w.hostHints.LookupTLS(clientIP, destIP)
+	hint, ok := w.hostHints.LookupFor(clientIP, destIP, func(hint hostHintCandidate) string {
+		if set := cfg.GetSetById(hint.setId); set == nil || set.MatchesTCPDPort(dport) {
+			return hint.setId
+		}
+		family := addressFamily(net.ParseIP(destIP))
+		if _, set := w.getMatcher().MatchSNIOnPort(hint.host, srcMac, hint.tlsVersion, family, sni.TakesTCPPort(dport), keep...); set != nil {
+			return set.Id
+		}
+		return ""
+	})
 	if !ok {
 		return nil, "", 0, 0
 	}
@@ -417,9 +433,25 @@ func (w *Worker) lookupHostHint(cfg *config.Config, clientIP, destIP, srcMac str
 	return set, hint.host, hint.tlsVersion, hint.ipVersion
 }
 
+func nextLearnedSet(matcher *sni.SuffixSet, host, srcMac string, ipVersion uint8, takesPort, keep sni.SetFilter) *config.SetConfig {
+	_, set := matcher.MatchSNIOnPort(host, srcMac, 0, ipVersion, takesPort, keep)
+	if set == nil || set.Targets.DomainOnly {
+		return nil
+	}
+	return set
+}
+
+func learnedTCPSet(matcher *sni.SuffixSet, dst net.IP, srcMac string, dport uint16, keep sni.SetFilter) (*config.SetConfig, string) {
+	matched, set, domain := matcher.MatchLearnedIPWithSource(dst, srcMac, keep)
+	if matched && !set.MatchesTCPDPort(dport) {
+		set = nextLearnedSet(matcher, domain, srcMac, addressFamily(dst), sni.TakesTCPPort(dport), keep)
+	}
+	return set, domain
+}
+
 func learnedMatchAfterHintDrop(matcher *sni.SuffixSet, dst net.IP, srcMac string, dport, tlsVersion uint16, ownsHello bool, keep sni.SetFilter) (*config.SetConfig, string) {
-	mLearned, learnedSet, learnedDomain := matcher.MatchLearnedIPWithSource(dst, srcMac, keep)
-	if !mLearned || !learnedSet.MatchesTCPDPort(dport) || !learnedSet.MatchesTLSVersion(tlsVersion) {
+	learnedSet, learnedDomain := learnedTCPSet(matcher, dst, srcMac, dport, keep)
+	if learnedSet == nil || !learnedSet.MatchesTLSVersion(tlsVersion) {
 		return nil, ""
 	}
 	if !ownsHello && !fragmentsOrDesyncs(learnedSet) {
