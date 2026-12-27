@@ -79,25 +79,8 @@ func ClearTUNFirewall(cfg *config.Config) {
 }
 
 func ClearTUNFirewallAtStop(cfg *config.Config) {
-	if !cfg.System.Tables.SkipSetup {
-		ClearTUNFirewall(cfg)
-		RevertConntrackSysctls()
-		return
-	}
-	rulesMu.Lock()
-	defer rulesMu.Unlock()
-	tunFirewallClosed.Store(true)
-	dscpSyncClosed.Store(true)
-	IPTablesLockBudgetReset()
-	if masqApplied.Load() != nil {
-		ClearMasqueradeOnly(cfg)
-	}
-	if mssApplied.Load() != nil {
-		ClearMSSClampOnly(cfg)
-	}
-	ClearDSCPOnly(cfg)
-	clearTUNDNSTCP()
-	if conntrackSysctlsApplied.Load() {
+	ClearTUNFirewall(cfg)
+	if !cfg.System.Tables.SkipSetup || conntrackSysctlsApplied.Load() {
 		RevertConntrackSysctls()
 	}
 }

@@ -67,16 +67,13 @@ func ClearAppliedRules(current *config.Config) error {
 	rulesMu.Lock()
 	defer rulesMu.Unlock()
 	dscpSyncClosed.Store(true)
-	recorded := rulesAppliedCfg != nil
-	if !recorded && current.System.Tables.SkipSetup {
+	if rulesAppliedCfg == nil && current.System.Tables.SkipSetup {
 		return nil
 	}
-	if recorded {
-		log.Infof("Clearing iptables/nftables rules...")
-	}
+	log.Infof("Clearing iptables/nftables rules...")
 	err := clearRulesKeepingManual(appliedOr(current), current.System.Tables.SkipSetup)
 	rulesAppliedCfg = nil
-	if err == nil && recorded {
+	if err == nil {
 		log.Infof("Tables rules cleared")
 	}
 	return err
@@ -218,7 +215,7 @@ func ClearMasqueradeOnly(cfg *config.Config) {
 	if applied := masqApplied.Swap(nil); applied != nil {
 		cfg = applied
 	}
-	if !cfg.System.Tables.Masquerade.Enabled {
+	if cfg.System.Tables.SkipSetup || !cfg.System.Tables.Masquerade.Enabled {
 		return
 	}
 	backend := detectFirewallBackend(cfg)
@@ -272,6 +269,9 @@ func ClearMSSClampOnly(cfg *config.Config) {
 		cfg = applied
 	}
 	mssAppliedRules.Store(0)
+	if cfg.System.Tables.SkipSetup {
+		return
+	}
 	backend := detectFirewallBackend(cfg)
 	if backend == backendNFTables {
 		clearNftMSSRules()
