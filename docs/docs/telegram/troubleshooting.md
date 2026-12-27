@@ -17,6 +17,21 @@ A working session of the MTProto proxy logs one line per client:
 - **No such line.** The connection does not reach b4. From outside, nothing arrives until **Expose to internet** is on for the proxy port, and a router or modem in front of the host also needs a port forward. In **Internet** mode the share dialog names the causes it detects, and [What the switch cannot open](../settings/security.md#expose-limits) lists the ones no rule on the b4 host fixes. On Keenetic, the cause can be [a port forward on the router](../troubleshooting/platforms.md#keenetic-port-forward).
 - **The line appears, and Telegram still waits.** The problem is between b4 and Telegram. **Test connection** on the **Telegram upstream (shared)** card shows which routes work.
 
+## The proxy goes silent after the first connections {#proxy-goes-silent}
+
+Telegram connects through the proxy a few times, for example over mobile data, and then gets no answer for several minutes. From another network, the same proxy still works.
+
+**Cause:** a filter in the network counts how often Telegram connects to one address and port. After several connections within a few seconds it stops them for a while.
+
+**Fix:** **Server speaks first**, under **Advanced** on the **MTProto Proxy** card. The proxy then starts its answer before Telegram has sent its whole ClientHello, the first message of a TLS connection. Whether that is enough depends on the network's filter.
+
+The switch does not lift a block that is already in force. It runs out by itself after several minutes.
+
+The switch does not help in two cases:
+
+- **An old Telegram.** Android before 12.2.0, iOS before 12.6.2 and Telegram Desktop before 6.3.0 send a short ClientHello, which arrives whole before the proxy answers.
+- **A reverse proxy in front of b4 that accepts the TCP connection itself**, such as an nginx stream or HAProxy. A port forward on a router does not have this effect.
+
 ## Telegram says the proxy is misconfigured and turns it off
 
 ```text

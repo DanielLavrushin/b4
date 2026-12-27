@@ -363,6 +363,7 @@ Based on research from:
 - [dpi-detector](https://github.com/Runnin4ik/dpi-detector) - DPI/TSPU detection techniques and test target lists (the DPI Detector feature is based on this project)
 - [Ladon](https://github.com/belotserkovtsev/ladon) - reactive Anti-DPI detection engine; its failure-classification approach (telling server-side rejection apart from DPI interference) informed the Watchdog feature, and its saved block list with re-tests informed the banned addresses of IP Block Detection
 - [tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy) - Telegram MTProto-over-WebSocket bridging
+- [mtdd](https://github.com/ugDeDe/mtdd) and [MTPROTO_FIX_By_MEKO](https://github.com/Mekotofeuka/MTPROTO_FIX_By_MEKO) - the small receive window and the early server data behind the MTProto proxy's Server speaks first option
 - [ori](https://ntc.party/u/ori/summary) - GoodCheck ideas in Discovery
 
 ## License

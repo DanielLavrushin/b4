@@ -212,6 +212,7 @@ export const SETTINGS_DIALOG_SUB_DEFS: DialogSubDef[] = [
           "system.mtproto.max_connections",
           "system.mtproto.tcp_user_timeout_sec",
           "system.mtproto.idle_timeout_sec",
+          "system.mtproto.server_first",
         ],
         labelKey: "settings.MTProto.title",
       },

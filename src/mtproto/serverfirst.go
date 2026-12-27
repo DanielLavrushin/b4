@@ -6,14 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os"
 	"syscall"
 
 	"golang.org/x/sys/unix"
 )
 
 const (
-	serverFirstEnv    = "B4_MTPROTO_SERVER_FIRST"
 	serverFirstBuffer = 256 * 1024
 	serverFirstWindow = 65535
 )
@@ -22,10 +20,6 @@ var (
 	serverFirstHead    = []byte{tlsRecordHandshake, 0x03, 0x03}
 	errServerFirstHead = errors.New("the reply does not start with the bytes already sent")
 )
-
-func serverFirst() bool {
-	return os.Getenv(serverFirstEnv) == "1"
-}
 
 func setSocketOption(rc syscall.RawConn, level, option, value int) error {
 	var serr error
@@ -37,9 +31,9 @@ func setSocketOption(rc syscall.RawConn, level, option, value int) error {
 	return serr
 }
 
-func listenProxy(addr string) (net.Listener, error) {
+func listenProxy(addr string, serverFirst bool) (net.Listener, error) {
 	var lc net.ListenConfig
-	if serverFirst() {
+	if serverFirst {
 		lc.SetMultipathTCP(false)
 		lc.Control = func(_, _ string, rc syscall.RawConn) error {
 			return setSocketOption(rc, unix.SOL_SOCKET, unix.SO_RCVBUF, 1)
@@ -50,6 +44,7 @@ func listenProxy(addr string) (net.Listener, error) {
 
 type serverFirstConn struct {
 	net.Conn
+	raw  syscall.RawConn
 	sent []byte
 }
 
@@ -62,16 +57,13 @@ func speakFirst(conn net.Conn) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := tc.SetReadBuffer(serverFirstBuffer); err != nil {
-		return nil, fmt.Errorf("raise the receive buffer: %w", err)
-	}
-	if err := setSocketOption(rc, unix.IPPROTO_TCP, unix.TCP_WINDOW_CLAMP, serverFirstWindow); err != nil {
-		return nil, fmt.Errorf("open the window: %w", err)
-	}
 	if _, err := tc.Write(serverFirstHead); err != nil {
 		return nil, err
 	}
-	return &serverFirstConn{Conn: tc, sent: serverFirstHead}, nil
+	if err := tc.SetReadBuffer(serverFirstBuffer); err != nil {
+		return nil, fmt.Errorf("raise the receive buffer: %w", err)
+	}
+	return &serverFirstConn{Conn: tc, raw: rc, sent: serverFirstHead}, nil
 }
 
 func (c *serverFirstConn) Write(p []byte) (int, error) {
@@ -80,6 +72,9 @@ func (c *serverFirstConn) Write(p []byte) (int, error) {
 	}
 	if !bytes.HasPrefix(p, c.sent) {
 		return 0, errServerFirstHead
+	}
+	if err := setSocketOption(c.raw, unix.IPPROTO_TCP, unix.TCP_WINDOW_CLAMP, serverFirstWindow); err != nil {
+		return 0, fmt.Errorf("open the window: %w", err)
 	}
 	skipped := len(c.sent)
 	c.sent = nil

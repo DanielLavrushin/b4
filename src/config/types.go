@@ -645,6 +645,7 @@ type MTProtoConfig struct {
 	BridgeWaitSec     int             `json:"bridge_wait_sec"`
 	Secrets           []MTProtoSecret `json:"secrets,omitempty" mcp:"deny"`
 	FakeSNI           string          `json:"fake_sni"`
+	ServerFirst       bool            `json:"server_first"`
 	DCRelay           string          `json:"dc_relay"`
 	UpstreamMode      string          `json:"upstream_mode"`
 	WSCustomDomain    string          `json:"ws_custom_domain"`

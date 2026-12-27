@@ -58,6 +58,7 @@ The [MTProto proxy](../telegram/mtproto-proxy.md) that Telegram connects to with
 | **Max Connections**        | The most client connections open at once, probes included. Each Telegram client uses several. The WEB proxy is not limited by it.                         | `2048`  |
 | **TCP User Timeout (sec)** | Closes a client connection after this long with unacknowledged data, so a phone that left the network is noticed in about two minutes. `-1` turns it off. | `120`   |
 | **Idle Timeout (sec)**     | Closes a relayed session after this long with no traffic in either direction. `-1` turns it off.                                                          | `300`   |
+| **Server speaks first** | Sends the first 3 bytes of the TLS answer before Telegram has sent its whole ClientHello. For a network where [the proxy goes silent after the first connections](../telegram/troubleshooting.md#proxy-goes-silent). Each connection takes a little longer to open, and sending files is slower on a connection with a high delay. | Off |
 
 In both timeouts, `0` uses the default.
 
@@ -126,7 +127,7 @@ The section opens on its own when either field is set.
 
 The tab applies on **Save Changes**, without restarting the service.
 
-- A change to **Enable MTProto Proxy**, **Bind Address**, **Port**, **Fake SNI Domain**, **Transport mode**, **Custom WebSocket domain**, the WS edge IP, the fronting name or a CF proxy setting restarts the MTProto proxy.
+- A change to **Enable MTProto Proxy**, **Bind Address**, **Port**, **Fake SNI Domain**, **Server speaks first**, **Transport mode**, **Custom WebSocket domain**, the WS edge IP, the fronting name or a CF proxy setting restarts the MTProto proxy.
 - Choosing another set in **Telegram set**, or changing the chosen set's routing, also closes the open sessions of the MTProto proxy and of Telegram over WebSocket, and the clients reconnect on the new path.
 - Secrets apply without a restart. A secret switched off or removed loses its open connections.
 - The WEB proxy's switch and hostname apply from the next request. A new relay port or certificate restarts only the relay's listener.

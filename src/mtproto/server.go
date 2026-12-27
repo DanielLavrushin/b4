@@ -555,11 +555,11 @@ func (s *Server) startLocked() error {
 
 	addr := net.JoinHostPort(mtCfg.BindAddress, strconv.Itoa(mtCfg.Port))
 
-	ln, err := listenProxy(addr)
+	ln, err := listenProxy(addr, mtCfg.ServerFirst)
 	if err != nil {
 		return fmt.Errorf("MTProto listen: %w", err)
 	}
-	if serverFirst() {
+	if mtCfg.ServerFirst {
 		log.Infof("MTProto server-first mode is on")
 	}
 	s.listener = ln
@@ -594,7 +594,7 @@ func (s *Server) startLocked() error {
 	}
 
 	s.running = true
-	go s.acceptLoop(ln)
+	go s.acceptLoop(ln, mtCfg.ServerFirst)
 	ctx, done := s.ctx, make(chan struct{})
 	s.originsDone = done
 	go func() {
@@ -713,6 +713,7 @@ func mtprotoNeedsRestart(old, newCfg *config.Config) bool {
 		o.Port != n.Port ||
 		o.BindAddress != n.BindAddress ||
 		o.FakeSNI != n.FakeSNI ||
+		o.ServerFirst != n.ServerFirst ||
 		o.UpstreamMode != n.UpstreamMode ||
 		o.WSEndpointHost != n.WSEndpointHost ||
 		o.WSFrontSNI != n.WSFrontSNI ||
@@ -757,7 +758,7 @@ func (s *Server) GetSecret() string {
 	return ""
 }
 
-func (s *Server) acceptLoop(ln net.Listener) {
+func (s *Server) acceptLoop(ln net.Listener, serverFirst bool) {
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -779,7 +780,7 @@ func (s *Server) acceptLoop(ln net.Listener) {
 
 		if tc, ok := conn.(*net.TCPConn); ok {
 			_ = tc.SetNoDelay(true)
-			if !serverFirst() {
+			if !serverFirst {
 				_ = tc.SetReadBuffer(256 * 1024)
 			}
 			_ = tc.SetWriteBuffer(256 * 1024)
@@ -791,12 +792,12 @@ func (s *Server) acceptLoop(ln net.Listener) {
 				c.Close()
 				s.active.Add(-1)
 			}()
-			s.handleConn(c)
+			s.handleConn(c, serverFirst)
 		}(conn)
 	}
 }
 
-func (s *Server) handleConn(raw net.Conn) {
+func (s *Server) handleConn(raw net.Conn, serverFirst bool) {
 	clientAddr := raw.RemoteAddr().String()
 	id := nextConnID()
 	tag := tg(id)
@@ -820,7 +821,7 @@ func (s *Server) handleConn(raw net.Conn) {
 	}
 
 	conn := raw
-	if serverFirst() {
+	if serverFirst {
 		first, err := speakFirst(raw)
 		if err != nil {
 			log.Debugf("%s proxy could not speak first to %s: %v", tag, clientAddr, err)
@@ -834,6 +835,7 @@ func (s *Server) handleConn(raw net.Conn) {
 		log.Debugf("%s proxy fake-TLS failed from %s: %v", tag, clientAddr, err)
 		var vErr *FakeTLSVerifyError
 		if errors.As(err, &vErr) && cfg.System.MTProto.FakeSNI != "" {
+			setTCPUserTimeout(raw, defaultUserTimeout)
 			proxyToMaskingDomain(conn, vErr.Initial, cfg.System.MTProto.FakeSNI, coverDialMark())
 		}
 		return
