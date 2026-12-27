@@ -5,6 +5,7 @@ import {
   B4Advanced,
   B4IntegrationCard,
   B4NumberField,
+  B4Switch,
   B4TextField,
 } from "@b4.elements";
 import { B4Config } from "@models/config";
@@ -24,6 +25,7 @@ const ADVANCED_PATHS = [
   "system.mtproto.max_connections",
   "system.mtproto.tcp_user_timeout_sec",
   "system.mtproto.idle_timeout_sec",
+  "system.mtproto.server_first",
 ];
 
 export const ProxyCard = ({ config, onChange }: ProxyCardProps) => {
@@ -35,10 +37,12 @@ export const ProxyCard = ({ config, onChange }: ProxyCardProps) => {
   const tcpUserTimeout =
     mtproto?.tcp_user_timeout_sec || DEFAULT_TCP_USER_TIMEOUT;
   const idleTimeout = mtproto?.idle_timeout_sec || DEFAULT_IDLE_TIMEOUT;
+  const serverFirst = mtproto?.server_first ?? false;
   const customized = [
     maxConnections !== DEFAULT_MAX_CONNECTIONS,
     tcpUserTimeout !== DEFAULT_TCP_USER_TIMEOUT,
     idleTimeout !== DEFAULT_IDLE_TIMEOUT,
+    serverFirst,
   ].filter(Boolean).length;
 
   return (
@@ -145,6 +149,19 @@ export const ProxyCard = ({ config, onChange }: ProxyCardProps) => {
               helperText={t("settings.MTProto.idleTimeoutHelp")}
               info={t("settings.MTProto.idleTimeoutInfo")}
               learnMore="settings/mtproto"
+            />
+          </Grid>
+          <Grid size={{ xs: 12 }}>
+            <B4Switch
+              checked={serverFirst}
+              path="system.mtproto.server_first"
+              onChange={(checked) =>
+                onChange("system.mtproto.server_first", checked)
+              }
+              description={t("settings.MTProto.serverFirstHelp")}
+              info={t("settings.MTProto.serverFirstInfo")}
+              learnMore="telegram/troubleshooting#proxy-goes-silent"
+              aiTopic="system.mtproto.server_first"
             />
           </Grid>
         </Grid>

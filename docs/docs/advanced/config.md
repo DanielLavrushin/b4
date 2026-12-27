@@ -310,6 +310,7 @@ Paths under the set editor are relative to one set object in the `sets` array, s
 | MTProto Proxy | **Max Connections** | `system.mtproto.max_connections` |
 | MTProto Proxy | **TCP User Timeout (sec)** | `system.mtproto.tcp_user_timeout_sec` |
 | MTProto Proxy | **Idle Timeout (sec)** | `system.mtproto.idle_timeout_sec` |
+| MTProto Proxy | **Server speaks first** | `system.mtproto.server_first` |
 | Secrets | The list of secrets | `system.mtproto.secrets` |
 | Telegram upstream (shared) | **Transport mode** | `system.mtproto.upstream_mode` |
 | Telegram upstream (shared) | **DC Relay** | `system.mtproto.dc_relay` |
