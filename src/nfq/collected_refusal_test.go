@@ -47,6 +47,22 @@ func TestARefusalForOneDeviceLeavesAServedDeviceJudged(t *testing.T) {
 	}
 }
 
+func TestARefusalForOneAddressLeavesTheDevicesOtherAddressJudged(t *testing.T) {
+	dst := net.IPv4(1, 2, 3, 4)
+	tracker := &destStateTracker{collectRuns: map[string]collectRun{iphealth.BanKey(dst, 443): {count: 2, until: time.Now().Add(time.Minute)}}}
+	from := func(client string) helloWatch {
+		return helloWatch{dst: dst, port: 443, mac: lifetimeOwnedMac, scope: &ingressScope{resolved: true, name: "br0", client: net.ParseIP(client)}}
+	}
+	refused, other := from("10.0.0.1"), from("10.0.0.2")
+	tracker.markCollectRunUnowned(refused, collectedRefusalScope(refused), 7)
+	if !tracker.collectRunUnowned(refused, 7) {
+		t.Fatal("setup: the refused address must stay refused")
+	}
+	if tracker.collectRunUnowned(other, 7) {
+		t.Error("the refusal also covered the device's other address, which a set limited by source address may take")
+	}
+}
+
 func TestTheRefusalsOfACountStayBoundedAndFallBackToJudging(t *testing.T) {
 	tracker := &destStateTracker{}
 	h := helloWatch{dst: net.IPv4(1, 2, 3, 4), port: 443, scope: &ingressScope{resolved: true, name: "br0"}}
