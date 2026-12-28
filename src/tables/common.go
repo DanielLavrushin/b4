@@ -88,10 +88,14 @@ func ClearInstalledRules(cfg *config.Config) error {
 	}
 	installed.System.Tables.SkipSetup = false
 	err := clearRulesKeepingManual(&installed, cfg.System.Tables.SkipSetup)
-	if cfg.System.Tables.SkipSetup && cfg.Queue.Mode == "tun" {
+	if !cfg.System.Tables.SkipSetup {
+		return err
+	}
+	if cfg.Queue.Mode == "tun" {
 		ClearMSSClampOnly(&installed)
 	}
-	if cfg.System.Tables.SkipSetup && errors.Is(err, errNoIPTables) {
+	RevertConntrackSysctls()
+	if errors.Is(err, errNoIPTables) {
 		return nil
 	}
 	return err
@@ -204,14 +208,12 @@ func applyMasqueradeFor(cfg *config.Config, backend string) error {
 }
 
 func ApplyConntrackSysctls() {
-	conntrackSysctlsApplied.Store(true)
 	for _, s := range b4SysctlSettings() {
 		s.Apply()
 	}
 }
 
 func RevertConntrackSysctls() {
-	conntrackSysctlsApplied.Store(false)
 	for _, s := range b4SysctlSettings() {
 		s.RevertBack()
 	}

@@ -616,7 +616,7 @@ func (n *NFTablesManager) clear(revertSysctls bool) error {
 		}
 	}
 
-	if revertSysctls {
+	if revertSysctls && !keepManualRules {
 		for _, s := range b4SysctlSettings() {
 			s.RevertBack()
 		}

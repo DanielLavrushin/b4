@@ -27,8 +27,6 @@ var (
 	mssLast         atomic.Pointer[config.Config]
 	mssAppliedRules atomic.Int64
 
-	conntrackSysctlsApplied atomic.Bool
-
 	nftTableVerbose atomic.Bool
 
 	rulesRestoreCount atomic.Int64
@@ -82,7 +80,7 @@ func ClearTUNFirewall(cfg *config.Config) {
 
 func ClearTUNFirewallAtStop(cfg *config.Config) {
 	ClearTUNFirewall(cfg)
-	if !cfg.System.Tables.SkipSetup || conntrackSysctlsApplied.Load() {
+	if !cfg.System.Tables.SkipSetup {
 		RevertConntrackSysctls()
 	}
 }

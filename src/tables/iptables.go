@@ -1457,7 +1457,9 @@ func (ipt *IPTablesManager) Clear() error {
 	}
 	m.DestroyIPSets()
 	destroyOrphanMSSIPSets()
-	m.RevertSysctls()
+	if !keepManualRules {
+		m.RevertSysctls()
+	}
 	return nil
 }
 

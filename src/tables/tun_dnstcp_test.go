@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -970,7 +969,6 @@ func tunStopApplied(t *testing.T, cfg *config.Config) *config.Config {
 	next := *skipped
 	next.System.Tables.SkipSetup = false
 	ApplyConntrackSysctls()
-	t.Cleanup(func() { conntrackSysctlsApplied.Store(false) })
 	masqLast.Store(nil)
 	mssLast.Store(nil)
 	if err := RefreshTUNFirewall(&next); err != nil {
@@ -996,7 +994,6 @@ func TestStoppingAfterSkipSetupWasSwitchedOnRemovesTheOtherTUNRules(t *testing.T
 	t.Run(backendNFTables, func(t *testing.T) {
 		h, cfg := tunDNSTCPRig(t, backendNFTables)
 		nft := newTUNNftStub(t)
-		sysctls := maps.Clone(h.sysctls)
 		var deleted []string
 		run = func(args ...string) (string, error) {
 			line := strings.Join(args, " ")
@@ -1025,9 +1022,6 @@ func TestStoppingAfterSkipSetupWasSwitchedOnRemovesTheOtherTUNRules(t *testing.T
 		}
 		if h.nft["inet "+dscpNftTable] != nil {
 			t.Error("the DSCP table is still there after the stop")
-		}
-		if !maps.Equal(h.sysctls, sysctls) {
-			t.Errorf("after the stop the conntrack settings are %v, want %v", h.sysctls, sysctls)
 		}
 	})
 }

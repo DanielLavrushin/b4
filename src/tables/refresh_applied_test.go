@@ -130,7 +130,7 @@ func (h *goldenHost) firewallState() string {
 	for _, key := range slices.Sorted(maps.Keys(h.nft)) {
 		b.WriteString(goldenNftRender(key, h.nft[key], h.nft[key].order))
 	}
-	fmt.Fprintf(&b, "ipsets %q\nsysctls %v\n", h.ipsets, h.sysctls)
+	fmt.Fprintf(&b, "ipsets %q\n", h.ipsets)
 	return b.String()
 }
 
@@ -374,6 +374,44 @@ func TestClearInstalledRulesWithoutAFirewallToolFailsOnlyWithSkipSetupOff(t *tes
 				t.Error("with the switch off --clear-tables did not report the missing firewall tool")
 			}
 		})
+	}
+}
+
+func TestAStopWithSkipSetupOnLeavesTheConntrackSettingsToClearTables(t *testing.T) {
+	for _, mode := range []string{"nfqueue", "tun"} {
+		for _, backend := range []string{backendIPTables, backendNFTables} {
+			t.Run(mode+"/"+backend, func(t *testing.T) {
+				h := newGoldenHost(t)
+				goldenIsolate(t, h)
+				t.Cleanup(func() { tunFirewallClosed.Store(false) })
+				cfg := skipSetupStopConfig(backend)
+				cfg.Queue.Mode = mode
+				apply, stop := AddRules, ClearAppliedRules
+				if mode == "tun" {
+					apply = func(*config.Config) error { ApplyConntrackSysctls(); return nil }
+					stop = func(c *config.Config) error { ClearTUNFirewallAtStop(c); return nil }
+				}
+				before := maps.Clone(h.sysctls)
+				step := func(name string, fn func(*config.Config) error, c *config.Config, want map[string]string) {
+					t.Helper()
+					if err := fn(c); err != nil {
+						t.Fatalf("%s: %v", name, err)
+					}
+					if want != nil && !maps.Equal(h.sysctls, want) {
+						t.Errorf("%s: the conntrack settings are %v, want %v", name, h.sysctls, want)
+					}
+				}
+				step("apply", apply, cfg, nil)
+				step("stop with the switch off", stop, cfg, before)
+				step("apply again", apply, cfg, nil)
+				running := maps.Clone(h.sysctls)
+				if maps.Equal(running, before) {
+					t.Fatal("b4 changed no conntrack setting, so there is nothing to leave")
+				}
+				step("stop with the switch on", stop, skipSetupTurnedOn(cfg), running)
+				step("clear-tables with the switch on", ClearInstalledRules, skipSetupTurnedOn(cfg), before)
+			})
+		}
 	}
 }
 
