@@ -1032,6 +1032,16 @@ func TestStoppingAfterSkipSetupWasSwitchedOnRemovesTheOtherTUNRules(t *testing.T
 	})
 }
 
+func TestStoppingInTUNModeWithSkipSetupOnKeepsACopyOfTheMSSClampAddedByHand(t *testing.T) {
+	h, cfg := tunDNSTCPRig(t, backendIPTables)
+	skipped := tunStopApplied(t, cfg)
+	copies := h.copyRulesByHand(t, backendIPTables, "FORWARD")
+	ClearTUNFirewallAtStop(skipped)
+	if left := goldenIptRules(h, backendIPTables, "mangle", "FORWARD"); !slices.Equal(left, copies) {
+		t.Errorf("mangle FORWARD = %q, want the rules added by hand while the switch was on: %q", left, copies)
+	}
+}
+
 func TestStoppingInTUNModeWithSkipSetupOffStillSweepsTheOldQueueMarkReturn(t *testing.T) {
 	h, cfg := tunDNSTCPRig(t, backendIPTables)
 	h.addManualRules(t)

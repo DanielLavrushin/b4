@@ -317,6 +317,46 @@ func TestClearInstalledRulesIgnoresSkipSetupAndKeepsManualRules(t *testing.T) {
 	}
 }
 
+func (h *goldenHost) copyRulesByHand(t *testing.T, bin, chain string) []string {
+	t.Helper()
+	var copies []string
+	for _, rule := range goldenIptRules(h, bin, "mangle", chain) {
+		if strings.Contains(rule, "-j B4") || strings.Contains(rule, "b4_mss_") {
+			continue
+		}
+		copies = append(copies, rule)
+		if out, err := h.run(append([]string{bin, "-w", "-t", "mangle", "-A", chain}, strings.Fields(rule)...)...); err != nil {
+			t.Fatalf("%s %s: %v %s", bin, rule, err, out)
+		}
+	}
+	if len(copies) == 0 {
+		t.Fatalf("%s: b4 has no rule of its own in mangle %s to copy", bin, chain)
+	}
+	return copies
+}
+
+func TestClearingWithSkipSetupOnKeepsCopiesOfB4RulesAddedByHand(t *testing.T) {
+	for name, clearFn := range map[string]func(*config.Config) error{"stop": ClearAppliedRules, "clear-tables": ClearInstalledRules} {
+		for _, backend := range []string{backendIPTables, backendIPTablesLegacy} {
+			t.Run(name+"/"+backend, func(t *testing.T) {
+				h := newGoldenHost(t)
+				goldenIsolate(t, h)
+				cfg := skipSetupStopConfig(backend)
+				if err := AddRules(cfg); err != nil {
+					t.Fatalf("add: %v", err)
+				}
+				copies := h.copyRulesByHand(t, backend, "OUTPUT")
+				if err := clearFn(skipSetupTurnedOn(cfg)); err != nil {
+					t.Fatalf("clear: %v", err)
+				}
+				if left := goldenIptRules(h, backend, "mangle", "OUTPUT"); !slices.Equal(left, copies) {
+					t.Errorf("mangle OUTPUT = %q, want the rules added by hand while the switch was on: %q", left, copies)
+				}
+			})
+		}
+	}
+}
+
 func TestClearRulesWithSkipSetupOffStillSweepsOldRules(t *testing.T) {
 	for name, clearFn := range map[string]func(*config.Config) error{"stop": ClearAppliedRules, "clear-tables": ClearInstalledRules} {
 		for _, backend := range []string{backendIPTables, backendIPTablesLegacy} {

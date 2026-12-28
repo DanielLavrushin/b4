@@ -351,6 +351,10 @@ func (r Rule) Apply() error {
 }
 
 func (r Rule) Remove() {
+	if keepManualRules {
+		_, _ = run(append([]string{r.IPT, "-w", "-t", r.Table, "-D", r.Chain}, r.Spec...)...)
+		return
+	}
 	r.manager.delAll(r.IPT, r.Table, r.Chain, r.Spec)
 }
 
