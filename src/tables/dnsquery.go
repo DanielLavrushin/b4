@@ -372,6 +372,16 @@ func (im *IPTablesManager) dnsQueryPlacementFor(ipt string) dnsQueryPlacement {
 	return dnsHeldMangle
 }
 
+func installedDNSQueryPlacement(ipt string) dnsQueryPlacement {
+	switch {
+	case RawTablePresent(ipt) && !iptChainGone(ipt, "raw", iptRawChainName):
+		return dnsHeldRaw
+	case !iptChainGone(ipt, "mangle", iptDNSCopyChainName):
+		return dnsCopied
+	}
+	return dnsHeldMangle
+}
+
 func noteDNSQueriesCopied(ipt, format string, args ...any) {
 	if _, noted := dnsCopyNoted.LoadOrStore(ipt, true); noted {
 		return

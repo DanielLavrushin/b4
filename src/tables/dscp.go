@@ -306,6 +306,11 @@ func iptChainPresence(bin, table, chain string) (present, known bool) {
 	return present, known
 }
 
+func iptChainGone(bin, table, chain string) bool {
+	present, known := iptChainPresence(bin, table, chain)
+	return known && !present
+}
+
 func iptChainListing(bin, table, chain string) (listing string, present, known bool) {
 	out, err := run(bin, "-w", "-t", table, "-S", chain)
 	if err == nil {

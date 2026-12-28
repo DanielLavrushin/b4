@@ -26,6 +26,7 @@ var (
 	mssApplied      atomic.Pointer[config.Config]
 	mssLast         atomic.Pointer[config.Config]
 	mssAppliedRules atomic.Int64
+
 	nftTableVerbose atomic.Bool
 
 	rulesRestoreCount atomic.Int64
@@ -66,6 +67,8 @@ func tunNATExemptDevices() []string {
 func ClearTUNFirewall(cfg *config.Config) {
 	rulesMu.Lock()
 	defer rulesMu.Unlock()
+	keepManualRules = cfg.System.Tables.SkipSetup
+	defer func() { keepManualRules = false }()
 	tunFirewallClosed.Store(true)
 	dscpSyncClosed.Store(true)
 	IPTablesLockBudgetReset()
@@ -76,16 +79,10 @@ func ClearTUNFirewall(cfg *config.Config) {
 }
 
 func ClearTUNFirewallAtStop(cfg *config.Config) {
+	ClearTUNFirewall(cfg)
 	if !cfg.System.Tables.SkipSetup {
-		ClearTUNFirewall(cfg)
 		RevertConntrackSysctls()
-		return
 	}
-	rulesMu.Lock()
-	defer rulesMu.Unlock()
-	tunFirewallClosed.Store(true)
-	IPTablesLockBudgetReset()
-	clearTUNDNSTCP()
 }
 
 func RulesRestores() (int64, time.Time) {

@@ -906,6 +906,8 @@ func tunDNSTCPSkipped(backend string) *config.Config {
 	cfg := tunDNSTCPConfig(backend)
 	cfg.System.Tables.SkipSetup = true
 	cfg.System.Tables.Masquerade.Enabled = true
+	cfg.System.Tables.DSCP = config.DSCPConfig{Enabled: true, Value: 7}
+	cfg.Queue.MSSClamp.Enabled, cfg.Queue.MSSClamp.Size = true, 1200
 	return cfg
 }
 
@@ -961,11 +963,195 @@ func TestStoppingAfterSkipSetupWasSwitchedOnRemovesTheTUNDNSOverTCPRedirect(t *t
 	}
 }
 
+func tunStopApplied(t *testing.T, cfg *config.Config) *config.Config {
+	t.Helper()
+	skipped := tunDNSTCPSkipped(cfg.System.Tables.Engine)
+	next := *skipped
+	next.System.Tables.SkipSetup = false
+	ApplyConntrackSysctls()
+	masqLast.Store(nil)
+	mssLast.Store(nil)
+	if err := RefreshTUNFirewall(&next); err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	if masqApplied.Load() == nil || mssApplied.Load() == nil || dscpApplied.Load() == nil {
+		t.Fatal("the masquerade, the MSS clamp and the DSCP stamp were not all applied")
+	}
+	return skipped
+}
+
+func TestStoppingAfterSkipSetupWasSwitchedOnRemovesTheOtherTUNRules(t *testing.T) {
+	t.Run(backendIPTables, func(t *testing.T) {
+		h, cfg := tunDNSTCPRig(t, backendIPTables)
+		h.addManualRules(t)
+		before := h.firewallState()
+		ClearTUNFirewallAtStop(tunStopApplied(t, cfg))
+		if after := h.firewallState(); after != before {
+			t.Errorf("after a stop with the switch turned on the firewall is\n%s\nwant it as it was before b4 started\n%s", after, before)
+		}
+	})
+
+	t.Run(backendNFTables, func(t *testing.T) {
+		h, cfg := tunDNSTCPRig(t, backendNFTables)
+		nft := newTUNNftStub(t)
+		var deleted []string
+		run = func(args ...string) (string, error) {
+			line := strings.Join(args, " ")
+			switch {
+			case strings.HasSuffix(line, "list table inet "+nftTableName):
+				return "tcp dport 443 tcp option maxseg size set 1200\n", nil
+			case strings.HasPrefix(line, "nft -a list chain inet "+nftTableName+" "):
+				return "tcp dport 443 tcp option maxseg size set 1200 # handle 7\n", nil
+			case strings.HasPrefix(line, "nft delete rule inet "+nftTableName+" "):
+				deleted = append(deleted, args[5])
+				return "", nil
+			}
+			return h.run(args...)
+		}
+		skipped := tunStopApplied(t, cfg)
+		deleted = nil
+		if !nft.table("ip", nftNatTableName) || !nft.table("inet", nftTableName) || h.nft["inet "+dscpNftTable] == nil {
+			t.Fatal("the masquerade, MSS clamp and DSCP tables were not all built")
+		}
+		ClearTUNFirewallAtStop(skipped)
+		if nft.table("ip", nftNatTableName) {
+			t.Error("the masquerade table is still there after the stop")
+		}
+		if want := []string{"prerouting", "output", "forward"}; !slices.Equal(deleted, want) {
+			t.Errorf("the stop removed the MSS clamp from %q, want %q", deleted, want)
+		}
+		if h.nft["inet "+dscpNftTable] != nil {
+			t.Error("the DSCP table is still there after the stop")
+		}
+	})
+}
+
+func TestStoppingInTUNModeWithSkipSetupOnKeepsACopyOfTheMSSClampAddedByHand(t *testing.T) {
+	h, cfg := tunDNSTCPRig(t, backendIPTables)
+	skipped := tunStopApplied(t, cfg)
+	copies := h.copyRulesByHand(t, backendIPTables, "FORWARD")
+	ClearTUNFirewallAtStop(skipped)
+	if left := goldenIptRules(h, backendIPTables, "mangle", "FORWARD"); !slices.Equal(left, copies) {
+		t.Errorf("mangle FORWARD = %q, want the rules added by hand while the switch was on: %q", left, copies)
+	}
+}
+
+func TestStoppingInTUNModeWithSkipSetupOffStillSweepsTheOldQueueMarkReturn(t *testing.T) {
+	h, cfg := tunDNSTCPRig(t, backendIPTables)
+	h.addManualRules(t)
+	live := *tunStopApplied(t, cfg)
+	live.System.Tables.SkipSetup = false
+	ClearTUNFirewallAtStop(&live)
+	if rules := goldenIptRules(h, backendIPTables, "nat", "POSTROUTING"); len(rules) != 0 {
+		t.Errorf("nat POSTROUTING = %q, want the RETURN on the queue mark swept while b4 manages the firewall", rules)
+	}
+}
+
+func TestClearInstalledRulesWithSkipSetupOnRemovesTheTUNMSSClamp(t *testing.T) {
+	for _, backend := range []string{backendIPTables, backendIPTablesLegacy} {
+		for _, mode := range []string{"tun", "nfqueue"} {
+			t.Run(backend+"/"+mode, func(t *testing.T) {
+				h, _ := tunDNSTCPRig(t, backend)
+				h.addManualRules(t)
+				cfg := skipSetupStopConfig(backend)
+				cfg.Queue.Mode = mode
+				ipt := NewIPTablesManager(cfg, backend == backendIPTablesLegacy)
+				clamp := strings.Fields("-p tcp --sport 443 --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1200")
+				apply := RefreshTUNFirewall
+				if mode == "nfqueue" {
+					apply = AddRules
+					for _, bin := range ipt.teardownBinaries() {
+						if out, err := h.run(append([]string{bin, "-w", "-t", "mangle", "-A", "PREROUTING"}, clamp...)...); err != nil {
+							t.Fatalf("%s: %v %s", bin, err, out)
+						}
+					}
+				}
+				before := h.firewallState()
+
+				if err := apply(cfg); err != nil {
+					t.Fatalf("apply: %v", err)
+				}
+				for _, bin := range ipt.teardownBinaries() {
+					if !ipt.existsRule(bin, "mangle", "PREROUTING", clamp) {
+						t.Fatalf("%s: the global MSS clamp is not in PREROUTING", bin)
+					}
+				}
+				forgetAppliedRules(t)
+
+				if err := ClearInstalledRules(skipSetupTurnedOn(cfg), mode == "tun"); err != nil {
+					t.Fatalf("clear: %v", err)
+				}
+				if after := h.firewallState(); after != before {
+					t.Errorf("after --clear-tables with the switch on the firewall is\n%s\nwant it as it was before b4 started\n%s", after, before)
+				}
+			})
+		}
+	}
+}
+
+func TestClearingInTUNModeWithSkipSetupOnKeepsRulesAddedByHand(t *testing.T) {
+	clamp := "-p tcp --dport 443 --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1200"
+	clientReturn := "-m mark --mark 0x20000000/0x20000000 -j RETURN"
+	for name, clearAll := range map[string]func(*testing.T, *config.Config){
+		"stop": func(_ *testing.T, cfg *config.Config) { ClearTUNFirewallAtStop(cfg) },
+		"clear-tables": func(t *testing.T, cfg *config.Config) {
+			forgetAppliedRules(t)
+			if err := ClearInstalledRules(cfg, true); err != nil {
+				t.Fatalf("clear-tables: %v", err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _ := tunDNSTCPRig(t, backendIPTables)
+			cfg := skipSetupStopConfig(backendIPTables)
+			cfg.Queue.Mode, cfg.Queue.IPv6Enabled = "tun", false
+			if err := RefreshTUNFirewall(cfg); err != nil {
+				t.Fatalf("apply: %v", err)
+			}
+			copies := map[string][]string{}
+			for _, chain := range []string{"PREROUTING", "OUTPUT", "FORWARD"} {
+				copies[chain] = h.copyRulesByHand(t, backendIPTables, chain)
+			}
+			h.addByHand(t, backendIP6Tables, "mangle", "FORWARD", clamp)
+			for _, bin := range []string{backendIPTables, backendIP6Tables} {
+				h.addByHand(t, bin, "nat", "POSTROUTING", clientReturn)
+			}
+			clearAll(t, skipSetupTurnedOn(cfg))
+			for chain, want := range copies {
+				h.wantOnly(t, backendIPTables, "mangle", chain, want)
+			}
+			h.wantOnly(t, backendIP6Tables, "mangle", "FORWARD", []string{clamp})
+			for _, bin := range []string{backendIPTables, backendIP6Tables} {
+				h.wantOnly(t, bin, "nat", "POSTROUTING", []string{clientReturn})
+			}
+		})
+	}
+}
+
+func TestClearTablesWithSkipSetupOnLeavesTheMSSClampAloneAfterACleanTUNStop(t *testing.T) {
+	h, _ := tunDNSTCPRig(t, backendIPTables)
+	cfg := skipSetupStopConfig(backendIPTables)
+	cfg.Queue.Mode = "tun"
+	if err := RefreshTUNFirewall(cfg); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	copies := h.copyRulesByHand(t, backendIPTables, "FORWARD")
+	ClearTUNFirewallAtStop(skipSetupTurnedOn(cfg))
+	forgetAppliedRules(t)
+	if err := ClearInstalledRules(skipSetupTurnedOn(cfg), false); err != nil {
+		t.Fatalf("clear-tables: %v", err)
+	}
+	h.wantOnly(t, backendIPTables, "mangle", "FORWARD", copies)
+}
+
 func TestStoppingWithSkipSetupOnSinceStartRunsNoFirewallCommand(t *testing.T) {
 	for _, backend := range []string{backendIPTables, backendNFTables} {
 		t.Run(backend, func(t *testing.T) {
 			h, _ := tunDNSTCPRig(t, backend)
 			nft := newTUNNftStub(t)
+			if err := saveSysctlSnapshot(map[string]string{conntrackLiberalSysctl: "0"}); err != nil {
+				t.Fatal(err)
+			}
 			h.take()
 			nft.take()
 			ClearTUNFirewallAtStop(tunDNSTCPSkipped(backend))

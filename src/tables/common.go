@@ -32,6 +32,7 @@ var (
 	rulesMu             sync.Mutex
 	rulesAppliedCfg     *config.Config
 	rulesAppliedBackend string
+	keepManualRules     bool
 	addRulesFn          = addRules
 	clearRulesFn        = clearRules
 
@@ -62,12 +63,45 @@ func RefreshRules(cfg *config.Config) error {
 	return addRulesFn(cfg)
 }
 
-func ClearAppliedRules(fallback *config.Config) error {
+func ClearAppliedRules(current *config.Config) error {
 	rulesMu.Lock()
 	defer rulesMu.Unlock()
 	dscpSyncClosed.Store(true)
-	err := clearRulesFn(appliedOr(fallback))
+	if rulesAppliedCfg == nil && current.System.Tables.SkipSetup {
+		return nil
+	}
+	log.Infof("Clearing iptables/nftables rules...")
+	keepManualRules = current.System.Tables.SkipSetup
+	defer func() { keepManualRules = false }()
+	err := clearRulesFn(appliedOr(current))
 	rulesAppliedCfg = nil
+	if err == nil {
+		log.Infof("Tables rules cleared")
+	}
+	return err
+}
+
+func ClearInstalledRules(cfg *config.Config, tunFirewallLeft bool) error {
+	rulesMu.Lock()
+	defer rulesMu.Unlock()
+	installed := *cfg
+	if err := installed.Validate(); err != nil {
+		log.Warnf("The configuration is not valid, so some rules may stay: %v", err)
+	}
+	installed.System.Tables.SkipSetup = false
+	keepManualRules = cfg.System.Tables.SkipSetup
+	defer func() { keepManualRules = false }()
+	err := clearRulesFn(&installed)
+	if !keepManualRules {
+		return err
+	}
+	if tunFirewallLeft {
+		ClearMSSClampOnly(&installed)
+	}
+	RevertConntrackSysctls()
+	if errors.Is(err, errNoIPTables) {
+		return nil
+	}
 	return err
 }
 
@@ -187,7 +221,7 @@ func ClearMasqueradeOnly(cfg *config.Config) {
 	if applied := masqApplied.Swap(nil); applied != nil {
 		cfg = applied
 	}
-	if !cfg.System.Tables.Masquerade.Enabled {
+	if cfg.System.Tables.SkipSetup || !cfg.System.Tables.Masquerade.Enabled {
 		return
 	}
 	backend := detectFirewallBackend(cfg)
@@ -241,6 +275,9 @@ func ClearMSSClampOnly(cfg *config.Config) {
 		cfg = applied
 	}
 	mssAppliedRules.Store(0)
+	if cfg.System.Tables.SkipSetup {
+		return
+	}
 	backend := detectFirewallBackend(cfg)
 	if backend == backendNFTables {
 		clearNftMSSRules()

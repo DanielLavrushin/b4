@@ -351,6 +351,10 @@ func (r Rule) Apply() error {
 }
 
 func (r Rule) Remove() {
+	if keepManualRules {
+		_, _ = run(append([]string{r.IPT, "-w", "-t", r.Table, "-D", r.Chain}, r.Spec...)...)
+		return
+	}
 	r.manager.delAll(r.IPT, r.Table, r.Chain, r.Spec)
 }
 
@@ -567,8 +571,15 @@ func (m Manifest) Apply() error {
 }
 
 func (m Manifest) RemoveRules() {
+	removed := map[string]bool{}
 	for i := len(m.Rules) - 1; i >= 0; i-- {
-		m.Rules[i].Remove()
+		r := m.Rules[i]
+		key := strings.Join(append([]string{r.IPT, r.Table, r.Chain}, r.Spec...), " ")
+		if keepManualRules && removed[key] {
+			continue
+		}
+		removed[key] = true
+		r.Remove()
 	}
 }
 
@@ -677,12 +688,32 @@ func (manager *IPTablesManager) buildManifest() (Manifest, error) {
 	return manager.buildManifestFor(ipts, false), nil
 }
 
+var errNoIPTables = errors.New("no valid iptables binaries found")
+
 func (manager *IPTablesManager) buildTeardownManifest() (Manifest, error) {
 	ipts := manager.teardownBinaries()
 	if len(ipts) == 0 {
-		return Manifest{}, errors.New("no valid iptables binaries found")
+		return Manifest{}, errNoIPTables
 	}
-	return manager.buildManifestFor(ipts, true), nil
+	if !keepManualRules {
+		return manager.buildManifestFor(ipts, true), nil
+	}
+	var capturing, echOnly []string
+	for _, ipt := range ipts {
+		switch {
+		case !iptChainGone(ipt, "mangle", iptChainName):
+			capturing = append(capturing, ipt)
+		case !iptChainGone(ipt, "mangle", captureChainPre):
+			echOnly = append(echOnly, ipt)
+		}
+	}
+	m := manager.buildManifestFor(capturing, true)
+	for _, ipt := range echOnly {
+		chains, rules, _ := manager.buildECHOnlyDNSManifest(ipt, captureChainPre)
+		m.Chains = append(m.Chains, chains...)
+		m.Rules = append(m.Rules, rules...)
+	}
+	return m, nil
 }
 
 func iptMarkAccept(mark uint) string {
@@ -826,6 +857,8 @@ func (manager *IPTablesManager) buildManifestFor(ipts []string, teardown bool) M
 		if !teardown {
 			placement = manager.dnsQueryPlacementFor(ipt)
 			dnsQueries[ipt] = placement
+		} else if keepManualRules {
+			placement = installedDNSQueryPlacement(ipt)
 		}
 
 		dnsSpec := append(
@@ -1099,7 +1132,7 @@ func (manager *IPTablesManager) buildManifestFor(ipts []string, teardown bool) M
 			}
 			own, ownStale := manager.ownReplyReturnRules(ipt, preChainName, markAccept, ctdir, teardown)
 			rules = append(rules, own)
-			if teardown {
+			if teardown && !keepManualRules {
 				rules = append(rules,
 					Rule{manager: manager, IPT: ipt, Table: "mangle", Chain: "OUTPUT", Action: "I", Spec: iptConnmarkSave(mark, mark|engine.ClientMark, mark)},
 					Rule{manager: manager, IPT: ipt, Table: "mangle", Chain: "OUTPUT", Action: "I", Spec: iptConnmarkSave(mark, mark, mark)},
@@ -1369,7 +1402,11 @@ func (manager *IPTablesManager) ApplyMSSClamp() error {
 }
 
 func (manager *IPTablesManager) ClearMSSClamp() {
-	sets, rules := manager.buildMSSManifestFor(manager.teardownBinaries(), "PREROUTING", true)
+	ipts := manager.teardownBinaries()
+	if keepManualRules {
+		ipts = manager.mssClampBinaries()
+	}
+	sets, rules := manager.buildMSSManifestFor(ipts, "PREROUTING", true)
 	m := Manifest{IPSets: sets, Rules: rules}
 	m.RemoveRules()
 	m.DestroyIPSets()
@@ -1447,7 +1484,9 @@ func (ipt *IPTablesManager) Clear() error {
 	}
 	m.DestroyIPSets()
 	destroyOrphanMSSIPSets()
-	m.RevertSysctls()
+	if !keepManualRules {
+		m.RevertSysctls()
+	}
 	return nil
 }
 
@@ -1517,7 +1556,7 @@ func (ipt *IPTablesManager) clearB4JumpRules() {
 		// Clean FORWARD
 		iptDeleteListedLines(iptBin, "mangle", "FORWARD", func(line string) bool {
 			target := iptListLineTarget(line)
-			return target == "B4" || target == iptForwardChainName || (target == "RETURN" && strings.Contains(line, "MAC "))
+			return target == "B4" || target == iptForwardChainName || (!keepManualRules && target == "RETURN" && strings.Contains(line, "MAC "))
 		})
 
 		for {
@@ -1527,7 +1566,7 @@ func (ipt *IPTablesManager) clearB4JumpRules() {
 			}
 		}
 
-		for {
+		for !keepManualRules {
 			out, _ := run(iptBin, "-w", "-t", "mangle", "--line-numbers", "-nL", "PREROUTING")
 			lines := strings.Split(out, "\n")
 			removed := false
@@ -1551,7 +1590,7 @@ func (ipt *IPTablesManager) clearB4JumpRules() {
 
 		// Clean OUTPUT - parse and remove any B4 mark rules
 		iptDeleteListedLines(iptBin, "mangle", "OUTPUT", func(line string) bool {
-			return iptListLineTarget(line) == "ACCEPT" && strings.Contains(line, "mark match")
+			return !keepManualRules && iptListLineTarget(line) == "ACCEPT" && strings.Contains(line, "mark match")
 		})
 
 		for {
@@ -1561,7 +1600,7 @@ func (ipt *IPTablesManager) clearB4JumpRules() {
 			}
 		}
 
-		for {
+		for !keepManualRules {
 			out, _ := run(iptBin, "-w", "-t", "mangle", "--line-numbers", "-nL", "OUTPUT")
 			lines := strings.Split(out, "\n")
 			removed := false
@@ -1585,19 +1624,12 @@ func (ipt *IPTablesManager) clearB4JumpRules() {
 			iptRemoveRawDNSJumps(iptBin)
 		}
 
-		for _, mk := range []string{ipt.masqClientMark(), ipt.masqMarkAccept()} {
-			for {
-				_, err := run(iptBin, "-w", "-t", "nat", "-D", "POSTROUTING", "-m", "mark", "--mark", mk, "-j", "RETURN")
-				if err != nil {
-					break
-				}
-			}
-		}
+		ipt.clearMasqueradeReturns(iptBin)
 
 		// Clean MSS clamp rules (TCPMSS target) from OUTPUT, FORWARD, PREROUTING
 		for _, chain := range []string{"OUTPUT", "FORWARD", "PREROUTING"} {
 			iptDeleteListedLines(iptBin, "mangle", chain, func(line string) bool {
-				return iptListLineTarget(line) == "TCPMSS" && strings.Contains(line, "TCPMSS set ")
+				return iptListLineTarget(line) == "TCPMSS" && strings.Contains(line, "TCPMSS set ") && (!keepManualRules || strings.Contains(line, "match-set b4_mss_"))
 			})
 		}
 	}

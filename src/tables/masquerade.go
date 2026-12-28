@@ -102,10 +102,11 @@ func masqueradeRulesPresent(postroutingOut, masqChainOut string) bool {
 func (manager *IPTablesManager) buildMasqueradeManifest(ipt string) ([]Chain, []Rule) {
 	markClient := fmt.Sprintf("0x%x/0x%x", engine.ClientMark, engine.ClientMark)
 	chains := []Chain{{manager: manager, IPT: ipt, Table: "nat", Name: masqChainName}}
-	rules := []Rule{
-		{manager: manager, IPT: ipt, Table: "nat", Chain: "POSTROUTING", Action: "I", Spec: []string{"-m", "mark", "--mark", markClient, "-j", "RETURN"}},
-		{manager: manager, IPT: ipt, Table: "nat", Chain: "POSTROUTING", Action: "A", Spec: []string{"-j", masqChainName}},
+	var rules []Rule
+	if !keepManualRules {
+		rules = append(rules, Rule{manager: manager, IPT: ipt, Table: "nat", Chain: "POSTROUTING", Action: "I", Spec: []string{"-m", "mark", "--mark", markClient, "-j", "RETURN"}})
 	}
+	rules = append(rules, Rule{manager: manager, IPT: ipt, Table: "nat", Chain: "POSTROUTING", Action: "A", Spec: []string{"-j", masqChainName}})
 	for _, masqSpec := range masqueradeChainSpecs(manager.cfg) {
 		rules = append(rules, Rule{manager: manager, IPT: ipt, Table: "nat", Chain: masqChainName, Action: "A", Spec: masqSpec})
 	}
@@ -122,10 +123,20 @@ func (im *IPTablesManager) teardownMasqueradeChain(ipt string) {
 
 func (im *IPTablesManager) ClearMasquerade() {
 	for _, iptBin := range im.teardownBinaries() {
+		im.clearMasqueradeReturns(iptBin)
 		im.teardownMasqueradeChain(iptBin)
-		for _, mk := range []string{im.masqClientMark(), im.masqMarkAccept()} {
-			im.delAll(iptBin, "nat", "POSTROUTING", []string{"-m", "mark", "--mark", mk, "-j", "RETURN"})
+	}
+}
+
+func (im *IPTablesManager) clearMasqueradeReturns(iptBin string) {
+	if keepManualRules {
+		if !iptChainGone(iptBin, "nat", masqChainName) {
+			_, _ = run(iptBin, "-w", "-t", "nat", "-D", "POSTROUTING", "-m", "mark", "--mark", im.masqClientMark(), "-j", "RETURN")
 		}
+		return
+	}
+	for _, mk := range []string{im.masqClientMark(), im.masqMarkAccept()} {
+		im.delAll(iptBin, "nat", "POSTROUTING", []string{"-m", "mark", "--mark", mk, "-j", "RETURN"})
 	}
 }
 
