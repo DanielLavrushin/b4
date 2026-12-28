@@ -681,10 +681,12 @@ func (manager *IPTablesManager) buildManifest() (Manifest, error) {
 	return manager.buildManifestFor(ipts, false), nil
 }
 
+var errNoIPTables = errors.New("no valid iptables binaries found")
+
 func (manager *IPTablesManager) buildTeardownManifest() (Manifest, error) {
 	ipts := manager.teardownBinaries()
 	if len(ipts) == 0 {
-		return Manifest{}, errors.New("no valid iptables binaries found")
+		return Manifest{}, errNoIPTables
 	}
 	return manager.buildManifestFor(ipts, true), nil
 }

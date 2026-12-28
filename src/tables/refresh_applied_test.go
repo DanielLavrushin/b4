@@ -357,6 +357,26 @@ func TestClearingWithSkipSetupOnKeepsCopiesOfB4RulesAddedByHand(t *testing.T) {
 	}
 }
 
+func TestClearInstalledRulesWithoutAFirewallToolFailsOnlyWithSkipSetupOff(t *testing.T) {
+	for _, mode := range []string{"nfqueue", "tun"} {
+		t.Run(mode, func(t *testing.T) {
+			h := newGoldenHost(t)
+			goldenIsolate(t, h)
+			for _, bin := range append(slices.Clone(goldenIptBinaries), "nft") {
+				hasBinaryCache.Store(bin, false)
+			}
+			cfg := skipSetupStopConfig("")
+			cfg.Queue.Mode = mode
+			if err := ClearInstalledRules(skipSetupTurnedOn(cfg)); err != nil {
+				t.Errorf("with the switch on and no firewall tool there is nothing to clear, yet --clear-tables failed: %v", err)
+			}
+			if err := ClearInstalledRules(cfg); err == nil {
+				t.Error("with the switch off --clear-tables did not report the missing firewall tool")
+			}
+		})
+	}
+}
+
 func TestClearRulesWithSkipSetupOffStillSweepsOldRules(t *testing.T) {
 	for name, clearFn := range map[string]func(*config.Config) error{"stop": ClearAppliedRules, "clear-tables": ClearInstalledRules} {
 		for _, backend := range []string{backendIPTables, backendIPTablesLegacy} {

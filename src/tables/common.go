@@ -91,6 +91,9 @@ func ClearInstalledRules(cfg *config.Config) error {
 	if cfg.System.Tables.SkipSetup && cfg.Queue.Mode == "tun" {
 		ClearMSSClampOnly(&installed)
 	}
+	if cfg.System.Tables.SkipSetup && errors.Is(err, errNoIPTables) {
+		return nil
+	}
 	return err
 }
 
