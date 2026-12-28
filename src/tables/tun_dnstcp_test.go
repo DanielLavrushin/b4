@@ -1076,14 +1076,9 @@ func TestClearInstalledRulesWithSkipSetupOnRemovesTheTUNMSSClamp(t *testing.T) {
 						t.Fatalf("%s: the global MSS clamp is not in PREROUTING", bin)
 					}
 				}
-				resetDSCPState(t)
-				rulesMu.Lock()
-				rulesAppliedCfg, rulesAppliedBackend = nil, ""
-				rulesMu.Unlock()
-				masqApplied.Store(nil)
-				mssApplied.Store(nil)
+				forgetAppliedRules(t)
 
-				if err := ClearInstalledRules(skipSetupTurnedOn(cfg)); err != nil {
+				if err := ClearInstalledRules(skipSetupTurnedOn(cfg), mode == "tun"); err != nil {
 					t.Fatalf("clear: %v", err)
 				}
 				if after := h.firewallState(); after != before {
@@ -1092,6 +1087,61 @@ func TestClearInstalledRulesWithSkipSetupOnRemovesTheTUNMSSClamp(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestClearingInTUNModeWithSkipSetupOnKeepsRulesAddedByHand(t *testing.T) {
+	clamp := "-p tcp --dport 443 --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1200"
+	clientReturn := "-m mark --mark 0x20000000/0x20000000 -j RETURN"
+	for name, clearAll := range map[string]func(*testing.T, *config.Config){
+		"stop": func(_ *testing.T, cfg *config.Config) { ClearTUNFirewallAtStop(cfg) },
+		"clear-tables": func(t *testing.T, cfg *config.Config) {
+			forgetAppliedRules(t)
+			if err := ClearInstalledRules(cfg, true); err != nil {
+				t.Fatalf("clear-tables: %v", err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _ := tunDNSTCPRig(t, backendIPTables)
+			cfg := skipSetupStopConfig(backendIPTables)
+			cfg.Queue.Mode, cfg.Queue.IPv6Enabled = "tun", false
+			if err := RefreshTUNFirewall(cfg); err != nil {
+				t.Fatalf("apply: %v", err)
+			}
+			copies := map[string][]string{}
+			for _, chain := range []string{"PREROUTING", "OUTPUT", "FORWARD"} {
+				copies[chain] = h.copyRulesByHand(t, backendIPTables, chain)
+			}
+			h.addByHand(t, backendIP6Tables, "mangle", "FORWARD", clamp)
+			for _, bin := range []string{backendIPTables, backendIP6Tables} {
+				h.addByHand(t, bin, "nat", "POSTROUTING", clientReturn)
+			}
+			clearAll(t, skipSetupTurnedOn(cfg))
+			for chain, want := range copies {
+				h.wantOnly(t, backendIPTables, "mangle", chain, want)
+			}
+			h.wantOnly(t, backendIP6Tables, "mangle", "FORWARD", []string{clamp})
+			for _, bin := range []string{backendIPTables, backendIP6Tables} {
+				h.wantOnly(t, bin, "nat", "POSTROUTING", []string{clientReturn})
+			}
+		})
+	}
+}
+
+func TestClearTablesWithSkipSetupOnLeavesTheMSSClampAloneAfterACleanTUNStop(t *testing.T) {
+	h, _ := tunDNSTCPRig(t, backendIPTables)
+	cfg := skipSetupStopConfig(backendIPTables)
+	cfg.Queue.Mode = "tun"
+	if err := RefreshTUNFirewall(cfg); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	copies := h.copyRulesByHand(t, backendIPTables, "FORWARD")
+	ClearTUNFirewallAtStop(skipSetupTurnedOn(cfg))
+	forgetAppliedRules(t)
+	if err := ClearInstalledRules(skipSetupTurnedOn(cfg), false); err != nil {
+		t.Fatalf("clear-tables: %v", err)
+	}
+	h.wantOnly(t, backendIPTables, "mangle", "FORWARD", copies)
 }
 
 func TestStoppingWithSkipSetupOnSinceStartRunsNoFirewallCommand(t *testing.T) {

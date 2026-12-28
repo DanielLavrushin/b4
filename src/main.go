@@ -298,7 +298,7 @@ func runB4(cmd *cobra.Command, args []string) error {
 
 	if clearTables {
 		log.Infof("Clearing iptables rules as requested (--clear-iptables)")
-		clearErr := tables.ClearInstalledRules(&cfg)
+		clearErr := tables.ClearInstalledRules(&cfg, b4tun.FirewallLeft())
 		b4tun.RestoreFromState()
 		tables.RoutingClearAll()
 		tables.SweepExposure()

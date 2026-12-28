@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -304,7 +305,7 @@ func TestClearInstalledRulesIgnoresSkipSetupAndKeepsManualRules(t *testing.T) {
 			if _, err := saved.LoadWithMigration(path); err != nil {
 				t.Fatalf("load: %v", err)
 			}
-			if err := ClearInstalledRules(&saved); err != nil {
+			if err := clearTablesNFQUEUE(&saved); err != nil {
 				t.Fatalf("clear: %v", err)
 			}
 			if after := h.firewallState(); after != before {
@@ -315,6 +316,10 @@ func TestClearInstalledRulesIgnoresSkipSetupAndKeepsManualRules(t *testing.T) {
 			}
 		})
 	}
+}
+
+func clearTablesNFQUEUE(cfg *config.Config) error {
+	return ClearInstalledRules(cfg, false)
 }
 
 func (h *goldenHost) copyRulesByHand(t *testing.T, bin, chain string) []string {
@@ -336,7 +341,7 @@ func (h *goldenHost) copyRulesByHand(t *testing.T, bin, chain string) []string {
 }
 
 func TestClearingWithSkipSetupOnKeepsCopiesOfB4RulesAddedByHand(t *testing.T) {
-	for name, clearFn := range map[string]func(*config.Config) error{"stop": ClearAppliedRules, "clear-tables": ClearInstalledRules} {
+	for name, clearFn := range map[string]func(*config.Config) error{"stop": ClearAppliedRules, "clear-tables": clearTablesNFQUEUE} {
 		for _, backend := range []string{backendIPTables, backendIPTablesLegacy} {
 			t.Run(name+"/"+backend, func(t *testing.T) {
 				h := newGoldenHost(t)
@@ -357,6 +362,272 @@ func TestClearingWithSkipSetupOnKeepsCopiesOfB4RulesAddedByHand(t *testing.T) {
 	}
 }
 
+func (h *goldenHost) addByHand(t *testing.T, bin, table, chain string, rules ...string) {
+	t.Helper()
+	for _, rule := range rules {
+		if out, err := h.run(append([]string{bin, "-w", "-t", table, "-A", chain}, strings.Fields(rule)...)...); err != nil {
+			t.Fatalf("%s %s: %v %s", bin, rule, err, out)
+		}
+	}
+}
+
+func (h *goldenHost) wantOnly(t *testing.T, bin, table, chain string, want []string) {
+	t.Helper()
+	if left := goldenIptRules(h, bin, table, chain); !slices.Equal(left, want) {
+		t.Errorf("%s %s %s = %q, want only the rules added by hand: %q", bin, table, chain, left, want)
+	}
+}
+
+func forgetAppliedRules(t *testing.T) {
+	t.Helper()
+	resetDSCPState(t)
+	rulesMu.Lock()
+	rulesAppliedCfg, rulesAppliedBackend = nil, ""
+	rulesMu.Unlock()
+	masqApplied.Store(nil)
+	mssApplied.Store(nil)
+}
+
+func clearedWithSkipSetupOn(t *testing.T, check func(t *testing.T, clearAll func(*config.Config))) {
+	t.Helper()
+	t.Run("stop", func(t *testing.T) {
+		check(t, func(cfg *config.Config) {
+			if err := ClearAppliedRules(skipSetupTurnedOn(cfg)); err != nil {
+				t.Fatalf("stop: %v", err)
+			}
+		})
+	})
+	t.Run("clear-tables", func(t *testing.T) {
+		check(t, func(cfg *config.Config) {
+			forgetAppliedRules(t)
+			if err := clearTablesNFQUEUE(skipSetupTurnedOn(cfg)); err != nil {
+				t.Fatalf("clear-tables: %v", err)
+			}
+		})
+	})
+}
+
+func TestClearTablesWithSkipSetupOnLeavesTheFirewallAloneWhenB4LeftNoRules(t *testing.T) {
+	for _, backend := range []string{backendIPTables, backendIPTablesLegacy} {
+		t.Run(backend, func(t *testing.T) {
+			h := newGoldenHost(t)
+			goldenIsolate(t, h)
+			cfg := skipSetupStopConfig(backend)
+			if err := AddRules(cfg); err != nil {
+				t.Fatalf("add: %v", err)
+			}
+			copies := map[string][]string{}
+			for _, chain := range []string{"OUTPUT", "FORWARD"} {
+				copies[chain] = h.copyRulesByHand(t, backend, chain)
+			}
+			h.addByHand(t, backend, "nat", "POSTROUTING", "-m mark --mark 0x20000000/0x20000000 -j RETURN")
+			if err := ClearAppliedRules(skipSetupTurnedOn(cfg)); err != nil {
+				t.Fatalf("stop: %v", err)
+			}
+			stopped := h.firewallState()
+			for chain, want := range copies {
+				h.wantOnly(t, backend, "mangle", chain, want)
+			}
+			forgetAppliedRules(t)
+			if err := clearTablesNFQUEUE(skipSetupTurnedOn(cfg)); err != nil {
+				t.Fatalf("clear-tables: %v", err)
+			}
+			if after := h.firewallState(); after != stopped {
+				t.Errorf("--clear-tables after a clean stop changed the firewall to\n%s\nwant it left as it was\n%s", after, stopped)
+			}
+		})
+	}
+}
+
+func TestClearingWithSkipSetupOnRemovesOnlyTheDNSQueueRulesB4Installed(t *testing.T) {
+	const query, answer, answerOnly = "-p udp --dport 53 ", "-p udp --sport 53 ", "-p udp --sport 53 ! --dport 53 "
+	for _, tc := range []struct {
+		name   string
+		kernel dnsKernel
+		hand   []string
+	}{
+		{"mangle", dnsKernel{Release: "5.15-ndm", KeeneticOS: true}, []string{answerOnly}},
+		{"raw", affectedDNSKernel, []string{query, answer}},
+		{"copy", keeneticDNSKernel, []string{query, answer}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clearedWithSkipSetupOn(t, func(t *testing.T, clearAll func(*config.Config)) {
+				h := newGoldenHost(t)
+				goldenIsolate(t, h)
+				stubDNSKernel(t, tc.kernel)
+				stubDNSCopyListener(t, func() (uint16, error) { return 537, nil })
+				cfg := skipSetupStopConfig(backendIPTables)
+				before := h.firewallState()
+				if err := AddRules(cfg); err != nil {
+					t.Fatalf("add: %v", err)
+				}
+				if got := installedDNSQueryPlacement(backendIPTables).String(); got != tc.name {
+					t.Fatalf("DNS queries are placed in %q, want %q", got, tc.name)
+				}
+				queue := strings.Join(NewIPTablesManager(cfg, false).buildNFQSpec(cfg.Queue.StartNum, cfg.Queue.Threads), " ")
+				hand := []string{"-m mark --mark 0x8000/0x8000 -j CONNMARK --save-mark --nfmask 0x8000 --ctmask 0x8000"}
+				for _, match := range tc.hand {
+					hand = append(hand, match+queue)
+				}
+				h.addByHand(t, backendIPTables, "mangle", "OUTPUT", hand...)
+				clearAll(cfg)
+				h.wantOnly(t, backendIPTables, "mangle", "OUTPUT", hand)
+				h.ipt[backendIPTables]["mangle"].chain("OUTPUT").rules = nil
+				if after := h.firewallState(); after != before {
+					t.Errorf("besides the rules added by hand the firewall is\n%s\nwant it as it was before b4 started\n%s", after, before)
+				}
+			})
+		})
+	}
+}
+
+func TestClearingWithSkipSetupOnRunsNoRawTableCommandOnKeeneticWithoutIt(t *testing.T) {
+	clearedWithSkipSetupOn(t, func(t *testing.T, clearAll func(*config.Config)) {
+		h := newGoldenHost(t)
+		goldenIsolate(t, h)
+		stubDNSKernel(t, keeneticDNSKernel)
+		stubDNSCopyListener(t, func() (uint16, error) { return 537, nil })
+		for _, module := range []string{"iptable_raw", "ip6table_raw"} {
+			if err := os.RemoveAll(filepath.Join(kmodSysRoot, module)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cfg := skipSetupStopConfig(backendIPTables)
+		if err := AddRules(cfg); err != nil {
+			t.Fatalf("add: %v", err)
+		}
+		h.take()
+		clearAll(cfg)
+		for _, line := range h.take() {
+			if strings.Contains(line, "-t raw") {
+				t.Errorf("clearing ran %q, which can load the raw table b4 keeps out of KeeneticOS", line)
+			}
+		}
+	})
+}
+
+func TestClearingWithSkipSetupOnKeepsAReturnOnTheClientMarkAddedByHand(t *testing.T) {
+	for _, masquerade := range []bool{true, false} {
+		t.Run(fmt.Sprintf("masquerade=%v", masquerade), func(t *testing.T) {
+			clearedWithSkipSetupOn(t, func(t *testing.T, clearAll func(*config.Config)) {
+				h := newGoldenHost(t)
+				goldenIsolate(t, h)
+				cfg := skipSetupStopConfig(backendIPTables)
+				cfg.System.Tables.Masquerade.Enabled = masquerade
+				if err := AddRules(cfg); err != nil {
+					t.Fatalf("add: %v", err)
+				}
+				hand := []string{"-m mark --mark 0x20000000/0x20000000 -j RETURN", "-o wan0 -j MASQUERADE"}
+				h.addByHand(t, backendIPTables, "nat", "POSTROUTING", hand...)
+				clearAll(cfg)
+				h.wantOnly(t, backendIPTables, "nat", "POSTROUTING", hand)
+			})
+		})
+	}
+}
+
+func TestClearingWithSkipSetupOnLeavesAnAddressFamilyB4DidNotUse(t *testing.T) {
+	clearedWithSkipSetupOn(t, func(t *testing.T, clearAll func(*config.Config)) {
+		h := newGoldenHost(t)
+		goldenIsolate(t, h)
+		cfg := skipSetupStopConfig(backendIPTables)
+		cfg.Queue.IPv6Enabled = false
+		if err := AddRules(cfg); err != nil {
+			t.Fatalf("add: %v", err)
+		}
+		if rules := goldenIptRules(h, backendIP6Tables, "mangle", "OUTPUT"); len(rules) != 0 {
+			t.Fatalf("b4 installed %q in ip6tables with IPv6 off", rules)
+		}
+		accept, clamp := "-m mark --mark 0x8000/0x8000 -j ACCEPT", "-p tcp --dport 443 --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1200"
+		h.addByHand(t, backendIP6Tables, "mangle", "OUTPUT", accept)
+		h.addByHand(t, backendIP6Tables, "mangle", "FORWARD", clamp)
+		later := *cfg
+		later.Queue.IPv6Enabled = true
+		clearAll(&later)
+		h.wantOnly(t, backendIP6Tables, "mangle", "OUTPUT", []string{accept})
+		h.wantOnly(t, backendIP6Tables, "mangle", "FORWARD", []string{clamp})
+		h.wantOnly(t, backendIPTables, "mangle", "OUTPUT", nil)
+	})
+}
+
+func TestClearingWithSkipSetupOnRemovesTheIPv6AnswerRulesInstalledWhileIPv6IsOff(t *testing.T) {
+	clearedWithSkipSetupOn(t, func(t *testing.T, clearAll func(*config.Config)) {
+		h, cfg := echOnlyRig(t, backendIPTables, true)
+		if len(goldenB4Leftovers(h, backendIP6Tables)) == 0 {
+			t.Fatal("b4 installed no IPv6 answer rules")
+		}
+		copies := h.copyRulesByHand(t, backendIP6Tables, "OUTPUT")
+		clearAll(cfg)
+		h.wantOnly(t, backendIP6Tables, "mangle", "OUTPUT", copies)
+		h.ipt[backendIP6Tables]["mangle"].chain("OUTPUT").rules = nil
+		if left := goldenB4Leftovers(h, backendIP6Tables); len(left) > 0 {
+			t.Errorf("ip6tables keeps b4 rules: %q", left)
+		}
+	})
+}
+
+func TestClearingWithSkipSetupOnRemovesARuleTwoSettingsShareOnlyOnce(t *testing.T) {
+	clearedWithSkipSetupOn(t, func(t *testing.T, clearAll func(*config.Config)) {
+		h := newGoldenHost(t)
+		goldenIsolate(t, h)
+		cfg := skipSetupStopConfig(backendIPTables)
+		set := goldenSet("same-device", "")
+		set.Targets.IPs, set.Targets.IpsToMatch = nil, nil
+		set.Targets.SourceDevices = []string{cfg.Queue.Devices.Devices[0].MAC}
+		set.MSSClamp.Enabled, set.MSSClamp.Size = true, cfg.Queue.Devices.Devices[0].MSSClamp
+		cfg.Sets = append(cfg.Sets, set)
+		if err := cfg.Validate(); err != nil {
+			t.Fatalf("validate: %v", err)
+		}
+		_, clamps := NewIPTablesManager(cfg, false).buildMSSManifestFor([]string{backendIPTables}, captureChainPre, true)
+		seen, shared := map[string]bool{}, 0
+		for _, r := range clamps {
+			key := r.Chain + " " + strings.Join(r.Spec, " ")
+			if seen[key] {
+				shared++
+			}
+			seen[key] = true
+		}
+		if shared == 0 {
+			t.Fatal("the device and the set do not share an MSS clamp rule")
+		}
+		if err := AddRules(cfg); err != nil {
+			t.Fatalf("add: %v", err)
+		}
+		copies := h.copyRulesByHand(t, backendIPTables, "FORWARD")
+		clearAll(cfg)
+		h.wantOnly(t, backendIPTables, "mangle", "FORWARD", copies)
+	})
+}
+
+func TestClearingWithSkipSetupOnTakesABusyFirewallForOneThatStillHasB4Rules(t *testing.T) {
+	clearedWithSkipSetupOn(t, func(t *testing.T, clearAll func(*config.Config)) {
+		h := newGoldenHost(t)
+		goldenIsolate(t, h)
+		cfg := skipSetupStopConfig(backendIPTables)
+		if err := AddRules(cfg); err != nil {
+			t.Fatalf("add: %v", err)
+		}
+		busy := map[string]bool{}
+		run = func(args ...string) (string, error) {
+			if line := strings.Join(args, " "); len(args) > 4 && args[4] == "-S" && !busy[line] {
+				busy[line] = true
+				return "Another app is currently holding the xtables lock.", errors.New("exit status 4")
+			}
+			return h.run(args...)
+		}
+		clearAll(cfg)
+		if len(busy) == 0 {
+			t.Fatal("no chain was looked up")
+		}
+		for _, at := range [][2]string{{"mangle", "OUTPUT"}, {"mangle", "FORWARD"}, {"nat", "POSTROUTING"}} {
+			for _, bin := range []string{backendIPTables, backendIP6Tables} {
+				h.wantOnly(t, bin, at[0], at[1], nil)
+			}
+		}
+	})
+}
+
 func TestClearInstalledRulesWithoutAFirewallToolFailsOnlyWithSkipSetupOff(t *testing.T) {
 	for _, mode := range []string{"nfqueue", "tun"} {
 		t.Run(mode, func(t *testing.T) {
@@ -367,10 +638,10 @@ func TestClearInstalledRulesWithoutAFirewallToolFailsOnlyWithSkipSetupOff(t *tes
 			}
 			cfg := skipSetupStopConfig("")
 			cfg.Queue.Mode = mode
-			if err := ClearInstalledRules(skipSetupTurnedOn(cfg)); err != nil {
+			if err := clearTablesNFQUEUE(skipSetupTurnedOn(cfg)); err != nil {
 				t.Errorf("with the switch on and no firewall tool there is nothing to clear, yet --clear-tables failed: %v", err)
 			}
-			if err := ClearInstalledRules(cfg); err == nil {
+			if err := clearTablesNFQUEUE(cfg); err == nil {
 				t.Error("with the switch off --clear-tables did not report the missing firewall tool")
 			}
 		})
@@ -409,14 +680,14 @@ func TestAStopWithSkipSetupOnLeavesTheConntrackSettingsToClearTables(t *testing.
 					t.Fatal("b4 changed no conntrack setting, so there is nothing to leave")
 				}
 				step("stop with the switch on", stop, skipSetupTurnedOn(cfg), running)
-				step("clear-tables with the switch on", ClearInstalledRules, skipSetupTurnedOn(cfg), before)
+				step("clear-tables with the switch on", clearTablesNFQUEUE, skipSetupTurnedOn(cfg), before)
 			})
 		}
 	}
 }
 
 func TestClearRulesWithSkipSetupOffStillSweepsOldRules(t *testing.T) {
-	for name, clearFn := range map[string]func(*config.Config) error{"stop": ClearAppliedRules, "clear-tables": ClearInstalledRules} {
+	for name, clearFn := range map[string]func(*config.Config) error{"stop": ClearAppliedRules, "clear-tables": clearTablesNFQUEUE} {
 		for _, backend := range []string{backendIPTables, backendIPTablesLegacy} {
 			t.Run(name+"/"+backend, func(t *testing.T) {
 				h := newGoldenHost(t)

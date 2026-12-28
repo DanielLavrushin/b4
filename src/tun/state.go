@@ -73,6 +73,11 @@ func (r *routeManager) saveState() {
 	})
 }
 
+func FirewallLeft() bool {
+	st, _, ok := readStateFile()
+	return ok && !st.SkipTables
+}
+
 func RestoreFromState() bool {
 	st, path, ok := readStateFile()
 	if !ok {

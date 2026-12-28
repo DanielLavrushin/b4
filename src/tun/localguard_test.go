@@ -301,6 +301,29 @@ func TestWholeDefaultCaptureAddsOnlyTheLocalGuardsTheSystemRulesNeed(t *testing.
 	}
 }
 
+func TestFirewallLeftUntilTheTUNRoutingIsTornDown(t *testing.T) {
+	saved := stateFileCandidates
+	stateFileCandidates = []string{filepath.Join(t.TempDir(), "b4-tun.state")}
+	t.Cleanup(func() { stateFileCandidates = saved })
+	stubRules(t, rosRules)
+	if FirewallLeft() {
+		t.Error("without a state file no TUN run has left firewall rules")
+	}
+	for _, capture := range []string{"ports", "default"} {
+		for _, skip := range []bool{false, true} {
+			r := &routeManager{tunName: "b4tun0", resolvedCapture: capture, routeTable: 97, mark: 0x8000, skipTables: skip}
+			r.saveState()
+			if got := FirewallLeft(); got == skip {
+				t.Errorf("capture %s, Skip Setup at start %v: FirewallLeft() = %v while the TUN run is not torn down", capture, skip, got)
+			}
+			r.teardown()
+			if FirewallLeft() {
+				t.Errorf("capture %s, Skip Setup at start %v: FirewallLeft() is still true after the teardown", capture, skip)
+			}
+		}
+	}
+}
+
 func TestTeardownRemovesTheWholeDefaultLocalGuardsByTheirMarksOnly(t *testing.T) {
 	saved := stateFileCandidates
 	stateFileCandidates = []string{filepath.Join(t.TempDir(), "b4-tun.state")}

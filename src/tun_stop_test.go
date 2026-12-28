@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"strings"
 	"testing"
 )
@@ -82,5 +83,15 @@ func TestEveryNFQUEUEStopReachesTheFirewallClearWhateverTheSkipSetupSwitch(t *te
 func TestClearTablesReachesTheFirewallClearWhateverTheSkipSetupSwitch(t *testing.T) {
 	if err := clearWiring("main.go", "ClearInstalledRules", "runB4"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestClearTablesAsksWhetherATUNRunLeftItsFirewallRules(t *testing.T) {
+	source, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(source), "tables.ClearInstalledRules(&cfg, b4tun.FirewallLeft())") {
+		t.Error("--clear-tables does not pass on whether a TUN run left its firewall rules, so its MSS clamps stay or rules added by hand go")
 	}
 }

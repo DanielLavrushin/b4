@@ -71,7 +71,9 @@ func ClearAppliedRules(current *config.Config) error {
 		return nil
 	}
 	log.Infof("Clearing iptables/nftables rules...")
-	err := clearRulesKeepingManual(appliedOr(current), current.System.Tables.SkipSetup)
+	keepManualRules = current.System.Tables.SkipSetup
+	defer func() { keepManualRules = false }()
+	err := clearRulesFn(appliedOr(current))
 	rulesAppliedCfg = nil
 	if err == nil {
 		log.Infof("Tables rules cleared")
@@ -79,7 +81,7 @@ func ClearAppliedRules(current *config.Config) error {
 	return err
 }
 
-func ClearInstalledRules(cfg *config.Config) error {
+func ClearInstalledRules(cfg *config.Config, tunFirewallLeft bool) error {
 	rulesMu.Lock()
 	defer rulesMu.Unlock()
 	installed := *cfg
@@ -87,11 +89,13 @@ func ClearInstalledRules(cfg *config.Config) error {
 		log.Warnf("The configuration is not valid, so some rules may stay: %v", err)
 	}
 	installed.System.Tables.SkipSetup = false
-	err := clearRulesKeepingManual(&installed, cfg.System.Tables.SkipSetup)
-	if !cfg.System.Tables.SkipSetup {
+	keepManualRules = cfg.System.Tables.SkipSetup
+	defer func() { keepManualRules = false }()
+	err := clearRulesFn(&installed)
+	if !keepManualRules {
 		return err
 	}
-	if cfg.Queue.Mode == "tun" {
+	if tunFirewallLeft {
 		ClearMSSClampOnly(&installed)
 	}
 	RevertConntrackSysctls()
@@ -99,12 +103,6 @@ func ClearInstalledRules(cfg *config.Config) error {
 		return nil
 	}
 	return err
-}
-
-func clearRulesKeepingManual(cfg *config.Config, keep bool) error {
-	keepManualRules = keep
-	defer func() { keepManualRules = false }()
-	return clearRulesFn(cfg)
 }
 
 func appliedOr(cfg *config.Config) *config.Config {
