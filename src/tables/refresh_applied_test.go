@@ -203,6 +203,46 @@ func TestStoppingAfterSkipSetupWasSwitchedOnRemovesOnlyB4Rules(t *testing.T) {
 	}
 }
 
+func TestStoppingInNFQUEUEModeAfterSkipSetupWasSwitchedOnRemovesTheDNSOverTCPRedirect(t *testing.T) {
+	for _, backend := range []string{backendIPTables, backendIPTablesLegacy, backendNFTables} {
+		t.Run(backend, func(t *testing.T) {
+			h, cfg := tunDNSTCPRig(t, backend)
+			nft := newTUNNftStub(t)
+			cfg.Queue.Mode, cfg.Queue.IPv6Enabled = "nfqueue", true
+			SetDNSTCPListenerReady(true, true)
+			redirects := func() []string {
+				var found []string
+				for _, bin := range goldenIptBinaries {
+					if tb := h.ipt[bin]["nat"]; tb != nil && tb.chain(dnsTCPChainName) != nil {
+						found = append(found, bin)
+					}
+					for _, chain := range []string{"PREROUTING", "OUTPUT"} {
+						found = append(found, goldenIptRules(h, bin, "nat", chain)...)
+					}
+				}
+				for family, table := range map[string]string{"ip": nftDNSTCPTableName, "ip6": nftDNSTCPTableName6} {
+					if nft.table(family, table) {
+						found = append(found, table)
+					}
+				}
+				return found
+			}
+			if err := AddRules(cfg); err != nil {
+				t.Fatalf("add: %v", err)
+			}
+			if len(redirects()) < 2 {
+				t.Fatalf("the redirect was not built for both families: %q", redirects())
+			}
+			if err := ClearAppliedRules(skipSetupTurnedOn(cfg)); err != nil {
+				t.Fatalf("clear: %v", err)
+			}
+			if left := redirects(); len(left) != 0 {
+				t.Errorf("after a stop with the switch turned on the DNS over TCP redirect is still there: %q", left)
+			}
+		})
+	}
+}
+
 func TestStoppingInNFQUEUEModeWithSkipSetupOnSinceStartRunsNoFirewallCommand(t *testing.T) {
 	for _, backend := range []string{backendIPTables, backendNFTables} {
 		t.Run(backend, func(t *testing.T) {
