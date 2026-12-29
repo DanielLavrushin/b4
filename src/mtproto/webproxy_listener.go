@@ -13,6 +13,7 @@ import (
 
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 type webListenerSpec struct {
@@ -79,12 +80,12 @@ func (s *Server) startWebListenerLocked(cfg *config.Config) {
 	}
 	var tlsCfg *tls.Config
 	if spec.cert != "" || spec.key != "" {
-		pair, err := tls.LoadX509KeyPair(spec.cert, spec.key)
+		pair, err := utils.LoadKeyPairFiles(spec.cert, spec.key)
 		if err != nil {
 			log.Errorf("MTProto WEB proxy: TLS certificate/key pair not loaded: %v (relay port %s not started, the web server keeps serving the relay hostname)", err, spec.addr)
 			return
 		}
-		tlsCfg = &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}
+		tlsCfg = &tls.Config{GetCertificate: pair.GetCertificate, MinVersion: tls.VersionTLS12}
 	}
 	ln, err := net.Listen("tcp", spec.addr)
 	if err != nil {

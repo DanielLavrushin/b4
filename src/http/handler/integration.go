@@ -12,6 +12,7 @@ import (
 
 	"github.com/daniellavrushin/b4/asnprefix"
 	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/ddns"
 	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/netprobe"
 )
@@ -38,6 +39,22 @@ func sharedIPInfoClient() *http.Client {
 
 func (api *API) RegisterIntegrationApi() {
 	api.mux.HandleFunc("/api/integration/ipinfo", api.getIpInfo)
+	api.mux.HandleFunc("/api/integration/ddns", api.getDDNSStatus)
+}
+
+// @Summary Dynamic DNS status
+// @Description The result of the last dynamic DNS update: off, incomplete (no subdomain or token saved), pending, ok, rejected or failed, with the DNS name, the address the provider recorded and the time of the last accepted update. The token is never included.
+// @Tags Integration
+// @Produce json
+// @Success 200 {object} ddns.Status
+// @Security BearerAuth
+// @Router /integration/ddns [get]
+func (a *API) getDDNSStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	sendResponse(w, ddns.CurrentStatus())
 }
 
 func scrubIPInfoError(err error, secret string) error {

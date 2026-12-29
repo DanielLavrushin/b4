@@ -136,7 +136,7 @@ const TAB_GROUP_PREFIXES: Record<TABS, { labelKey: string; prefixes: string[] }>
   [TABS.DOMAINS]: { labelKey: "settings.tabs.geodat", prefixes: ["system.geo"] },
   [TABS.DISCOVERY]: { labelKey: "settings.tabs.discovery", prefixes: ["system.checker"] },
   [TABS.MTPROTO]: { labelKey: "settings.tabs.mtproto", prefixes: ["system.mtproto"] },
-  [TABS.API]: { labelKey: "settings.tabs.api", prefixes: ["system.api", "system.ai", "system.web_server.mcp", "system.hub"] },
+  [TABS.API]: { labelKey: "settings.tabs.api", prefixes: ["system.api", "system.ddns", "system.ai", "system.web_server.mcp", "system.hub"] },
   [TABS.PAYLOADS]: { labelKey: "settings.tabs.payloads", prefixes: [] },
 };
 const SETTINGS_TAB_GROUPS: ChangeGroupDef[] = (

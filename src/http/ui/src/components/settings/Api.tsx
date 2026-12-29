@@ -36,6 +36,7 @@ import { ApiError } from "@api/apiClient";
 import { useSnackbar } from "@context/SnackbarProvider";
 import { useAiStatus } from "@context/AiStatusProvider";
 import { colors } from "@design";
+import { DdnsCard } from "./Ddns";
 import { HubCard } from "./Hub";
 import { AiUpstreamSet } from "./AiUpstreamSet";
 
@@ -74,6 +75,7 @@ const MODEL_PLACEHOLDERS: Record<string, string> = {
 export const ApiSettings = ({ config, onChange }: ApiSettingsProps) => (
   <Stack spacing={2}>
     <IPInfoCard config={config} onChange={onChange} />
+    <DdnsCard config={config} onChange={onChange} />
     <AICard config={config} onChange={onChange} />
     <MCPCard config={config} onChange={onChange} />
     <HubCard config={config} onChange={onChange} />

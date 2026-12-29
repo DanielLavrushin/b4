@@ -7,6 +7,7 @@ import {
   B4Section,
   B4TextField,
 } from "@b4.elements";
+import { useDdnsStatus } from "@hooks/useDdnsStatus";
 import { B4Config } from "@models/config";
 import { SettingsPropHandlerType } from "@models/settings";
 import { ListenerFields } from "./ListenerFields";
@@ -29,6 +30,12 @@ export const WebServerSettings = ({
   const authSet = hasUsername && hasPassword;
   const hasTls = !!config.system.web_server.tls_cert;
   const exposed = config.system.web_server.expose ?? false;
+  const ddns = config.system.ddns;
+  const managedTls = Boolean(ddns?.enabled && ddns.certificate);
+  const managedTlsHeld = Boolean(
+    useDdnsStatus(managedTls && exposed && !hasTls).data?.certificate
+      .expires_at,
+  );
 
   return (
     <B4Section
@@ -107,7 +114,7 @@ export const WebServerSettings = ({
           {t("settings.WebServer.exposeAuthMissing")}
         </B4FieldMessage>
       )}
-      {exposed && !hasTls && (
+      {exposed && !hasTls && !(managedTls && managedTlsHeld) && (
         <B4FieldMessage>
           {t("settings.WebServer.exposeNoTls")}
         </B4FieldMessage>
