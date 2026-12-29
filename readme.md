@@ -20,7 +20,7 @@ If you don't know which technique your provider needs, Discovery tests strategie
 ## Features
 
 - Ten fragmentation strategies: `combo`, `hybrid`, `tcp`, `ip`, `tls`, `oob`, `disorder`, `extsplit`, `firstbyte`, `none`, plus a random strategy pool
-- Fake packet injection: decoy ClientHellos, TCP desync bursts, window manipulation, fake SYN, SACK stripping, ClientHello mutation
+- Fake packet injection: decoy ClientHellos, TCP desync bursts, window manipulation, fake SYN, SACK stripping
 - RST protection: detects forged resets by TTL/flag/option fingerprint and drops them
 - [DNS](https://docs.b4core.app/docs/dns): per-set redirect to a plain resolver or DoH, hosts-style pins, fragmented queries, DNS-over-TCP interception, healing of answers pointing at dead addresses
 - [Routing](https://docs.b4core.app/docs/sets/routing): send a set's traffic out a chosen interface (VPN, WireGuard, second WAN), through an upstream SOCKS5 proxy, or block it
@@ -159,7 +159,7 @@ Docs: [Geo data](https://docs.b4core.app/docs/settings/geodata)
 | `firstbyte`       | first byte, wait, then the rest                              |
 | `none`            | no fragmentation, for faking- or desync-only sets            |
 
-On top of the split: fake ClientHello injection, TCP desync, window manipulation, real TCP window rewriting (wssize), fake SYN, TCP-MD5, SACK stripping, ClientHello mutation, sequence overlap, packet duplication and MSS clamping.
+On top of the split: fake ClientHello injection, TCP desync, window manipulation, real TCP window rewriting (wssize), fake SYN, TCP-MD5, SACK stripping, sequence overlap, packet duplication and MSS clamping.
 
 Matched UDP and QUIC is either fragmented and faked like TCP, dropped, or rejected with an ICMP unreachable so the browser falls back to TCP straight away. QUIC Initial packets are decrypted to read the SNI. STUN and Discord voice packets are left alone by default.
 

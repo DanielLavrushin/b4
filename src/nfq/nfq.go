@@ -273,30 +273,25 @@ func (w *Worker) injectTCP(cfg *config.SetConfig, raw []byte, dst net.IP, fakes 
 
 	raw = w.applyHTTPMethodEOL(cfg, raw)
 
-	if cfg.Faking.SNIMutation.Mode != config.ConfigOff {
-		raw = w.MutateClientHello(cfg, raw, dst)
-	}
-	w.step(stepPayload, raw)
-
 	if cfg.TCP.Desync.Mode != config.ConfigOff {
-		w.step(stepDesync, nil)
+		w.step(stepDesync)
 		w.ExecuteDesyncIPv4(cfg, raw, dst)
 		w.sleep(time.Duration(config.ResolveSeg2Delay(cfg.TCP.Seg2Delay, cfg.TCP.Seg2DelayMax)) * time.Millisecond)
 	}
 
 	if cfg.TCP.Win.Mode != config.ConfigOff {
-		w.step(stepWindow, nil)
+		w.step(stepWindow)
 		w.ManipulateWindowIPv4(cfg, raw, dst)
 	}
 
 	if fakes && cfg.Faking.SNI && cfg.Faking.SNISeqLength > 0 {
-		w.step(stepFakeHello, nil)
+		w.step(stepFakeHello)
 		w.sendFakeSNISequence(cfg, raw, dst)
 	}
 
 	strategy := config.ResolveStrategyPool(cfg.Fragmentation.StrategyPool, cfg.Fragmentation.Strategy)
 	if w.onStep != nil {
-		w.step(stepSplit+strategy, nil)
+		w.step(stepSplit + strategy)
 	}
 
 	w.tracef("Sending TCP packet with fragmentation strategy: %s", strategy)
@@ -327,7 +322,7 @@ func (w *Worker) injectTCP(cfg *config.SetConfig, raw []byte, dst net.IP, fakes 
 
 	if cfg.TCP.Desync.PostDesync {
 		return w.postDesyncLater(func() {
-			w.step(stepPostDesync, nil)
+			w.step(stepPostDesync)
 			w.sendPostDesyncRST(cfg, raw, ipHdrLen, dst)
 		})
 	}

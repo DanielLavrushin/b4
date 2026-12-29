@@ -16,7 +16,6 @@ var emptyModeFields = []struct {
 	{"tcp.win.mode", func(s *SetConfig) *string { return &s.TCP.Win.Mode }},
 	{"tcp.incoming.mode", func(s *SetConfig) *string { return &s.TCP.Incoming.Mode }},
 	{"tcp.incoming.strategy", func(s *SetConfig) *string { return &s.TCP.Incoming.Strategy }},
-	{"faking.sni_mutation.mode", func(s *SetConfig) *string { return &s.Faking.SNIMutation.Mode }},
 	{"fragmentation.strategy", func(s *SetConfig) *string { return &s.Fragmentation.Strategy }},
 	{"udp.faking_strategy", func(s *SetConfig) *string { return &s.UDP.FakingStrategy }},
 	{"routing.block_action", func(s *SetConfig) *string { return &s.Routing.BlockAction }},
@@ -49,7 +48,6 @@ func TestValidateKeepsAnExplicitSetMode(t *testing.T) {
 	set.TCP.Win.Mode = "zero"
 	set.TCP.Incoming.Mode = "fake"
 	set.TCP.Incoming.Strategy = "md5"
-	set.Faking.SNIMutation.Mode = "grease"
 	set.Fragmentation.Strategy = ConfigNone
 	set.UDP.FakingStrategy = "checksum"
 	set.Routing.BlockAction = BlockActionDrop
@@ -69,7 +67,6 @@ func TestAnEmptySetModeStoredInTheFileIsRepairedAndDroppedOnSave(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "b4.json")
 	stored := fmt.Sprintf(`{"version":%d,"sets":[{"id":"s","name":"S","enabled":true,
 		"tcp":{"desync":{"mode":""},"win":{"mode":""},"incoming":{"mode":"","strategy":""}},
-		"faking":{"sni_mutation":{"mode":""}},
 		"fragmentation":{"strategy":""},
 		"udp":{"faking_strategy":""},
 		"routing":{"block_action":""}}]}`, CurrentConfigVersion)
@@ -107,7 +104,7 @@ func TestAnEmptySetModeStoredInTheFileIsRepairedAndDroppedOnSave(t *testing.T) {
 	if len(saved.Sets) != 1 {
 		t.Fatalf("saved %d sets, want 1", len(saved.Sets))
 	}
-	for _, key := range []string{"tcp", "faking", "fragmentation", "udp", "routing"} {
+	for _, key := range []string{"tcp", "fragmentation", "udp", "routing"} {
 		if v, ok := saved.Sets[0][key]; ok {
 			t.Errorf("the repaired set still writes %s: %v", key, v)
 		}

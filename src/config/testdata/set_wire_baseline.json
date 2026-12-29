@@ -1,5 +1,5 @@
 {
-  "config_version": 52,
+  "config_version": 53,
   "fields": [
     "discovery.urls",
     "discovery.watchdog",
@@ -31,11 +31,6 @@
     "faking.payload_file",
     "faking.seq_offset",
     "faking.sni",
-    "faking.sni_mutation.fake_ext_count",
-    "faking.sni_mutation.fake_snis",
-    "faking.sni_mutation.grease_count",
-    "faking.sni_mutation.mode",
-    "faking.sni_mutation.padding_size",
     "faking.sni_seq_length",
     "faking.sni_type",
     "faking.strategy",
@@ -215,17 +210,6 @@
       "payload_file": "",
       "seq_offset": 10000,
       "sni": true,
-      "sni_mutation": {
-        "fake_ext_count": 5,
-        "fake_snis": [
-          "ya.ru",
-          "vk.com",
-          "max.ru"
-        ],
-        "grease_count": 3,
-        "mode": "off",
-        "padding_size": 2048
-      },
       "sni_seq_length": 1,
       "sni_type": 2,
       "strategy": "pastseq",

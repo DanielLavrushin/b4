@@ -63,7 +63,8 @@ func (s *Service) vote(ctx context.Context, entry record) Response {
 	if v.Status != hubwire.SetStatusActive {
 		return fail(http.StatusBadRequest, CodeNotActive, "votes are accepted only for listed set versions")
 	}
-	if !strings.EqualFold(strings.TrimSpace(body.FP), v.FP) {
+	fp := strings.TrimSpace(body.FP)
+	if !strings.EqualFold(fp, v.FP) && !strings.EqualFold(fp, hubwire.FingerprintWithoutRetired(v.Projection)) {
 		return fail(http.StatusBadRequest, CodeFingerprint, "the fingerprint does not match this set version")
 	}
 	domain := sni.NormalizeDomain(body.Domain)

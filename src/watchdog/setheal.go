@@ -57,7 +57,6 @@ func saveSections(set *config.SetConfig) strategySections {
 	saved.Fragmentation.SeqOverlapBytes = slices.Clone(set.Fragmentation.SeqOverlapBytes)
 	saved.Faking.PayloadData = slices.Clone(set.Faking.PayloadData)
 	saved.Faking.TLSMod = slices.Clone(set.Faking.TLSMod)
-	saved.Faking.SNIMutation.FakeSNIs = slices.Clone(set.Faking.SNIMutation.FakeSNIs)
 	if set.DNS.Pins != nil {
 		saved.DNS.Pins = make(map[string][]string, len(set.DNS.Pins))
 		for domain, ips := range set.DNS.Pins {

@@ -10,7 +10,7 @@ With **TCP** and **All settings** chosen, the [Strategy](../strategy.md) tab sho
 | --- | --- |
 | [General](./general.md) | The segment delay and port filter, the [real TCP window](./general.md#wssize), packet duplication, IP block detection, [RST injection protection](./rst-protection.md) and MSS clamping. |
 | [Splitting](./splitting.md) | How b4 splits the first data packet of a connection, the TLS ClientHello. |
-| [Faking](./faking.md) | Fake packets that DPI reads and the server discards, and changes to the real ClientHello. |
+| [Faking](./faking.md) | Fake packets that DPI reads and the server discards. |
 
 [Discovery](../../discovery.md) tests strategies against a blocked site and writes the values that work into a set. The strategy it suggests is the first one to try, and manual changes on these sub-tabs are for tuning it. The [**Preset**](../strategy.md#presets) menu fills in the sub-tabs with a ready strategy.
 

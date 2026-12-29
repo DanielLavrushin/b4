@@ -133,12 +133,6 @@ var Fields = map[string]Field{
 	"faking.md5_on_fake":        {Class: Crosses},
 	"faking.fake_len_mode":      {Class: Crosses},
 
-	"faking.sni_mutation.mode":           {Class: Crosses},
-	"faking.sni_mutation.grease_count":   {Class: Crosses},
-	"faking.sni_mutation.padding_size":   {Class: Crosses},
-	"faking.sni_mutation.fake_ext_count": {Class: Crosses},
-	"faking.sni_mutation.fake_snis":      {Class: Crosses},
-
 	"targets.sni_domains":            {Class: Crosses},
 	"targets.ip":                     {Class: Crosses},
 	"targets.geosite_categories":     {Class: Crosses},
@@ -187,6 +181,8 @@ var Fields = map[string]Field{
 
 	"discovery": {Class: Never},
 }
+
+var retiredPaths = []string{"faking.sni_mutation"}
 
 var silentStrips = map[string]bool{
 	"id":      true,

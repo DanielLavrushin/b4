@@ -548,9 +548,6 @@ func (set *SetConfig) ResetToDefaults() {
 	set.TCP.Win.Values = make([]int, len(defaultSet.TCP.Win.Values))
 	copy(set.TCP.Win.Values, defaultSet.TCP.Win.Values)
 
-	set.Faking.SNIMutation.FakeSNIs = make([]string, len(defaultSet.Faking.SNIMutation.FakeSNIs))
-	copy(set.Faking.SNIMutation.FakeSNIs, defaultSet.Faking.SNIMutation.FakeSNIs)
-
 	set.Fragmentation.SeqOverlapPattern = make([]string, len(defaultSet.Fragmentation.SeqOverlapPattern))
 	copy(set.Fragmentation.SeqOverlapPattern, defaultSet.Fragmentation.SeqOverlapPattern)
 

@@ -986,9 +986,6 @@ func (api *API) initializeSetDefaults(set *config.SetConfig) {
 	if set.TCP.Win.Values == nil {
 		set.TCP.Win.Values = []int{0, 1460, 8192, 65535}
 	}
-	if set.Faking.SNIMutation.FakeSNIs == nil {
-		set.Faking.SNIMutation.FakeSNIs = []string{}
-	}
 	if set.Routing.SourceInterfaces == nil {
 		set.Routing.SourceInterfaces = []string{}
 	}

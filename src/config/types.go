@@ -305,8 +305,6 @@ const MaxSeqOverlapLength = 1460
 
 const MaxDuplicateCount = 10
 
-const maxMutationExtensions = 1460 / 8
-
 const (
 	DefaultWSReuseMaxAgeSeconds = 300
 	MaxWSReuseMaxAgeSeconds     = 300
@@ -549,20 +547,11 @@ type FakingConfig struct {
 	TLSMod            []string `json:"tls_mod"`            // e.g. ["rnd", "dupsid"]
 	TimestampDecrease uint32   `json:"timestamp_decrease"` // Amount to decrease TCP timestamp option
 
-	SNIMutation SNIMutationConfig `json:"sni_mutation"`
-	TCPMD5      bool              `json:"tcp_md5"` // Enable TCP MD5 option insertion
+	TCPMD5 bool `json:"tcp_md5"`
 
 	ApplyTTL    bool   `json:"apply_ttl"`     // Apply TTL to the fake regardless of Strategy
 	MD5OnFake   bool   `json:"md5_on_fake"`   // Put the TCP MD5 option on the fake ClientHello itself
 	FakeLenMode string `json:"fake_len_mode"` // "" = keep the payload's own length, "match" = size the fake to the real TLS payload
-}
-
-type SNIMutationConfig struct {
-	Mode         string   `json:"mode"` // "off", "duplicate", "grease", "padding", "reorder", "full"
-	GreaseCount  int      `json:"grease_count"`
-	PaddingSize  int      `json:"padding_size"`
-	FakeExtCount int      `json:"fake_ext_count"`
-	FakeSNIs     []string `json:"fake_snis"` // Additional SNIs to inject
 }
 
 type TargetsConfig struct {

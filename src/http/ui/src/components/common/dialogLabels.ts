@@ -9,7 +9,6 @@ const LABEL_NS_BY_PREFIX: Record<string, string> = {
   "fragmentation.combo": "sets.tcp.splitting.combo",
   "fragmentation.disorder": "sets.tcp.splitting.disorder",
   fragmentation: "sets.tcp.splitting",
-  "faking.sni_mutation": "sets.faking.mutation",
   faking: "sets.faking.fakeSni",
   "tcp.desync": "sets.faking.desync",
   "tcp.incoming": "sets.faking.incoming",

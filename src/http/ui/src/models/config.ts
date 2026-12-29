@@ -18,22 +18,6 @@ export enum FakingPayloadType {
   STUN = 8,
 }
 
-export type MutationMode =
-  | "off"
-  | "random"
-  | "grease"
-  | "padding"
-  | "fakeext"
-  | "fakesni"
-  | "advanced";
-export interface SNIMutationConfig {
-  mode: MutationMode;
-  grease_count: number;
-  padding_size: number;
-  fake_ext_count: number;
-  fake_snis: string[];
-}
-
 export interface FakingConfig {
   strategy: FakingStrategy;
   sni: boolean;
@@ -42,7 +26,6 @@ export interface FakingConfig {
   sni_seq_length: number;
   sni_type: FakingPayloadType;
   custom_payload: string;
-  sni_mutation: SNIMutationConfig;
   payload_file: string;
   payload_domain: string;
   tls_mod: string[];

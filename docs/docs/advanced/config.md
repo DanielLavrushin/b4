@@ -29,7 +29,7 @@ The file is sparse. A setting that holds its built-in default is left out, so a 
 
 ```json
 {
-  "version": 52,
+  "version": 53,
   "queue": {
     "start_num": 537,
     "threads": 4,
@@ -122,7 +122,7 @@ Each set is one object in the `sets` array, carrying its whole configuration. It
 - `targets` - domains, IPs, GeoSite and GeoIP categories, ASNs, source devices, source IP addresses
 - `tcp` - general TCP settings, the real TCP window, desync, window, incoming, RST protection
 - `fragmentation` - the fragmentation method and its parameters
-- `faking` - SNI faking, SYN fakes, mutation
+- `faking` - SNI faking, SYN fakes
 - `udp` - the QUIC filter, the port filter, the handling of calls and the UDP action mode
 - `dns` - the set's resolvers and pins
 - `routing` - routing mode, output interface, upstream proxy or blocking

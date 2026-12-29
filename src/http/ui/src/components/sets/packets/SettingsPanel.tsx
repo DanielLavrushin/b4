@@ -13,7 +13,6 @@ import {
   FakePayloadFields,
   FakeSniFields,
   FakeTtlField,
-  MutationFields,
   PostDesyncField,
   SynFakeFields,
   WindowFields,
@@ -192,15 +191,6 @@ const Section = ({
           <MethodField {...fields} />
           <PoolField {...fields} />
         </Items>
-      );
-    case "mutation":
-      return (
-        <Stack spacing={2}>
-          <Items>
-            <B4FormHeader label={t("sets.faking.mutation.title")} />
-          </Items>
-          <MutationFields {...fields} />
-        </Stack>
       );
     case "tcpPorts":
       return (

@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/daniellavrushin/b4/ai"
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/sni"
@@ -1510,35 +1509,6 @@ func TestMCPQueuedWriteIsRefusedOnceWritesAreSwitchedOff(t *testing.T) {
 	}
 }
 
-func TestMCPWriteAcceptsEverySNIMutationModeThePacketPathImplements(t *testing.T) {
-	srv, api := newMCPTestServerAPI(t, writableCfg(t))
-	session, ctx := connectMCP(t, srv)
-
-	implemented := []string{"duplicate", "grease", "padding", "reorder", "full", "advanced", "off"}
-	for _, mode := range implemented {
-		res := callSetValue(t, session, ctx, "sets[video].faking.sni_mutation.mode", strings.ToUpper(mode))
-		if res.IsError {
-			t.Errorf("%s is implemented by nfq/mutation.go and must be writable: %s", mode, mcpErrorText(res))
-			continue
-		}
-		if got := api.getCfg().Sets[0].Faking.SNIMutation.Mode; got != mode {
-			t.Errorf("mode %s stored as %q", mode, got)
-		}
-	}
-	for _, mode := range []string{"random", "fakeext", "fakesni"} {
-		if res := callSetValue(t, session, ctx, "sets[video].faking.sni_mutation.mode", mode); !res.IsError {
-			t.Errorf("%s leaves the ClientHello unchanged in the packet path and must be refused", mode)
-		}
-	}
-
-	topic := ai.TopicFacts("faking.sni_mutation.mode")
-	for _, mode := range implemented {
-		if !strings.Contains(topic, "'"+mode+"'") {
-			t.Errorf("the faking.sni_mutation.mode topic never describes the mode '%s'", mode)
-		}
-	}
-}
-
 func TestMCPWriteOptionFieldsTakeOnlyTheirOptionsInCanonicalCase(t *testing.T) {
 	srv := newMCPTestServer(t, writableCfg(t))
 	session, ctx := connectMCP(t, srv)
@@ -1600,7 +1570,6 @@ func TestMCPWriteRefusesNumbersOutsideTheUIRange(t *testing.T) {
 		{"sets[video].tcp.wssize.window", "-1", "0 to 65535"},
 		{"sets[video].tcp.wssize.scale", "15", "0 to 14"},
 		{"sets[video].tcp.wssize.scale", "-1", "0 to 14"},
-		{"sets[video].faking.sni_mutation.grease_count", "-1", "1 to 10"},
 		{"sets[video].fragmentation.combo.first_delay_ms_max", "5", "10 to 500, or 0"},
 		{"sets[video].fragmentation.seq_overlap_length", "9223372036854775807", "0 to 1460"},
 		{"sets[video].fragmentation.seq_overlap_length", "100000000", "0 to 1460"},

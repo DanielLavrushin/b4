@@ -50,7 +50,6 @@ const (
 	FamilyDesync      StrategyFamily = "desync"
 	FamilyWindow      StrategyFamily = "window"
 	FamilyDelay       StrategyFamily = "delay"
-	FamilyMutation    StrategyFamily = "mutation"
 	FamilyDisorder    StrategyFamily = "disorder"
 	FamilyOverlap     StrategyFamily = "overlap"
 	FamilyExtSplit    StrategyFamily = "extsplit"

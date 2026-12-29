@@ -14,6 +14,40 @@ import (
 	"github.com/daniellavrushin/b4hub/internal/testkit"
 )
 
+func TestAVoteCountsForASetPublishedWithAnOptionRoutersNoLongerHave(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	shared := f.share(t, testkit.Identity(t), testkit.SampleSet("v", "v.example"), peerA)
+	expect(t, shared, http.StatusAccepted, "")
+	setID := shared.Body["set_id"].(string)
+	v, err := f.store.GetVersion(ctx, setID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := v.FP
+	v.Projection["faking"].(map[string]interface{})["sni_mutation"] = map[string]interface{}{"mode": "full"}
+	listed := hubwire.Fingerprint(v.Projection)
+	if listed == router {
+		t.Fatal("the option does not change the fingerprint, so this test proves nothing")
+	}
+	if err := f.store.EditVersion(ctx, setID, 1, store.VersionEdit{Title: v.Title, Projection: v.Projection, FP: listed, TargetsKey: v.TargetsKey}, f.clock); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.Approve(ctx, setID, 1, f.clock); err != nil {
+		t.Fatal(err)
+	}
+	vote := func(fp string) Response {
+		body := hubwire.VoteBody{SetID: setID, Version: 1, FP: fp, Kind: hubwire.VoteWorks}
+		return f.post(t, testkit.Sign(t, testkit.Identity(t), hubwire.RecordVote, body, f.clock), peerB)
+	}
+	expect(t, vote(router), http.StatusAccepted, "")
+	expect(t, vote(listed), http.StatusAccepted, "")
+	expect(t, vote("deadbeef"), http.StatusBadRequest, CodeFingerprint)
+	if votes, err := f.store.VotesForFP(ctx, listed); err != nil || len(votes) != 2 {
+		t.Errorf("both votes must count for the listed version, got %+v (%v)", votes, err)
+	}
+}
+
 func TestAVoteKeepsEveryFieldTheRouterSent(t *testing.T) {
 	f := newFixture(t)
 	setID, fp := approvedSet(t, f, testkit.Identity(t))

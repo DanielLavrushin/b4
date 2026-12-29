@@ -247,7 +247,6 @@ func (s *SetConfig) defaultEmptyModes() {
 		{&s.TCP.Win.Mode, d.TCP.Win.Mode},
 		{&s.TCP.Incoming.Mode, d.TCP.Incoming.Mode},
 		{&s.TCP.Incoming.Strategy, d.TCP.Incoming.Strategy},
-		{&s.Faking.SNIMutation.Mode, d.Faking.SNIMutation.Mode},
 		{&s.Fragmentation.Strategy, d.Fragmentation.Strategy},
 		{&s.UDP.FakingStrategy, d.UDP.FakingStrategy},
 		{&s.Routing.BlockAction, d.Routing.BlockAction},

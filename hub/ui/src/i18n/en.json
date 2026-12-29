@@ -300,7 +300,6 @@
         "seqLen": "Seq len",
         "md5": "TCP MD5",
         "onFakeOnly": "fake only",
-        "mutation": "Mutation",
         "tlsMod": "TLS mod",
         "mode": "Mode",
         "action": "Action",
@@ -1187,9 +1186,6 @@
       "ttl": "TTL {{ttl}}",
       "copies": "copies: {{copies}}"
     },
-    "sni_mutation": {
-      "text": "SNI mutation {{mode}}"
-    },
     "tls_mod": {
       "text": "TLS modifications: {{mods}}"
     },
@@ -1376,7 +1372,6 @@
     "capture": "attached TLS capture",
     "payload_domain": "generated for a domain",
     "custom_payload": "custom payload",
-    "fake_snis": "SNI mutation list",
     "quic_capture": "attached QUIC capture"
   },
   "editText": {

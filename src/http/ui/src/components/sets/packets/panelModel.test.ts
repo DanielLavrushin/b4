@@ -340,7 +340,7 @@ void test("a clicked copy is the one the duplication panel marks", () => {
 
 void test("the SYN, the two maps and the notes' settings open panels of their own", () => {
   assert.deepEqual(panelSections("syn", "", tcp(0)), ["dropSack", "wssize"]);
-  assert.deepEqual(panelSections("hello_map", "combo", tcp(0)), ["method", "mutation"]);
+  assert.deepEqual(panelSections("hello_map", "combo", tcp(0)), ["method"]);
   assert.deepEqual(panelSections("quic_map", "", tcp(0)), ["udpMode", "udpMatching", "udpPorts"]);
   assert.deepEqual(panelSections("tcp_ports", "", tcp(0)), ["tcpPorts"]);
   assert.deepEqual(panelSections("udp_ports", "", tcp(0)), ["udpPorts"]);
@@ -372,8 +372,8 @@ void test("an escalated QUIC Initial shows only Action Mode: escalation ignores 
 
 void test("the ClientHello panel stays open while its own split method changes", () => {
   const open = openPanel("hello_map", "none", split("none"));
-  assert.deepEqual(shownSections(open, split("combo")), ["method", "mutation"]);
-  assert.deepEqual(shownSections(open, split("combo", ["tls"])), ["method", "mutation"]);
+  assert.deepEqual(shownSections(open, split("combo")), ["method"]);
+  assert.deepEqual(shownSections(open, split("combo", ["tls"])), ["method"]);
   for (const to of ["syn", "quic_map", "udp_map", "tcp_ports", "udp_ports", "udp_calls", "udp_matching"] as const)
     assert.notDeepEqual(shownSections(openPanel(to, "none", split("none")), split("tls")), [], to);
   assert.deepEqual(shownSections(openPanel("segment", "tls", split("tls")), split("combo")), []);
@@ -443,7 +443,6 @@ void test("the maps open their panels under the same conditions as their rows", 
 void test("a note links to the setting it explains", () => {
   const link = (key: string, v?: Partial<GateView>) => noteLink(key, view(v));
   assert.deepEqual(link("duplicate"), { to: "duplicate" });
-  assert.deepEqual(link("mutated"), { to: "hello_map" });
   assert.deepEqual(link("untouched"), { to: "hello_map" });
   assert.deepEqual(link("wssizeTun"), { to: "syn" });
   for (const key of ["quicOff", "quicDrop", "quicReject"]) assert.deepEqual(link(key), { to: "quic_map" }, key);
@@ -667,7 +666,6 @@ void test("every panel section opens from some row", () => {
     wssize: true,
     dropSack: true,
     method: true,
-    mutation: true,
     udpMode: true,
     tcpPorts: true,
     udpPorts: true,

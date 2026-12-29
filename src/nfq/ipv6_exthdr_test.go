@@ -121,7 +121,6 @@ func newExtHdrSet() config.SetConfig {
 	set.TCP.Desync.PostDesync = false
 	set.TCP.Win.Mode = config.ConfigOff
 	set.Faking.SNI = false
-	set.Faking.SNIMutation.Mode = config.ConfigOff
 	return set
 }
 
@@ -147,7 +146,6 @@ func TestDropAndInjectTCPv6SurvivesDestinationOptionsHeader(t *testing.T) {
 						set.TCP.Win.Mode = "oscillate"
 						set.Faking.SNI = true
 						set.Faking.SNISeqLength = 2
-						set.Faking.SNIMutation.Mode = "full"
 					}
 
 					raw := make([]byte, len(pkt))

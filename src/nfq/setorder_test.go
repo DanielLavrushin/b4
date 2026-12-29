@@ -77,7 +77,6 @@ func newSetOrderStrategySet(id, name string, splitAt int, fakeTTL uint8) *config
 	set.TCP.Desync.Mode = config.ConfigOff
 	set.TCP.Win.Mode = config.ConfigOff
 	set.Faking.SNI = false
-	set.Faking.SNIMutation.Mode = config.ConfigOff
 	set.Faking.TTL = fakeTTL
 	set.UDP.Mode = config.UDPModeFake
 	set.UDP.FakeSeqLength = 1

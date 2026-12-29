@@ -1401,16 +1401,6 @@ func TestSetPreviewDrawsCountsOutOfRangeTheWayASaveKeepsThem(t *testing.T) {
 			s.Fragmentation.SeqOverlapPattern, s.Fragmentation.SeqOverlapLength = []string{"0x16", "0x03", "0x03", "0x00", "0x00"}, length
 		}
 	}
-	grease := func(count int) func(*config.SetConfig) {
-		return func(s *config.SetConfig) {
-			s.Faking.SNIMutation.Mode, s.Faking.SNIMutation.GreaseCount = "grease", count
-		}
-	}
-	extensions := func(count int) func(*config.SetConfig) {
-		return func(s *config.SetConfig) {
-			s.Faking.SNIMutation.Mode, s.Faking.SNIMutation.FakeExtCount = "full", count
-		}
-	}
 	copies := func(count int) func(*config.SetConfig) {
 		return func(s *config.SetConfig) { s.TCP.Duplicate.Enabled, s.TCP.Duplicate.Count = true, count }
 	}
@@ -1420,10 +1410,6 @@ func TestSetPreviewDrawsCountsOutOfRangeTheWayASaveKeepsThem(t *testing.T) {
 	}{
 		{"a huge overlap", overlap(88888888), overlap(config.MaxSeqOverlapLength)},
 		{"a negative overlap", overlap(-5), overlap(0)},
-		{"a huge GREASE count", grease(20000000), grease(1460 / 8)},
-		{"a negative GREASE count", grease(-1), grease(0)},
-		{"a huge extension count", extensions(20000000), extensions(1460 / 8)},
-		{"a negative extension count", extensions(-1), extensions(0)},
 		{"duplication without copies", copies(0), copies(1)},
 		{"too many copies", copies(5000), copies(config.MaxDuplicateCount)},
 	} {
@@ -1517,7 +1503,7 @@ func TestSetPreviewOfANewSetLeavesTheLogAlone(t *testing.T) {
 
 func TestASetSavedOverRESTKeepsTheStrategyCountsInRange(t *testing.T) {
 	api, mux := asnAPI(t)
-	body := `{"name":"counts","enabled":true,"targets":{"sni_domains":["counts.example.org"]},"faking":{"sni_mutation":{"mode":"grease","grease_count":-1,"fake_ext_count":-1}},"fragmentation":{"seq_overlap_pattern":["0x16"],"seq_overlap_length":88888888}}`
+	body := `{"name":"counts","enabled":true,"targets":{"sni_domains":["counts.example.org"]},"fragmentation":{"seq_overlap_pattern":["0x16"],"seq_overlap_length":88888888}}`
 	if rec := serve(mux, http.MethodPost, "/api/sets", body); rec.Code != http.StatusCreated {
 		t.Fatalf("POST /api/sets = %d %s", rec.Code, rec.Body.String())
 	}
@@ -1525,8 +1511,7 @@ func TestASetSavedOverRESTKeepsTheStrategyCountsInRange(t *testing.T) {
 	if len(sets) != 1 {
 		t.Fatalf("the set was not stored: %d sets", len(sets))
 	}
-	mutation, overlap := sets[0].Faking.SNIMutation, sets[0].Fragmentation.SeqOverlapLength
-	if mutation.GreaseCount != 0 || mutation.FakeExtCount != 0 || overlap != config.MaxSeqOverlapLength {
-		t.Errorf("stored grease_count %d, fake_ext_count %d, seq_overlap_length %d, want 0, 0 and %d", mutation.GreaseCount, mutation.FakeExtCount, overlap, config.MaxSeqOverlapLength)
+	if overlap := sets[0].Fragmentation.SeqOverlapLength; overlap != config.MaxSeqOverlapLength {
+		t.Errorf("stored seq_overlap_length %d, want %d", overlap, config.MaxSeqOverlapLength)
 	}
 }

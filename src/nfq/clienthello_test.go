@@ -23,7 +23,6 @@ func newPassiveSet() config.SetConfig {
 	set.Fragmentation.Strategy = config.ConfigNone
 	set.Fragmentation.StrategyPool = nil
 	set.Faking.SNI = false
-	set.Faking.SNIMutation.Mode = config.ConfigOff
 	set.TCP.Desync.Mode = config.ConfigOff
 	set.TCP.Win.Mode = config.ConfigOff
 	set.TCP.DropSACK = false
@@ -544,9 +543,9 @@ func buildBareSNIExtension(host string) []byte {
 }
 
 func TestScanSNIExtensionEnforcesMaxSNILength(t *testing.T) {
-	longest := strings.Repeat("a", MaxSNILength-4) + ".com"
-	if len(longest) != MaxSNILength {
-		t.Fatalf("fixture length: want %d, got %d", MaxSNILength, len(longest))
+	longest := strings.Repeat("a", sni.MaxSNINameLen-4) + ".com"
+	if len(longest) != sni.MaxSNINameLen {
+		t.Fatalf("fixture length: want %d, got %d", sni.MaxSNINameLen, len(longest))
 	}
 
 	payload := append([]byte{0xAB, 0xCD}, buildBareSNIExtension(longest)...)
@@ -558,10 +557,10 @@ func TestScanSNIExtensionEnforcesMaxSNILength(t *testing.T) {
 		t.Fatal("located hostname does not match the fixture")
 	}
 
-	oversized := strings.Repeat("a", MaxSNILength-3) + ".com"
+	oversized := strings.Repeat("a", sni.MaxSNINameLen-3) + ".com"
 	payload = append([]byte{0xAB, 0xCD}, buildBareSNIExtension(oversized)...)
 	if _, _, ok := scanSNIExtension(payload); ok {
-		t.Fatalf("a hostname longer than %d bytes is not a legal SNI and must be rejected", MaxSNILength)
+		t.Fatalf("a hostname longer than %d bytes is not a legal SNI and must be rejected", sni.MaxSNINameLen)
 	}
 }
 

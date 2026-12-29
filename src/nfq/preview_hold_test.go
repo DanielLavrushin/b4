@@ -43,9 +43,6 @@ func previewFixedCases() []previewCase {
 			s.Fragmentation.Strategy, s.Fragmentation.MiddleSNI = strategy, false
 		}})
 	}
-	for _, mode := range []string{"duplicate", "grease", "padding", "advanced"} {
-		cases = append(cases, previewCase{"mutation " + mode, func(s *config.SetConfig) { previewMutate(s, mode) }})
-	}
 	for _, mode := range []string{"oscillate", "zero", "escalate"} {
 		cases = append(cases, previewCase{"window " + mode, func(s *config.SetConfig) { s.TCP.Win.Mode = mode }})
 	}
@@ -105,14 +102,7 @@ func previewRandomCases() []previewCase {
 		{"random fake position", func(s *config.SetConfig) {
 			s.Faking.Strategy, s.Faking.SeqOffset, s.Faking.SNISeqLength = "randseq", 0, 3
 		}},
-		{"mutation reorder", func(s *config.SetConfig) { previewMutate(s, "reorder") }},
-		{"mutation full", func(s *config.SetConfig) { previewMutate(s, "full") }},
 	}
-}
-
-func previewMutate(s *config.SetConfig, mode string) {
-	m := &s.Faking.SNIMutation
-	m.Mode, m.GreaseCount, m.PaddingSize, m.FakeExtCount, m.FakeSNIs = mode, 3, 64, 4, []string{"ya.ru", "vk.com"}
 }
 
 func previewJSON(t *testing.T, c previewCase, seed int64) string {
@@ -247,7 +237,8 @@ func TestPreviewNameMatchesTheBytesOfEachPiece(t *testing.T) {
 				t.Skip("one packet")
 			}
 			w := newTestWorker(t, &config.Config{})
-			rec := &previewRecorder{}
+			hello := previewHello(t)
+			rec := &previewRecorder{real: hello}
 			var raws [][]byte
 			var steps []string
 			w.onStep, w.clock = rec.onStep, func(time.Duration) {}
@@ -255,17 +246,17 @@ func TestPreviewNameMatchesTheBytesOfEachPiece(t *testing.T) {
 				raws, steps = append(raws, bytes.Clone(pkt)), append(steps, rec.step)
 			})
 			w.streams.Open(previewSynPacket(), 20, time.Now())
-			if burst := w.injectTCP(&set, previewDataPacket(previewHello(t)), previewDst, true); burst != nil {
+			if burst := w.injectTCP(&set, previewDataPacket(hello), previewDst, true); burst != nil {
 				burst()
 			}
 			var p Preview
-			p.describeHello(rec.real)
+			p.describeHello(hello)
 			if p.SNI == "" || p.SNIEnd-p.SNIStart != len(p.SNI) {
 				t.Fatalf("name %q at %d-%d", p.SNI, p.SNIStart, p.SNIEnd)
 			}
 			seen := make([]bool, len(p.SNI))
 			for i, raw := range raws {
-				d := describePreviewPacket(raw, steps[i], 0, rec.real)
+				d := describePreviewPacket(raw, steps[i], 0, hello)
 				if d.Step != stepSegment {
 					continue
 				}

@@ -32,7 +32,6 @@ export type PanelSection =
   | "wssize"
   | "dropSack"
   | "method"
-  | "mutation"
   | "udpMode"
   | "tcpPorts"
   | "udpPorts"
@@ -129,7 +128,7 @@ export function panelSections(
         ? ["dropSack"]
         : ["dropSack", "wssize"];
     case "hello_map":
-      return ["method", "mutation"];
+      return ["method"];
     case "quic_map":
       if (config.quicEscalated) return ["udpMode"];
       return listsNoTargets(config) ? ["udpMode", "udpMatching", "udpPorts"] : ["udpMode", "udpMatching"];
@@ -312,7 +311,6 @@ export type NoteLink = { to: PanelTarget } | { tab: EditorTab; sub: string };
 
 const NOTE_PANEL: Record<string, PanelTarget> = {
   duplicate: "duplicate",
-  mutated: "hello_map",
   untouched: "hello_map",
   wssizeTun: "syn",
   quicOff: "quic_map",

@@ -3,6 +3,7 @@ package nfq
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"testing"
 
 	"github.com/daniellavrushin/b4/config"
@@ -54,6 +55,20 @@ func TestApplyHTTPMethodEOLKeepsPayloadLength(t *testing.T) {
 	}
 	if got := binary.BigEndian.Uint16(out[2:4]); int(got) != len(out) {
 		t.Fatalf("IP total length %d, want %d", got, len(out))
+	}
+}
+
+func TestApplyHTTPMethodEOLLeavesAValidChecksum(t *testing.T) {
+	req := []byte("GET / HTTP/1.1\r\nHost: forum.ru-board.com\r\nUser-Agent: curl/8.5.0\r\n\r\n")
+	for _, ver := range []byte{IPv4, IPv6} {
+		original := checksumHoleTCPPacket(ver, 65535, req)
+		out := (&Worker{}).applyHTTPMethodEOL(setWithMethodEOL(true), original)
+		if bytes.Equal(out, original) {
+			t.Fatalf("IPv%d: the request was not changed", ver)
+		}
+		if got, want := describeWirePacket(original, out), fmt.Sprintf("18 seq+0 ack +0 ttl 64 data %d good", len(req)); got != want {
+			t.Errorf("IPv%d: the changed request is %q, want %q", ver, got, want)
+		}
 	}
 }
 

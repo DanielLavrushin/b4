@@ -1,10 +1,10 @@
 ---
 sidebar_position: 3
 title: Faking
-description: The Faking sub-tab of a set's TCP settings, with fake packets, desync, window and incoming manipulation, and ClientHello mutation.
+description: The Faking sub-tab of a set's TCP settings, with fake packets, desync, and window and incoming manipulation.
 ---
 
-The **Faking** sub-tab sends fake packets that DPI reads and the server discards, and it can change the real ClientHello. [Discovery](../../discovery.md) picks the fake settings, the TTL included, for the strategies it finds, and manual changes are for tuning. Fake payloads are generated and uploaded under [Settings > Payloads](../../settings/payloads.md).
+The **Faking** sub-tab sends fake packets that DPI reads and the server discards. [Discovery](../../discovery.md) picks the fake settings, the TTL included, for the strategies it finds, and manual changes are for tuning. Fake payloads are generated and uploaded under [Settings > Payloads](../../settings/payloads.md).
 
 ## Fake SNI Packets
 
@@ -128,19 +128,3 @@ For DPI that slows a connection down once about 15-20 KB have come from the serv
 | **Threshold Min**, **Threshold Max** | The incoming data, in KB, that triggers an injection. Each connection picks a value between the two. Not used by **Fake Packets**. | `14`, `14` |
 
 In NFQUEUE mode, while any enabled set has an incoming mode other than **Disabled** or uses [Collect detected IPs](./general.md#collect-detected-ips), the server's first packets reach b4 on every connection b4 sends fakes or split segments into, whichever set takes the connection. While no set does, only the SYN-ACKs and resets of those connections reach b4. See [Packet marks](../../guides/marks.md#connections-b4-sends-packets-into).
-
-## ClientHello Mutation
-
-Changes the real ClientHello, not a fake, so that it does not match known DPI signatures.
-
-:::warning
-Mutation changes the ClientHello that reaches the server. When a site stops opening after mutation is turned on, turning it off is the first check.
-:::
-
-| Field | What it does | Default |
-| --- | --- | --- |
-| **Mutation Mode** | **Disabled**, **Random** (random extension order and noise), **GREASE Extensions**, **Padding**, **Fake Extensions** (unknown TLS extensions), **Fake SNIs** (extra server names) or **Advanced (All)**, which combines them with all their settings. | **Disabled** |
-| **GREASE Extension Count** | 1 to 10. | `3` |
-| **Padding Size** | The size of the ClientHello with padding, 256 to 16384 bytes. | `2048` |
-| **Fake Extension Count** | 1 to 15. | `5` |
-| **Add Fake SNI** | Extra server names put into the ClientHello next to the real one. | `ya.ru`, `vk.com`, `max.ru` |

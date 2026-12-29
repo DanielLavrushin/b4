@@ -57,7 +57,6 @@ export interface FacetSetConfig {
     payload_file: string;
     tcp_md5: boolean;
     md5_on_fake: boolean;
-    sni_mutation?: { mode: string };
     tls_mod?: string[];
   };
   targets: {
@@ -399,9 +398,6 @@ const fakeRows = (set: FacetSetConfig, t: FacetTranslate): FacetRow[] => {
       label: t(F("md5")),
       value: fake.md5_on_fake ? t(F("onFakeOnly")) : t(F("on")),
     });
-  }
-  if (fake.sni_mutation?.mode && fake.sni_mutation.mode !== "off") {
-    rows.push({ label: t(F("mutation")), value: fake.sni_mutation.mode });
   }
   if (fake.tls_mod?.length) {
     rows.push({ label: t(F("tlsMod")), value: fake.tls_mod.join(", ") });
