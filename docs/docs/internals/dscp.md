@@ -53,7 +53,7 @@ The sets' rules sit after the **Set DSCP** rule, in its chain `B4_DSCP` with ipt
 
 | Backend | What the sets add | Needs |
 | --- | --- | --- |
-| iptables | A rule that ends the chain for a packet to none of the sets' addresses, then one rule per value and per set that learns addresses. The ipsets `b4d_u_v4`, `b4d_ul_v4`, `b4d_s<value>_v4`, `b4d_l_<set>_v4` and their `_v6` pairs hold the addresses | `ipset` and the `xt_set` kernel module. Without them b4 logs a warning, and that family gets only the **Set DSCP** value |
+| iptables | A rule that ends the chain for a packet to none of the sets' addresses, then per set that learns addresses and per value a stamp rule followed by a `RETURN` with the same match, so the first matching rule decides and the **Set DSCP** value is written first only for a packet to none of the sets' addresses, and closes the chain for the rest. The ipsets `b4d_u_v4`, `b4d_ul_v4`, `b4d_s<value>_v4`, `b4d_l_<set>_v4` and their `_v6` pairs hold the addresses | `ipset` and the `xt_set` kernel module. Without them b4 logs a warning, and that family gets only the **Set DSCP** value |
 | nftables | The maps `s4_<n>` and `s6_<n>`, a chain `v<value>` per value, and the sets `l_<set>_4` and `l_<set>_6` of learned addresses | Nothing beyond **Set DSCP** |
 
 `<set>` is derived from the set's id; [Checking marks on the router](../guides/marks.md#checking-marks-on-the-router) lists them. Every packet the host sends, apart from those left alone at the top of the chain, costs extra lookups: with nftables one in the static map and one per learning set; with iptables up to two in `b4d_u_*` and `b4d_ul_*`, then one per value and per learning set for a packet to a set's address.
