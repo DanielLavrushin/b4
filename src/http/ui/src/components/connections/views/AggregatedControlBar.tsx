@@ -1,6 +1,6 @@
 import { Box, Stack, TextField, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import { ClearIcon } from "@b4.icons";
-import { B4Switch, B4TooltipButton } from "@b4.elements";
+import { B4ClearAdornment, B4Switch, B4TooltipButton } from "@b4.elements";
 import { colors } from "@design";
 import { useTranslation } from "react-i18next";
 
@@ -53,6 +53,9 @@ export const AggregatedControlBar = ({
                 bgcolor: colors.background.dark,
                 "& fieldset": { borderColor: `${colors.border.default} !important` },
               },
+              endAdornment: filter ? (
+                <B4ClearAdornment onClear={() => onFilterChange("")} />
+              ) : undefined,
             },
           }}
         />
@@ -71,7 +74,11 @@ export const AggregatedControlBar = ({
         </ToggleButtonGroup>
 
         <B4Switch
-          label={t("connections.aggregated.unmatchedOnly")}
+          label={
+            unmatchedOnly
+              ? t("connections.aggregated.unmatchedOnly")
+              : t("connections.aggregated.matchedAndUnmatched")
+          }
           checked={unmatchedOnly}
           onChange={onUnmatchedOnlyChange}
         />

@@ -778,7 +778,10 @@ export function SettingsPage() {
         groups={changeGroups}
         total={changeItems.length + invalidDrafts.size}
         onStay={() => blocker.reset?.()}
-        onLeave={() => blocker.proceed?.()}
+        onLeave={() => {
+          setLanguage(originalConfig?.system.web_server.language ?? "en");
+          blocker.proceed?.();
+        }}
       />
     </Container>
     </ChangedFieldsProvider>

@@ -11,6 +11,7 @@ All notable changes to b4 are recorded in this file.
 - **SNI Label Split**, a split point of **Combo**, cuts the site name inside every part between the dots except the last: `yout|ubei.googl|eapis.com`. The preset **Combo, name in pieces** uses it, and **Discovery** tries it.
 - The **Domain** field for a generated fake payload suggests site names, in a set and under **Settings, Payloads**.
 - **Server speaks first**, under **Advanced** on the **MTProto Proxy** card, starts the proxy's answer before Telegram has finished its request, for networks where the proxy goes silent after the first few connections. ([#835](https://github.com/DanielLavrushin/b4/issues/835); idea from [mtdd](https://github.com/ugDeDe/mtdd), [MTPROTO_FIX_By_MEKO](https://github.com/Mekotofeuka/MTPROTO_FIX_By_MEKO))
+- A cross at the end of the filter field on **Traffic** and **Logs**, and of the search field on **Sets**, clears the typed text.
 - **Dynamic DNS**, under **Settings, Integrations**, points a DuckDNS name at the router's public IPv4 address and follows the address when it changes. Its **HTTPS certificate** switch gets a Let's Encrypt certificate for the name and renews it.
 
 ### Changed
@@ -32,6 +33,7 @@ All notable changes to b4 are recorded in this file.
 - In the **Other sets affected** window, **Replace** could put the community set below another set with the same geosite category, which then handled that category instead of it.
 - After a byedpi command line was imported, **Escalation** never reached a fallback group that repeated the host list of an earlier group or followed two groups with the same strategy.
 - After a device's IPv4 address changed, or when it had two at once, b4 could fail to recognise it, so a set that selects it under source devices skipped it and one that excludes it applied to it. ([#837](https://github.com/DanielLavrushin/b4/pull/837), thanks [@DaniilPak](https://github.com/DaniilPak))
+- In a new browser, in a private window or at another address of the router, the web interface was in English until **Settings** was opened, even with another **Language** saved.
 
 ## [1.96.0] - 2026-12-22
 

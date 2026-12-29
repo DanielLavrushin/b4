@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Container, Paper, Stack } from "@mui/material";
 import { ClearIcon } from "@b4.icons";
-import { B4Badge, B4TextField, B4Switch, B4TooltipButton } from "@b4.elements";
+import {
+  B4Badge,
+  B4ClearAdornment,
+  B4TextField,
+  B4Switch,
+  B4TooltipButton,
+} from "@b4.elements";
 import { colors } from "@design";
 import { useLogStream, useStreamControls } from "@context/B4WsProvider";
 import { useSnackbar } from "@context/SnackbarProvider";
@@ -195,6 +201,13 @@ export function LogsPage() {
               placeholder={t("logs.filterPlaceholder")}
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
+              slotProps={{
+                input: {
+                  endAdornment: filter ? (
+                    <B4ClearAdornment onClear={() => setFilter("")} />
+                  ) : undefined,
+                },
+              }}
             />
             {(filter || enabledLevels.size < LOG_LEVELS.length) && (
               <B4Badge
