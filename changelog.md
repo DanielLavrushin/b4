@@ -13,11 +13,13 @@ All notable changes to b4 are recorded in this file.
 - **Server speaks first**, under **Advanced** on the **MTProto Proxy** card, starts the proxy's answer before Telegram has finished its request, for networks where the proxy goes silent after the first few connections. ([#835](https://github.com/DanielLavrushin/b4/issues/835); idea from [mtdd](https://github.com/ugDeDe/mtdd), [MTPROTO_FIX_By_MEKO](https://github.com/Mekotofeuka/MTPROTO_FIX_By_MEKO))
 - A cross at the end of the filter field on **Traffic** and **Logs**, and of the search field on **Sets**, clears the typed text.
 - An eye button shows the typed password when signing in, in the settings of the **Web Server** and the **SOCKS5 Proxy**, in a set's **Upstream SOCKS5 proxy** mode, and for the API key of the **AI Assistant**.
+- **Dynamic DNS**, under **Settings, Integrations**, points a DuckDNS name at the router's public IPv4 address and follows the address when it changes. Its **HTTPS certificate** switch gets a Let's Encrypt certificate for the name and renews it.
 
 ### Changed
 
 - When a domain in one set and a `regexp:` entry in another match the same site, the set higher in the list handles it, instead of always the set with the domain. A set with **Match any domain** on gets only the sites that no other set takes.
 - A domain that a set with a **Port Filter** gets from **Discovery**, the **DPI Detector**, a community set, an imported command line, the browser extension or **MCP** stays in the other sets that handle it on other ports.
+- A renewed **TLS Certificate** of the web server or of the Telegram WEB proxy's relay port is picked up without a restart.
 - When a zapret or byedpi command line is imported, profiles that share a host list but handle different TCP ports all become enabled sets, not only the first one, and a UDP profile with the same list as a TCP one becomes part of its set.
 
 ### Fixed

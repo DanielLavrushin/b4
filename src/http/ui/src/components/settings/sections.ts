@@ -187,6 +187,7 @@ export const sectionIndex = (
 
 export const SETTINGS_DIALOG_SUB_DEFS: DialogSubDef[] = [
   { prefixes: ["system.api"], labelKey: "settings.Api.ipinfoTitle" },
+  { prefixes: ["system.ddns"], labelKey: "settings.Ddns.title" },
   { prefixes: ["system.ai"], labelKey: "settings.Ai.title" },
   { prefixes: ["system.web_server.mcp"], labelKey: "settings.Mcp.title" },
   { prefixes: ["system.hub"], labelKey: "settings.Hub.title" },

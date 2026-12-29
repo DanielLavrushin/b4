@@ -20,6 +20,7 @@ const LABEL_NS_BY_PREFIX: Record<string, string> = {
   escalate: "sets.escalation",
   "queue.devices": "settings.Devices",
   "system.ai": "settings.Ai",
+  "system.ddns": "settings.Ddns",
   "system.dns": "settings.Dns",
   "system.geo": "settings.Geo",
   "system.hub": "settings.Hub",

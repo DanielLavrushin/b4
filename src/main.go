@@ -22,6 +22,7 @@ import (
 	"github.com/daniellavrushin/b4/ai"
 	"github.com/daniellavrushin/b4/asnprefix"
 	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/ddns"
 	"github.com/daniellavrushin/b4/discovery"
 	"github.com/daniellavrushin/b4/dns"
 	"github.com/daniellavrushin/b4/geodat"
@@ -618,6 +619,7 @@ func runB4(cmd *cobra.Command, args []string) error {
 	}
 
 	hubService.Start()
+	ddns.Start(appCtx, cfgPtr.Load)
 
 	asnCtx, asnCancel := context.WithCancel(appCtx)
 	defer asnCancel()

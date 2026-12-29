@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -257,6 +258,25 @@ func (s *SetConfig) defaultEmptyModes() {
 	}
 }
 
+const duckDNSSuffix = ".duckdns.org"
+
+var duckDNSName = regexp.MustCompile(`^[a-z0-9-]{1,63}$`)
+
+func (c *Config) checkDDNS(v *validator) {
+	d := &c.System.DDNS
+	d.Token = strings.TrimSpace(d.Token)
+	d.Domain = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d.Domain)), duckDNSSuffix)
+	if d.Provider == "" {
+		d.Provider = DDNSProviderDuckDNS
+	}
+	if d.Provider != DDNSProviderDuckDNS {
+		v.addf("system.ddns.provider", "invalid_enum", map[string]any{"value": d.Provider}, "unknown dynamic DNS provider %q", d.Provider)
+	}
+	if d.Domain != "" && !duckDNSName.MatchString(d.Domain) {
+		v.addf("system.ddns.domain", "invalid_host", map[string]any{"value": d.Domain}, "the DuckDNS subdomain must be one name of letters, digits and hyphens (got %q)", d.Domain)
+	}
+}
+
 func (c *Config) Validate() error {
 	v := &validator{}
 	for setIdx, set := range c.Sets {
@@ -277,6 +297,7 @@ func (c *Config) Validate() error {
 	if !c.System.DNS.TCPDisabled && c.DNSTCPListenPort() == 53 && len(c.DNSTrustedInterfaces()) > 0 {
 		v.add("system.dns.tcp_port", "dns_tcp_port_53_trusted", "the DNS over TCP listener port cannot be 53 while trusted DNS interfaces are selected", nil)
 	}
+	c.checkDDNS(v)
 	c.checkPortCollisions(v)
 	if v.hasErrors() {
 		return v.result()
