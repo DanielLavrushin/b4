@@ -20,7 +20,7 @@ All notable changes to b4 are recorded in this file.
 
 ### Fixed
 
-- On routers where a DSCP rule ends the walk of the mangle chain, as on MikroTik RouterOS with legacy iptables, **Set DSCP** replaced the values of the sets, and where sets overlapped the wrong value won. The rules now pick the value in the documented order on every kernel. ([#766](https://github.com/DanielLavrushin/b4/issues/766))
+- On MikroTik RouterOS with `iptables-legacy`, **Set DSCP** replaced the sets' own DSCP values, and where sets overlapped, the wrong set's value was written. ([#843](https://github.com/DanielLavrushin/b4/pull/843), thanks [@ducnt3](https://github.com/ducnt3); [#766](https://github.com/DanielLavrushin/b4/issues/766))
 - Connections to the router's public address on a forwarded port hung, from the home network or from the internet, when a set in **Network interface** mode covered that address, for example with **Match any IP address** on: the set sent them into its interface.
 - When **Skip IPTables/NFTables Setup** was turned on while b4 was running, the firewall rules b4 had already added stayed on the router after b4 was stopped or removed. ([#834](https://github.com/DanielLavrushin/b4/pull/834), thanks [@jzps333](https://github.com/jzps333); [#763](https://github.com/DanielLavrushin/b4/issues/763))
 - In a set with the **Combo** method, connections opened with a delay, or hung with a raised **TCP Connection Packets Limit**, when the **Overlap Length** made the first piece of the ClientHello larger than the link's MTU. ([#830](https://github.com/DanielLavrushin/b4/pull/830), thanks [@fazal-bhinder](https://github.com/fazal-bhinder); [#827](https://github.com/DanielLavrushin/b4/issues/827))
