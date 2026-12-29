@@ -448,6 +448,7 @@ func TestSetDSCPIptShape(t *testing.T) {
 		{"a set stamp missing", listing(lo, client, reply, unset, guard, learned, learnedReturn, global), full, false},
 		{"a set stamp twice", listing(lo, client, reply, unset, guard, learned, learnedReturn, learned, learnedReturn, s31, s31Return, global), full, false},
 		{"the closing global stamp missing", listing(lo, client, reply, unset, guard, learned, learnedReturn, s31, s31Return), full, false},
+		{"the closing global stamp before the guard", listing(lo, client, reply, global, unset, guard, learned, learnedReturn, s31, s31Return), full, false},
 		{"client mark return missing", listing(lo, reply, unset, guard, learned, learnedReturn, s31, s31Return, global), full, false},
 		{"a foreign target", listing(lo, client, reply, unset, guard, "-j ACCEPT", learned, learnedReturn, s31, s31Return, global), full, false},
 		{"a foreign set", listing(lo, client, reply, unset, guard, "-m set --match-set other dst -j DSCP --set-dscp 0x1f", learned, learnedReturn, global), full, false},

@@ -313,7 +313,7 @@ func dscpIptListedShape(listing string) (dscpIptShape, bool) {
 		switch iptSpecTarget(fields) {
 		case "RETURN":
 			switch {
-			case ours && !got.guard && negated && !open:
+			case ours && !got.guard && negated && !open && got.globals == 0:
 				got.guard = true
 			case ours && got.guard && !negated && open:
 				open = false
