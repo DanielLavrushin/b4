@@ -12,6 +12,7 @@ All notable changes to b4 are recorded in this file.
 - The **Domain** field for a generated fake payload suggests site names, in a set and under **Settings, Payloads**.
 - **Server speaks first**, under **Advanced** on the **MTProto Proxy** card, starts the proxy's answer before Telegram has finished its request, for networks where the proxy goes silent after the first few connections. ([#835](https://github.com/DanielLavrushin/b4/issues/835); idea from [mtdd](https://github.com/ugDeDe/mtdd), [MTPROTO_FIX_By_MEKO](https://github.com/Mekotofeuka/MTPROTO_FIX_By_MEKO))
 - A cross at the end of the filter field on **Traffic** and **Logs**, and of the search field on **Sets**, clears the typed text.
+- An eye button shows the typed password when signing in, in the settings of the **Web Server** and the **SOCKS5 Proxy**, in a set's **Upstream SOCKS5 proxy** mode, and for the API key of the **AI Assistant**.
 
 ### Changed
 
