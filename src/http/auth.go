@@ -301,20 +301,21 @@ func finishLogin(w http.ResponseWriter, ip string, checked *config.Config, cfgPt
 func handleAuthCheck(cfgPtr *atomic.Pointer[config.Config]) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cfg := cfgPtr.Load()
+		language := cfg.System.WebServer.Language
 		if !authEnabled(cfg) {
-			writeAuthJSON(w, http.StatusOK, map[string]bool{"auth_required": false})
+			writeAuthJSON(w, http.StatusOK, map[string]interface{}{"auth_required": false, "language": language})
 			return
 		}
 
 		token := extractBearerToken(r)
 		if token == "" {
-			writeAuthJSON(w, http.StatusOK, map[string]interface{}{"auth_required": true, "authenticated": false})
+			writeAuthJSON(w, http.StatusOK, map[string]interface{}{"auth_required": true, "authenticated": false, "language": language})
 			return
 		}
 
 		valid := validateTokenUnder(cfgPtr.Load, token)
 
-		writeAuthJSON(w, http.StatusOK, map[string]interface{}{"auth_required": true, "authenticated": valid})
+		writeAuthJSON(w, http.StatusOK, map[string]interface{}{"auth_required": true, "authenticated": valid, "language": language})
 	}
 }
 

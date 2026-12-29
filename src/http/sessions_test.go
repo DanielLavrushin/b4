@@ -1116,3 +1116,42 @@ func TestTurningLoginBackOnThroughTheRunningServerClosesTheStreamsFromBefore(t *
 		t.Fatalf("a session from before login was turned off is still live after it was turned back on")
 	}
 }
+
+func TestAuthCheckCarriesTheInterfaceLanguageInEveryLoginState(t *testing.T) {
+	useSessionStore(t)
+	cfg := sessionCfg()
+	cfg.System.WebServer.Language = "ru"
+	token := mustIssue(t, cfg, true)
+	open := config.NewConfig()
+	open.System.WebServer.Language = "ru"
+	for _, tc := range []struct {
+		name  string
+		cfg   *config.Config
+		token string
+	}{
+		{"no login set", &open, ""},
+		{"signed out", cfg, ""},
+		{"signed in", cfg, token},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfgPtr := &atomic.Pointer[config.Config]{}
+			cfgPtr.Store(tc.cfg)
+			req := httptest.NewRequest(http.MethodGet, "/api/auth/check", nil)
+			if tc.token != "" {
+				req.Header.Set("Authorization", "Bearer "+tc.token)
+			}
+			rec := httptest.NewRecorder()
+			handleAuthCheck(cfgPtr)(rec, req)
+			var body struct {
+				Authenticated bool   `json:"authenticated"`
+				Language      string `json:"language"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if body.Language != "ru" || body.Authenticated != (tc.token != "") {
+				t.Fatalf("the auth check answered %s, want language ru", rec.Body.String())
+			}
+		})
+	}
+}
