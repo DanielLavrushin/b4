@@ -3,8 +3,9 @@ import { initReactI18next } from "react-i18next";
 
 import en from "./en.json";
 import ru from "./ru.json";
+import tr from "./tr.json";
 
-const SUPPORTED = ["en", "ru"] as const;
+const SUPPORTED = ["en", "ru", "tr"] as const;
 type Lang = (typeof SUPPORTED)[number];
 
 export const isSupportedLang = (v: unknown): v is Lang =>
@@ -23,6 +24,7 @@ void i18n.use(initReactI18next).init({
   resources: {
     en: { translation: en },
     ru: { translation: ru },
+    tr: { translation: tr },
   },
   lng: initial,
   fallbackLng: "en",

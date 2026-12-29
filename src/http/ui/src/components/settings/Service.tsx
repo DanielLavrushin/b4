@@ -34,6 +34,7 @@ const ZONE_ENTRIES: { value: string; label: string }[] = (() => {
 const LANGUAGES = [
   { value: "en", label: "English" },
   { value: "ru", label: "Русский" },
+  { value: "tr", label: "Türkçe" },
 ];
 
 export const logLevelOptions = (

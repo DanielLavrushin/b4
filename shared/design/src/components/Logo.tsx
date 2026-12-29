@@ -40,6 +40,7 @@ export function Logo({ subtitle = "Bye Bye Big Bro" }: Readonly<LogoProps>) {
       <Typography
         variant="caption"
         component="div"
+        lang="en"
         sx={{
           fontSize: "0.65rem",
           color: colors.text.secondary,

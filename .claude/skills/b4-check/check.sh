@@ -78,11 +78,23 @@ if command -v node >/dev/null 2>&1; then
         detail "$tmp/i18n"
       fi
     fi
+    if [ -f "$strings/tr.json" ]; then
+      if ! node "$skill_dir/i18n-keys.mjs" "$strings/en.json" "$strings/tr.json" tr > "$tmp/i18n" 2>&1; then
+        note "$strings: tr.json does not match en.json; a key it lacks shows in English:"
+        detail "$tmp/i18n"
+      fi
+    fi
   done
   locales=extensions/browser/public/_locales
   if [ -f "$locales/en/messages.json" ] && [ -f "$locales/ru/messages.json" ]; then
     if ! node "$skill_dir/i18n-keys.mjs" "$locales/en/messages.json" "$locales/ru/messages.json" > "$tmp/i18n" 2>&1; then
       fail "$locales: en and ru messages.json do not carry the same keys:"
+      detail "$tmp/i18n"
+    fi
+  fi
+  if [ -f "$locales/tr/messages.json" ]; then
+    if ! node "$skill_dir/i18n-keys.mjs" "$locales/en/messages.json" "$locales/tr/messages.json" tr > "$tmp/i18n" 2>&1; then
+      note "$locales: tr messages.json does not match en; a key it lacks shows in English:"
       detail "$tmp/i18n"
     fi
   fi

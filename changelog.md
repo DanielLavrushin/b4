@@ -11,6 +11,7 @@ All notable changes to b4 are recorded in this file.
 - **SNI Label Split**, a split point of **Combo**, cuts the site name inside every part between the dots except the last: `yout|ubei.googl|eapis.com`. The preset **Combo, name in pieces** uses it, and **Discovery** tries it.
 - The **Domain** field for a generated fake payload suggests site names, in a set and under **Settings, Payloads**.
 - **Server speaks first**, under **Advanced** on the **MTProto Proxy** card, starts the proxy's answer before Telegram has finished its request, for networks where the proxy goes silent after the first few connections. ([#835](https://github.com/DanielLavrushin/b4/issues/835); idea from [mtdd](https://github.com/ugDeDe/mtdd), [MTPROTO_FIX_By_MEKO](https://github.com/Mekotofeuka/MTPROTO_FIX_By_MEKO))
+- **Language**, under **Settings, System**, offers Turkish (Türkçe) for the web interface.
 
 ### Changed
 

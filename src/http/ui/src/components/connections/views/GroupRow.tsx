@@ -125,6 +125,7 @@ export const GroupRow = memo<Props>(
           >
             {group.tls && <B4ConfidencePill score={group.tls} />}
             <Typography
+              lang={hasDomain ? "en" : undefined}
               sx={{
                 fontFamily: fonts.mono,
                 fontSize: 11,
