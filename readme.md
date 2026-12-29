@@ -30,7 +30,7 @@ If you don't know which technique your provider needs, Discovery tests strategie
 - [Escalation chains](https://docs.b4core.app/docs/sets/escalation): when a set stops working for a host, that host moves to a heavier backup set
 - Per-device rules by MAC
 - Works on both iptables and nftables, picking the backend automatically, and handles IPv4 and IPv6
-- Web UI in English and Russian
+- Web UI in English, Russian and Turkish
 
 ## Requirements
 

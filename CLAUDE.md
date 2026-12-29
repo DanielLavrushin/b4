@@ -125,14 +125,20 @@ binary: `go -C src list -deps . | grep goleak` prints nothing.
   migration registry and `CurrentConfigVersion`. A migration that assigns
   `DefaultSetConfig.X` applies whatever the default is at run time, not when the migration
   was written; write the literal value.
-- **Everything user-facing is bilingual.** UI strings in `src/http/ui/src/i18n/en.json`
-  and `ru.json`; docs in `docs/docs/` and `docs/i18n/ru/.../current/`; changelog in
-  `changelog.md` and `changelog_ru.md`. Never land one side alone. A wording or
-  terminology correction in one locale applies to the other locale too.
+- **Everything user-facing is translated in the same change.** The router UI
+  (`src/http/ui/src/i18n/`) and the browser extension (`extensions/browser/public/_locales/`)
+  are in English, Russian and Turkish. The hub console, the docs (`docs/docs/` and
+  `docs/i18n/ru/.../current/`) and the changelog (`changelog.md` and `changelog_ru.md`) are in
+  English and Russian only, for now. Never land one language alone. A wording or terminology
+  correction in one locale applies to the others too.
 - **Russian word choices**: a set is "сет"; Discovery the feature is "Дискавери", while the
   act of searching stays "поиск" ("во время поиска"). Payloads, strategy family names and
   TLS, TCP, UDP, SNI, DPI, QUIC, TSPU, ASN, DoH, RTT, HTTP, CIDR, FAB, IPv6, IPInfo,
   MTProto, MSS, SOCKS5, NFQUEUE stay in English.
+- **Turkish word choices**: a set is "set"; Discovery the feature is "Keşif", while the act of
+  searching stays "arama"; the watchdog is "Gözcü", the router "yönlendirici", the service
+  "hizmet". The same terms as in Russian stay in English. No case suffix on a placeholder
+  (`{{name}} setini`, not `{{name}}'i`), and a noun after a number stays singular.
 - **Terminology**: b4 is a "service" ("сервис"), not a "program". Docs tone is factual and
   explanatory, never promotional, and makes no unverifiable DPI-bypass claims. Docs, UI
   strings and changelog bullets avoid the patterns in `docs/STYLE.md`, "Signs of generated

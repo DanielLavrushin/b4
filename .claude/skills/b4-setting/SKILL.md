@@ -1,6 +1,6 @@
 ---
 name: b4-setting
-description: Add, rename, move, retype or change the default of a b4 config setting, global (system.*, queue.*) or per set (SetConfig), end to end - the Go field and the meaning of its zero value, defaults, validation, migrations, the UI type and control, both locales, the AI topic facts, the MCP and hub classifications, and whether it applies on save or needs a restart. Use whenever a change adds or touches a field in src/config/types.go, changes a default, or wires a new option into the web UI.
+description: Add, rename, move, retype or change the default of a b4 config setting, global (system.*, queue.*) or per set (SetConfig), end to end - the Go field and the meaning of its zero value, defaults, validation, migrations, the UI type and control, all three locales, the AI topic facts, the MCP and hub classifications, and whether it applies on save or needs a restart. Use whenever a change adds or touches a field in src/config/types.go, changes a default, or wires a new option into the web UI.
 ---
 
 # Config settings
@@ -53,7 +53,7 @@ under `Config.System` or `Config.Queue`, all in `src/config/types.go`.
 | 5 | `make gen-defaults` | Set fields only: regenerates `src/http/ui/src/models/defaults.json` from `NewSetConfig()`. The file is gitignored, so the change never shows in `git status`. Global defaults reach the UI through `GET /api/config`. |
 | 6 | `src/http/ui/src/models/config.ts` | The TypeScript type. |
 | 7 | The control | Global: `src/http/ui/src/components/settings/<Section>.tsx`. Per set: `src/http/ui/src/components/sets/` (`tcp/`, `frags/`, `routing/`, `targets/`, `Udp.tsx`). Give it `aiTopic="<key>"`: the set path without `sets[]` (`tcp.seg2delay`) or the full global path (`system.tables.dscp.enabled`). |
-| 8 | `src/http/ui/src/i18n/en.json`, `ru.json` | Label and help text in both. Russian keeps the project terms: a set is «сет», Discovery is «Дискавери»; TLS, SNI, DPI, QUIC, MSS and the like stay in English. No «называет» for the English "names": «в логе указан сет», not «лог называет сет». |
+| 8 | `src/http/ui/src/i18n/en.json`, `ru.json`, `tr.json` | Label and help text in all three; the Turkish terms are in `CLAUDE.md`. Russian keeps the project terms: a set is «сет», Discovery is «Дискавери»; TLS, SNI, DPI, QUIC, MSS and the like stay in English. No «называет» for the English "names": «в логе указан сет», not «лог называет сет». |
 | 9 | `src/ai/topics.json` | Facts for the `aiTopic` key, lower case. The same corpus answers MCP `b4_get_topic`, and models treat it as authoritative, so every sentence there is checked against the code: a false one is a bug. |
 | 10 | `src/http/handler/mcp_write.go` | A field under `mcpWritableRoots` (sets, `system.mtproto`, `system.socks5`, `system.logging`) is writable over MCP automatically. Tag it `mcp:"deny"` when it holds a credential, exposes a port or must never be changed by an AI. A string with a fixed set of values goes into `mcpEnums`. |
 | 11 | `src/hubwire/fields.go` | Every `SetConfig` field: `Crosses` when it is strategy that works on any router (with `Since:` set to the release that adds it), `Never` when it is local (ids, devices, interfaces, DNS servers, upstreams, marks, tables). `TestEverySetFieldIsClassified` fails until it is there. |

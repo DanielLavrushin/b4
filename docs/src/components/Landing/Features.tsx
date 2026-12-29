@@ -112,7 +112,7 @@ function useFeatures(): Feature[] {
       text: translate({
         id: "home.features.ui.text",
         message:
-          "Dashboard, live traffic and logs on port 7000, in English or Russian. Changes to sets apply without a restart.",
+          "Dashboard, live traffic and logs on port 7000, in English, Russian or Turkish. Changes to sets apply without a restart.",
       }),
       link: translate({ id: "home.features.ui.link", message: "First steps" }),
       to: "/docs/quickstart",

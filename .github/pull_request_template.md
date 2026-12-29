@@ -9,7 +9,7 @@
 ## Checklist
 
 - [ ] No comments added to source code
-- [ ] UI strings added to both `en.json` and `ru.json`
+- [ ] UI strings added in every language: `en.json`, `ru.json` and `tr.json` (the hub console has no Turkish)
 - [ ] Changelog entry in `changelog.md` and `changelog_ru.md` (not needed for installer-only changes)
 - [ ] Docs page and its Russian mirror updated, if behaviour users see changed
 - [ ] `install.sh` rebuilt with `make build-installer`, if `installer/` changed

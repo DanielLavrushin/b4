@@ -1,6 +1,6 @@
 ---
 name: b4-ui
-description: Change b4's web interfaces - the router UI in src/http/ui, the hub moderation console in hub/ui and the shared @design package in shared/design (React 19, MUI 7, TanStack Query, vite) - with the dev loop against a router or a local b4 without one, the shared components, both locales, the owner's UI decisions, the React and MUI traps already hit, and the type-check, lint and build steps CI never runs. Use before editing any .tsx or .ts under those folders, en.json or ru.json, or when the UI misbehaves.
+description: Change b4's web interfaces - the router UI in src/http/ui, the hub moderation console in hub/ui and the shared @design package in shared/design (React 19, MUI 7, TanStack Query, vite) - with the dev loop against a router or a local b4 without one, the shared components, the locales, the owner's UI decisions, the React and MUI traps already hit, and the type-check, lint and build steps CI never runs. Use before editing any .tsx or .ts under those folders, en.json, ru.json or tr.json, or when the UI misbehaves.
 ---
 
 # Web UI
@@ -39,18 +39,24 @@ description: Change b4's web interfaces - the router UI in src/http/ui, the hub 
   `@b4.sets`, ...).
 - A setting's control carries `aiTopic="<key>"`, which feeds "Ask AI to explain" from
   `src/ai/topics.json` (`/b4-setting`).
-- Every string goes into both `en.json` and `ru.json` of the package. Russian terms: a set is
+- Every string goes into `en.json` and `ru.json` of the package, and in the router UI into
+  `tr.json` too; the hub console has no Turkish. Russian terms: a set is
   «сет», Discovery is «Дискавери» while the act of searching stays «поиск», b4 is a «сервис»;
   TLS, SNI, DPI, QUIC, ASN, MSS, SOCKS5, NFQUEUE and strategy names stay in English. Units follow
   `ru.json`'s own usage: «байт», «КБ», «мс», «мкс», «мин», «с», never «Б». Plurals need
-  `_one`, `_few` and `_many` in Russian.
+  `_one`, `_few` and `_many` in Russian, `_one` and `_other` in Turkish.
+- Turkish terms are in `CLAUDE.md`, "Turkish word choices". With `<html lang="tr">`, CSS
+  `text-transform: uppercase` turns `i` into `İ`: right for Turkish text, so translated text
+  takes its capitals from CSS and never from `toUpperCase()`, which writes `I`. Domains and
+  brand names shown in capitals need `lang="en"`, and an English word in a heading that is
+  only shown in capitals is written in capitals in `tr.json` (`CLIENTHELLO`).
 - No code comments, no em-dash, in TSX as everywhere.
 
 ## Writing strings
 
 The generated-text patterns in `docs/STYLE.md`, section "Signs of generated text", apply to UI
 strings. They gather in long `*Info` texts and in toasts, and a word search finds few of them,
-so re-read new strings in both locales before calling them done.
+so re-read new strings in every locale before calling them done.
 
 - A helper line says what the control does in the chosen state. The test: could the line sit
   unchanged under another control? Then it names no effect. "Improves bypass on strict
