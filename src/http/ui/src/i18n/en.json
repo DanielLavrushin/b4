@@ -4529,6 +4529,7 @@
       "unknownDevice": "Unknown",
       "router": "Router",
       "unmatchedOnly": "Unmatched only",
+      "matchedAndUnmatched": "Matched and unmatched",
       "windowAll": "All",
       "activity": "Activity",
       "packets": "Packets",
