@@ -141,14 +141,14 @@ func (m *Manager) refresh() {
 		log.Tracef("DHCP: %s -> %s (dev: %s)", entry.IP, mac, entry.Device)
 	}
 
-	for ip, mac := range m.ipToMAC {
-		if m.macToIP[mac] != ip {
-			delete(m.ipToMAC, ip)
-			log.Tracef("DHCP: removed stale ARP entry %s -> %s", ip, mac)
+	m.addManualDevicesLocked()
+
+	for _, entry := range entries {
+		mac := normalizeMAC(entry.MAC)
+		if m.ipToMAC[entry.IP] == mac && m.ipToMAC[m.macToIP[mac]] != mac {
+			m.macToIP[mac] = entry.IP
 		}
 	}
-
-	m.addManualDevicesLocked()
 
 	count := len(m.ipToMAC)
 	m.mu.Unlock()
@@ -219,6 +219,18 @@ func (m *Manager) GetAllMappings() map[string]string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return maps.Clone(m.ipToMAC)
+}
+
+func (m *Manager) GetDeviceMappings() map[string]string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	result := make(map[string]string, len(m.macToIP))
+	for ip, mac := range m.ipToMAC {
+		if m.macToIP[mac] == ip {
+			result[ip] = mac
+		}
+	}
+	return result
 }
 
 func (m *Manager) IsAvailable() bool {

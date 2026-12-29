@@ -309,7 +309,7 @@ func (api *API) handleDevices(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(DevicesResponse{
 		Available: true,
 		Source:    sourceName,
-		Devices:   listDevices(&cfg.Queue.Devices, globalPool.Dhcp.GetAllMappings(), globalPool.Dhcp.GetAllHostnames(), lookup),
+		Devices:   listDevices(&cfg.Queue.Devices, globalPool.Dhcp.GetDeviceMappings(), globalPool.Dhcp.GetAllHostnames(), lookup),
 		RouterIPs: globalPool.Dhcp.RouterIPs(),
 	})
 }

@@ -28,6 +28,7 @@ All notable changes to b4 are recorded in this file.
 - After a community set or group was applied, the **Other sets affected** window could offer to disable a set still in use: one with **Use collected IPs** or **Reuse WSSIZE connection** on, the **Telegram set**, the proxy set of the **AI Assistant**, or the escalation backup of a set in the group.
 - In the **Other sets affected** window, **Replace** could put the community set below another set with the same geosite category, which then handled that category instead of it.
 - After a byedpi command line was imported, **Escalation** never reached a fallback group that repeated the host list of an earlier group or followed two groups with the same strategy.
+- After a device's IPv4 address changed, or when it had two at once, b4 could fail to recognise it, so a set that selects it under source devices skipped it and one that excludes it applied to it. ([#837](https://github.com/DanielLavrushin/b4/pull/837), thanks [@DaniilPak](https://github.com/DaniilPak))
 
 ## [1.96.0] - 2026-12-22
 

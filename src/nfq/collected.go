@@ -67,7 +67,7 @@ func collectedRefusalScope(h helloWatch) string {
 	if h.scope != nil {
 		name = h.scope.name
 	}
-	return strings.ToLower(h.mac) + "|" + name
+	return h.setID + "|" + strings.ToLower(h.mac) + "|" + h.sourceIP().String() + "|" + name
 }
 
 type collectedPrepared struct {
