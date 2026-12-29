@@ -156,26 +156,37 @@ func waitForState(t *testing.T, want string) {
 	}
 }
 
-func TestASaveWakesTheUpdater(t *testing.T) {
-	u := serveDuckDNS(t, &fakeDuckDNS{status: http.StatusOK, body: "OK\n203.0.113.7\n\nUPDATED"})
-	publish(Status{State: StatePending})
+func start(t *testing.T, u *updater, ddns config.DDNSConfig) (save func(config.DDNSConfig)) {
+	t.Helper()
 	var cfg atomic.Pointer[config.Config]
-	cfg.Store(&config.Config{})
+	store := func(ddns config.DDNSConfig) {
+		saved := &config.Config{}
+		saved.System.DDNS = ddns
+		cfg.Store(saved)
+	}
+	store(ddns)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		u.run(ctx, cfg.Load)
 	}()
-	defer func() {
+	t.Cleanup(func() {
 		cancel()
 		<-done
-	}()
+	})
+	return func(ddns config.DDNSConfig) {
+		store(ddns)
+		Kick()
+	}
+}
+
+func TestASaveWakesTheUpdater(t *testing.T) {
+	u := serveDuckDNS(t, &fakeDuckDNS{status: http.StatusOK, body: "OK\n203.0.113.7\n\nUPDATED"})
+	publish(Status{State: StatePending})
+	save := start(t, u, config.DDNSConfig{})
 	waitForState(t, StateOff)
 
-	saved := &config.Config{}
-	saved.System.DDNS = enabled()
-	cfg.Store(saved)
-	Kick()
+	save(enabled())
 	waitForState(t, StateOK)
 }

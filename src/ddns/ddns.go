@@ -100,10 +100,33 @@ func (u *updater) run(ctx context.Context, getCfg func() *config.Config) {
 		case <-kick:
 		case <-timer.C:
 		}
-		wait := u.step(ctx, getCfg().System.DDNS)
+		wait := u.stepUntilChanged(ctx, getCfg)
 		timer.Stop()
 		if wait > 0 {
 			timer.Reset(wait)
+		}
+	}
+}
+
+func (u *updater) stepUntilChanged(ctx context.Context, getCfg func() *config.Config) time.Duration {
+	cfg := getCfg().System.DDNS
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	finished := make(chan time.Duration, 1)
+	go func() { finished <- u.step(ctx, cfg) }()
+	changed := false
+	for {
+		select {
+		case wait := <-finished:
+			if changed {
+				Kick()
+			}
+			return wait
+		case <-kick:
+			if getCfg().System.DDNS != cfg {
+				changed = true
+				cancel()
+			}
 		}
 	}
 }

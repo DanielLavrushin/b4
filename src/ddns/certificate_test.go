@@ -36,6 +36,8 @@ type fakeCA struct {
 	issued   []byte
 	txt      func() string
 	seenTXT  string
+	ordering chan struct{}
+	dropped  chan struct{}
 }
 
 func newFakeCA(t *testing.T) *fakeCA {
@@ -113,6 +115,12 @@ func (ca *fakeCA) serve(w http.ResponseWriter, r *http.Request) {
 		reply(map[bool]int{true: 201, false: 200}[ca.accounts == 1], map[string]any{"status": "valid"})
 	case "/new-order":
 		ca.orders++
+		if ca.ordering != nil {
+			ca.ordering <- struct{}{}
+			<-r.Context().Done()
+			ca.dropped <- struct{}{}
+			return
+		}
 		ca.issued = nil
 		reply(201, order())
 	case "/order":
@@ -274,6 +282,38 @@ func TestACertificateIsRenewedInTheLastThirdOfItsLife(t *testing.T) {
 	u.step(context.Background(), other)
 	if _, renewed := Certificate(); renewed == old || CurrentStatus().Certificate.State != StateOK {
 		t.Fatalf("not renewed: %+v", CurrentStatus().Certificate)
+	}
+}
+
+func TestSwitchingOffCancelsARunningRenewal(t *testing.T) {
+	u, _, ca := serveBoth(t)
+	u.client.Timeout = time.Minute
+	ca.age = 61 * 24 * time.Hour
+	u.step(context.Background(), certified())
+	ca.ordering, ca.dropped = make(chan struct{}, 1), make(chan struct{}, 1)
+	u.certNext = time.Time{}
+
+	save := start(t, u, certified())
+	<-ca.ordering
+	if _, held := Certificate(); held == nil {
+		t.Fatal("the old certificate is not served while the new one is requested")
+	}
+	save(certified())
+	select {
+	case <-ca.dropped:
+		t.Fatal("a save of other settings cancelled the request")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	save(config.DDNSConfig{})
+	select {
+	case <-ca.dropped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the request still runs with the switch off")
+	}
+	waitForState(t, StateOff)
+	if _, held := Certificate(); held != nil {
+		t.Fatal("the certificate is still served with the switch off")
 	}
 }
 

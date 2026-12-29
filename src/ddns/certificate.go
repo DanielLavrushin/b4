@@ -120,11 +120,11 @@ func (u *updater) renewCertificate(ctx context.Context, cfg config.DDNSConfig) t
 	}
 
 	bundle, err := u.issueCertificate(ctx, cfg)
-	if err == nil {
-		err = useCertificate(cfg.Host(), bundle)
-	}
 	if ctx.Err() != nil {
 		return 0
+	}
+	if err == nil {
+		err = useCertificate(cfg.Host(), bundle)
 	}
 	u.certNext = time.Now().Add(issueRetry)
 	if err != nil {
