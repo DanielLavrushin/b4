@@ -510,11 +510,11 @@ const AICard = ({ config, onChange }: ApiSettingsProps) => {
             <Typography variant="body2" sx={{ color: colors.text.secondary }}>
               {t("settings.Ai.keyDialogHelp", { ref: keyRef })}
             </Typography>
-            <B4TextField
+            <B4SecretField
               label={t("settings.Ai.keyField")}
-              type="password"
               value={pendingKey}
-              onChange={(e) => setPendingKey(e.target.value)}
+              onChange={setPendingKey}
+              copyable={false}
               placeholder={
                 provider === "openai"
                   ? "sk-..."

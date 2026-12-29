@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Box, Button } from "@mui/material";
 import { B4TextField } from "@b4.fields";
-import { B4Alert } from "@b4.elements";
+import { B4Alert, B4SecretField } from "@b4.elements";
 import { useAuth } from "@context/AuthProvider";
 import { useTranslation } from "react-i18next";
 
@@ -38,11 +38,11 @@ export function LoginForm() {
           autoFocus
           autoComplete="username"
         />
-        <B4TextField
+        <B4SecretField
           label={t("login.password")}
-          type="password"
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={setPassword}
+          copyable={false}
           autoComplete="current-password"
         />
         <Button

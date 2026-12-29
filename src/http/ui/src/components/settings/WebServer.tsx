@@ -4,6 +4,7 @@ import {
   B4FieldMessage,
   B4FormGroup,
   B4FormRow,
+  B4SecretField,
   B4Section,
   B4TextField,
 } from "@b4.elements";
@@ -81,13 +82,11 @@ export const WebServerSettings = ({
           helperText={t("settings.WebServer.usernameHelp")}
           autoComplete="new-password"
         />
-        <B4TextField
-          type="password"
+        <B4SecretField
           value={config.system.web_server.password || ""}
           path="system.web_server.password"
-          onChange={(e) =>
-            onChange("system.web_server.password", e.target.value)
-          }
+          onChange={(value) => onChange("system.web_server.password", value)}
+          copyable={false}
           placeholder={
             config.system.web_server.password_set
               ? t("settings.WebServer.passwordSetPlaceholder")
