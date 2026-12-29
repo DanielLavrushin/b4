@@ -10,6 +10,7 @@ export * from "@common/B4IntegrationCard";
 export * from "@common/B4SecretField";
 export * from "@common/B4ConnectDetails";
 export * from "@common/B4TooltipButton";
+export * from "@common/B4ClearAdornment";
 export * from "@common/B4Badge";
 export * from "@common/B4StatusBadge";
 export * from "@common/IfaceBadge";
