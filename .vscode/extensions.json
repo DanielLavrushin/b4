@@ -1,7 +1,6 @@
 {
   "recommendations": [
     "golang.go",
-    "chaunceyxie.vscode-markdown-paste-image-for-vuepress",
     "TypeScriptTeam.native-preview",
     "oxc.oxc-vscode"
   ]
