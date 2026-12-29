@@ -20,6 +20,7 @@
 
 ### Исправлено
 
+- В MikroTik RouterOS с `iptables-legacy` значение **Задать DSCP** заменяло собственные значения DSCP сетов, а при пересечении сетов записывалось значение не того сета. ([#843](https://github.com/DanielLavrushin/b4/pull/843), спасибо [@ducnt3](https://github.com/ducnt3); [#766](https://github.com/DanielLavrushin/b4/issues/766))
 - Подключения к публичному адресу роутера на проброшенный порт зависали, из домашней сети или из интернета, если этот адрес попадал в сет с режимом **Сетевой интерфейс**, например при включённом **Любой IP-адрес**: сет отправлял их в свой интерфейс.
 - Если **Пропустить настройку IPTables/NFTables** включали во время работы b4, уже добавленные им правила файрвола оставались на роутере после остановки или удаления b4. ([#834](https://github.com/DanielLavrushin/b4/pull/834), спасибо [@jzps333](https://github.com/jzps333); [#763](https://github.com/DanielLavrushin/b4/issues/763))
 - В сете со стратегией **Combo** соединения открывались с задержкой, а при увеличенном значении **Лимит TCP пакетов соединения** зависали, если из-за **Длины перекрытия** первая часть ClientHello становилась больше MTU канала. ([#830](https://github.com/DanielLavrushin/b4/pull/830), спасибо [@fazal-bhinder](https://github.com/fazal-bhinder); [#827](https://github.com/DanielLavrushin/b4/issues/827))

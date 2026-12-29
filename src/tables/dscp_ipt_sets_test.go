@@ -279,23 +279,33 @@ func TestSetDSCPIptRender(t *testing.T) {
 	la6, lb6 := dscpIptLearnedSet(routeSanitizeSetID("a"), true), dscpIptLearnedSet(routeSanitizeSetID("b"), true)
 
 	want4 := append(slices.Clone(dscpIptBase),
-		"-j DSCP --set-dscp 7",
+		"-m set ! --match-set b4d_u_v4 dst -m set ! --match-set b4d_ul_v4 dst -j DSCP --set-dscp 7",
 		"-m set ! --match-set b4d_u_v4 dst -m set ! --match-set b4d_ul_v4 dst -j RETURN",
-		"-m set --match-set b4d_s6_v4 dst -j DSCP --set-dscp 6",
-		"-m set --match-set b4d_s25_v4 dst -j DSCP --set-dscp 25",
-		"-m set --match-set b4d_s31_v4 dst -j DSCP --set-dscp 31",
-		"-m set --match-set "+lb4+" dst -j DSCP --set-dscp 6",
 		"-m set --match-set "+la4+" dst -j DSCP --set-dscp 31",
+		"-m set --match-set "+la4+" dst -j RETURN",
+		"-m set --match-set "+lb4+" dst -j DSCP --set-dscp 6",
+		"-m set --match-set "+lb4+" dst -j RETURN",
+		"-m set --match-set b4d_s6_v4 dst -j DSCP --set-dscp 6",
+		"-m set --match-set b4d_s6_v4 dst -j RETURN",
+		"-m set --match-set b4d_s25_v4 dst -j DSCP --set-dscp 25",
+		"-m set --match-set b4d_s25_v4 dst -j RETURN",
+		"-m set --match-set b4d_s31_v4 dst -j DSCP --set-dscp 31",
+		"-m set --match-set b4d_s31_v4 dst -j RETURN",
+		"-j DSCP --set-dscp 7",
 	)
 	if got := dscpIptJoined(dscpIptRender(plan, false, true)); !slices.Equal(got, want4) {
 		t.Errorf("IPv4 chain:\n got %q\nwant %q", got, want4)
 	}
 	want6 := append(slices.Clone(dscpIptBase),
-		"-j DSCP --set-dscp 7",
+		"-m set ! --match-set b4d_u_v6 dst -m set ! --match-set b4d_ul_v6 dst -j DSCP --set-dscp 7",
 		"-m set ! --match-set b4d_u_v6 dst -m set ! --match-set b4d_ul_v6 dst -j RETURN",
-		"-m set --match-set b4d_s31_v6 dst -j DSCP --set-dscp 31",
-		"-m set --match-set "+lb6+" dst -j DSCP --set-dscp 6",
 		"-m set --match-set "+la6+" dst -j DSCP --set-dscp 31",
+		"-m set --match-set "+la6+" dst -j RETURN",
+		"-m set --match-set "+lb6+" dst -j DSCP --set-dscp 6",
+		"-m set --match-set "+lb6+" dst -j RETURN",
+		"-m set --match-set b4d_s31_v6 dst -j DSCP --set-dscp 31",
+		"-m set --match-set b4d_s31_v6 dst -j RETURN",
+		"-j DSCP --set-dscp 7",
 	)
 	if got := dscpIptJoined(dscpIptRender(plan, true, true)); !slices.Equal(got, want6) {
 		t.Errorf("IPv6 chain:\n got %q\nwant %q", got, want6)
@@ -352,14 +362,22 @@ func TestSetDSCPIptRender(t *testing.T) {
 	))
 	wantScoped := append(slices.Clone(dscpIptBase),
 		"-m set ! --match-set b4d_u_v4 dst -m set ! --match-set b4d_ul_v4 dst -j RETURN",
-		"-o eth0 -m set --match-set b4d_s6_v4 dst -j DSCP --set-dscp 6",
-		"-o eth0 -m set --match-set b4d_s31_v4 dst -j DSCP --set-dscp 31",
-		"-o wg0 -m set --match-set b4d_s6_v4 dst -j DSCP --set-dscp 6",
-		"-o wg0 -m set --match-set b4d_s31_v4 dst -j DSCP --set-dscp 31",
-		"-o eth0 -m set --match-set "+lb4+" dst -j DSCP --set-dscp 6",
 		"-o eth0 -m set --match-set "+la4+" dst -j DSCP --set-dscp 31",
-		"-o wg0 -m set --match-set "+lb4+" dst -j DSCP --set-dscp 6",
+		"-o eth0 -m set --match-set "+la4+" dst -j RETURN",
+		"-o eth0 -m set --match-set "+lb4+" dst -j DSCP --set-dscp 6",
+		"-o eth0 -m set --match-set "+lb4+" dst -j RETURN",
 		"-o wg0 -m set --match-set "+la4+" dst -j DSCP --set-dscp 31",
+		"-o wg0 -m set --match-set "+la4+" dst -j RETURN",
+		"-o wg0 -m set --match-set "+lb4+" dst -j DSCP --set-dscp 6",
+		"-o wg0 -m set --match-set "+lb4+" dst -j RETURN",
+		"-o eth0 -m set --match-set b4d_s6_v4 dst -j DSCP --set-dscp 6",
+		"-o eth0 -m set --match-set b4d_s6_v4 dst -j RETURN",
+		"-o eth0 -m set --match-set b4d_s31_v4 dst -j DSCP --set-dscp 31",
+		"-o eth0 -m set --match-set b4d_s31_v4 dst -j RETURN",
+		"-o wg0 -m set --match-set b4d_s6_v4 dst -j DSCP --set-dscp 6",
+		"-o wg0 -m set --match-set b4d_s6_v4 dst -j RETURN",
+		"-o wg0 -m set --match-set b4d_s31_v4 dst -j DSCP --set-dscp 31",
+		"-o wg0 -m set --match-set b4d_s31_v4 dst -j RETURN",
 	)
 	if got := dscpIptJoined(dscpIptRender(scoped, false, true)); !slices.Equal(got, wantScoped) {
 		t.Errorf("scoped chain with the global stamp off:\n got %q\nwant %q", got, wantScoped)
@@ -398,34 +416,42 @@ func TestSetDSCPIptShape(t *testing.T) {
 	}
 	lo, client, reply := dscpIptBase[0], dscpIptBase[1], dscpIptBase[2]
 	global := "-j DSCP --set-dscp 0x07"
+	unset := "-m set ! --match-set b4d_u_v4 dst -m set ! --match-set b4d_ul_v4 dst -j DSCP --set-dscp 0x07"
 	guard := "-m set ! --match-set b4d_u_v4 dst -m set ! --match-set b4d_ul_v4 dst -j RETURN"
 	s31 := "-m set --match-set b4d_s31_v4 dst -j DSCP --set-dscp 0x1f"
+	s31Return := "-m set --match-set b4d_s31_v4 dst -j RETURN"
 	learned := "-m set --match-set b4d_l_a_v4 dst -j DSCP --set-dscp 0x1f"
-	full := dscpIptShape{globals: 1, guard: true, sets: 2}
+	learnedReturn := "-m set --match-set b4d_l_a_v4 dst -j RETURN"
+	full := dscpIptShape{globals: 1, unset: 1, guard: true, sets: 2}
+	rendered := listing(lo, client, reply, unset, guard, learned, learnedReturn, s31, s31Return, global)
 	cases := []struct {
 		name    string
 		listing string
 		shape   dscpIptShape
 		want    bool
 	}{
-		{"iptables -S of the rendered chain", listing(lo, client, reply, global, guard, s31, learned), full, true},
-		{"per-set only", listing(lo, client, reply, guard, s31, learned), dscpIptShape{guard: true, sets: 2}, true},
-		{"interfaces", listing(lo, client, reply, "-o eth0 "+global, "-o wg0 "+global, guard, "-o eth0 "+s31, "-o wg0 "+s31), dscpIptShape{globals: 2, guard: true, sets: 2}, true},
+		{"iptables -S of the rendered chain", rendered, full, true},
+		{"per-set only", listing(lo, client, reply, guard, learned, learnedReturn, s31, s31Return), dscpIptShape{guard: true, sets: 2}, true},
+		{"interfaces", listing(lo, client, reply, "-o eth0 "+unset, "-o wg0 "+unset, guard, "-o eth0 "+s31, "-o eth0 "+s31Return, "-o wg0 "+s31, "-o wg0 "+s31Return, "-o eth0 "+global, "-o wg0 "+global), dscpIptShape{globals: 2, unset: 2, guard: true, sets: 2}, true},
 		{"global only", listing(lo, client, reply, global), dscpIptShape{globals: 1}, true},
-		{"a warning line is ignored", listing(lo, client, reply, global, guard, s31, learned) + "# Warning: iptables-legacy tables present, use iptables-legacy to see them\n", full, true},
-		{"missing guard", listing(lo, client, reply, global, s31, learned), full, false},
-		{"set stamps without a guard", listing(lo, client, reply, global, s31, learned), dscpIptShape{globals: 1, sets: 2}, false},
+		{"a warning line is ignored", rendered + "# Warning: iptables-legacy tables present, use iptables-legacy to see them\n", full, true},
+		{"missing guard", listing(lo, client, reply, unset, learned, learnedReturn, s31, s31Return, global), full, false},
+		{"set stamps without a guard", listing(lo, client, reply, global, learned, learnedReturn, s31, s31Return), dscpIptShape{globals: 1, sets: 2}, false},
 		{"a guard where none belongs", listing(lo, client, reply, global, guard), dscpIptShape{globals: 1}, false},
-		{"two guards", listing(lo, client, reply, global, guard, guard, s31, learned), full, false},
-		{"a return after the set stamps", listing(lo, client, reply, global, guard, s31, reply, learned), full, false},
-		{"the guard after a set stamp", listing(lo, client, reply, global, s31, guard, learned), full, false},
-		{"a global stamp after the guard", listing(lo, client, reply, guard, global, s31, learned), full, false},
-		{"a set stamp missing", listing(lo, client, reply, global, guard, s31), full, false},
-		{"a set stamp twice", listing(lo, client, reply, global, guard, s31, learned, learned), full, false},
-		{"the global stamp missing", listing(lo, client, reply, guard, s31, learned), full, false},
-		{"client mark return missing", listing(lo, reply, global, guard, s31, learned), full, false},
-		{"a foreign target", listing(lo, client, reply, global, guard, "-j ACCEPT", s31, learned), full, false},
-		{"a foreign set", listing(lo, client, reply, global, guard, "-m set --match-set other dst -j DSCP --set-dscp 0x1f", learned), full, false},
+		{"two guards", listing(lo, client, reply, unset, guard, guard, learned, learnedReturn, s31, s31Return, global), full, false},
+		{"a set stamp without its return", listing(lo, client, reply, unset, guard, learned, s31, s31Return, global), full, false},
+		{"the last set stamp without its return", listing(lo, client, reply, unset, guard, learned, learnedReturn, s31, global), full, false},
+		{"a return that does not follow a stamp", listing(lo, client, reply, unset, guard, learnedReturn, learned, s31, s31Return, global), full, false},
+		{"the guard after a set stamp", listing(lo, client, reply, unset, learned, learnedReturn, guard, s31, s31Return, global), full, false},
+		{"a set stamp after the closing global stamp", listing(lo, client, reply, unset, guard, learned, learnedReturn, global, s31, s31Return), full, false},
+		{"the conditional global stamp after the guard", listing(lo, client, reply, guard, unset, learned, learnedReturn, s31, s31Return, global), full, false},
+		{"a set stamp missing", listing(lo, client, reply, unset, guard, learned, learnedReturn, global), full, false},
+		{"a set stamp twice", listing(lo, client, reply, unset, guard, learned, learnedReturn, learned, learnedReturn, s31, s31Return, global), full, false},
+		{"the closing global stamp missing", listing(lo, client, reply, unset, guard, learned, learnedReturn, s31, s31Return), full, false},
+		{"the closing global stamp before the guard", listing(lo, client, reply, global, unset, guard, learned, learnedReturn, s31, s31Return), full, false},
+		{"client mark return missing", listing(lo, reply, unset, guard, learned, learnedReturn, s31, s31Return, global), full, false},
+		{"a foreign target", listing(lo, client, reply, unset, guard, "-j ACCEPT", learned, learnedReturn, s31, s31Return, global), full, false},
+		{"a foreign set", listing(lo, client, reply, unset, guard, "-m set --match-set other dst -j DSCP --set-dscp 0x1f", learned, learnedReturn, global), full, false},
 		{"flushed", listing(), full, false},
 	}
 	for _, tc := range cases {
@@ -474,26 +500,34 @@ func TestSetDSCPIptReplaceOrder(t *testing.T) {
 		{
 			"global to per-set",
 			dscpIptTestConfig(7, true, nil, dscpPlanTestSet("a", 31, "10.1.2.0/24")),
-			append(slices.Clone(dscpIptBase), "-j DSCP --set-dscp 7",
+			append(slices.Clone(dscpIptBase),
+				"-m set ! --match-set b4d_u_v4 dst -m set ! --match-set b4d_ul_v4 dst -j DSCP --set-dscp 7",
 				"-m set ! --match-set b4d_u_v4 dst -m set ! --match-set b4d_ul_v4 dst -j RETURN",
+				"-m set --match-set "+la+" dst -j DSCP --set-dscp 31",
+				"-m set --match-set "+la+" dst -j RETURN",
 				"-m set --match-set b4d_s31_v4 dst -j DSCP --set-dscp 31",
-				"-m set --match-set "+la+" dst -j DSCP --set-dscp 31"),
-			[]string{del(11), del(8), del(8), del(8)},
+				"-m set --match-set b4d_s31_v4 dst -j RETURN",
+				"-j DSCP --set-dscp 7"),
+			[]string{del(14), del(11), del(11), del(11)},
 		},
 		{
 			"value change",
 			dscpIptTestConfig(7, true, nil, dscpPlanTestSet("a", 6, "10.1.2.0/24")),
-			append(slices.Clone(dscpIptBase), "-j DSCP --set-dscp 7",
+			append(slices.Clone(dscpIptBase),
+				"-m set ! --match-set b4d_u_v4 dst -m set ! --match-set b4d_ul_v4 dst -j DSCP --set-dscp 7",
 				"-m set ! --match-set b4d_u_v4 dst -m set ! --match-set b4d_ul_v4 dst -j RETURN",
+				"-m set --match-set "+la+" dst -j DSCP --set-dscp 6",
+				"-m set --match-set "+la+" dst -j RETURN",
 				"-m set --match-set b4d_s6_v4 dst -j DSCP --set-dscp 6",
-				"-m set --match-set "+la+" dst -j DSCP --set-dscp 6"),
-			[]string{del(11), del(11), del(11), del(11), del(8), del(8), del(8)},
+				"-m set --match-set b4d_s6_v4 dst -j RETURN",
+				"-j DSCP --set-dscp 7"),
+			[]string{del(14), del(14), del(14), del(14), del(14), del(14), del(14), del(11), del(11), del(11)},
 		},
 		{
 			"per-set to global",
 			global,
 			append(slices.Clone(dscpIptBase), "-j DSCP --set-dscp 7"),
-			[]string{del(8), del(8), del(8), del(8), del(5), del(5), del(5)},
+			[]string{del(8), del(8), del(8), del(8), del(8), del(8), del(8), del(5), del(5), del(5)},
 		},
 	}
 	for _, step := range steps {
@@ -551,8 +585,8 @@ func TestSetDSCPIptReplaceUnrecordedChain(t *testing.T) {
 		old  int
 	}{
 		{"per-set over today's global chain", dscpIptTestConfig(7, true, nil, dscpPlanTestSet("a", 31, "10.1.2.0/24")), len(dscpIptSpecs(7, nil))},
-		{"a value change over a per-set chain", dscpIptTestConfig(7, true, nil, dscpPlanTestSet("a", 6, "10.1.2.0/24")), 7},
-		{"today's global chain over a per-set chain", dscpIptTestConfig(7, true, nil), 7},
+		{"a value change over a per-set chain", dscpIptTestConfig(7, true, nil, dscpPlanTestSet("a", 6, "10.1.2.0/24")), 10},
+		{"today's global chain over a per-set chain", dscpIptTestConfig(7, true, nil), 10},
 	}
 	for _, step := range steps {
 		h.mangle.calls = nil
