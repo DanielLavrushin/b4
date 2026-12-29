@@ -737,7 +737,7 @@
       "token": "Token",
       "tokenHelp": "The subdomain and the token are on the <a>DuckDNS account page</a>.",
       "pending": "Waiting for an answer from DuckDNS.",
-      "ok": "{{host}} points to {{address}}, checked {{ago}}.",
+      "ok": "<a>{{host}}</a> points to {{address}}, checked {{ago}}.",
       "rejected": "DuckDNS rejected the subdomain or the token.",
       "failed": "The last update failed: {{error}}",
       "cgnat": "The WAN address {{ip}} is a carrier-grade NAT address (100.64.0.0/10): connections from the internet to this DNS name do not reach the router.",

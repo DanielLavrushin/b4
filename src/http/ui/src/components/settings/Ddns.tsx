@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Grid, InputAdornment, Link, Typography } from "@mui/material";
 import {
@@ -13,7 +14,7 @@ import { colors } from "@design";
 import { formatDate } from "@components/hub/text";
 import { useDdnsStatus } from "@hooks/useDdnsStatus";
 import { useSystemAddresses } from "@hooks/useSystemAddresses";
-import { B4Config } from "@models/config";
+import { B4Config, WebServerConfig } from "@models/config";
 import { DdnsStatus } from "@models/settings";
 import { formatTimeAgo } from "@utils";
 
@@ -35,6 +36,7 @@ export const DdnsCard = ({ config, onChange }: DdnsCardProps) => {
       title={t("settings.Ddns.title")}
       description={t("settings.Ddns.description")}
       info={t("settings.Ddns.info")}
+      learnMore="settings/integrations#dynamic-dns"
       aiTopic="system.ddns.enabled"
       enabled={enabled}
       onToggle={(checked) => onChange("system.ddns.enabled", checked)}
@@ -112,18 +114,19 @@ export const DdnsCard = ({ config, onChange }: DdnsCardProps) => {
           />
         </Grid>
       </Grid>
-      <DdnsStatusLines />
+      <DdnsStatusLines webServer={config.system.web_server} />
       <WanNotice webPort={config.system.web_server.port} />
     </B4IntegrationCard>
   );
 };
 
-const DdnsStatusLines = () => {
+const DdnsStatusLines = ({ webServer }: { webServer: WebServerConfig }) => {
   const { data } = useDdnsStatus(true);
   if (!data) return null;
+  const tls = Boolean(webServer.tls_cert || data.certificate.expires_at);
   return (
     <>
-      <AddressStatus status={data} />
+      <AddressStatus status={data} port={webServer.port} tls={tls} />
       {(data.state === "ok" || data.certificate.expires_at) && (
         <CertificateStatus certificate={data.certificate} />
       )}
@@ -131,7 +134,7 @@ const DdnsStatusLines = () => {
   );
 };
 
-const StatusText = ({ children }: { children: string }) => (
+const StatusText = ({ children }: { children: ReactNode }) => (
   <Typography
     variant="body2"
     role="status"
@@ -141,8 +144,18 @@ const StatusText = ({ children }: { children: string }) => (
   </Typography>
 );
 
-const AddressStatus = ({ status }: { status: DdnsStatus }) => {
+const AddressStatus = ({
+  status,
+  port,
+  tls,
+}: {
+  status: DdnsStatus;
+  port: number;
+  tls: boolean;
+}) => {
   const { t } = useTranslation();
+  const address =
+    port === (tls ? 443 : 80) ? status.host : `${status.host}:${port}`;
   switch (status.state) {
     case "rejected":
       return (
@@ -159,11 +172,23 @@ const AddressStatus = ({ status }: { status: DdnsStatus }) => {
     case "ok":
       return (
         <StatusText>
-          {t("settings.Ddns.ok", {
-            host: status.host,
-            address: status.address || "-",
-            ago: formatTimeAgo(t, status.updated_at ?? ""),
-          })}
+          <Trans
+            i18nKey="settings.Ddns.ok"
+            values={{
+              host: address,
+              address: status.address || "-",
+              ago: formatTimeAgo(t, status.updated_at ?? ""),
+            }}
+            components={{
+              a: (
+                <Link
+                  href={`${tls ? "https" : "http"}://${address}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                />
+              ),
+            }}
+          />
         </StatusText>
       );
     default:
