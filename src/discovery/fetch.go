@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/netip"
 	"strings"
 	"sync/atomic"
@@ -146,6 +147,31 @@ func (ds *DiscoverySuite) fetchForDomain(di DomainInput, timeout time.Duration) 
 	return ds.fetchUsingIPForDomain(di, timeout, "")
 }
 
+const smallHelloTries = 2
+
+func (ds *DiscoverySuite) fetchThrough(presetName string, di DomainInput, timeout time.Duration) CheckResult {
+	result := ds.fetchForDomain(di, timeout)
+	if result.Status != CheckStatusComplete || plainFixName(presetName) || ds.tlsVersion == "tls12" || (result.firstTLS == nil && !result.finalHTTPS) {
+		return result
+	}
+
+	small := di
+	small.smallHello = true
+	var again CheckResult
+	for range smallHelloTries {
+		again = ds.fetchUsingIPForDomain(small, timeout, result.dialedIP)
+		if again.Status == CheckStatusComplete {
+			return result
+		}
+	}
+	again.UsedIP = result.UsedIP
+	again.carryAddresses(result)
+	if ds.ctx.Err() == nil {
+		again.Error = "loads with a long ClientHello, not with a short one: " + again.Error
+	}
+	return again
+}
+
 func (ds *DiscoverySuite) dialNetwork() string {
 	if ds.carrier {
 		return "tcp4"
@@ -281,12 +307,20 @@ func (ds *DiscoverySuite) fetchUsingIPForDomain(di DomainInput, timeout time.Dur
 	defer cancel()
 	reqCtx, abort := context.WithCancel(ctx)
 	defer abort()
+	reqCtx = httptrace.WithClientTrace(reqCtx, &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
+		if result.dialedIP == "" {
+			result.dialedIP, _, _ = net.SplitHostPort(info.Conn.RemoteAddr().String())
+		}
+	}})
 
 	transport := &http.Transport{
 		TLSClientConfig:       ds.tlsConfig(),
 		ResponseHeaderTimeout: timeout,
 		IdleConnTimeout:       timeout,
 		ForceAttemptHTTP2:     true,
+	}
+	if di.smallHello {
+		transport.TLSClientConfig.CurvePreferences = []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521}
 	}
 	defer transport.CloseIdleConnections()
 
@@ -314,7 +348,7 @@ func (ds *DiscoverySuite) fetchUsingIPForDomain(di DomainInput, timeout time.Dur
 		}}, nil
 	}
 	if _, ech := ds.echFor(di.Domain); ech && !di.plainTLS {
-		transport.DialTLSContext = ds.echDialTLS(transport.DialContext)
+		transport.DialTLSContext = ds.echDialTLS(transport.DialContext, transport.TLSClientConfig)
 	}
 
 	redirected := false

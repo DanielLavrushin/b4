@@ -349,7 +349,7 @@ func (ds *DiscoverySuite) readPageVia(ctx context.Context, di DomainInput, ip st
 		}}, nil
 	}
 	if _, ech := ds.echFor(di.Domain); ech && !di.plainTLS {
-		transport.DialTLSContext = ds.echDialTLS(transport.DialContext)
+		transport.DialTLSContext = ds.echDialTLS(transport.DialContext, transport.TLSClientConfig)
 	}
 
 	client := &http.Client{

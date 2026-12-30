@@ -37,7 +37,7 @@ func (ds *DiscoverySuite) testPresetInternal(preset ConfigPreset) CheckResult {
 	var lastResult CheckResult
 
 	for i := 0; i < ds.validationTries; i++ {
-		result := ds.fetchForDomain(di, timeout)
+		result := ds.fetchThrough(preset.Name, di, timeout)
 		if len(testConfig.Sets) > 0 {
 			result.Set = testConfig.Sets[0]
 		}
@@ -148,7 +148,7 @@ spawn:
 					return
 				}
 
-				result := ds.fetchForDomain(di, timeout)
+				result := ds.fetchThrough(preset.Name, di, timeout)
 				if len(testConfig.Sets) > 0 {
 					result.Set = testConfig.Sets[0]
 				}

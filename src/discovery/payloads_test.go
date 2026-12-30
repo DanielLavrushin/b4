@@ -256,7 +256,7 @@ func TestARunTestsAndConfirmsAPresetWithItsOwnFake(t *testing.T) {
 	}
 
 	sent := fakes.of(cachedCapture)
-	if len(sent) < 1+confirmTries {
+	if len(sent) < 2*(1+confirmTries) {
 		t.Fatalf("the test and every confirmation try must reach the server, got %d fetches", len(sent))
 	}
 	for i, payload := range sent {
