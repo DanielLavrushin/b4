@@ -300,7 +300,6 @@
         "seqLen": "Длина seq",
         "md5": "TCP MD5",
         "onFakeOnly": "только фейк",
-        "mutation": "Мутация",
         "tlsMod": "TLS mod",
         "mode": "Режим",
         "action": "Действие",
@@ -1187,9 +1186,6 @@
       "ttl": "TTL {{ttl}}",
       "copies": "копий: {{copies}}"
     },
-    "sni_mutation": {
-      "text": "мутация SNI {{mode}}"
-    },
     "tls_mod": {
       "text": "модификации TLS: {{mods}}"
     },
@@ -1376,7 +1372,6 @@
     "capture": "приложенный захват TLS",
     "payload_domain": "сгенерирован для домена",
     "custom_payload": "свой payload",
-    "fake_snis": "список мутации SNI",
     "quic_capture": "приложенный захват QUIC"
   },
   "editText": {

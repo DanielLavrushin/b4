@@ -96,10 +96,6 @@ func (w *Worker) injectTCPv6(cfg *config.SetConfig, raw []byte, dst net.IP, fake
 
 	raw = w.applyHTTPMethodEOL(cfg, raw)
 
-	if cfg.Faking.SNIMutation.Mode != config.ConfigOff {
-		raw = w.MutateClientHelloV6(cfg, raw, dst)
-	}
-
 	if cfg.TCP.Desync.Mode != config.ConfigOff {
 		w.ExecuteDesyncIPv6(cfg, raw, dst)
 		w.sleep(time.Duration(config.ResolveSeg2Delay(cfg.TCP.Seg2Delay, cfg.TCP.Seg2DelayMax)) * time.Millisecond)

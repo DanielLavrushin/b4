@@ -72,7 +72,6 @@ export function tcpNotes(preview: SetPreview & { blocking?: boolean }, wssize: b
   if (preview.syn_match === "never" && !preview.blocked && !(preview.routed && preview.host_match === "escalated"))
     notes.push(preview.host_match === "escalated" ? ["synNeverEscalated", { set: preview.escalated_from }] : ["synNever"]);
   if (wssize && preview.tun && !preview.routed) notes.push(["wssizeTun"]);
-  if (preview.real_len !== preview.hello_len) notes.push(["mutated", { count: preview.real_len }]);
   if (hasFragments(preview.hello)) notes.push(["ipFragments"]);
   if (preview.truncated)
     notes.push(["truncated", { count: Math.max(preview.syn?.length ?? 0, preview.hello?.length ?? 0) }]);
@@ -464,7 +463,6 @@ const HEADER_FIELDS = new Set(["record_header", "handshake_header", "version"]);
 export function mapBlocks(layout: PreviewField[], sni?: [number, number]): MapBlock[] {
   const out: MapBlock[] = [];
   const holdsName = (f: PreviewField) => !!sni && f.name === "server_name" && f.start <= sni[0] && f.end >= sni[1];
-  const named = layout.some(holdsName);
   for (const f of layout) {
     const name = HEADER_FIELDS.has(f.name) ? "header" : f.name;
     const last = out[out.length - 1];
@@ -473,7 +471,7 @@ export function mapBlocks(layout: PreviewField[], sni?: [number, number]): MapBl
       continue;
     }
     if (!sni || !holdsName(f)) {
-      out.push({ name, start: f.start, end: f.end, ...(named && name === "server_name" && { quiet: true }) });
+      out.push({ name, start: f.start, end: f.end });
       continue;
     }
     for (const b of [

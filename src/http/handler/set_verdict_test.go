@@ -26,7 +26,6 @@ func TestSetRunStrategyCopiesOnlyTheStrategy(t *testing.T) {
 	set.Fragmentation.StrategyPool = []string{"tcp", "tls"}
 	set.Faking.PayloadData = []byte{1, 2}
 	set.Faking.TLSMod = []string{"rnd"}
-	set.Faking.SNIMutation.FakeSNIs = []string{"a.example"}
 	set.DNS = config.DNSConfig{Enabled: true, TargetDNS: "9.9.9.9"}
 	set.Targets.SNIDomains = []string{"youtube.com"}
 
@@ -46,9 +45,8 @@ func TestSetRunStrategyCopiesOnlyTheStrategy(t *testing.T) {
 	set.Fragmentation.StrategyPool[0] = "changed"
 	set.Faking.PayloadData[0] = 7
 	set.Faking.TLSMod[0] = "changed"
-	set.Faking.SNIMutation.FakeSNIs[0] = "changed"
 	if got.TCP.Win.Values[0] != 1 || got.UDP.FakePayloadData[0] != 9 || got.Fragmentation.StrategyPool[0] != "tcp" ||
-		got.Faking.PayloadData[0] != 1 || got.Faking.TLSMod[0] != "rnd" || got.Faking.SNIMutation.FakeSNIs[0] != "a.example" {
+		got.Faking.PayloadData[0] != 1 || got.Faking.TLSMod[0] != "rnd" {
 		t.Fatalf("the run must own its copy, a later edit of the set leaked in: %+v", got)
 	}
 }

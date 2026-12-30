@@ -12,6 +12,10 @@ All notable changes to the b4hub community hub service are recorded in this file
 
 - A set whose fake packet is the single byte 0x16 is listed with the payload **one byte (0x16)** and no server name, not as a custom payload whose server name cannot be read.
 
+### Removed
+
+- **SNI mutation**, which b4 1.97.0 no longer has: `faking.sni_mutation` is left out of newly shared sets, and the console does not list the technique or its extra server names. Votes from b4 1.97.0 count for listed sets that still carry it. [#852](https://github.com/DanielLavrushin/b4/issues/852)
+
 ### Fixed
 
 - In the comparison of two versions, a custom payload made of control bytes, such as the single byte 0x16, could not be read.

@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/discovery"
 	"github.com/daniellavrushin/b4/nfq"
 )
@@ -46,7 +45,7 @@ func everyDiscoveryPreset() []discovery.ConfigPreset {
 	families := []discovery.StrategyFamily{
 		discovery.FamilyTCPFrag, discovery.FamilyTLSRec, discovery.FamilyOOB, discovery.FamilyIPFrag,
 		discovery.FamilyFakeSNI, discovery.FamilySACK, discovery.FamilySynFake, discovery.FamilyDesync,
-		discovery.FamilyWindow, discovery.FamilyDelay, discovery.FamilyMutation, discovery.FamilyDisorder,
+		discovery.FamilyWindow, discovery.FamilyDelay, discovery.FamilyDisorder,
 		discovery.FamilyOverlap, discovery.FamilyExtSplit, discovery.FamilyFirstByte, discovery.FamilyCombo,
 		discovery.FamilyHybrid, discovery.FamilyIncoming,
 	}
@@ -82,9 +81,6 @@ func TestEveryDiscoveryPresetWithAnOverlapLengthSendsItsOverlap(t *testing.T) {
 		}
 		if at+length >= len(hello) {
 			t.Fatalf("%s cuts at byte %d and the ClientHello holds %d, so this test proves nothing", preset.Name, at+length, len(hello))
-		}
-		if preset.Config.Faking.SNIMutation.Mode != config.ConfigOff {
-			t.Fatalf("%s rewrites the ClientHello, so its pieces cannot be compared with the packet", preset.Name)
 		}
 		set := preset.Config
 		set.Fragmentation.FillSeqOverlapBytes()

@@ -21,7 +21,6 @@ import (
 )
 
 const (
-	stepPayload    = "payload"
 	stepDesync     = "desync"
 	stepWindow     = "window"
 	stepFakeHello  = "fake_hello"
@@ -88,9 +87,9 @@ var (
 	previewDst = net.IPv4(203, 0, 113, 10)
 )
 
-func (w *Worker) step(name string, packet []byte) {
+func (w *Worker) step(name string) {
 	if w.onStep != nil {
-		w.onStep(name, packet)
+		w.onStep(name)
 	}
 }
 
@@ -151,7 +150,6 @@ type PreviewPacket struct {
 
 type Preview struct {
 	HelloLen   int             `json:"hello_len"`
-	RealLen    int             `json:"real_len"`
 	SNIStart   int             `json:"sni_start"`
 	SNIEnd     int             `json:"sni_end"`
 	SNI        string          `json:"sni,omitempty"`
@@ -218,12 +216,7 @@ func (r *previewRecorder) advance(d time.Duration) {
 	r.now += max(d, 0)
 }
 
-func (r *previewRecorder) onStep(step string, packet []byte) {
-	if step == stepPayload {
-		ihl := int(packet[0]&0x0f) * 4
-		r.real = append([]byte(nil), packet[ihl+int(packet[ihl+12]>>4)*4:]...)
-		return
-	}
+func (r *previewRecorder) onStep(step string) {
 	if name, ok := strings.CutPrefix(step, stepSplit); ok {
 		r.split = name
 	}
@@ -323,7 +316,7 @@ func RunPreview(set *config.SetConfig, hello []byte, opts PreviewOptions) *Previ
 		escTCP, _ = PreviewTakes443(opts.EscalatedFrom)
 		escQUIC = PreviewEscalatesQUIC(opts.QUICTaker)
 	}
-	p := &Preview{HelloLen: len(hello), RealLen: len(hello), SynMatch: PreviewSynMatch(set), TUN: opts.TUN}
+	p := &Preview{HelloLen: len(hello), SynMatch: PreviewSynMatch(set), TUN: opts.TUN}
 	if escTCP {
 		p.SynMatch = previewEscalatedSynMatch(opts.EscalatedFrom)
 	}
@@ -451,10 +444,6 @@ func RunPreview(set *config.SetConfig, hello []byte, opts PreviewOptions) *Previ
 		}
 	}
 	p.Strategy = rec.split
-	p.RealLen = len(rec.real)
-	if !bytes.Equal(rec.real, hello) {
-		p.describeHello(rec.real)
-	}
 	return p
 }
 

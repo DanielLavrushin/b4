@@ -308,7 +308,6 @@ func needsTCPInjection(set *config.SetConfig) bool {
 	return set.TCP.DropSACK ||
 		set.TCP.HTTPMethodEOL ||
 		set.Faking.SNI ||
-		set.Faking.SNIMutation.Mode != config.ConfigOff ||
 		set.TCP.Desync.Mode != config.ConfigOff ||
 		set.TCP.Desync.PostDesync ||
 		set.TCP.Win.Mode != config.ConfigOff ||

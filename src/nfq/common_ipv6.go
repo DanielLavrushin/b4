@@ -12,6 +12,7 @@ import (
 const (
 	ipProtoTCP = 6
 	ipProtoUDP = 17
+	ipv6HdrLen = IPv6HeaderLen
 )
 
 func upperLayerOffsetV6(packet []byte) (int, byte, bool) {

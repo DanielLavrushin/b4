@@ -21,7 +21,6 @@ func newCatchAllUDPSet(tcpFilter string) config.SetConfig {
 	set.Fragmentation.Strategy = config.ConfigNone
 	set.Fragmentation.StrategyPool = nil
 	set.Faking.SNI = false
-	set.Faking.SNIMutation.Mode = config.ConfigOff
 	set.TCP.Desync.Mode = config.ConfigOff
 	set.TCP.Win.Mode = config.ConfigOff
 	set.TCP.DropSACK = false

@@ -192,6 +192,7 @@ export const ImportExportSettings = ({
       if (!faking.payload_file) {
         faking.payload_file = "";
       }
+      delete faking.sni_mutation;
     }
 
     const udp = set.udp as Record<string, unknown> | undefined;

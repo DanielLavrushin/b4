@@ -108,12 +108,6 @@ func EmittedNames(set *config.SetConfig, payloads []hubwire.BlobRef) []EmittedNa
 				names = append(names, EmittedName{Source: EmitCustom, Unreadable: true})
 			}
 		}
-		switch strings.ToLower(set.Faking.SNIMutation.Mode) {
-		case "duplicate", "full":
-			for _, fake := range set.Faking.SNIMutation.FakeSNIs {
-				add(fake, EmitFakeSNIs)
-			}
-		}
 	}
 	if strings.ToLower(set.UDP.Mode) == config.UDPModeFake {
 		for _, ref := range payloads {

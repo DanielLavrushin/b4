@@ -287,6 +287,10 @@ func Open(env *Envelope, opts OpenOptions) (*Imported, error) {
 		imp.Warnings = append(imp.Warnings, Warning{Code: code, Params: params})
 	}
 
+	fingerprint := Fingerprint(m)
+	for _, path := range retiredPaths {
+		deletePath(m, path)
+	}
 	if unknown := unknownPaths(m); len(unknown) > 0 {
 		warn("unknown_fields", map[string]interface{}{"paths": unknown})
 		for _, p := range unknown {
@@ -308,7 +312,7 @@ func Open(env *Envelope, opts OpenOptions) (*Imported, error) {
 		byHash[v.SHA256] = v
 	}
 
-	if env.Fingerprint != "" && !strings.EqualFold(env.Fingerprint, Fingerprint(m)) {
+	if env.Fingerprint != "" && !strings.EqualFold(env.Fingerprint, fingerprint) {
 		warn("fingerprint_mismatch", nil)
 	}
 	if opts.B4Version != "" && env.MinB4 != "" && CompareVersions(opts.B4Version, env.MinB4) < 0 {

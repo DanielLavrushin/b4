@@ -96,7 +96,6 @@ export interface SetPreview {
   taken_by?: string;
   quic_taken_by?: string;
   hello_len: number;
-  real_len: number;
   sni_start: number;
   sni_end: number;
   sni?: string;

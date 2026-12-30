@@ -169,14 +169,6 @@ var DefaultSetConfig = SetConfig{
 		TLSMod:            []string{},
 		TimestampDecrease: DefaultTimestampDecrease,
 		TCPMD5:            false,
-
-		SNIMutation: SNIMutationConfig{
-			Mode:         ConfigOff, // "off", "random", "grease", "padding", "fakeext", "fakesni", "advanced"
-			GreaseCount:  3,
-			PaddingSize:  2048,
-			FakeExtCount: 5,
-			FakeSNIs:     []string{"ya.ru", "vk.com", "max.ru"},
-		},
 	},
 
 	Targets: TargetsConfig{
@@ -348,7 +340,6 @@ func NewSetConfig() SetConfig {
 	cfg := DefaultSetConfig
 
 	cfg.TCP.Win.Values = append(make([]int, 0), DefaultSetConfig.TCP.Win.Values...)
-	cfg.Faking.SNIMutation.FakeSNIs = append(make([]string, 0), DefaultSetConfig.Faking.SNIMutation.FakeSNIs...)
 	cfg.Targets.SNIDomains = append(make([]string, 0), DefaultSetConfig.Targets.SNIDomains...)
 	cfg.Targets.IPs = append(make([]string, 0), DefaultSetConfig.Targets.IPs...)
 	cfg.Targets.GeoSiteCategories = append(make([]string, 0), DefaultSetConfig.Targets.GeoSiteCategories...)

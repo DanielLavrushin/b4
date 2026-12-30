@@ -16,7 +16,6 @@ import {
   FakingPayloadType,
   IncomingMode,
   IncomingStrategy,
-  MutationMode,
   WindowMode,
 } from "@models/config";
 import { Box, Grid, Link, Stack, Typography } from "@mui/material";
@@ -58,7 +57,6 @@ export const FAKING_ACCORDIONS: { labelKey: string; prefixes: string[] }[] = [
   { labelKey: "sets.faking.desync.title", prefixes: ["tcp.desync"] },
   { labelKey: "sets.faking.window.title", prefixes: ["tcp.win"] },
   { labelKey: "sets.faking.incoming.title", prefixes: ["tcp.incoming"] },
-  { labelKey: "sets.faking.mutation.title", prefixes: ["faking.sni_mutation"] },
 ];
 
 export const fakeStrategyOptions = (t: TFunction) => [
@@ -973,200 +971,6 @@ export const WindowFields = ({ config, onChange }: TcpFakingProps) => {
   );
 };
 
-export const mutationModeOptions = (
-  t: TFunction,
-): { value: MutationMode; label: string; note: string }[] => [
-  {
-    value: "off",
-    label: t("sets.faking.mutation.modeOff"),
-    note: t("sets.faking.mutation.descOff"),
-  },
-  {
-    value: "random",
-    label: t("sets.faking.mutation.modeRandom"),
-    note: t("sets.faking.mutation.descRandom"),
-  },
-  {
-    value: "grease",
-    label: t("sets.faking.mutation.modeGrease"),
-    note: t("sets.faking.mutation.descGrease"),
-  },
-  {
-    value: "padding",
-    label: t("sets.faking.mutation.modePadding"),
-    note: t("sets.faking.mutation.descPadding"),
-  },
-  {
-    value: "fakeext",
-    label: t("sets.faking.mutation.modeFakeext"),
-    note: t("sets.faking.mutation.descFakeext"),
-  },
-  {
-    value: "fakesni",
-    label: t("sets.faking.mutation.modeFakesni"),
-    note: t("sets.faking.mutation.descFakesni"),
-  },
-  {
-    value: "advanced",
-    label: t("sets.faking.mutation.modeAdvanced"),
-    note: t("sets.faking.mutation.descAdvanced"),
-  },
-];
-
-export const MutationFields = ({ config, onChange }: TcpFakingProps) => {
-  const { t } = useTranslation();
-  const [newFakeSni, setNewFakeSni] = useState("");
-  const mutation = config.faking.sni_mutation || {
-    mode: "off",
-    grease_count: 3,
-    padding_size: 2048,
-    fake_ext_count: 5,
-    fake_snis: [],
-  };
-  const showGreaseSettings = ["grease", "advanced"].includes(mutation.mode);
-  const showPaddingSettings = ["padding", "advanced"].includes(mutation.mode);
-  const showFakeExtSettings = ["fakeext", "advanced"].includes(mutation.mode);
-  const showFakeSniSettings = ["fakesni", "advanced"].includes(mutation.mode);
-
-  const handleAddFakeSni = () => {
-    if (newFakeSni.trim()) {
-      const current = mutation.fake_snis || [];
-      if (!current.includes(newFakeSni.trim())) {
-        onChange("faking.sni_mutation.fake_snis", [
-          ...current,
-          newFakeSni.trim(),
-        ]);
-      }
-      setNewFakeSni("");
-    }
-  };
-
-  const handleRemoveFakeSni = (sni: string) => {
-    const current = mutation.fake_snis || [];
-    onChange(
-      "faking.sni_mutation.fake_snis",
-      current.filter((s) => s !== sni),
-    );
-  };
-
-  return (
-    <>
-      <Grid container spacing={2}>
-        <Grid size={{ xs: 12, md: 6 }}>
-          <B4Select
-            value={mutation.mode}
-            options={mutationModeOptions(t)}
-            path="faking.sni_mutation.mode"
-            onChange={(e) =>
-              onChange("faking.sni_mutation.mode", e.target.value)
-            }
-            helperText={t(
-              {
-                off: "sets.faking.mutation.descOff",
-                random: "sets.faking.mutation.descRandom",
-                grease: "sets.faking.mutation.descGrease",
-                padding: "sets.faking.mutation.descPadding",
-                fakeext: "sets.faking.mutation.descFakeext",
-                fakesni: "sets.faking.mutation.descFakesni",
-                advanced: "sets.faking.mutation.descAdvanced",
-              }[mutation.mode],
-            )}
-            learnMore="sets/tcp/faking"
-            aiTopic="faking.sni_mutation.mode"
-            aiContext={{ available: mutationModeOptions(t).map((m) => m.value) }}
-          />
-        </Grid>
-      </Grid>
-      {(showGreaseSettings || showPaddingSettings || showFakeExtSettings) && (
-        <Grid container spacing={2}>
-          {showGreaseSettings && (
-            <Grid size={{ xs: 12, md: 6 }}>
-              <B4Slider
-                label={t("sets.faking.mutation.greaseCount")}
-                value={mutation.grease_count}
-                path="faking.sni_mutation.grease_count"
-                onChange={(value: number) =>
-                  onChange("faking.sni_mutation.grease_count", value)
-                }
-                min={1}
-                max={10}
-                step={1}
-                helperText={t("sets.faking.mutation.greaseCountHelper")}
-              />
-            </Grid>
-          )}
-          {showPaddingSettings && (
-            <Grid size={{ xs: 12, md: 6 }}>
-              <B4Slider
-                label={t("sets.faking.mutation.paddingSize")}
-                value={mutation.padding_size}
-                path="faking.sni_mutation.padding_size"
-                onChange={(value: number) =>
-                  onChange("faking.sni_mutation.padding_size", value)
-                }
-                min={256}
-                max={16384}
-                step={256}
-                valueSuffix={t("core.units.bytes")}
-                helperText={t("sets.faking.mutation.paddingSizeHelper")}
-              />
-            </Grid>
-          )}
-          {showFakeExtSettings && (
-            <Grid size={{ xs: 12, md: 6 }}>
-              <B4Slider
-                label={t("sets.faking.mutation.fakeExtCount")}
-                value={mutation.fake_ext_count}
-                path="faking.sni_mutation.fake_ext_count"
-                onChange={(value: number) =>
-                  onChange("faking.sni_mutation.fake_ext_count", value)
-                }
-                min={1}
-                max={15}
-                step={1}
-                helperText={t("sets.faking.mutation.fakeExtCountHelper")}
-              />
-            </Grid>
-          )}
-        </Grid>
-      )}
-      {showFakeSniSettings && (
-        <Grid container spacing={2}>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
-              <B4TextField
-                label={t("sets.faking.mutation.addFakeSni")}
-                value={newFakeSni}
-                onChange={(e) => setNewFakeSni(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    handleAddFakeSni();
-                  }
-                }}
-                placeholder={t("sets.faking.mutation.fakeSniPlaceholder")}
-                helperText={t("sets.faking.mutation.fakeSniHelper")}
-              />
-              <B4PlusButton
-                onClick={handleAddFakeSni}
-                disabled={!newFakeSni.trim()}
-              />
-            </Box>
-          </Grid>
-          <B4ChipList
-            items={mutation.fake_snis || []}
-            getKey={(s) => s}
-            getLabel={(s) => s}
-            onDelete={handleRemoveFakeSni}
-            title={t("sets.faking.mutation.activeFakeSnisTitle")}
-            gridSize={{ xs: 12, md: 6 }}
-          />
-        </Grid>
-      )}
-    </>
-  );
-};
-
 export const TcpFaking = ({ config, onChange }: TcpFakingProps) => {
   const { t } = useTranslation();
   const { changedPaths } = useChangedFields();
@@ -1242,16 +1046,6 @@ export const TcpFaking = ({ config, onChange }: TcpFakingProps) => {
     },
   ];
 
-  const mutation = config.faking.sni_mutation || {
-    mode: "off",
-    grease_count: 3,
-    padding_size: 2048,
-    fake_ext_count: 5,
-    fake_snis: [],
-  };
-
-  const isMutationEnabled = mutation.mode !== "off";
-
   const isDesyncEnabled = config.tcp.desync.mode !== "off";
 
   const enabledStatus = t("core.enabled");
@@ -1285,11 +1079,6 @@ export const TcpFaking = ({ config, onChange }: TcpFakingProps) => {
       ? disabledStatus
       : incomingModeOptions.find((o) => o.value === incomingMode)?.label ||
         enabledStatus;
-
-  const mutationStatus = isMutationEnabled
-    ? mutationModeOptions(t).find((m) => m.value === mutation.mode)?.label ||
-      enabledStatus
-    : disabledStatus;
 
   return (
     <Stack spacing={1.5}>
@@ -1465,15 +1254,6 @@ export const TcpFaking = ({ config, onChange }: TcpFakingProps) => {
             )}
           </Grid>
         )}
-      </B4Accordion>
-
-      <B4Accordion
-        title={t("sets.faking.mutation.title")}
-        status={mutationStatus}
-        enabled={isMutationEnabled}
-        hasChanges={hasSubChanges(FAKING_ACCORDIONS[5].prefixes)}
-      >
-        <MutationFields config={config} onChange={onChange} />
       </B4Accordion>
     </Stack>
   );

@@ -12,7 +12,7 @@ import (
 func TestPresetsSendQUICAndDNSFragmentsInTheOrderTheirReverseOrderGave(t *testing.T) {
 	families := []StrategyFamily{
 		FamilyTCPFrag, FamilyTLSRec, FamilyOOB, FamilyIPFrag, FamilyFakeSNI, FamilySACK, FamilySynFake,
-		FamilyDesync, FamilyWindow, FamilyDelay, FamilyMutation, FamilyDisorder, FamilyOverlap,
+		FamilyDesync, FamilyWindow, FamilyDelay, FamilyDisorder, FamilyOverlap,
 		FamilyExtSplit, FamilyFirstByte, FamilyCombo, FamilyHybrid, FamilyIncoming, FamilyTCPMD5,
 	}
 	presets := GetPhase1Presets()

@@ -15,7 +15,7 @@ import (
 type MigrationFunc func(*Config, map[string]interface{}) error
 
 const (
-	CurrentConfigVersion = 52
+	CurrentConfigVersion = 53
 	MinSupportedVersion  = 0
 )
 

@@ -42,7 +42,6 @@ const udp = (over: Partial<PreviewUdp>): PreviewUdp => ({
 const preview = (over: Partial<SetPreview>): SetPreview => ({
   domain: "www.youtube.com",
   hello_len: 517,
-  real_len: 517,
   sni_start: 0,
   sni_end: 0,
   layout: null,
@@ -255,17 +254,6 @@ void test("the host name is a block of its own after the extension's header", ()
   });
   assert.deepEqual(mapBlocks(field, [0, 0]), field);
   assert.deepEqual(mapBlocks([{ name: "crypto_frame", start: 100, end: 160 }], [125, 136]).length, 1);
-});
-
-void test("the server_name extensions a mutation adds are as quiet as the one with the host name", () => {
-  const added = { name: "server_name", start: 200, end: 215 };
-  const fields = [{ name: "server_name", start: 116, end: 136 }, { name: "key_share", start: 136, end: 200 }, added];
-  assert.deepEqual(mapBlocks(fields, [125, 136]).slice(2), [
-    { name: "key_share", start: 136, end: 200 },
-    { ...added, quiet: true },
-  ]);
-  assert.deepEqual(mapBlocks(fields, [0, 0]), fields);
-  assert.deepEqual(mapBlocks(fields), fields);
 });
 
 void test("every byte of the host name takes the same width, with cuts inside it too", () => {
@@ -599,7 +587,6 @@ void test("the TCP notes say why the connection looks the way it does", () => {
     ["window under TUN", preview({ tun: true }), true, false, [["wssizeTun"]]],
     ["window under TUN while routed", preview({ tun: true, routed: true }), true, false, [["routed"]]],
     ["duplicate", preview({ duplicate: 3 }), false, false, [["duplicate", { count: 3 }]]],
-    ["mutated", preview({ real_len: 600 }), false, false, [["mutated", { count: 600 }]]],
     ["untouched", preview({ untouched: true, strategy: "" }), false, false, [["untouched"]]],
     [
       "untouched ClientHello of a set that blocks",

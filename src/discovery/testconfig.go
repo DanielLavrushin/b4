@@ -58,13 +58,6 @@ func (ds *DiscoverySuite) presetTestSet(preset ConfigPreset) config.SetConfig {
 		testSet.TCP.Desync.Mode = config.ConfigOff
 	}
 
-	if testSet.Faking.SNIMutation.Mode == "" {
-		testSet.Faking.SNIMutation.Mode = config.ConfigOff
-	}
-	if testSet.Faking.SNIMutation.FakeSNIs == nil {
-		testSet.Faking.SNIMutation.FakeSNIs = []string{}
-	}
-
 	return testSet
 }
 

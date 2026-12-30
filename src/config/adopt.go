@@ -30,7 +30,6 @@ func (s *SetConfig) AdoptStrategy(from *SetConfig) {
 	faking := from.Faking
 	faking.PayloadData = slices.Clone(from.Faking.PayloadData)
 	faking.TLSMod = slices.Clone(from.Faking.TLSMod)
-	faking.SNIMutation.FakeSNIs = slices.Clone(from.Faking.SNIMutation.FakeSNIs)
 	s.Faking = faking
 
 	stripECH := s.DNS.StripECH || from.DNS.StripECH

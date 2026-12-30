@@ -412,7 +412,7 @@ export const PacketsTab = ({
   const syn = preview?.syn ?? [];
   const cuts = cutPoints(hello);
   const scale = readableScale(
-    preview?.real_len ?? 0,
+    preview?.hello_len ?? 0,
     preview?.layout ?? [],
     cuts,
     [preview?.sni_start ?? 0, preview?.sni_end ?? 0],

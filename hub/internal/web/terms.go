@@ -9,7 +9,6 @@ import (
 
 const (
 	TechFake          = "fake"
-	TechSNIMutation   = "sni_mutation"
 	TechTLSMod        = "tls_mod"
 	TechFrag          = "frag"
 	TechSynFake       = "syn_fake"
@@ -36,16 +35,15 @@ const (
 	EmitCapture       = "capture"
 	EmitPayloadDomain = "payload_domain"
 	EmitCustom        = "custom_payload"
-	EmitFakeSNIs      = "fake_snis"
 	EmitQUICCapture   = "quic_capture"
 )
 
-var techniqueCodes = []string{TechFake, TechSNIMutation, TechTLSMod, TechFrag, TechSynFake, TechDesync, TechIncoming, TechWindow, TechDuplicate,
+var techniqueCodes = []string{TechFake, TechTLSMod, TechFrag, TechSynFake, TechDesync, TechIncoming, TechWindow, TechDuplicate,
 	TechWSSize, TechRSTProtection, TechDropSACK, TechHTTPMethodEOL, TechSeg2Delay, TechUDP, TechDNS, TechBlock, TechMSSClamp, TechPassthrough}
 
 var filterCodes = []string{FilterTLSOnly, FilterIPOnly, FilterDomainOnly}
 
-var emitCodes = []string{EmitBuiltin, EmitCapture, EmitPayloadDomain, EmitCustom, EmitFakeSNIs, EmitQUICCapture}
+var emitCodes = []string{EmitBuiltin, EmitCapture, EmitPayloadDomain, EmitCustom, EmitQUICCapture}
 
 type Term struct {
 	Code   string                 `json:"code"`
@@ -115,9 +113,6 @@ func Techniques(set *config.SetConfig, payloads []hubwire.BlobRef) []Term {
 			p["copies"] = set.Faking.SNISeqLength
 		}
 		out = append(out, term(TechFake, p))
-		if mode, ok := active(set.Faking.SNIMutation.Mode, config.ConfigOff); ok {
-			out = append(out, term(TechSNIMutation, map[string]interface{}{"mode": mode}))
-		}
 		if len(set.Faking.TLSMod) > 0 {
 			out = append(out, term(TechTLSMod, map[string]interface{}{"mods": strings.Join(set.Faking.TLSMod, ", ")}))
 		}

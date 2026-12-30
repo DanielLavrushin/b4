@@ -51,7 +51,6 @@ func adoptStrategy() SetConfig {
 	set.Faking.Strategy = "pastseq"
 	set.Faking.PayloadData = []byte{9, 9, 9}
 	set.Faking.TLSMod = []string{"rnd"}
-	set.Faking.SNIMutation.FakeSNIs = []string{"ya.ru"}
 	set.DNS = DNSConfig{Enabled: false, DoHURL: "https://dns.example/dns-query", Pins: map[string][]string{"www.youtube.com": {"9.9.9.9"}}}
 	set.MSSClamp = MSSClampConfig{Enabled: false}
 	set.Discovery.URLs = []string{"https://other.example/"}
@@ -180,7 +179,6 @@ func TestAdoptStrategySharesNothingWithTheSource(t *testing.T) {
 	from.Fragmentation.SeqOverlapBytes[0] = 0xff
 	from.Faking.PayloadData[0] = 0xff
 	from.Faking.TLSMod[0] = "mutated"
-	from.Faking.SNIMutation.FakeSNIs[0] = "mutated"
 	from.DNS.Pins["www.youtube.com"][0] = "0.0.0.0"
 	from.TCP.ConnBytesLimit = 1
 
@@ -190,7 +188,6 @@ func TestAdoptStrategySharesNothingWithTheSource(t *testing.T) {
 		!reflect.DeepEqual(dst.Fragmentation.SeqOverlapBytes, before.Fragmentation.SeqOverlapBytes) ||
 		!reflect.DeepEqual(dst.Faking.PayloadData, before.Faking.PayloadData) ||
 		!reflect.DeepEqual(dst.Faking.TLSMod, before.Faking.TLSMod) ||
-		!reflect.DeepEqual(dst.Faking.SNIMutation.FakeSNIs, before.Faking.SNIMutation.FakeSNIs) ||
 		dst.TCP.ConnBytesLimit != 7 {
 		t.Fatalf("mutating the source changed the adopted set: %+v", dst)
 	}

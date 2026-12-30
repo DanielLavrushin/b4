@@ -155,8 +155,8 @@ func TestPreviewMatchesTheLiveEngine(t *testing.T) {
 			if got := previewSignatures(p.Hello); !slices.Equal(got, liveHello) {
 				t.Errorf("ClientHello stage differs from the engine\npreview: %v\nengine:  %v", got, liveHello)
 			}
-			if missing, data := previewMissingBytes(p.Hello, p.RealLen); !p.Truncated && (!data || len(missing) > 0) {
-				t.Errorf("the real segments leave %d of %d ClientHello bytes uncovered (data packets: %v), first %v", len(missing), p.RealLen, data, missing[:min(len(missing), 8)])
+			if missing, data := previewMissingBytes(p.Hello, p.HelloLen); !p.Truncated && (!data || len(missing) > 0) {
+				t.Errorf("the real segments leave %d of %d ClientHello bytes uncovered (data packets: %v), first %v", len(missing), p.HelloLen, data, missing[:min(len(missing), 8)])
 			}
 		})
 	}
@@ -741,21 +741,6 @@ func TestPreviewNamesTheCauseOfEachPacket(t *testing.T) {
 				t.Errorf("strategy %q, want combo", p.Strategy)
 			}
 		}},
-		{"sni mutation grows the real hello", func(s *config.SetConfig) {
-			s.Faking.SNIMutation.Mode, s.Faking.SNIMutation.GreaseCount = "grease", 2
-		}, func(t *testing.T, p *Preview) {
-			if p.RealLen <= p.HelloLen {
-				t.Errorf("real length %d, want more than the sample's %d", p.RealLen, p.HelloLen)
-			}
-			if len(p.Layout) == 0 || p.Layout[len(p.Layout)-1].End != p.RealLen {
-				t.Errorf("layout %v does not cover the mutated hello of %d bytes", p.Layout, p.RealLen)
-			}
-			for _, pkt := range p.Hello {
-				if pkt.Step == stepSegment && pkt.Overlap != 0 {
-					t.Errorf("segment %+v compared against the unmutated hello", pkt)
-				}
-			}
-		}},
 		{"wssize rewrites the syn", func(s *config.SetConfig) {
 			s.TCP.WSSize.Enabled, s.TCP.WSSize.Window, s.TCP.WSSize.StripScale = true, 1, true
 		}, func(t *testing.T, p *Preview) {
@@ -894,10 +879,7 @@ func TestPreviewLeavesTheLogAlone(t *testing.T) {
 	})
 	hello := previewHello(t)
 	cases := append(previewFixedCases(), previewRandomCases()...)
-	cases = append(cases, previewCase{"a mutation with a name that is too long", func(s *config.SetConfig) {
-		previewMutate(s, "full")
-		s.Faking.SNIMutation.FakeSNIs = []string{strings.Repeat("a", 300)}
-	}}, previewCase{"a decoy without a payload", func(s *config.SetConfig) {
+	cases = append(cases, previewCase{"a decoy without a payload", func(s *config.SetConfig) {
 		s.Fragmentation.Combo.DecoyEnabled, s.Faking.SNIType, s.Faking.PayloadData = true, config.FakePayloadCustom, []byte("a")
 	}}, previewCase{"IP fragments without a split position", func(s *config.SetConfig) {
 		s.Fragmentation.Strategy, s.Fragmentation.MiddleSNI, s.Fragmentation.SNIPosition = "ip", false, 0
@@ -915,14 +897,6 @@ func TestPreviewLeavesTheLogAlone(t *testing.T) {
 			}
 		}
 	}
-	for _, room := range []int{1200, 1300, 1330} {
-		set := previewAddressSet(func(s *config.SetConfig) { previewMutate(s, "full") })
-		RunPreview(&set, buildClientHello("www.example.org", room, 0xAB), PreviewOptions{Seed: 7})
-		if lines := buf.String(); lines != "" {
-			t.Fatalf("a mutation that outgrows the packet wrote to the log:\n%s", lines)
-		}
-	}
-
 	cfg := config.NewConfig()
 	set := previewAddressSet(func(s *config.SetConfig) { s.Faking.PayloadData = config.FakeSNI1 })
 	w := newTestWorker(t, &cfg)
@@ -962,31 +936,28 @@ func TestTheEngineTakesTheStrategyCountsASaveKeeps(t *testing.T) {
 	hello := previewHello(t)
 	v6 := makeV6TCPPacket(hello, 1)
 	for _, count := range []int{-1, -88888888, 88888888} {
-		for _, mode := range []string{"grease", "full"} {
-			for _, strategy := range []string{"combo", "disorder"} {
-				set := previewAddressSet(func(s *config.SetConfig) {
-					s.Faking.SNIMutation.Mode, s.Faking.SNIMutation.GreaseCount, s.Faking.SNIMutation.FakeExtCount = mode, count, count
-					s.Fragmentation.Strategy, s.Fragmentation.SeqOverlapPattern, s.Fragmentation.SeqOverlapLength = strategy, []string{"0x16"}, count
-				})
-				cfg := config.NewConfig()
-				cfg.Sets = []*config.SetConfig{&set}
-				if err := cfg.Validate(); err != nil {
-					t.Fatal(err)
-				}
-				w := newTestWorker(t, &cfg)
-				w.clock = func(time.Duration) {}
-				sent := captureInjected(t, w)
-				var before, after runtime.MemStats
-				runtime.ReadMemStats(&before)
-				w.dropAndInjectTCP(&set, previewDataPacket(hello), previewDst, true)
-				w.dropAndInjectTCPv6(&set, v6, net.ParseIP("2001:db8::1"), true)
-				runtime.ReadMemStats(&after)
-				if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 8 {
-					t.Errorf("count %d, %s, %s: two connections allocated %d MB", count, mode, strategy, mb)
-				}
-				if len(sent()) == 0 {
-					t.Errorf("count %d, %s, %s: nothing was sent", count, mode, strategy)
-				}
+		for _, strategy := range []string{"combo", "disorder"} {
+			set := previewAddressSet(func(s *config.SetConfig) {
+				s.Fragmentation.Strategy, s.Fragmentation.SeqOverlapPattern, s.Fragmentation.SeqOverlapLength = strategy, []string{"0x16"}, count
+			})
+			cfg := config.NewConfig()
+			cfg.Sets = []*config.SetConfig{&set}
+			if err := cfg.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			w := newTestWorker(t, &cfg)
+			w.clock = func(time.Duration) {}
+			sent := captureInjected(t, w)
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			w.dropAndInjectTCP(&set, previewDataPacket(hello), previewDst, true)
+			w.dropAndInjectTCPv6(&set, v6, net.ParseIP("2001:db8::1"), true)
+			runtime.ReadMemStats(&after)
+			if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 8 {
+				t.Errorf("count %d, %s: two connections allocated %d MB", count, strategy, mb)
+			}
+			if len(sent()) == 0 {
+				t.Errorf("count %d, %s: nothing was sent", count, strategy)
 			}
 		}
 	}

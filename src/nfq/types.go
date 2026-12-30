@@ -123,7 +123,7 @@ type Worker struct {
 	holdsLive        atomic.Int32
 	dnsCopy          *dnsCopyListener
 	injector         *flowInjector
-	onStep           func(step string, packet []byte)
+	onStep           func(step string)
 	clock            func(d time.Duration)
 	seed             int64
 	quiet            bool

@@ -18,7 +18,6 @@ export type StrategyFamily =
   | "combo"
   | "hybrid"
   | "window"
-  | "mutation"
   | "incoming"
   | "tcpmd5"
   | "alt_address"

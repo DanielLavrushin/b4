@@ -16,7 +16,7 @@ const spec = JSON.parse(fs.readFileSync(path.join(here, "cases.spec.json"), "utf
 const NS = {
   dns: "sets.dns", routing: "sets.routing", targets: "sets.targets",
   "fragmentation.combo": "sets.tcp.splitting.combo", "fragmentation.disorder": "sets.tcp.splitting.disorder",
-  fragmentation: "sets.tcp.splitting", "faking.sni_mutation": "sets.faking.mutation", faking: "sets.faking.fakeSni",
+  fragmentation: "sets.tcp.splitting", faking: "sets.faking.fakeSni",
   "tcp.desync": "sets.faking.desync", "tcp.incoming": "sets.faking.incoming", "tcp.win": "sets.faking.window",
   tcp: "sets.tcp.general", mss_clamp: "sets.tcp.general", udp: "sets.udp", escalate: "sets.escalation",
   "system.ai": "settings.Ai", "system.dns": "settings.Dns", "system.ip_health": "settings.IPHealth",

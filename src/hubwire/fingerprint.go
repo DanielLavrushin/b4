@@ -29,6 +29,14 @@ func Fingerprint(projection map[string]interface{}) string {
 	return sha256Hex(data)
 }
 
+func FingerprintWithoutRetired(projection map[string]interface{}) string {
+	kept := deepCopy(projection).(map[string]interface{})
+	for _, path := range retiredPaths {
+		deletePath(kept, path)
+	}
+	return Fingerprint(kept)
+}
+
 func deepCopy(v interface{}) interface{} {
 	switch t := v.(type) {
 	case map[string]interface{}:

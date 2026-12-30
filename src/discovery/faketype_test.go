@@ -79,7 +79,7 @@ func TestPresetsThatSendNoFakeKeepTheDefaultFakeType(t *testing.T) {
 func TestOnlyTheRandomPayloadPresetNamesARandomFake(t *testing.T) {
 	families := []StrategyFamily{
 		FamilyTCPFrag, FamilyTLSRec, FamilyOOB, FamilyIPFrag, FamilyFakeSNI, FamilySACK, FamilySynFake,
-		FamilyDesync, FamilyWindow, FamilyDelay, FamilyMutation, FamilyDisorder, FamilyOverlap,
+		FamilyDesync, FamilyWindow, FamilyDelay, FamilyDisorder, FamilyOverlap,
 		FamilyExtSplit, FamilyFirstByte, FamilyCombo, FamilyHybrid, FamilyIncoming,
 	}
 	presets := GetPhase1Presets()

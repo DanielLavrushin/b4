@@ -6,6 +6,7 @@ import (
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/sni"
+	"github.com/daniellavrushin/b4/sock"
 )
 
 var (
@@ -95,7 +96,12 @@ func (w *Worker) applyHTTPMethodEOL(cfg *config.SetConfig, packet []byte) []byte
 	out = append(out, methodEOL...)
 	out = append(out, payload[:valueEnd-len(methodEOL)]...)
 	out = append(out, payload[valueEnd:]...)
-	w.updatePacketLengths(out)
+	if out[0]>>4 == 6 {
+		sock.FixTCPChecksumV6(out)
+	} else {
+		sock.FixIPv4Checksum(out[:int(out[0]&0x0F)*4])
+		sock.FixTCPChecksum(out)
+	}
 	log.Tracef("Prepended an empty line to the HTTP request line, trimmed 2 bytes of User-Agent (%d bytes unchanged)", len(out))
 	return out
 }

@@ -22,6 +22,10 @@ All notable changes to b4 are recorded in this file.
 - A renewed **TLS Certificate** of the web server or of the Telegram WEB proxy's relay port is picked up without a restart.
 - When a zapret or byedpi command line is imported, profiles that share a host list but handle different TCP ports all become enabled sets, not only the first one, and a UDP profile with the same list as a TCP one becomes part of its set.
 
+### Removed
+
+- **ClientHello Mutation**, in a set's **Faking** settings: every mode broke the connections it changed, and it left those of browsers such as Chrome unchanged. A set that had it on keeps its other settings. [#852](https://github.com/DanielLavrushin/b4/issues/852)
+
 ### Fixed
 
 - On MikroTik RouterOS with `iptables-legacy`, **Set DSCP** replaced the sets' own DSCP values, and where sets overlapped, the wrong set's value was written. ([#843](https://github.com/DanielLavrushin/b4/pull/843), thanks [@ducnt3](https://github.com/ducnt3); [#766](https://github.com/DanielLavrushin/b4/issues/766))

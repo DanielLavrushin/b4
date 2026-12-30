@@ -8,8 +8,6 @@ func TestValidateKeepsTheStrategyCountsInRange(t *testing.T) {
 		field func(*SetConfig) *int
 		limit int
 	}{
-		{"grease_count", func(s *SetConfig) *int { return &s.Faking.SNIMutation.GreaseCount }, maxMutationExtensions},
-		{"fake_ext_count", func(s *SetConfig) *int { return &s.Faking.SNIMutation.FakeExtCount }, maxMutationExtensions},
 		{"seq_overlap_length", func(s *SetConfig) *int { return &s.Fragmentation.SeqOverlapLength }, MaxSeqOverlapLength},
 	} {
 		for _, v := range []struct{ stored, want int }{

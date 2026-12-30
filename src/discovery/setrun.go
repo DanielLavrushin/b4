@@ -27,7 +27,6 @@ func SetRunStrategy(set *config.SetConfig) *config.SetConfig {
 	strategy.Faking = set.Faking
 	strategy.Faking.PayloadData = slices.Clone(set.Faking.PayloadData)
 	strategy.Faking.TLSMod = slices.Clone(set.Faking.TLSMod)
-	strategy.Faking.SNIMutation.FakeSNIs = slices.Clone(set.Faking.SNIMutation.FakeSNIs)
 	strategy.DNS = set.DNS
 	strategy.DNS.Pins = maps.Clone(set.DNS.Pins)
 	for domain, ips := range strategy.DNS.Pins {
