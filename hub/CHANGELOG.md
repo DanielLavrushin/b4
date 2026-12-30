@@ -4,6 +4,8 @@ All notable changes to the b4hub community hub service are recorded in this file
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-30
+
 ### Added
 
 - Sets with **SNI Label Split**, which b4 1.97.0 can share, keep `fragmentation.combo.label_split` through the hub and are marked as needing b4 1.97.0. The console lists it as a split inside every part of the SNI.
@@ -184,7 +186,11 @@ All notable changes to the b4hub community hub service are recorded in this file
 
 - b4hub is versioned and released on its own from the `b4hub` repository, and the binary reports the b4 source tree it was built from.
 
-[unreleased]: https://github.com/DanielLavrushin/b4hub/compare/v1.10.0...HEAD
+[unreleased]: https://github.com/DanielLavrushin/b4hub/compare/v1.14.0...HEAD
+[1.14.0]: https://github.com/DanielLavrushin/b4hub/compare/v1.13.0...v1.14.0
+[1.13.0]: https://github.com/DanielLavrushin/b4hub/compare/v1.12.0...v1.13.0
+[1.12.0]: https://github.com/DanielLavrushin/b4hub/compare/v1.11.0...v1.12.0
+[1.11.0]: https://github.com/DanielLavrushin/b4hub/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/DanielLavrushin/b4hub/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/DanielLavrushin/b4hub/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/DanielLavrushin/b4hub/compare/v1.7.0...v1.8.0
