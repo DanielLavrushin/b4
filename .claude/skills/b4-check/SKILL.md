@@ -1,6 +1,6 @@
 ---
 name: b4-check
-description: Run b4's pre-merge checks on the current branch - the mechanical rules reviews keep catching (no code comments, no em-dash, en/ru pairs for UI strings, docs and changelog, a rebuilt install.sh, busybox-safe installer code, gofmt, goleak out of the binary, one MUI copy in the lockfile) plus the test, type-check, lint and build suites for the areas the diff touches. Use before a push, before opening or updating a pull request, when asked whether a change is ready or "check my changes", and after finishing any change in this repo.
+description: Run b4's pre-merge checks on the current branch - the mechanical rules reviews keep catching (no code comments, no em-dash, the same keys in every UI language, en/ru pairs for docs and changelog, a rebuilt install.sh, busybox-safe installer code, gofmt, goleak out of the binary, one MUI copy in the lockfile) plus the test, type-check, lint and build suites for the areas the diff touches. Use before a push, before opening or updating a pull request, when asked whether a change is ready or "check my changes", and after finishing any change in this repo.
 argument-hint: "[base-ref]"
 ---
 
@@ -29,7 +29,7 @@ so instead of contorting the code.
 | --- | --- |
 | Em-dash | None in added lines anywhere: code, docs, changelog, strings. Plain hyphen. Older lines that have one are left alone. |
 | Comments | None in added Go, TS/TSX/JS, shell, YAML, Makefile or Dockerfile lines. Names and structure carry the meaning; explanations go in the commit message or the PR. `//go:` directives are code, and so are the swag annotations in Go (`// @Param`, `// @Router` and the rest) that `make swagger` turns into `docs/static/swagger.json`. |
-| UI strings | `en.json` and `ru.json` carry the same keys, in `src/http/ui/src/i18n/` and `hub/ui/src/i18n/`; so do the extension's `extensions/browser/public/_locales/{en,ru}/messages.json`. Plurals: English `_one`/`_other` (a bare key stands in for `_other`), Russian `_one`/`_few`/`_many`. |
+| UI strings | `en.json`, `ru.json` and `tr.json` carry the same keys in `src/http/ui/src/i18n/`, and so do the extension's `extensions/browser/public/_locales/{en,ru,tr}/messages.json`. The hub console has `en.json` and `ru.json` only, in `hub/ui/src/i18n/`. Plurals: English `_one`/`_other` (a bare key stands in for `_other`), Russian `_one`/`_few`/`_many`, Turkish `_one`/`_other`. |
 | Docs | A page under `docs/docs/` has its mirror under `docs/i18n/ru/docusaurus-plugin-content-docs/current/`. A change to one side only is a NOTE: a correction in one locale applies to the other. |
 | Changelog | `changelog.md` and `changelog_ru.md` change together, follow the Keep a Changelog shape (version headings, `###` sections in order, no `FIXED:` prefixes), and have the same versions, sections and bullet counts. `hub/CHANGELOG.md` and `extensions/browser/CHANGELOG.md` follow the same shape. `hub/` changes get a `hub/CHANGELOG.md` bullet, `extensions/browser/` changes an `extensions/browser/CHANGELOG.md` bullet. |
 | Installer | `install.sh` matches a fresh `make build-installer`, parses under `sh -n` and `busybox sh -n`, and added installer lines use no bashisms, `grep -P`, `\s`, `\d`, `od`, `hexdump` or `xxd`. A changed `installer/_build.sh` is not run: it is code from the branch under review, so a NOTE asks to read it first. |

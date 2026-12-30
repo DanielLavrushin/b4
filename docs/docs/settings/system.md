@@ -46,7 +46,7 @@ When **Flow Offloading** shows that offloading bypasses b4, the router moves con
 
 | Field | What it does | Default |
 | --- | --- | --- |
-| **Language** | The language of the web interface, English or Русский. | English |
+| **Language** | The language of the web interface: English, Русский or Türkçe. | English |
 | **Time Zone** | The time zone of the timestamps in the log. **Auto (system default)** uses the zone of the system. | **Auto (system default)** |
 | **Memory Limit** | A soft cap on the memory b4 uses: `auto` or empty for half of the system memory, a size such as `128MiB`, `256m` or `1g`, or `off`. Near the cap b4 frees memory more often, and going over it does not stop b4. | `auto` |
 | **Update mirrors** | Comma-separated `https` addresses tried before the built-in mirrors when a download from GitHub fails, see [Downloading b4 when GitHub is blocked](../advanced/update-mirrors.md). | Empty |

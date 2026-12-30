@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 const PLURAL = /_(zero|one|two|few|many|other)$/;
-const REQUIRED_FORMS = { en: ["one", "other"], ru: ["one", "few", "many"] };
+const REQUIRED_FORMS = { en: ["one", "other"], ru: ["one", "few", "many"], tr: ["one", "other"] };
 
 const flatten = (node, prefix, out) => {
   for (const [key, value] of Object.entries(node)) {
@@ -32,9 +32,9 @@ const pluralGroups = (keys) => {
   return groups;
 };
 
-const [enFile, ruFile] = process.argv.slice(2);
-if (!enFile || !ruFile) {
-  console.error("usage: node i18n-keys.mjs <en.json> <ru.json>");
+const [enFile, otherFile, other = "ru"] = process.argv.slice(2);
+if (!enFile || !otherFile || !REQUIRED_FORMS[other]) {
+  console.error("usage: node i18n-keys.mjs <en.json> <other.json> [ru|tr]");
   process.exit(2);
 }
 
@@ -46,16 +46,16 @@ const normalized = (keys, groups) =>
     }),
   );
 
-const locales = { en: load(enFile), ru: load(ruFile) };
-const groups = { en: pluralGroups(locales.en), ru: pluralGroups(locales.ru) };
+const locales = { en: load(enFile), [other]: load(otherFile) };
+const groups = { en: pluralGroups(locales.en), [other]: pluralGroups(locales[other]) };
 const enKeys = normalized(locales.en, groups.en);
-const ruKeys = normalized(locales.ru, groups.ru);
+const otherKeys = normalized(locales[other], groups[other]);
 const problems = [];
 
-for (const key of enKeys) if (!ruKeys.has(key)) problems.push(`missing in ru: ${key}`);
-for (const key of ruKeys) if (!enKeys.has(key)) problems.push(`missing in en: ${key}`);
+for (const key of enKeys) if (!otherKeys.has(key)) problems.push(`missing in ${other}: ${key}`);
+for (const key of otherKeys) if (!enKeys.has(key)) problems.push(`missing in en: ${key}`);
 
-for (const lang of ["en", "ru"]) {
+for (const lang of ["en", other]) {
   for (const [base, { forms, bare }] of groups[lang]) {
     const missing = REQUIRED_FORMS[lang].filter(
       (form) => !forms.has(form) && !(form === "other" && bare),

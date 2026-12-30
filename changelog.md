@@ -14,6 +14,7 @@ All notable changes to b4 are recorded in this file.
 - A cross at the end of the filter field on **Traffic** and **Logs**, and of the search field on **Sets**, clears the typed text.
 - An eye button shows the typed password when signing in, in the settings of the **Web Server** and the **SOCKS5 Proxy**, in a set's **Upstream SOCKS5 proxy** mode, and for the API key of the **AI Assistant**.
 - **Dynamic DNS**, under **Settings, Integrations**, points a DuckDNS name at the router's public IPv4 address and follows the address when it changes. Its **HTTPS certificate** switch gets a Let's Encrypt certificate for the name and renews it.
+- **Language**, under **Settings, System**, offers Turkish (Türkçe) for the web interface.
 
 ### Changed
 

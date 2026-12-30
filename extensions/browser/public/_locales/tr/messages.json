@@ -1,0 +1,431 @@
+{
+  "lang": {
+    "message": "tr"
+  },
+  "extName": {
+    "message": "b4 Companion"
+  },
+  "extDescription": {
+    "message": "Açık sayfada yüklenemeyen siteleri listeler, onları bir b4 setine ekler ve onlar için Keşif'i çalıştırır."
+  },
+  "optionsTitle": {
+    "message": "b4 Companion ayarları"
+  },
+  "addressLabel": {
+    "message": "b4 adresi"
+  },
+  "addressPlaceholder": {
+    "message": "http://192.168.1.1:7000"
+  },
+  "connect": {
+    "message": "Bağlan"
+  },
+  "username": {
+    "message": "Kullanıcı adı"
+  },
+  "password": {
+    "message": "Parola"
+  },
+  "logIn": {
+    "message": "Oturum aç"
+  },
+  "logOut": {
+    "message": "Oturumu kapat"
+  },
+  "connected": {
+    "message": "b4 $1 bağlantısı kuruldu."
+  },
+  "errAddress": {
+    "message": "http veya https ile başlayan bir adres girin."
+  },
+  "errCredentials": {
+    "message": "Kullanıcı adı veya parola yanlış."
+  },
+  "errNoAddress": {
+    "message": "Ayarlarda b4 adresini girin."
+  },
+  "errUnreachable": {
+    "message": "b4 bu adreste yanıt vermiyor."
+  },
+  "errLogin": {
+    "message": "Ayarlardan b4'te oturum açın."
+  },
+  "errRateLimited": {
+    "message": "Çok fazla oturum açma denemesi yapıldı. Daha sonra yeniden deneyin."
+  },
+  "errB4": {
+    "message": "b4 $1 yanıtını verdi: $2"
+  },
+  "keepOpen": {
+    "message": "Açık tut"
+  },
+  "settings": {
+    "message": "Ayarlar"
+  },
+  "addTo": {
+    "message": "Eklenecek yer"
+  },
+  "add": {
+    "message": "Ekle"
+  },
+  "moveTo": {
+    "message": "Taşınacak yer"
+  },
+  "move": {
+    "message": "Taşı"
+  },
+  "badge_open": {
+    "message": "bağlı"
+  },
+  "badge_token": {
+    "message": "oturum açık"
+  },
+  "badge_login": {
+    "message": "oturum açılmadı"
+  },
+  "noFailures": {
+    "message": "Sayfa yüklendiğinden beri başarısız olan istek yok."
+  },
+  "err_dns": {
+    "message": "Ad çözümlenmedi"
+  },
+  "err_reset": {
+    "message": "Bağlantı sıfırlandı"
+  },
+  "err_timeout": {
+    "message": "Zaman aşımı"
+  },
+  "err_refused": {
+    "message": "Bağlantı reddedildi"
+  },
+  "err_protocol": {
+    "message": "QUIC veya HTTP/2 hatası"
+  },
+  "err_tls": {
+    "message": "TLS hatası"
+  },
+  "err_cert": {
+    "message": "Sertifika hatası"
+  },
+  "noAnswer": {
+    "message": "Henüz yanıt yok"
+  },
+  "partlyFailed": {
+    "message": "başarısız istek: $1 / $2"
+  },
+  "verdict_handled": {
+    "message": "\"$1\" setinde işleniyor"
+  },
+  "verdict_scoped": {
+    "message": "Yalnızca seçilen cihazlar için \"$1\" setinde işleniyor"
+  },
+  "verdict_address": {
+    "message": "Adresine göre \"$1\" setinde işleniyor"
+  },
+  "verdict_routed": {
+    "message": "\"$1\" seti yönlendiriyor"
+  },
+  "engineFailed": {
+    "message": "$1 motoru başlamadı."
+  },
+  "ipv6Skips": {
+    "message": "IPv6 trafiği tüm setleri atlıyor."
+  },
+  "verdict_listed": {
+    "message": "\"$1\" setinde listeleniyor"
+  },
+  "verdict_disabled": {
+    "message": "Devre dışı olan \"$1\" setinde listeleniyor"
+  },
+  "turnOn": {
+    "message": "Etkinleştir"
+  },
+  "turnedOn": {
+    "message": "$1 seti etkinleştirildi."
+  },
+  "verdict_none": {
+    "message": "Hiçbir set kapsamıyor"
+  },
+  "pickHint": {
+    "message": "Yalnızca sayfanın ihtiyaç duyduğu siteleri işaretleyin."
+  },
+  "routedHint": {
+    "message": "Yönlendirilen bir site için Keşif çalışmaz."
+  },
+  "added": {
+    "message": "\"$2\" setine eklendi: $1."
+  },
+  "moved": {
+    "message": "$1, \"$2\" setinden buraya taşındı."
+  },
+  "stillHandled": {
+    "message": "$1 hâlâ \"$2\" setinde işleniyor."
+  },
+  "errNoTab": {
+    "message": "Bu pencerenin hangi sekmeye ait olduğu belirlenemedi."
+  },
+  "openSettings": {
+    "message": "Ayarları aç"
+  },
+  "errWriteRefused": {
+    "message": "Bu b4 sürümü uzantıdan gelen değişiklikleri kabul etmiyor. b4'ü güncelleyin."
+  },
+  "failedSites": {
+    "message": "Başarısız istekleri olan siteler"
+  },
+  "reloadCheck": {
+    "message": "Yeniden yükle ve denetle"
+  },
+  "checkCounts": {
+    "message": "başarısız: $1 → $2, yüklenen: $3"
+  },
+  "checkWaiting": {
+    "message": "henüz istek yok"
+  },
+  "discovery": {
+    "message": "Keşif"
+  },
+  "discoveryProgress": {
+    "message": "Keşif: $1 / $2"
+  },
+  "discoveryFailed": {
+    "message": "Keşif başarısız"
+  },
+  "stop": {
+    "message": "Durdur"
+  },
+  "createSet": {
+    "message": "Set oluştur"
+  },
+  "created": {
+    "message": "Set oluşturuldu: $1."
+  },
+  "createdGroup": {
+    "message": "$1 grubu oluşturuldu: $2."
+  },
+  "groupMemberFailed": {
+    "message": "Grup uygulanmadı, $1 seti: $2"
+  },
+  "openInB4": {
+    "message": "b4'te aç"
+  },
+  "notConfirmed": {
+    "message": "doğrulanmadı"
+  },
+  "outcome_checking": {
+    "message": "denetleniyor"
+  },
+  "outcome_works_without_bypass": {
+    "message": "atlatma gerekmiyor"
+  },
+  "outcome_address_blocked": {
+    "message": "adres engelli"
+  },
+  "outcome_gateway_intercepted": {
+    "message": "ağ geçidi araya giriyor"
+  },
+  "outcome_unresolved": {
+    "message": "çözümlenmiyor"
+  },
+  "outcome_bad_link": {
+    "message": "link yanıtı: $1"
+  },
+  "outcome_not_found": {
+    "message": "bir şey bulunamadı"
+  },
+  "applyTo": {
+    "message": "$1 setine uygula"
+  },
+  "replaced": {
+    "message": "$1 setindeki strateji değiştirildi."
+  },
+  "dnsFixed": {
+    "message": "DNS düzeltmesi $1 setine eklendi."
+  },
+  "presetCurrent": {
+    "message": "Setin geçerli stratejisi"
+  },
+  "presetCurrentDns": {
+    "message": "DNS düzeltmesiyle geçerli strateji"
+  },
+  "presetSet": {
+    "message": "$1 setinin stratejisi"
+  },
+  "setVerdict_covered": {
+    "message": "tek strateji her adresi kapsıyor"
+  },
+  "setVerdict_current_works": {
+    "message": "geçerli strateji çalışıyor"
+  },
+  "setVerdict_partial": {
+    "message": "bazı adresleri kapsıyor"
+  },
+  "setVerdict_not_needed": {
+    "message": "atlatma gerekmiyor"
+  },
+  "setVerdict_none": {
+    "message": "hiçbiri çalışmadı"
+  },
+  "setVerdict_incomplete": {
+    "message": "sonuç çıkmadan durduruldu"
+  },
+  "close": {
+    "message": "Kapat"
+  },
+  "err_page": {
+    "message": "Sayfa yüklenmedi"
+  },
+  "errHubGrouped": {
+    "message": "Bu strateji bir topluluk set grubuna ait ve yalnızca grubun tamamıyla birlikte uygulanır."
+  },
+  "network": {
+    "message": "IP ve AS"
+  },
+  "netLoading": {
+    "message": "Yükleniyor"
+  },
+  "netUnknown": {
+    "message": "Adres bilinmiyor"
+  },
+  "asnFailed": {
+    "message": "AS sorgusu başarısız"
+  },
+  "stopConfirm": {
+    "message": "Durdur ve doğrula"
+  },
+  "stopNow": {
+    "message": "Hemen durdur"
+  },
+  "rulesChanged": {
+    "message": "Arama sırasında güvenlik duvarı kuralları değişti."
+  },
+  "noSet": {
+    "message": "Çalıştırma bu strateji için bir set saklamadı."
+  },
+  "thisSite": {
+    "message": "Bu site"
+  },
+  "hide": {
+    "message": "Gizle"
+  },
+  "hiddenHere": {
+    "message": "Gizlenen: $1"
+  },
+  "hiddenTitle": {
+    "message": "Gizlenen siteler"
+  },
+  "blockedBy": {
+    "message": "\"$1\" seti engelliyor: $2"
+  },
+  "hubOffer": {
+    "message": "\"$1\" topluluk seti bu siteyi kapsıyor"
+  },
+  "hubGroupOffer": {
+    "message": "\"$1\" topluluk set grubu bu siteyi kapsıyor"
+  },
+  "apply": {
+    "message": "Uygula"
+  },
+  "hubMore": {
+    "message": "$1 tane daha"
+  },
+  "hubAffected": {
+    "message": "Etkilenen diğer setler: $1."
+  },
+  "hubWarnings": {
+    "message": "b4 uyarıları: $1."
+  },
+  "errHubUnreachable": {
+    "message": "b4 seti Topluluk hub'ından alamadı."
+  },
+  "answers": {
+    "message": "yanıt: $1"
+  },
+  "tryAnother": {
+    "message": "Başkasını dene"
+  },
+  "undo": {
+    "message": "Geri al"
+  },
+  "deleted": {
+    "message": "$1 seti silindi."
+  },
+  "deletedGroup": {
+    "message": "$1 grubu silindi."
+  },
+  "turnedOff": {
+    "message": "$1 seti devre dışı bırakıldı."
+  },
+  "restored": {
+    "message": "$1, \"$2\" setine geri döndü."
+  },
+  "undoChanged": {
+    "message": "$1 seti o zamandan beri değişti ve silinmedi."
+  },
+  "undoGone": {
+    "message": "$1 seti artık b4'te yok."
+  },
+  "b4Found": {
+    "message": "b4 şu adreste bulundu: $1."
+  },
+  "use": {
+    "message": "Kullan"
+  },
+  "addToSet": {
+    "message": "$1 setine ekle"
+  },
+  "runAgain": {
+    "message": "Yeniden çalıştır"
+  },
+  "pageHostsAlso": {
+    "message": "Eklenecek sayfa hostları: $1"
+  },
+  "pageHostsAdded": {
+    "message": "Sayfa hostları eklendi: $1."
+  },
+  "andMore": {
+    "message": "$1 ve $2 tane daha"
+  },
+  "errSetChanged": {
+    "message": "Set artık bu stratejiyi kullanmıyor."
+  },
+  "pageUnseen": {
+    "message": "Uzantı bu sayfanın yüklendiğini görmedi."
+  },
+  "reload": {
+    "message": "Yeniden yükle"
+  },
+  "retry": {
+    "message": "Yeniden dene"
+  },
+  "limitedAccess": {
+    "message": "Uzantının sitelere erişimi sınırlı."
+  },
+  "hubOff": {
+    "message": "Topluluk hub'ı b4'te kapalı."
+  },
+  "profilesTitle": {
+    "message": "Kayıtlı b4'ler"
+  },
+  "addProfile": {
+    "message": "b4 ekle"
+  },
+  "profileName": {
+    "message": "Ad"
+  },
+  "labelTaken": {
+    "message": "Kayıtlı başka bir b4 zaten \"$1\" adıyla listeleniyor."
+  },
+  "rename": {
+    "message": "Yeniden adlandır"
+  },
+  "remove": {
+    "message": "Kaldır"
+  },
+  "save": {
+    "message": "Kaydet"
+  },
+  "cancel": {
+    "message": "İptal"
+  }
+}

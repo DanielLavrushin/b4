@@ -4,6 +4,10 @@ All notable changes to the b4 Companion browser extension are recorded in this f
 
 ## [Unreleased]
 
+### Added
+
+- The popup and the settings page are in Turkish when the browser's language is Turkish.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added

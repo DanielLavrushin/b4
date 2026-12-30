@@ -45,7 +45,7 @@ Reviews check these:
 
 - **No comments in source code**, in Go, TypeScript or shell: no line, block or doc comments and no TODOs. Explanations go into the pull request description or the commit message.
 - **POSIX shell on the router.** Everything in `installer/` and anything that runs on a router must work with busybox `sh`: no bashisms, no `grep -P`, no `\s` or `\d` (use `[[:space:]]` and `[[:digit:]]`), no `od`, `hexdump` or `xxd`. After editing `installer/`, run `make build-installer` and commit the regenerated `install.sh`.
-- **English and Russian together.** UI strings go into both `src/http/ui/src/i18n/en.json` and `ru.json`. A docs page and its Russian mirror change in the same pull request.
+- **All languages together.** Web UI strings go into `en.json`, `ru.json` and `tr.json` in `src/http/ui/src/i18n/`, and strings of the browser extension into the same three languages in `extensions/browser/public/_locales/`. The hub console, the docs and the changelog are in English and Russian only. A docs page and its Russian mirror change in the same pull request.
 - **Changelog.** A change users notice gets an entry under `## [Unreleased]` in both `changelog.md` and `changelog_ru.md`, in the [Keep a Changelog](https://keepachangelog.com/) format. Hub changes go into `hub/CHANGELOG.md` and extension changes into `extensions/browser/CHANGELOG.md`, English only. Installer-only changes need no entry.
 - **Config defaults.** The config file leaves out values equal to their defaults, so a new setting needs a Go zero value that matches its default. New booleans default to `false`.
 - **Docs** follow [docs/STYLE.md](docs/STYLE.md).

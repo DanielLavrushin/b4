@@ -16,11 +16,12 @@ export const B4FormHeader = ({
             flexShrink: 0,
             minWidth: 0,
             maxWidth: "100%",
+            textTransform: "uppercase",
           },
           ...props.sx,
         }}
       >
-        {label.toUpperCase()}
+        {label}
       </Divider>
     </Grid>
   );

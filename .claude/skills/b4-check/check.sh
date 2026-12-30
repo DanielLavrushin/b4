@@ -72,22 +72,26 @@ fi
 
 if command -v node >/dev/null 2>&1; then
   for strings in src/http/ui/src/i18n hub/ui/src/i18n; do
-    if [ -f "$strings/en.json" ] && [ -f "$strings/ru.json" ]; then
-      if ! node "$skill_dir/i18n-keys.mjs" "$strings/en.json" "$strings/ru.json" > "$tmp/i18n" 2>&1; then
-        fail "$strings: en.json and ru.json do not carry the same keys:"
+    for lang in ru tr; do
+      if [ -f "$strings/en.json" ] && [ -f "$strings/$lang.json" ]; then
+        if ! node "$skill_dir/i18n-keys.mjs" "$strings/en.json" "$strings/$lang.json" "$lang" > "$tmp/i18n" 2>&1; then
+          fail "$strings: en.json and $lang.json do not carry the same keys:"
+          detail "$tmp/i18n"
+        fi
+      fi
+    done
+  done
+  locales=extensions/browser/public/_locales
+  for lang in ru tr; do
+    if [ -f "$locales/en/messages.json" ] && [ -f "$locales/$lang/messages.json" ]; then
+      if ! node "$skill_dir/i18n-keys.mjs" "$locales/en/messages.json" "$locales/$lang/messages.json" "$lang" > "$tmp/i18n" 2>&1; then
+        fail "$locales: en and $lang messages.json do not carry the same keys:"
         detail "$tmp/i18n"
       fi
     fi
   done
-  locales=extensions/browser/public/_locales
-  if [ -f "$locales/en/messages.json" ] && [ -f "$locales/ru/messages.json" ]; then
-    if ! node "$skill_dir/i18n-keys.mjs" "$locales/en/messages.json" "$locales/ru/messages.json" > "$tmp/i18n" 2>&1; then
-      fail "$locales: en and ru messages.json do not carry the same keys:"
-      detail "$tmp/i18n"
-    fi
-  fi
 else
-  note "node not found: skipped the en/ru key comparison"
+  note "node not found: skipped the comparison of the UI strings"
 fi
 
 ru_docs=docs/i18n/ru/docusaurus-plugin-content-docs/current
