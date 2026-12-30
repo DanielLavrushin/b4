@@ -4057,7 +4057,7 @@
       "cacheCleared": "Önceki kazananlar unutuldu",
       "cacheClearFailed": "Önceki kazananlar unutulamadı",
       "validationTries": "Her stratejiyi doğrula",
-      "validationTriesHint": "Daha çok deneme daha uzun sürer ama rastlantıları eler. Arama sonunda kazanan stratejiyle her zaman 3 istek daha yapılır.",
+      "validationTriesHint": "Daha çok deneme daha uzun sürer ama rastlantıları eler. Arama sonunda kazanan strateji her zaman 3 kez daha test edilir.",
       "tries_one": "{{count}} deneme",
       "tries_other": "{{count}} deneme",
       "tlsVersion": "Yoklamaların TLS sürümü",
