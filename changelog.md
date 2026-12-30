@@ -4,6 +4,8 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+## [1.97.0] - 2026-12-30
+
 ### Added
 
 - **Preset**, on a set's **Strategy** tab, switches the set between ten ready TCP strategies, from **Combo (b4 default)** to **OOB, no fake**. **Own settings** brings back what the set had before a preset was picked.

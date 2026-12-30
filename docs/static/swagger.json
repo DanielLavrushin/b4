@@ -4,7 +4,7 @@
         "description": "B4 network packet processor REST API",
         "title": "B4 API",
         "contact": {},
-        "version": "1.96.0"
+        "version": "1.97.0"
     },
     "basePath": "/api",
     "paths": {
@@ -6869,7 +6869,6 @@
                     "type": "string"
                 },
                 "tcp_md5": {
-                    "description": "Enable TCP MD5 option insertion",
                     "type": "boolean"
                 },
                 "timestamp_decrease": {
