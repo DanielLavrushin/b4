@@ -9,7 +9,7 @@ By default the web interface opens without a password for anyone who reaches its
 ## Requirements
 
 - Access to the web interface.
-- For HTTPS, a certificate and its private key as PEM files on the router.
+- For HTTPS, a certificate and its private key as PEM files on the router, or a [DNS name](#by-name) that b4 gets a certificate for.
 
 ## Setting a login {#authentication}
 
@@ -35,7 +35,7 @@ A self-signed certificate is enough on a local network:
 openssl req -x509 -newkey rsa:2048 -keyout server.key -out server.crt -days 365 -nodes -subj "/CN=b4"
 ```
 
-The key must be an unencrypted PEM file. A save is refused when a file is missing, the key has a passphrase or the certificate does not match the key. `openssl pkey -in key.pem -out key-plain.pem` removes the passphrase. b4 reads the files when it starts, so a renewed certificate takes effect after a restart.
+The key must be an unencrypted PEM file. A save is refused when a file is missing, the key has a passphrase or the certificate does not match the key. `openssl pkey -in key.pem -out key-plain.pem` removes the passphrase. b4 picks up a renewed certificate from the same files without a restart.
 
 ## Access from the internet {#expose-to-internet}
 
@@ -50,7 +50,7 @@ Each listener in the table below has an **Expose to internet** switch next to it
 
 To open the web interface:
 
-1. Set a login and turn on HTTPS, as above.
+1. Set a login and turn on HTTPS, as above or with the certificate of a [DNS name](#by-name).
 2. Turn on **Expose to internet** under **Settings > System > Web Server**.
 3. Click **Save Changes**.
 
@@ -70,7 +70,7 @@ The rule opens the port on the host b4 runs on and nowhere else.
 
 | Situation | What it takes |
 | --- | --- |
-| Carrier-grade NAT: a WAN address in `100.64.0.0/10` | No connection from the internet reaches it over IPv4. A public IPv6 address on the WAN is not affected. |
+| Carrier-grade NAT: a WAN address in `100.64.0.0/10` | No connection from the internet reaches it over IPv4, with a DNS name or without. A public IPv6 address on the WAN is not affected. |
 | A router or modem in front: a private WAN address such as `192.168.x.x` | A port forward on that device as well, where the provider allows one. |
 | A cloud firewall: AWS security groups, Azure network security groups, Google Cloud firewall rules, Oracle Cloud security lists | A rule in the provider's firewall as well. |
 | b4 in a MikroTik container | A `dst-nat` rule on RouterOS, see [MikroTik](../install/mikrotik.md#access-from-the-wan). |
@@ -78,6 +78,20 @@ The rule opens the port on the host b4 runs on and nowhere else.
 | **Skip IPTables/NFTables Setup** on | Nothing: b4 adds no rule, and the switches are greyed out. |
 
 How the rules are placed is described under [Packet capture](../internals/capture.md#expose-to-internet-rules).
+
+## Opening the interface by name {#by-name}
+
+The public address of a home connection can change. Dynamic DNS keeps a DuckDNS name pointed at it.
+
+1. Sign in at [duckdns.org](https://www.duckdns.org/domains) and add a subdomain. The page also shows the token of the account.
+2. Open **Settings > Integrations** and turn on **Enable dynamic DNS** on the **Dynamic DNS** card.
+3. Fill in **Subdomain** and **Token**.
+4. Turn on **HTTPS certificate**, unless the web server has a certificate for this name.
+5. Click **Save Changes**.
+
+The card then shows the name as a link with the port of the web interface, such as `https://home.duckdns.org:7000`. The link starts with `https://` once the certificate is issued.
+
+The name opens no port. From the internet it works with **Expose to internet** on, within the [limits](#expose-limits) above. The fields are described under [Dynamic DNS](./integrations.md#dynamic-dns).
 
 ## Checking the result
 
@@ -92,4 +106,5 @@ How the rules are placed is described under [Packet capture](../internals/captur
 - **Behind a reverse proxy, the Logs, Traffic and Dashboard pages show no live data.** Without a login, b4 sends live data only to a page at the address in the request's `Host` header. The proxy keeps the original `Host`, as nginx does with `proxy_set_header Host $host;`, and adds `X-Forwarded-Proto` when it keeps the port in `Host`. With a login set, the address is not checked. The log names a refused page on a line starting with `Web server: refused`.
 - **The password is forgotten.** b4 keeps only its hash. With b4 stopped, removing the web server's username and password from the [configuration file](../advanced/config.md#paths-system) and starting b4 again turns the login off.
 - **The interface still opens over HTTP.** The dashboard shows **Web server TLS is not usable, serving plain HTTP instead** with the reason, such as a moved or replaced file.
+- **The browser warns about the certificate at the DuckDNS name.** Without a port in the address, the browser opens port 443, where another server may answer. The link on the **Dynamic DNS** card contains the port.
 - **The port does not open from outside.** The `Expose:` lines in the log give the reason, and [What the switch cannot open](#expose-limits) lists the causes outside the router.

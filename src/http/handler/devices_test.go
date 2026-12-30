@@ -1,9 +1,14 @@
 package handler
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/dhcp"
+	"github.com/daniellavrushin/b4/nfq"
 )
 
 func listedByMAC(t *testing.T, devices []DeviceInfo) map[string]DeviceInfo {
@@ -54,6 +59,30 @@ func TestListDevicesKeepsEveryStoredDeviceVisible(t *testing.T) {
 	}
 	if got["ACBBCC000003"].MSSClamp != 1200 {
 		t.Fatalf("offline device lost its MSS value: %+v", got["ACBBCC000003"])
+	}
+}
+
+func TestDevicesListsADeviceWithTwoAddressesOnce(t *testing.T) {
+	m := dhcp.NewManager()
+	m.SetManualDevices([]config.Device{
+		{MAC: "02:B4:C0:A8:32:15", IP: "192.168.50.21", IsManual: true},
+		{MAC: "02:B4:C0:A8:32:15", IP: "192.168.50.13", IsManual: true},
+	})
+	m.Start()
+	t.Cleanup(m.Stop)
+	saved := globalPool
+	globalPool = &nfq.Pool{Dhcp: m}
+	t.Cleanup(func() { globalPool = saved })
+
+	cfg := config.NewConfig()
+	rec := httptest.NewRecorder()
+	(&API{cfgPtr: testCfgPtr(&cfg)}).handleDevices(rec, httptest.NewRequest(http.MethodGet, "/api/devices", nil))
+	var resp DevicesResponse
+	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := listedByMAC(t, resp.Devices)["02B4C0A83215"]; !ok {
+		t.Fatalf("the device is not listed: %+v", resp.Devices)
 	}
 }
 

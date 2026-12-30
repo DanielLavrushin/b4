@@ -6,6 +6,7 @@ import {
   B4FieldMessage,
   B4FormGroup,
   B4NumberField,
+  B4SecretField,
   B4Select,
   B4Switch,
   B4TextField,
@@ -741,14 +742,14 @@ export const TrafficRouting = ({
                 />
               </Grid>
               <Grid size={{ xs: 12, md: 6 }}>
-                <B4TextField
+                <B4SecretField
                   label={t("sets.routing.upstreamPass")}
-                  type="password"
                   value={upstream.password || ""}
                   path="routing.upstream.password"
-                  onChange={(e) =>
-                    onChange("routing.upstream.password", e.target.value)
+                  onChange={(value) =>
+                    onChange("routing.upstream.password", value)
                   }
+                  copyable={false}
                   helperText={t("sets.routing.upstreamAuthHelper")}
                   autoComplete="new-password"
                 />

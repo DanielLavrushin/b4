@@ -47,6 +47,7 @@ type dscpIptWant struct {
 
 type dscpIptShape struct {
 	globals int
+	unset   int
 	guard   bool
 	sets    int
 }
@@ -155,23 +156,34 @@ func dscpIptGuardSpec(v6 bool) []string {
 	}
 }
 
+func dscpIptUnsetSpec(scope []string, v6 bool, value int) []string {
+	spec := append([]string(nil), scope...)
+	spec = append(spec, "-m", "set", "!", "--match-set", dscpIptUnionSet(v6), "dst",
+		"-m", "set", "!", "--match-set", dscpIptLearnedUnionSet(v6), "dst")
+	return append(spec, "-j", "DSCP", "--set-dscp", strconv.Itoa(value))
+}
+
+func dscpIptStampReturn(stamp []string) []string {
+	return append(slices.Clone(stamp[:len(stamp)-4]), "-j", "RETURN")
+}
+
 func dscpIptSetStamps(plan *dscpPlan, v6 bool) [][]string {
 	if plan.empty() {
 		return nil
 	}
 	values := dscpRangeValues(dscpIptRanges(plan, v6))
 	learning := plan.learning()
-	slices.SortStableFunc(learning, func(a, b dscpPlanSet) int { return cmp.Compare(b.index, a.index) })
+	slices.SortStableFunc(learning, func(a, b dscpPlanSet) int { return cmp.Compare(a.index, b.index) })
 	scopes := dscpIptScopes(plan.scopes)
 	var stamps [][]string
 	for _, scope := range scopes {
-		for _, value := range values {
-			stamps = append(stamps, dscpIptStampSpec(scope, dscpIptValueSet(value, v6), value))
+		for _, set := range learning {
+			stamps = append(stamps, dscpIptStampSpec(scope, dscpIptLearnedSet(set.sid, v6), set.value))
 		}
 	}
 	for _, scope := range scopes {
-		for _, set := range learning {
-			stamps = append(stamps, dscpIptStampSpec(scope, dscpIptLearnedSet(set.sid, v6), set.value))
+		for _, value := range values {
+			stamps = append(stamps, dscpIptStampSpec(scope, dscpIptValueSet(value, v6), value))
 		}
 	}
 	return stamps
@@ -189,8 +201,18 @@ func dscpIptRender(plan *dscpPlan, v6, capable bool) [][]string {
 	if len(stamps) == 0 {
 		return specs
 	}
+	globals := specs[dscpReturnRules:]
+	specs = specs[:dscpReturnRules:dscpReturnRules]
+	if plan.globalOn {
+		for _, scope := range dscpIptScopes(plan.scopes) {
+			specs = append(specs, dscpIptUnsetSpec(scope, v6, plan.global))
+		}
+	}
 	specs = append(specs, dscpIptGuardSpec(v6))
-	return append(specs, stamps...)
+	for _, stamp := range stamps {
+		specs = append(specs, stamp, dscpIptStampReturn(stamp))
+	}
+	return append(specs, globals...)
 }
 
 func dscpIptKeys(prefixes []netip.Prefix) []string {
@@ -232,16 +254,28 @@ func dscpIptMatchesSet(spec []string) bool {
 	return slices.Contains(spec, "--match-set")
 }
 
+func dscpIptNegatesSet(fields []string) bool {
+	for i := 1; i < len(fields); i++ {
+		if fields[i] == "--match-set" && fields[i-1] == "!" {
+			return true
+		}
+	}
+	return false
+}
+
 func dscpIptShapeOf(specs [][]string) dscpIptShape {
 	var shape dscpIptShape
 	for _, spec := range specs {
 		stamp := iptSpecTarget(spec) == "DSCP"
+		negated := dscpIptNegatesSet(spec)
 		switch {
+		case stamp && negated:
+			shape.unset++
 		case stamp && dscpIptMatchesSet(spec):
 			shape.sets++
 		case stamp:
 			shape.globals++
-		case dscpIptMatchesSet(spec):
+		case negated:
 			shape.guard = true
 		}
 	}
@@ -254,7 +288,7 @@ func dscpIptStamps(specs [][]string) bool {
 }
 
 func (s dscpIptShape) rules() int {
-	n := dscpReturnRules + s.globals + s.sets
+	n := dscpReturnRules + s.globals + s.unset + 2*s.sets
 	if s.guard {
 		n++
 	}
@@ -263,6 +297,7 @@ func (s dscpIptShape) rules() int {
 
 func dscpIptListedShape(listing string) (dscpIptShape, bool) {
 	returns := 0
+	open, closed := false, false
 	var got dscpIptShape
 	for _, line := range strings.Split(listing, "\n") {
 		line = strings.TrimSpace(line)
@@ -274,25 +309,36 @@ func dscpIptListedShape(listing string) (dscpIptShape, bool) {
 		if !ours && slices.Contains(fields, "--match-set") {
 			return got, false
 		}
+		negated := dscpIptNegatesSet(fields)
 		switch iptSpecTarget(fields) {
 		case "RETURN":
 			switch {
-			case ours && (got.guard || got.sets > 0):
-				return got, false
-			case ours:
+			case ours && !got.guard && negated && !open && got.globals == 0:
 				got.guard = true
-			case got.globals > 0 || got.guard || got.sets > 0:
+			case ours && got.guard && !negated && open:
+				open = false
+			case ours:
+				return got, false
+			case got.globals > 0 || got.unset > 0 || got.guard:
 				return got, false
 			default:
 				returns++
 			}
 		case "DSCP":
 			switch {
-			case ours && !got.guard:
+			case open || closed && ours:
 				return got, false
-			case ours:
+			case ours && negated && !got.guard:
+				got.unset++
+			case ours && !negated && got.guard:
 				got.sets++
-			case got.guard || got.sets > 0:
+				open = true
+			case ours:
+				return got, false
+			case got.guard:
+				closed = true
+				got.globals++
+			case got.unset > 0:
 				return got, false
 			default:
 				got.globals++
@@ -301,7 +347,7 @@ func dscpIptListedShape(listing string) (dscpIptShape, bool) {
 			return got, false
 		}
 	}
-	return got, returns == dscpReturnRules
+	return got, returns == dscpReturnRules && !open
 }
 
 func dscpIptPlanChainShape(listing string, want dscpIptShape) bool {
@@ -774,13 +820,16 @@ func (st *dscpIptState) install(im *IPTablesManager, bin string, plan *dscpPlan,
 			err = dscpIptTargetRejected(bin, refused.text)
 		}
 	} else if errors.As(err, &refused) {
-		st.incapable[bin] = dscpIptRefuse(bin, refused)
 		specs = dscpIptRender(plan, v6, false)
 		if !dscpIptStamps(specs) {
+			st.incapable[bin] = dscpIptRefuse(bin, refused)
 			st.drop(im, bin)
 			return false, nil
 		}
 		permanent, err = im.dscpIptApplyChain(bin, nil, specs)
+		if !permanent || err == nil {
+			st.incapable[bin] = dscpIptRefuse(bin, refused)
+		}
 	}
 	perSet := dscpIptShapeOf(specs).guard
 	switch {

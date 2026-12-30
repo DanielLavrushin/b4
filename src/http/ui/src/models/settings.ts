@@ -128,6 +128,19 @@ export interface ExposureStatus {
   error?: string;
 }
 
+export interface DdnsStatus {
+  state: "off" | "incomplete" | "pending" | "ok" | "rejected" | "failed";
+  host?: string;
+  address?: string;
+  updated_at?: string;
+  error?: string;
+  certificate: {
+    state: "off" | "pending" | "ok" | "failed";
+    expires_at?: string;
+    error?: string;
+  };
+}
+
 export interface SystemAddresses {
   success: boolean;
   wan_v4?: HostAddress;

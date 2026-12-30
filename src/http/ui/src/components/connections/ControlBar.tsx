@@ -1,6 +1,11 @@
 import { Box, Stack, TextField } from "@mui/material";
 import { ClearIcon } from "@b4.icons";
-import { B4Badge, B4Switch, B4TooltipButton } from "@b4.elements";
+import {
+  B4Badge,
+  B4ClearAdornment,
+  B4Switch,
+  B4TooltipButton,
+} from "@b4.elements";
 import { colors } from "@design";
 import { useTranslation } from "react-i18next";
 
@@ -57,6 +62,9 @@ export const DomainsControlBar = ({
                   borderColor: `${colors.border.default} !important`,
                 },
               },
+              endAdornment: filter ? (
+                <B4ClearAdornment onClear={() => onFilterChange("")} />
+              ) : undefined,
             },
           }}
         />

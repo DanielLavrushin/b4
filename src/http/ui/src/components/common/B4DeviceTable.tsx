@@ -3,7 +3,6 @@ import {
   Box,
   Checkbox,
   Chip,
-  IconButton,
   InputAdornment,
   Paper,
   Table,
@@ -14,8 +13,8 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import { B4Badge, B4TextField } from "@b4.elements";
-import { CloseIcon, SearchIcon } from "@b4.icons";
+import { B4Badge, B4ClearAdornment, B4TextField } from "@b4.elements";
+import { SearchIcon } from "@b4.icons";
 import { DeviceInfo } from "@b4.devices";
 import { colors } from "@design";
 import { deviceTableName, sortDevices } from "@utils";
@@ -117,15 +116,7 @@ export const B4DeviceTable = ({
               </InputAdornment>
             ),
             endAdornment: filterText ? (
-              <InputAdornment position="end">
-                <IconButton
-                  size="small"
-                  onClick={() => setFilterText("")}
-                  aria-label={t("core.devices.clearFilter")}
-                >
-                  <CloseIcon fontSize="small" />
-                </IconButton>
-              </InputAdornment>
+              <B4ClearAdornment onClear={() => setFilterText("")} />
             ) : undefined,
           },
         }}

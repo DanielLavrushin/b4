@@ -59,7 +59,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
-import { B4Dialog, B4Help, B4Section } from "@b4.elements";
+import { B4ClearAdornment, B4Dialog, B4Help, B4Section } from "@b4.elements";
 import { useSnackbar } from "@context/SnackbarProvider";
 import {
   describeHubGroupVoteError,
@@ -1324,6 +1324,9 @@ export const SetsManager = ({ config, onRefresh }: SetsManagerProps) => {
                         />
                       </InputAdornment>
                     ),
+                    endAdornment: filterText ? (
+                      <B4ClearAdornment onClear={() => setFilterText("")} />
+                    ) : undefined,
                   },
                 }}
                 sx={{

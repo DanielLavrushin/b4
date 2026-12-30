@@ -47,6 +47,53 @@ func TestARefusalForOneDeviceLeavesAServedDeviceJudged(t *testing.T) {
 	}
 }
 
+func TestARefusalForOneAddressLeavesTheDevicesOtherAddressJudged(t *testing.T) {
+	dst := net.IPv4(1, 2, 3, 4)
+	tracker := &destStateTracker{collectRuns: map[string]collectRun{iphealth.BanKey(dst, 443): {count: 2, until: time.Now().Add(time.Minute)}}}
+	from := func(client string) helloWatch {
+		return helloWatch{dst: dst, port: 443, mac: lifetimeOwnedMac, scope: &ingressScope{resolved: true, name: "br0", client: net.ParseIP(client)}}
+	}
+	refused, other := from("10.0.0.1"), from("10.0.0.2")
+	tracker.markCollectRunUnowned(refused, collectedRefusalScope(refused), 7)
+	if !tracker.collectRunUnowned(refused, 7) {
+		t.Fatal("setup: the refused address must stay refused")
+	}
+	if tracker.collectRunUnowned(other, 7) {
+		t.Error("the refusal also covered the device's other address, which a set limited by source address may take")
+	}
+}
+
+func TestARefusalForOneSetLeavesAnotherSetsSiteOnTheSameAddressJudged(t *testing.T) {
+	above := readyProducer()
+	above.Id, above.Name = "above-the-consumer", "Above the consumer"
+	above.Targets.DomainsToMatch = []string{"one.example"}
+	r := newCollectReadyRig(t, above, readyConsumer(true), readyProducer())
+	resets := r.resetLog()
+	logs := captureLog(t)
+	silentToTheOtherSite := func(sport uint16) {
+		r.w.ProcessPacket(clientPacket(sport, silentHelloSeq, 0x18, buildClientHello("one.example", 16, 0xAB)))
+		r.stamp()
+		r.serverSends(t, sport, 0x10, nil)
+	}
+	silentToTheOtherSite(42000)
+	r.sweep(4 * time.Second)
+	silentToTheOtherSite(42001)
+	r.sweep(5 * time.Second)
+	if refusals := strings.Count(logs.String(), collectedRefusalLine); r.collected() != 0 || refusals != 1 {
+		t.Fatalf("setup: the site of the set above the consumer must be refused once: candidates=%d refusals=%d", r.collected(), refusals)
+	}
+	silentToTheOtherSite(42002)
+	r.sweep(6 * time.Second)
+	if refusals := strings.Count(logs.String(), collectedRefusalLine); refusals != 1 {
+		t.Fatalf("a further silent connection to the refused site was judged again: refusals=%d, want 1", refusals)
+	}
+	r.silent(t, 42003)
+	r.sweep(7 * time.Second)
+	if got := resets(); r.collected() != 1 || !slices.Equal(got, []uint16{42003}) {
+		t.Errorf("the site of the set below the consumer after the other set's refusal: candidates=%d resets=%v, want it collected and reset", r.collected(), got)
+	}
+}
+
 func TestTheRefusalsOfACountStayBoundedAndFallBackToJudging(t *testing.T) {
 	tracker := &destStateTracker{}
 	h := helloWatch{dst: net.IPv4(1, 2, 3, 4), port: 443, scope: &ingressScope{resolved: true, name: "br0"}}

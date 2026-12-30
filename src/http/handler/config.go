@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/ddns"
 	"github.com/daniellavrushin/b4/dns/endpoint"
 	"github.com/daniellavrushin/b4/engine"
 	"github.com/daniellavrushin/b4/log"
@@ -731,6 +732,7 @@ func (a *API) pushConfigLocked(newCfg *config.Config) error {
 		mtproto.TriggerTelegramCIDRRefresh()
 	}
 	mtproto.KickUpstreamRefresh()
+	ddns.Kick()
 	if globalAIManager != nil {
 		globalAIManager.Update(newCfg.System.AI)
 	}

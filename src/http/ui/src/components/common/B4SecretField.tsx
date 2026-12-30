@@ -27,6 +27,7 @@ export interface B4SecretFieldProps {
   helperText?: React.ReactNode;
   caption?: React.ReactNode;
   disabled?: boolean;
+  autoComplete?: string;
   copyable?: boolean;
   onGenerate?: () => void;
   generateLabel?: string;
@@ -40,6 +41,32 @@ export interface B4SecretFieldProps {
   path?: string;
 }
 
+const CopyButton = ({ value }: Readonly<{ value: string }>) => {
+  const { t } = useTranslation();
+  const { showSuccess, showError } = useSnackbar();
+
+  const copy = async () => {
+    if (await copyText(value)) {
+      showSuccess(t("core.copied"));
+    } else {
+      showError(t("core.copyFailed"));
+    }
+  };
+
+  return (
+    <Tooltip title={t("core.copy")}>
+      <IconButton
+        size="small"
+        onClick={() => {
+          void copy();
+        }}
+      >
+        <CopyIcon fontSize="small" />
+      </IconButton>
+    </Tooltip>
+  );
+};
+
 export const B4SecretField = ({
   label,
   value = "",
@@ -50,6 +77,7 @@ export const B4SecretField = ({
   helperText,
   caption,
   disabled,
+  autoComplete = "off",
   copyable = true,
   onGenerate,
   generateLabel,
@@ -63,27 +91,23 @@ export const B4SecretField = ({
   path,
 }: B4SecretFieldProps) => {
   const { t } = useTranslation();
-  const { showSuccess, showError } = useSnackbar();
   const [shown, setShown] = useState(false);
+  if (shown && !value) setShown(false);
 
   const shownValue = managed ? (configured ? MANAGED_MASK : "") : value;
   const canReveal = !managed && Boolean(value);
   const canCopy = copyable && !managed && Boolean(value);
-
-  const copy = async () => {
-    if (await copyText(value)) {
-      showSuccess(t("core.copied"));
-    } else {
-      showError(t("core.copyFailed"));
-    }
-  };
 
   const adornment =
     canReveal || canCopy || actions ? (
       <InputAdornment position="end">
         {canReveal && (
           <Tooltip title={shown ? t("core.hide") : t("core.reveal")}>
-            <IconButton size="small" onClick={() => setShown(!shown)}>
+            <IconButton
+              size="small"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setShown(!shown)}
+            >
               {shown ? (
                 <EyeOffIcon fontSize="small" />
               ) : (
@@ -92,18 +116,7 @@ export const B4SecretField = ({
             </IconButton>
           </Tooltip>
         )}
-        {canCopy && (
-          <Tooltip title={t("core.copy")}>
-            <IconButton
-              size="small"
-              onClick={() => {
-                void copy();
-              }}
-            >
-              <CopyIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-        )}
+        {canCopy && <CopyButton value={value} />}
         {actions}
       </InputAdornment>
     ) : undefined;
@@ -122,10 +135,15 @@ export const B4SecretField = ({
           placeholder={placeholder}
           helperText={helperText}
           disabled={disabled}
-          autoComplete="off"
+          autoComplete={autoComplete}
           aiTopic={aiTopic}
-          sx={{ flex: 1 }}
+          sx={{ flex: 1, "& input::-ms-reveal": { display: "none" } }}
           slotProps={{
+            htmlInput: {
+              autoCapitalize: "none",
+              autoCorrect: "off",
+              spellCheck: false,
+            },
             input: {
               readOnly: managed || !onChange,
               endAdornment: adornment,

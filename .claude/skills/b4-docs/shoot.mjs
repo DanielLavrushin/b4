@@ -130,6 +130,18 @@ const HIDE_OVERLAYS = `
   return n;
 })()`;
 
+const languageScript = (lang) => `
+(() => {
+  const language = ${JSON.stringify(lang)};
+  try { localStorage.setItem('b4-language', language); } catch (e) {}
+  const realFetch = window.fetch;
+  window.fetch = async (...args) => {
+    const answer = await realFetch(...args);
+    if (!String(args[0]).endsWith('/api/auth/check')) return answer;
+    return Response.json({ ...(await answer.json()), language });
+  };
+})()`;
+
 const clickExpr = (selector) => `
 (() => {
   const el = document.querySelector(${JSON.stringify(selector)});
@@ -262,7 +274,7 @@ async function main() {
         }
         if (lang) {
           const added = await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
-            source: `try { localStorage.setItem('b4-language', ${JSON.stringify(lang)}); } catch (e) {}`,
+            source: languageScript(lang),
           });
           langScript = added?.identifier ?? null;
         }

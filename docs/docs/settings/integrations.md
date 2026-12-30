@@ -1,7 +1,7 @@
 ---
 sidebar_position: 50
 title: Integrations
-description: The IPinfo token, the AI assistant, the MCP server and the Community Hub connection.
+description: The IPinfo token, dynamic DNS, the AI assistant, the MCP server and the Community Hub connection.
 ---
 
 The **Integrations** tab connects b4 to outside services. **AI Assistant** lets b4 ask an AI provider about its settings, while **MCP server** lets an AI application ask b4. Changes are saved with **Save Changes** in the page header.
@@ -11,6 +11,24 @@ The **Integrations** tab connects b4 to outside services. **AI Assistant** lets 
 | Field | What it does | Default |
 | --- | --- | --- |
 | **Access token** | The token for ipinfo.io. With it, the **Add to a set** dialog of the [Traffic](../connections.md#adding-addresses-and-networks-to-sets) page and the dashboard offers **Enrich with IPInfo**, which shows the organization, host name and location of an address. b4 requests these details from the router. **Get a token** opens ipinfo.io, where the free tier is enough. | Empty |
+
+## Dynamic DNS {#dynamic-dns}
+
+The card points a DNS name at the router's public IPv4 address and updates the name when the provider changes the address. [Opening the interface by name](./security.md#by-name) shows the setup.
+
+| Field | What it does | Default |
+| --- | --- | --- |
+| **Enable dynamic DNS** | The switch in the card header. | Off |
+| **Service** | The service that holds the name. DuckDNS is the only one. | **DuckDNS** |
+| **Subdomain** | The part of the name before `.duckdns.org`. | Empty |
+| **Token** | The token of the DuckDNS account, shown on its account page. | Empty |
+| **HTTPS certificate** | Gets a Let's Encrypt certificate for the name and renews it. Turning it on accepts the Let's Encrypt terms. The certificate and the name in it are public, and scanners can find the router by them. | Off |
+
+Under the fields, the card shows the name as a link to the web interface, the address it points to and the date the certificate expires. A failed update or certificate request shows its error there.
+
+DuckDNS records the address the router's own requests come from. While they go out through a VPN, the name points to the VPN server.
+
+The certificate needs no restart. With it, `https://` with the name opens without a browser warning, and `https://` with an IP address still shows one. Plain HTTP keeps working on the local network, while a page opened from the internet by the name over HTTP moves to HTTPS. A certificate set under **Settings > System > Web Server** stays in use for every other name, and the port then answers HTTPS only.
 
 ## AI Assistant {#ai-assistant}
 

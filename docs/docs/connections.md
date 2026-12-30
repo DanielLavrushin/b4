@@ -10,7 +10,7 @@ b4 sees only the first packets of each connection, up to the per-connection limi
 
 The page opens in **Aggregated** mode. **Raw feed** in the top right corner shows single packets instead.
 
-![Traffic, Aggregated mode](/img/connections/20261130220001.png)
+![Traffic, Aggregated mode](/img/connections/20261229210001.png)
 
 ## Aggregated
 
@@ -35,9 +35,9 @@ Providers may block TLS 1.2 and TLS 1.3 differently, and a set can be limited to
 
 | Control | Effect |
 | --- | --- |
-| Filter field | Keeps the matching rows, see [Filter](#filter) |
+| Filter field | Keeps the matching rows, see [Filter](#filter). The cross at its end clears the text |
 | **30s**, **1m**, **5m**, **15m**, **All** | Shows the groups with packets within that period. **1m** is the default |
-| **Unmatched only** | Keeps only the groups no set matched |
+| **Matched and unmatched** / **Unmatched only** | Shows all groups, the default, or only the groups no set matched |
 | **Domains only** / **All packets** | See [Domains only and all packets](#domains-only-and-all-packets) |
 | Trash can | **Clear Packets**, see [Pausing and clearing](#pausing-and-clearing) |
 

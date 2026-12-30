@@ -1,6 +1,7 @@
 package http
 
 import (
+	"crypto/tls"
 	"embed"
 	"fmt"
 	"io"
@@ -14,11 +15,13 @@ import (
 	"time"
 
 	"github.com/daniellavrushin/b4/config"
+	"github.com/daniellavrushin/b4/ddns"
 	"github.com/daniellavrushin/b4/http/handler"
 	"github.com/daniellavrushin/b4/http/ws"
 	"github.com/daniellavrushin/b4/log"
 	"github.com/daniellavrushin/b4/metrics"
 	"github.com/daniellavrushin/b4/nfq"
+	"github.com/daniellavrushin/b4/utils"
 )
 
 //go:embed ui/dist/*
@@ -68,6 +71,7 @@ func StartServer(cfgPtr *atomic.Pointer[config.Config], pool *nfq.Pool) (*stdhtt
 	httpHandler := logServerErrors(mux)
 	httpHandler = authMiddleware(cfgPtr, httpHandler)
 	httpHandler = cors(cfgPtr, httpHandler)
+	httpHandler = redirectToManagedTLS(ddns.Certificate, httpHandler)
 	httpHandler = telegramWebProxyVhost(httpHandler)
 
 	if authEnabled(cfg) {
@@ -85,17 +89,20 @@ func StartServer(cfgPtr *atomic.Pointer[config.Config], pool *nfq.Pool) (*stdhtt
 
 	mc := metrics.GetMetricsCollector()
 
-	tlsEnabled := cfg.System.WebServer.TLSCert != "" || cfg.System.WebServer.TLSKey != ""
-	if tlsEnabled {
-		if err := cfg.ValidateWebServerTLS(); err != nil {
+	var ownCert *utils.KeyPairFiles
+	if cfg.System.WebServer.TLSCert != "" || cfg.System.WebServer.TLSKey != "" {
+		err := cfg.ValidateWebServerTLS()
+		if err == nil {
+			ownCert, err = utils.LoadKeyPairFiles(cfg.System.WebServer.TLSCert, cfg.System.WebServer.TLSKey)
+		}
+		if err != nil {
 			log.Errorf("Web server TLS is not usable, serving plain HTTP instead: %v", err)
 			mc.Event(metrics.LevelError, metrics.EventWebTLSUnusable, map[string]string{"error": err.Error()}, fmt.Sprintf("Web server TLS is not usable, serving plain HTTP instead: %v", err))
-			tlsEnabled = false
 		}
 	}
 
 	protocol := "http"
-	if tlsEnabled {
+	if ownCert != nil {
 		protocol = "https"
 	}
 	log.Infof("Starting web server on %s://%s", protocol, addr)
@@ -106,6 +113,9 @@ func StartServer(cfgPtr *atomic.Pointer[config.Config], pool *nfq.Pool) (*stdhtt
 		ReadHeaderTimeout: 5 * time.Second,
 		ErrorLog:          stdlog.New(errLogFilter{w: os.Stderr}, "", stdlog.LstdFlags),
 		ConnContext:       authAtAccept(cfgPtr),
+	}
+	if ownCert != nil {
+		srv.TLSConfig = &tls.Config{GetCertificate: webCertificate(ddns.Certificate, ownCert)}
 	}
 
 	ln, err := net.Listen("tcp", addr)
@@ -121,10 +131,10 @@ func StartServer(cfgPtr *atomic.Pointer[config.Config], pool *nfq.Pool) (*stdhtt
 
 	go func() {
 		var err error
-		if tlsEnabled {
-			err = srv.ServeTLS(ln, cfg.System.WebServer.TLSCert, cfg.System.WebServer.TLSKey)
+		if ownCert != nil {
+			err = srv.ServeTLS(ln, "", "")
 		} else {
-			err = srv.Serve(ln)
+			err = srv.Serve(newSniffListener(ln, ddns.Certificate))
 		}
 		webListening.Store(false)
 

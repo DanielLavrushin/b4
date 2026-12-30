@@ -77,7 +77,7 @@ The sub-tab configures the server of the web interface, which also carries the A
 | **Bind Address** | The address to listen on. `0.0.0.0` is every address, IPv4 and IPv6. `127.0.0.1` is the router only. | `0.0.0.0` |
 | **Port** | The port of the web interface. A port that another program or another b4 listener uses is refused on save. | `7000` |
 | **Expose to internet** | Adds a firewall rule that opens the port to any address. Needs a username and a password, see [Access from the internet](./security.md#expose-to-internet). | Off |
-| **TLS Certificate** | The path to the certificate file, `.crt` or `.pem`. With both TLS fields empty, the interface is served over plain HTTP. | Empty |
+| **TLS Certificate** | The path to the certificate file, `.crt` or `.pem`. With both TLS fields empty, the interface is served over plain HTTP, unless [dynamic DNS](./integrations.md#dynamic-dns) has a certificate. | Empty |
 | **TLS Key** | The path to the private key file, `.key` or `.pem`, without a passphrase. Set together with the certificate. | Empty |
 
 ### Authentication {#authentication}
@@ -97,7 +97,7 @@ The sub-tab saves, restores and resets the configuration.
 
 ### Download Backup {#download-backup}
 
-**Download Backup** saves a `.tar.gz` archive of the configuration directory. Besides the configuration, it holds the history of [Discovery](../discovery.md#history) and of the [DPI Detector](../detector.md#history), the [payloads](./payloads.md) and the [banned addresses](../sets/tcp/general.md#banned-addresses). The GeoSite and GeoIP databases, the vendor list of device filtering, the saved sessions of the web interface and the Community Hub author key stay out. The author key moves to another router with its recovery code, see [Integrations](./integrations.md#community-hub).
+**Download Backup** saves a `.tar.gz` archive of the configuration directory. Besides the configuration, it holds the history of [Discovery](../discovery.md#history) and of the [DPI Detector](../detector.md#history), the [payloads](./payloads.md) and the [banned addresses](../sets/tcp/general.md#banned-addresses). The GeoSite and GeoIP databases, the vendor list of device filtering, the saved sessions of the web interface, the certificate of [dynamic DNS](./integrations.md#dynamic-dns) and the Community Hub author key stay out. The author key moves to another router with its recovery code, see [Integrations](./integrations.md#community-hub).
 
 :::warning The archive holds secrets
 The archive holds the configuration as it is, with the password hash, the tokens and the secrets, and the stored AI API keys. The [safe copy](#safe-copy) is the file for sharing.

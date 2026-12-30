@@ -54,6 +54,11 @@ checkout.
 - What contributor PRs most often miss: the Russian side of strings and docs, the second
   changelog, `marks.md` after a rule change, a test that fails without the fix, code comments
   and em-dashes.
+- When the diff changes what the binary does and the review found nothing that blocks it, smoke
+  test the PR's build against its base: through the `b4-smoke-test` skill where it is installed,
+  otherwise with the real binary in a namespace or a lab guest (`/b4-lab`). Do it after reading
+  the code, since it runs the PR. Report the result with the findings and post nothing unless
+  asked.
 - Report findings by severity, each with `file:line`, the failure it causes and the fix, then
   what blocks the merge.
 

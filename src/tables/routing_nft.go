@@ -404,20 +404,20 @@ func (b *routeNftBackend) addMarkRestoreRule(chain string, v6 bool, sourceIface 
 }
 
 func (b *routeNftBackend) addMarkFallbackRule(chain string, v6 bool, setName string, mark uint32, sourceIface string) {
-	sn := setName
-	args := []string{"add", "rule", "inet", routeNftTable, chain}
-	if sourceIface != "" {
-		args = append(args, "iifname", fmt.Sprintf("%q", sourceIface))
-	}
-	args = append(args, "meta", "mark", "&", fmt.Sprintf("0x%x", routeSetMarkMask), "==", "0x0")
+	family := "ip"
 	if v6 {
-		args = append(args, "ip6", "daddr", "@"+sn)
-	} else {
-		args = append(args, "ip", "daddr", "@"+sn)
+		family = "ip6"
 	}
-	args = append(args, "ct", "direction", "original")
-	args = append(args, routeNftSetMarkArgs(mark)...)
-	runLogged("routing: add mark fallback rule "+chain, append([]string{"nft"}, args...)...)
+	for _, sn := range []string{setName, routeNftDynSet(setName)} {
+		args := []string{"add", "rule", "inet", routeNftTable, chain}
+		if sourceIface != "" {
+			args = append(args, "iifname", fmt.Sprintf("%q", sourceIface))
+		}
+		args = append(args, "meta", "mark", "&", fmt.Sprintf("0x%x", routeSetMarkMask), "==", "0x0",
+			family, "daddr", "@"+sn, "ct", "direction", "original")
+		args = append(args, routeNftSetMarkArgs(mark)...)
+		runLogged("routing: add mark fallback rule "+chain, append([]string{"nft"}, args...)...)
+	}
 }
 
 func (b *routeNftBackend) addClaimedBypassRule(chain string, own uint32) {

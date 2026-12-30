@@ -6,7 +6,7 @@ description: How b4 writes a set's own DSCP value, which packets carry it, why a
 
 The fields are described under [DSCP](../sets/routing.md#dscp) on the DNS & Routing tab, and the setup of both routers in [Passing sets to another router](../guides/dscp.md).
 
-A set's own DSCP value is written by the rules of **Set DSCP** under [Settings > Core > Firewall](../settings/core.md#dscp), after the **Set DSCP** value, which it replaces in the packets to the set's addresses, whether **Set DSCP** is on or off. The rules cover forwarded traffic, b4's own connections and the fakes, fragments and segments b4 injects, in IPv4 and IPv6 whatever **Enable IPv4 Support** and **Enable IPv6 Support** say, and keep the two ECN bits. The packets **Set DSCP** leaves alone keep their value: loopback traffic, packets b4 sends toward LAN clients, such as DNS answers and resets, and replies within connections another host opened, such as the web interface's responses. The interface list of **Set DSCP** limits the sets' values too. Where the rules sit is described in [Rules of the Firewall sub-tab](./capture.md#firewall-sub-tab-rules).
+A set's own DSCP value is written by the rules of **Set DSCP** under [Settings > Core > Firewall](../settings/core.md#dscp), whether **Set DSCP** is on or off. In the packets to the set's addresses it replaces the **Set DSCP** value. The rules cover forwarded traffic, b4's own connections and the fakes, fragments and segments b4 injects, in IPv4 and IPv6 whatever **Enable IPv4 Support** and **Enable IPv6 Support** say, and keep the two ECN bits. The packets **Set DSCP** leaves alone keep their value: loopback traffic, packets b4 sends toward LAN clients, such as DNS answers and resets, and replies within connections another host opened, such as the web interface's responses. The interface list of **Set DSCP** limits the sets' values too. Where the rules sit is described in [Rules of the Firewall sub-tab](./capture.md#firewall-sub-tab-rules).
 
 ## Which packets get the value {#dscp-addresses}
 
@@ -49,14 +49,14 @@ In **Network interface** mode the value is written into the packets that leave t
 
 ## Firewall rules and cost {#dscp-firewall}
 
-The sets' rules sit after the **Set DSCP** rule, in its chain `B4_DSCP` with iptables or its table `inet b4_dscp` with nftables, installed while **Set DSCP** is on or an enabled set writes its own value.
+The sets' rules share the chain or table of **Set DSCP**, `B4_DSCP` with iptables or `inet b4_dscp` with nftables, installed while **Set DSCP** is on or an enabled set writes its own value.
 
 | Backend | What the sets add | Needs |
 | --- | --- | --- |
-| iptables | A rule that ends the chain for a packet to none of the sets' addresses, then one rule per value and per set that learns addresses. The ipsets `b4d_u_v4`, `b4d_ul_v4`, `b4d_s<value>_v4`, `b4d_l_<set>_v4` and their `_v6` pairs hold the addresses | `ipset` and the `xt_set` kernel module. Without them b4 logs a warning, and that family gets only the **Set DSCP** value |
+| iptables | In this order: with **Set DSCP** on, its value for a packet to none of the sets' addresses; a `RETURN` for such a packet; for each set that learns addresses, then for each value, a rule that writes the value and a `RETURN` with the same match; with **Set DSCP** on, its value for the packets left. The first match decides. The ipsets `b4d_u_v4`, `b4d_ul_v4`, `b4d_s<value>_v4`, `b4d_l_<set>_v4` and their `_v6` pairs hold the addresses | `ipset` and the `xt_set` kernel module. Without them b4 logs a warning, and that family gets only the **Set DSCP** value |
 | nftables | The maps `s4_<n>` and `s6_<n>`, a chain `v<value>` per value, and the sets `l_<set>_4` and `l_<set>_6` of learned addresses | Nothing beyond **Set DSCP** |
 
-`<set>` is derived from the set's id; [Checking marks on the router](../guides/marks.md#checking-marks-on-the-router) lists them. Every packet the host sends, apart from those left alone at the top of the chain, costs extra lookups: with nftables one in the static map and one per learning set; with iptables up to two in `b4d_u_*` and `b4d_ul_*`, then one per value and per learning set for a packet to a set's address.
+`<set>` is derived from the set's id; [Checking marks on the router](../guides/marks.md#checking-marks-on-the-router) lists them. Every packet the host sends, apart from those left alone at the top of the chain, costs extra lookups: with nftables one in the static map and one per learning set; with iptables up to two in `b4d_u_*` and `b4d_ul_*`, or up to four with **Set DSCP** on, then, for a packet to a set's address, up to two per learning set and per value until the first match.
 
 **System Info** lists a `Per-set DSCP` group under **Firewall** while an enabled set has its own value switched on: a line per set, a line per iptables binary that cannot use ipsets, and the backend.
 

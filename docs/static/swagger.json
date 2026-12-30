@@ -3819,6 +3819,31 @@
                 }
             }
         },
+        "/integration/ddns": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The result of the last dynamic DNS update: off, incomplete (no subdomain or token saved), pending, ok, rejected or failed, with the DNS name, the address the provider recorded and the time of the last accepted update. The token is never included.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Integration"
+                ],
+                "summary": "Dynamic DNS status",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ddns.Status"
+                        }
+                    }
+                }
+            }
+        },
         "/integration/ipinfo": {
             "get": {
                 "security": [
@@ -6450,6 +6475,26 @@
                 }
             }
         },
+        "config.DDNSConfig": {
+            "type": "object",
+            "properties": {
+                "certificate": {
+                    "type": "boolean"
+                },
+                "domain": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
         "config.DNSConfig": {
             "type": "object",
             "properties": {
@@ -7164,6 +7209,9 @@
                         "$ref": "#/definitions/config.MTProtoSecret"
                     }
                 },
+                "server_first": {
+                    "type": "boolean"
+                },
                 "tcp_user_timeout_sec": {
                     "type": "integer"
                 },
@@ -7496,6 +7544,9 @@
                 },
                 "checker": {
                     "$ref": "#/definitions/config.DiscoveryConfig"
+                },
+                "ddns": {
+                    "$ref": "#/definitions/config.DDNSConfig"
                 },
                 "dns": {
                     "$ref": "#/definitions/config.DNSSystemConfig"
@@ -8157,6 +8208,43 @@
                 "params": {
                     "type": "object",
                     "additionalProperties": {}
+                }
+            }
+        },
+        "ddns.CertificateStatus": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "ddns.Status": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "certificate": {
+                    "$ref": "#/definitions/ddns.CertificateStatus"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "host": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
                 }
             }
         },

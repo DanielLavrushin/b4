@@ -337,6 +337,11 @@ Paths under the set editor are relative to one set object in the `sets` array, s
 | Card | Field | Path |
 | --- | --- | --- |
 | IPinfo | **Access token** | `system.api.ipinfo_token` |
+| Dynamic DNS | **Enable dynamic DNS** | `system.ddns.enabled` |
+| Dynamic DNS | **Service** | `system.ddns.provider`: `duckdns` |
+| Dynamic DNS | **Subdomain** | `system.ddns.domain`, without `.duckdns.org` |
+| Dynamic DNS | **Token** | `system.ddns.token` |
+| Dynamic DNS | **HTTPS certificate** | `system.ddns.certificate` |
 | AI Assistant | **Enable AI assistance** | `system.ai.enabled` |
 | AI Assistant | The provider tabs | `system.ai.provider` |
 | AI Assistant | **Model** | `system.ai.model` |
@@ -352,7 +357,7 @@ Paths under the set editor are relative to one set object in the `sets` array, s
 | Community Hub | **Hub mirrors** | `system.hub.urls` |
 | Community Hub | **Hub public key** | `system.hub.public_key` |
 
-The AI API key is not part of this file. b4 keeps it in `ai_secrets.json`. The saved sessions of the web interface are not part of this file either: b4 keeps them in `web_sessions.json`, in the directory of the configuration file.
+The AI API key is not part of this file. b4 keeps it in `ai_secrets.json`. The saved sessions of the web interface are not part of this file either: b4 keeps them in `web_sessions.json`, in the directory of the configuration file. The certificate of dynamic DNS, its key and the Let's Encrypt account key are in the `.ddns` directory next to it.
 
 ### Set editor {#paths-sets}
 

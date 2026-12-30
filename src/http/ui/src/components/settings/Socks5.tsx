@@ -9,6 +9,7 @@ import {
   B4FormGroup,
   B4FormRow,
   B4PlusButton,
+  B4SecretField,
   B4Section,
   B4Switch,
   B4TextField,
@@ -167,11 +168,11 @@ export const Socks5Settings = ({ config, onChange }: Socks5SettingsProps) => {
           helperText={t("settings.Socks5.usernameHelp")}
           autoComplete="new-password"
         />
-        <B4TextField
-          type="password"
+        <B4SecretField
           value={password}
           path="system.socks5.password"
-          onChange={(e) => onChange("system.socks5.password", e.target.value)}
+          onChange={(value) => onChange("system.socks5.password", value)}
+          copyable={false}
           disabled={!enabled}
           autoComplete="new-password"
         />

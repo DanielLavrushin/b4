@@ -36,6 +36,7 @@ A login token stays valid while it is used at least once every 24 hours, or ever
 | `GET /api/config/download` | The configuration as it is, as **Download as is** under **Settings > System > Backup** saves it |
 | `GET /api/config/download?safe=true` | The safe copy, as **Download safe copy** saves it |
 | `GET /api/system/addresses` | The ports the **Expose to internet** switches opened, their firewall chains and errors, and the [reason](#exposure-reasons) a switch that is on opened nothing |
+| `GET /api/integration/ddns` | The state of [dynamic DNS](../settings/integrations.md#dynamic-dns) and of its certificate, as the card shows them |
 | `POST /api/sets/preview` | The packets b4 would send with the set in the request, for the drawing on the [Strategy](../sets/strategy.md) tab. The set does not have to be saved, and nothing is sent |
 | `GET /api/watchdog/status` | The watchdog's state for every watched set and domain, with the [reason codes](#watchdog-reason-codes) |
 | `POST /api/discovery/start` | Starts a Discovery run. A run for a set that routes its traffic is refused with `400` and the code `routed_set`, and any run while b4 is still applying its DSCP rules with `409` and the code `dscp_rules_pending`. Under the [TUN engine](../discovery.md#tun), `409` also comes with `tun_carrier_unavailable` while the engine cannot carry the probes, `ipv6_unsupported_tun` for a run that asks for IPv6, and `dscp_unsupported_tun` for a set with its own DSCP value |
@@ -251,6 +252,7 @@ Tool output may be forwarded to a third-party model, so b4 removes these values 
 - the SOCKS5 username and password;
 - the names and values of the MTProto secrets;
 - the IPinfo token;
+- the dynamic DNS token;
 - the reference to the stored AI API key;
 - the username and password of a set's upstream proxy;
 - the path of the web server's TLS key.

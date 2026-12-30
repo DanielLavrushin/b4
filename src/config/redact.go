@@ -39,6 +39,8 @@ var placeholderPaths = map[string]bool{
 	"system.mtproto.web_proxy.tls_cert":       true,
 	"system.mtproto.web_proxy.tls_key":        true,
 	"system.api.ipinfo_token":                 true,
+	"system.ddns.domain":                      true,
+	"system.ddns.token":                       true,
 	"system.ai.api_key_ref":                   true,
 	"system.ai.endpoint":                      true,
 	"system.geo.sitedat_url":                  true,
@@ -94,6 +96,7 @@ func (c *Config) RedactCredentials() {
 	}
 
 	c.System.API.IPInfoToken = maskValue(c.System.API.IPInfoToken)
+	c.System.DDNS.Token = maskValue(c.System.DDNS.Token)
 	c.System.AI.APIKeyRef = maskValue(c.System.AI.APIKeyRef)
 
 	for _, set := range c.Sets {
@@ -127,6 +130,7 @@ func (c *Config) RedactForSharing() {
 	mt.CFProxyURL = maskCustomValue(mt.CFProxyURL, TGCFProxyURL)
 	mt.DCFallbackURL = maskCustomValue(mt.DCFallbackURL, TGDCFallbackURL)
 
+	c.System.DDNS.Domain = maskValue(c.System.DDNS.Domain)
 	c.System.AI.Endpoint = maskURL(c.System.AI.Endpoint)
 	c.System.Geo.GeoSiteURL = GeoURLLabel(c.System.Geo.GeoSiteURL)
 	c.System.Geo.GeoIpURL = GeoURLLabel(c.System.Geo.GeoIpURL)

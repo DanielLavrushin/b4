@@ -11,16 +11,21 @@ All notable changes to b4 are recorded in this file.
 - **SNI Label Split**, a split point of **Combo**, cuts the site name inside every part between the dots except the last: `yout|ubei.googl|eapis.com`. The preset **Combo, name in pieces** uses it, and **Discovery** tries it.
 - The **Domain** field for a generated fake payload suggests site names, in a set and under **Settings, Payloads**.
 - **Server speaks first**, under **Advanced** on the **MTProto Proxy** card, starts the proxy's answer before Telegram has finished its request, for networks where the proxy goes silent after the first few connections. ([#835](https://github.com/DanielLavrushin/b4/issues/835); idea from [mtdd](https://github.com/ugDeDe/mtdd), [MTPROTO_FIX_By_MEKO](https://github.com/Mekotofeuka/MTPROTO_FIX_By_MEKO))
+- A cross at the end of the filter field on **Traffic** and **Logs**, and of the search field on **Sets**, clears the typed text.
+- An eye button shows the typed password when signing in, in the settings of the **Web Server** and the **SOCKS5 Proxy**, in a set's **Upstream SOCKS5 proxy** mode, and for the API key of the **AI Assistant**.
+- **Dynamic DNS**, under **Settings, Integrations**, points a DuckDNS name at the router's public IPv4 address and follows the address when it changes. Its **HTTPS certificate** switch gets a Let's Encrypt certificate for the name and renews it.
 - **Language**, under **Settings, System**, offers Turkish (Türkçe) for the web interface.
 
 ### Changed
 
 - When a domain in one set and a `regexp:` entry in another match the same site, the set higher in the list handles it, instead of always the set with the domain. A set with **Match any domain** on gets only the sites that no other set takes.
 - A domain that a set with a **Port Filter** gets from **Discovery**, the **DPI Detector**, a community set, an imported command line, the browser extension or **MCP** stays in the other sets that handle it on other ports.
+- A renewed **TLS Certificate** of the web server or of the Telegram WEB proxy's relay port is picked up without a restart.
 - When a zapret or byedpi command line is imported, profiles that share a host list but handle different TCP ports all become enabled sets, not only the first one, and a UDP profile with the same list as a TCP one becomes part of its set.
 
 ### Fixed
 
+- On MikroTik RouterOS with `iptables-legacy`, **Set DSCP** replaced the sets' own DSCP values, and where sets overlapped, the wrong set's value was written. ([#843](https://github.com/DanielLavrushin/b4/pull/843), thanks [@ducnt3](https://github.com/ducnt3); [#766](https://github.com/DanielLavrushin/b4/issues/766))
 - Connections to the router's public address on a forwarded port hung, from the home network or from the internet, when a set in **Network interface** mode covered that address, for example with **Match any IP address** on: the set sent them into its interface.
 - When **Skip IPTables/NFTables Setup** was turned on while b4 was running, the firewall rules b4 had already added stayed on the router after b4 was stopped or removed. ([#834](https://github.com/DanielLavrushin/b4/pull/834), thanks [@jzps333](https://github.com/jzps333); [#763](https://github.com/DanielLavrushin/b4/issues/763))
 - In a set with the **Combo** method, connections opened with a delay, or hung with a raised **TCP Connection Packets Limit**, when the **Overlap Length** made the first piece of the ClientHello larger than the link's MTU. ([#830](https://github.com/DanielLavrushin/b4/pull/830), thanks [@fazal-bhinder](https://github.com/fazal-bhinder); [#827](https://github.com/DanielLavrushin/b4/issues/827))
@@ -29,6 +34,8 @@ All notable changes to b4 are recorded in this file.
 - After a community set or group was applied, the **Other sets affected** window could offer to disable a set still in use: one with **Use collected IPs** or **Reuse WSSIZE connection** on, the **Telegram set**, the proxy set of the **AI Assistant**, or the escalation backup of a set in the group.
 - In the **Other sets affected** window, **Replace** could put the community set below another set with the same geosite category, which then handled that category instead of it.
 - After a byedpi command line was imported, **Escalation** never reached a fallback group that repeated the host list of an earlier group or followed two groups with the same strategy.
+- After a device's IPv4 address changed, or when it had two at once, b4 could fail to recognise it, so a set that selects it under source devices skipped it and one that excludes it applied to it. ([#837](https://github.com/DanielLavrushin/b4/pull/837), thanks [@DaniilPak](https://github.com/DaniilPak))
+- In a new browser, in a private window or at another address of the router, the web interface was in English until **Settings** was opened, even with another **Language** saved.
 
 ## [1.96.0] - 2026-12-22
 

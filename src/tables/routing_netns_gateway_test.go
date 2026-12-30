@@ -551,21 +551,29 @@ func TestNetnsFallbackMarkRuleMatchesTheOriginalDirectionOnly(t *testing.T) {
 		for _, id := range []string{"netns-gateway-fallback-gw", "netns-gateway-fallback-plain"} {
 			st := netnsGatewayState(t, id)
 			zero, direction := "-m mark --mark 0x0/0x27fff", "-m conntrack --ctdir ORIGINAL"
+			addresses := []string{"--match-set " + st.setV4 + " "}
 			if engine == backendNFTables {
 				zero, direction = "meta mark & 0x00027fff == 0x00000000", "ct direction original"
+				addresses = []string{"@" + st.setV4 + " ", "@" + routeNftDynSet(st.setV4) + " "}
 			}
-			found := 0
+			found := make([]int, len(addresses))
 			for _, rule := range netnsGatewayRules(t, engine, st.chainPre, false) {
 				if !strings.Contains(rule, zero) || !strings.Contains(rule, st.setV4) {
 					continue
 				}
-				found++
+				for i, a := range addresses {
+					if strings.Contains(rule, a) {
+						found[i]++
+					}
+				}
 				if !strings.Contains(rule, direction) {
 					t.Errorf("the fallback mark rule of %s marks replies too, which sends them back out the egress: %q", id, rule)
 				}
 			}
-			if found != 1 {
-				t.Errorf("want one fallback mark rule in %s while the connection mark is not kept, found %d", st.chainPre, found)
+			for i, a := range addresses {
+				if found[i] != 1 {
+					t.Errorf("want one fallback mark rule for %q in %s while the connection mark is not kept, found %d", a, st.chainPre, found[i])
+				}
 			}
 		}
 	})

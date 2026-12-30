@@ -409,6 +409,7 @@ export interface SystemConfig {
   ip_health?: IPHealthConfig;
   update?: UpdateConfig;
   hub?: HubConfig;
+  ddns?: DdnsConfig;
   timezone: string;
   memory_limit?: string;
   pprof?: boolean;
@@ -416,6 +417,14 @@ export interface SystemConfig {
 
 export interface UpdateConfig {
   mirrors?: string[];
+}
+
+export interface DdnsConfig {
+  enabled: boolean;
+  provider: string;
+  domain: string;
+  token: string;
+  certificate: boolean;
 }
 
 export interface HubConfig {

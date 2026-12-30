@@ -309,6 +309,10 @@ var DefaultConfig = Config{
 			IPInfoToken: "",
 		},
 
+		DDNS: DDNSConfig{
+			Provider: DDNSProviderDuckDNS,
+		},
+
 		AI: AIConfig{
 			Enabled:     false,
 			Provider:    "",

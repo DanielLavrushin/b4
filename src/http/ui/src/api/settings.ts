@@ -1,6 +1,7 @@
 import { apiGet, apiPost, apiPut, apiFetch, apiUpload } from "./apiClient";
 import { B4Config, SetTemplate } from "@models/config";
 import {
+  DdnsStatus,
   GeoFileInfo,
   GeodatDownloadResult,
   GeodatFileType,
@@ -57,4 +58,8 @@ export const systemApi = {
     apiGet<SystemAddresses>(
       probePublic ? "/api/system/addresses?public=1" : "/api/system/addresses",
     ),
+};
+
+export const ddnsApi = {
+  status: () => apiGet<DdnsStatus>("/api/integration/ddns"),
 };

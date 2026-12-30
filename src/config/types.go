@@ -599,6 +599,7 @@ type SystemConfig struct {
 	IPHealth    IPHealthConfig      `json:"ip_health"`
 	Update      UpdateConfig        `json:"update"`
 	Hub         HubConfig           `json:"hub"`
+	DDNS        DDNSConfig          `json:"ddns"`
 	Timezone    string              `json:"timezone"`
 	MemoryLimit string              `json:"memory_limit,omitempty"`
 	Pprof       bool                `json:"pprof,omitempty"`
@@ -612,6 +613,20 @@ type HubConfig struct {
 	Enabled   bool     `json:"enabled"`
 	URLs      []string `json:"urls,omitempty"`
 	PublicKey string   `json:"public_key,omitempty"`
+}
+
+const DDNSProviderDuckDNS = "duckdns"
+
+type DDNSConfig struct {
+	Enabled     bool   `json:"enabled"`
+	Provider    string `json:"provider"`
+	Domain      string `json:"domain"`
+	Token       string `json:"token"`
+	Certificate bool   `json:"certificate"`
+}
+
+func (d DDNSConfig) Host() string {
+	return d.Domain + duckDNSSuffix
 }
 
 type MCPConfig struct {

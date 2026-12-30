@@ -15,7 +15,7 @@ description: Вкладки страницы настроек, сохранен�
 | [Geodat настройки](./geodata.md) | Базы GeoSite и GeoIP: источники, скачивание и обновление |
 | [Дискавери](./discovery.md) | Дискавери и мониторинг |
 | [Telegram](./mtproto.md) | Telegram через WebSocket, MTProto-прокси и WEB-прокси |
-| [Интеграции](./integrations.md) | Токен IPinfo, AI-помощник, MCP-сервер и хаб сообщества |
+| [Интеграции](./integrations.md) | Токен IPinfo, динамический DNS, AI-помощник, MCP-сервер и хаб сообщества |
 | [Payloads](./payloads.md) | Payload для фейковых пакетов |
 
 Вход по паролю, HTTPS и переключатели **Доступ из интернета** разобраны в разделе [Защита веб-интерфейса](./security.md).

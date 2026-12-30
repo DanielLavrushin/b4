@@ -36,6 +36,7 @@ import { ApiError } from "@api/apiClient";
 import { useSnackbar } from "@context/SnackbarProvider";
 import { useAiStatus } from "@context/AiStatusProvider";
 import { colors } from "@design";
+import { DdnsCard } from "./Ddns";
 import { HubCard } from "./Hub";
 import { AiUpstreamSet } from "./AiUpstreamSet";
 
@@ -74,6 +75,7 @@ const MODEL_PLACEHOLDERS: Record<string, string> = {
 export const ApiSettings = ({ config, onChange }: ApiSettingsProps) => (
   <Stack spacing={2}>
     <IPInfoCard config={config} onChange={onChange} />
+    <DdnsCard config={config} onChange={onChange} />
     <AICard config={config} onChange={onChange} />
     <MCPCard config={config} onChange={onChange} />
     <HubCard config={config} onChange={onChange} />
@@ -510,11 +512,11 @@ const AICard = ({ config, onChange }: ApiSettingsProps) => {
             <Typography variant="body2" sx={{ color: colors.text.secondary }}>
               {t("settings.Ai.keyDialogHelp", { ref: keyRef })}
             </Typography>
-            <B4TextField
+            <B4SecretField
               label={t("settings.Ai.keyField")}
-              type="password"
               value={pendingKey}
-              onChange={(e) => setPendingKey(e.target.value)}
+              onChange={setPendingKey}
+              copyable={false}
               placeholder={
                 provider === "openai"
                   ? "sk-..."

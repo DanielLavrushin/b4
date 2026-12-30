@@ -25,7 +25,11 @@ const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({
   children,
-}: Readonly<{ children: React.ReactNode }>) {
+  onLanguage,
+}: Readonly<{
+  children: React.ReactNode;
+  onLanguage: (language: string) => void;
+}>) {
   const [token, setToken] = useState<string | null>(() =>
     localStorage.getItem(TOKEN_KEY),
   );
@@ -48,7 +52,9 @@ export function AuthProvider({
         const data = (await r.json()) as {
           auth_required?: boolean;
           authenticated?: boolean;
+          language?: string;
         };
+        if (data.language) onLanguage(data.language);
 
         if (data.auth_required) {
           setAuthRequired(true);
@@ -73,7 +79,7 @@ export function AuthProvider({
     };
 
     void checkAuth();
-  }, []);
+  }, [onLanguage]);
 
   const login = useCallback(
     async (username: string, password: string): Promise<string | null> => {
