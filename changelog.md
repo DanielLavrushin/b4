@@ -39,6 +39,7 @@ All notable changes to b4 are recorded in this file.
 - After a byedpi command line was imported, **Escalation** never reached a fallback group that repeated the host list of an earlier group or followed two groups with the same strategy.
 - After a device's IPv4 address changed, or when it had two at once, b4 could fail to recognise it, so a set that selects it under source devices skipped it and one that excludes it applied to it. ([#837](https://github.com/DanielLavrushin/b4/pull/837), thanks [@DaniilPak](https://github.com/DaniilPak))
 - In a new browser, in a private window or at another address of the router, the web interface was in English until **Settings** was opened, even with another **Language** saved.
+- **Discovery** could offer and confirm a strategy that opened a site in Chrome but not in programs with a shorter ClientHello, such as some DPI checkers, because it was tested only with a long one. Run **Discovery** again for a set made from such a result. [#839](https://github.com/DanielLavrushin/b4/issues/839)
 
 ## [1.96.0] - 2026-12-22
 

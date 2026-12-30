@@ -121,6 +121,7 @@ type CheckResult struct {
 	FinalHost   string            `json:"final_host,omitempty"`
 	UsedIP      string            `json:"used_ip,omitempty"`
 	Set         *config.SetConfig `json:"set"`
+	dialedIP    string
 	triedIPs    []string
 	loadedIPs   []string
 	lookup      nameLookup
@@ -140,9 +141,10 @@ const (
 )
 
 type DomainInput struct {
-	Domain   string `json:"domain"`
-	CheckURL string `json:"check_url"`
-	plainTLS bool
+	Domain     string `json:"domain"`
+	CheckURL   string `json:"check_url"`
+	plainTLS   bool
+	smallHello bool
 }
 
 type CheckSuite struct {
@@ -259,7 +261,7 @@ func (dr *DomainDiscoveryResult) noteAddresses(result CheckResult) {
 
 func (r *CheckResult) carryAddresses(prev CheckResult) {
 	r.triedIPs = append(append(slices.Clone(prev.triedIPs), prev.UsedIP), r.triedIPs...)
-	r.loadedIPs = slices.Clone(prev.loadedIPs)
+	r.loadedIPs = append(slices.Clone(prev.loadedIPs), r.loadedIPs...)
 	if prev.Status == CheckStatusComplete && prev.UsedIP != "" {
 		r.loadedIPs = append(r.loadedIPs, prev.UsedIP)
 	}

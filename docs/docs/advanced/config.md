@@ -405,7 +405,7 @@ The AI API key is not part of this file. b4 keeps it in `ai_secrets.json`. The s
 | Path | What it does | Default |
 | --- | --- | --- |
 | `system.web_server.mcp.allowed_origins` | Browser origins the [MCP endpoint](./api.md#mcp-server) accepts besides b4's own address. A single `*` accepts any origin | Empty |
-| `system.checker.watchdog.heal_validation_tries` | The number of fetches in a row a strategy has to pass during a heal's search | `3` |
+| `system.checker.watchdog.heal_validation_tries` | The number of tests in a row a strategy has to pass during a heal's search | `3` |
 | `system.checker.watchdog.verify_tries` | The number of tries each address gets in the check after a heal writes a strategy | `2` |
 | `system.checker.discovery_flow_mark`, `system.checker.discovery_injected_mark` | The marks of Discovery's test traffic, see [Packet marks](../guides/marks.md) | The queue mark plus 1 and plus 2 |
 | `queue.tun.route_table` | A fixed routing table for the TUN engine instead of a free one b4 picks, see [Packet marks](../guides/marks.md) | Picked by b4 |

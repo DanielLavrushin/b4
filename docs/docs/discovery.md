@@ -31,7 +31,7 @@ The defaults are the usual choice.
 | **Try the strategies of existing sets** | Tests the strategy of each enabled set without routing once, before the strategies of earlier runs. [Sets for calls](./sets/udp.md#protocol-selection) and sets limited to source devices or source addresses are skipped, and so is a set created from a DNS fix, an alternative address or removing an ECH key, unless a strategy was added to it later. Watchdog searches do not test them. | On |
 | **Try community sets first** | Shown while the [Community Hub](./community/index.md) is on. Tests up to three published sets per site before the built-in strategies. | On |
 | **Try strategies that worked before** | Winners of earlier runs go first. **Forget them** clears that list. | On |
-| **Confirm each strategy** | Fetches in a row a strategy has to pass during the search, 1 to 5. | 1 |
+| **Confirm each strategy** | Tests in a row a strategy has to pass during the search, 1 to 5. | 1 |
 | **TLS version for the probes** | Limits the probes, and the created set, to TLS 1.2 or 1.3. | Auto |
 | **IP version for the probes** | The same for IPv4 and IPv6. Shown while the capture engine handles both. IPv6 is unavailable [under the TUN engine](#tun). | Auto |
 | **Generated or uploaded ClientHello as the fake payload** | TLS payloads from [Settings > Payloads](./settings/payloads.md#using-in-discovery) that the fake packets carry. Discovery tries them before its built-in payloads. The list offers the payloads whose file is present. | None |

@@ -177,7 +177,7 @@ func (ds *DiscoverySuite) confirmPreset(presetName string, stored *config.SetCon
 			wg.Add(1)
 			go func(di DomainInput) {
 				defer wg.Done()
-				if ds.fetchForDomain(di, timeout).Status != CheckStatusComplete {
+				if ds.fetchThrough(presetName, di, timeout).Status != CheckStatusComplete {
 					return
 				}
 				mu.Lock()

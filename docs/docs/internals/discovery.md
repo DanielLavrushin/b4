@@ -15,10 +15,12 @@ A [Discovery](../discovery.md) run applies b4's built-in strategy presets one af
 | **Strategies** | The strategies of existing sets and the remembered winners, then community sets, each group when its option is on, then the 20 built-in opening presets are applied one at a time, and every site is fetched through each. A strategy that several sets share is tested once, and a remembered winner with the same strategy settings as a set is not tested again. |
 | **Tuning** | For every technique family that produced a working preset, its parameters are varied on the site that responded best, and the result is checked against all sites. |
 | **Combining** | When two or more families worked, presets that combine them are tried. |
-| **Confirming** | The winner of every site is rebuilt exactly as it would be saved as a set and fetched three more times. A winner that fails any of those fetches gives way to the next candidate. A DNS answer the DNS phase left undecided is checked last, see [The DNS check](#the-dns-check). |
+| **Confirming** | The winner of every site is rebuilt exactly as it would be saved as a set and tested three more times. A winner that fails any of those tests gives way to the next candidate. A DNS answer the DNS phase left undecided is checked last, see [The DNS check](#the-dns-check). |
 | **Page hosts** | The page of every site whose card offers a confirmed strategy is read through that strategy, and the other hosts the page names are tested without b4 and with it, see [Page hosts](#page-hosts). Watchdog runs skip this phase. |
 
-During the search, a preset has to pass as many fetches in a row as **Confirm each strategy** says. The confirmation phase is separate and always fetches the winner three times. **Stop and confirm** skips the remaining phases and goes straight to the confirmation, so the result is confirmed but not tuned. The page hosts phase still follows.
+During the search, a preset has to pass as many tests in a row as **Confirm each strategy** says. The confirmation phase is separate and always tests the winner three times. **Stop and confirm** skips the remaining phases and goes straight to the confirmation, so the result is confirmed but not tuned. The page hosts phase still follows.
+
+A test of a strategy that changes packets takes two fetches from the same address. The first sends a ClientHello with a post-quantum key, which takes two packets, as in Chrome. The second sends one without that key, which fits into one packet, and is repeated once if it fails. The strategy passes when the page loads with both. A run with **TLS 1.2**, an `http://` page and a result that changes no packets need one fetch.
 
 ### Timings and speeds
 
@@ -69,7 +71,7 @@ A run does not start while the TUN engine is not running or has no uplink addres
 A run for a set tests at most five addresses as one group and ends with one verdict for the set.
 
 - The set's own strategy goes first. Right after the fetch without bypass, every address is fetched through the set's current TCP, fragmentation and fake packet settings, tested alone.
-- Confirmation is joint. While **Stop at the first strategy that works for every address** is on, a strategy that loaded every address is rebuilt as the set would carry it, and each address is fetched three times through it in one configuration. When every fetch passes, the search stops there. After three strategies have failed this confirmation, the run no longer stops early. With the option off, the run completes and then confirms up to three strategies the same way. The first to pass decides the verdict.
+- Confirmation is joint. While **Stop at the first strategy that works for every address** is on, a strategy that loaded every address is rebuilt as the set would carry it, and each address is tested three times through it in one configuration. When every test passes, the search stops there. After three strategies have failed this confirmation, the run no longer stops early. With the option off, the run completes and then confirms up to three strategies the same way. The first to pass decides the verdict.
 - A missing DNS part counts. When the set's strategy loads every address only with a DNS redirect or a pin the set lacks, the verdict is **one strategy covers every address**, so applying it writes that DNS part into the set.
 - The set's DSCP value goes along. The probes of a set with its own [DSCP value](./dscp.md#discovery) carry it, so the router in front of b4 routes them as the set's traffic.
 
@@ -250,13 +252,13 @@ Only the IP versions the running capture engine handles are used: IPv4 alone und
 
 After **Max Retries** failed checks in a row, the set is queued. Heals run one at a time, in order. A set edited while it waits is taken out of the queue and checked again first.
 
-A heal is a run for the set on the addresses the set handles and can use. The DNS check is skipped, the current strategy goes first, each strategy has to pass three fetches in a row, and the search stops at the first strategy confirmed on every address. After 15 minutes the search is stopped and what was found is confirmed. After 20 minutes the run is canceled, and the heal fails.
+A heal is a run for the set on the addresses the set handles and can use. The DNS check is skipped, the current strategy goes first, each strategy has to pass three tests in a row, and the search stops at the first strategy confirmed on every address. After 15 minutes the search is stopped and what was found is confirmed. After 20 minutes the run is canceled, and the heal fails.
 
 Only **one strategy covers every address** is written, by the rules of writing into an existing set from the Discovery page. IP block detection stays as it was, unless the result turns it on. Nothing is written when the set was edited during the heal, or when the set's traffic no longer takes the DSCP path the heal's probes took, see [DSCP rules](./dscp.md#discovery).
 
 After the write, b4 clears the escalations it holds for the set's hosts, waits for **Config Propagation Delay**, and fetches every address the heal ran on, up to two tries each. When all load, the heal is done. Otherwise the set's TCP, UDP, fragmentation, fake packet and DNS settings are put back. The put-back is skipped when the set was edited after the write, so a hand edit is never overwritten. No other set is touched.
 
-The fetches in a row during a heal (3) and the tries per address after a write (2) can be changed only in the [configuration file](../advanced/config.md). The global switch takes effect within 10 seconds, and turning it off cancels a heal in progress. A check or a cooldown already scheduled keeps its time when the timings change.
+The tests in a row during a heal (3) and the tries per address after a write (2) can be changed only in the [configuration file](../advanced/config.md). The global switch takes effect within 10 seconds, and turning it off cancels a heal in progress. A check or a cooldown already scheduled keeps its time when the timings change.
 
 Settings pages and the set editor send the revision they loaded with every save. When a heal has changed the configuration since then, the save is refused with an offer to reload.
 

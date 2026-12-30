@@ -17,7 +17,7 @@ The **Discovery** tab of **Settings** has two cards. **Testing Configuration** h
 | **Discovery Timeout** | Time limit for one fetch of a site. A higher value helps on a slow or unstable connection. | 5 sec |
 | **Config Propagation Delay** | Pause after Discovery switches to the next strategy, before it fetches through it. A higher value helps on a slow router. The watchdog waits the same time after a heal, before it checks the set again. | 1500 ms |
 
-How many fetches in a row a strategy has to pass is chosen for each run with **Confirm each strategy** in the Discovery [options](../discovery.md#options).
+How many tests in a row a strategy has to pass is chosen for each run with **Confirm each strategy** in the Discovery [options](../discovery.md#options).
 
 ### Trusted DNS server
 

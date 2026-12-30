@@ -154,13 +154,13 @@ func (ds *DiscoverySuite) withECHCoverNames(domains []string) []string {
 	return out
 }
 
-func (ds *DiscoverySuite) echDialTLS(dial func(context.Context, string, string) (net.Conn, error)) func(context.Context, string, string) (net.Conn, error) {
+func (ds *DiscoverySuite) echDialTLS(dial func(context.Context, string, string) (net.Conn, error), base *tls.Config) func(context.Context, string, string) (net.Conn, error) {
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
 		host, _, err := net.SplitHostPort(addr)
 		if err != nil {
 			host = addr
 		}
-		plain := ds.tlsConfig()
+		plain := base.Clone()
 		plain.ServerName = host
 		key, ok := ds.echFor(host)
 		if !ok {

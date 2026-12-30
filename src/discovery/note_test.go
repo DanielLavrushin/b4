@@ -84,11 +84,14 @@ func TestAFetchReportsTheAddressesItFellBackFrom(t *testing.T) {
 }
 
 func TestAnAddressThatLoadedOnAnEarlierTryStaysLoaded(t *testing.T) {
-	for _, multi := range []bool{false, true} {
+	for _, tc := range []struct {
+		multi bool
+		loads int32
+	}{{false, 1}, {true, 1}, {false, 2}, {true, 2}} {
 		ds := presetRunSuite(t, 2, "flaky.example")
 		var served atomic.Int32
 		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			if served.Add(1) > 1 {
+			if served.Add(1) > tc.loads {
 				w.WriteHeader(http.StatusBadGateway)
 				return
 			}
@@ -101,23 +104,23 @@ func TestAnAddressThatLoadedOnAnEarlierTryStaysLoaded(t *testing.T) {
 		ds.dnsResults["flaky.example"] = &DNSDiscoveryResult{ExpectedIPs: []string{"127.0.0.1"}}
 
 		preset := ConfigPreset{Name: "flaky-strategy"}
-		if multi {
+		if tc.multi {
 			results := ds.testPresetAllDomains(preset)
 			if results["flaky.example"].Status != CheckStatusFailed {
-				t.Fatalf("rig: the second try must fail, got %+v", results["flaky.example"])
+				t.Fatalf("rig: a later fetch must fail, got %+v", results["flaky.example"])
 			}
 			ds.recordResultsMulti(preset, results)
 		} else {
 			result := ds.testPresetInternal(preset)
 			if result.Status != CheckStatusFailed {
-				t.Fatalf("rig: the second try must fail, got %+v", result)
+				t.Fatalf("rig: a later fetch must fail, got %+v", result)
 			}
 			ds.recordResult(preset, result)
 		}
 
 		got := ds.domainResults["flaky.example"].Addresses
 		if want := []ProbeAddress{{IP: "127.0.0.1", Loaded: true}}; !reflect.DeepEqual(got, want) {
-			t.Errorf("multi=%v: the first try loaded the site from 127.0.0.1 before the second failed, got %+v", multi, got)
+			t.Errorf("%+v: the site loaded from 127.0.0.1 before a later fetch failed, got %+v", tc, got)
 		}
 	}
 }

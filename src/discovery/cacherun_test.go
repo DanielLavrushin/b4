@@ -247,7 +247,7 @@ func TestACancelDuringTheLastConfirmationFetchDoesNotDemoteTheWinner(t *testing.
 	var fetches atomic.Int32
 	var cancel sync.Once
 	env := newCacheRun(t, func([]byte) bool {
-		if fetches.Add(1) < confirmTries {
+		if fetches.Add(1) < 2*confirmTries {
 			return true
 		}
 		cancel.Do(func() { close(ds.cancel) })
@@ -266,8 +266,8 @@ func TestACancelDuringTheLastConfirmationFetchDoesNotDemoteTheWinner(t *testing.
 
 	ds.confirmWinners()
 
-	if got := fetches.Load(); got != confirmTries {
-		t.Fatalf("the cancel must land in confirmation fetch %d, the last one, got %d fetches", confirmTries, got)
+	if got := fetches.Load(); got != 2*confirmTries {
+		t.Fatalf("the cancel must land in confirmation fetch %d, the last one, got %d fetches", 2*confirmTries, got)
 	}
 	r := ds.domainResults[cacheRunDomain].Results[winner]
 	if r.Status != CheckStatusComplete || r.Set == nil {

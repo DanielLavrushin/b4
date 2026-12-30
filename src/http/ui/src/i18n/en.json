@@ -4048,7 +4048,7 @@
       "cacheCleared": "Earlier winners forgotten",
       "cacheClearFailed": "Could not forget the earlier winners",
       "validationTries": "Confirm each strategy",
-      "validationTriesHint": "More tries take longer but rule out flukes. The winner is always fetched 3 more times at the end.",
+      "validationTriesHint": "More tries take longer but rule out flukes. The winner is always tested 3 more times at the end.",
       "tries_one": "{{count}} try",
       "tries_other": "{{count}} tries",
       "tlsVersion": "TLS version for the probes",
