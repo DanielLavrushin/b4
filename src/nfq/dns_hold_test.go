@@ -1,6 +1,7 @@
 package nfq
 
 import (
+	"bytes"
 	"context"
 	"net"
 	"sync/atomic"
@@ -10,6 +11,7 @@ import (
 	"github.com/daniellavrushin/b4/config"
 	"github.com/daniellavrushin/b4/dns"
 	"github.com/daniellavrushin/b4/engine"
+	"github.com/daniellavrushin/b4/sock"
 	"github.com/florianl/go-nfqueue"
 )
 
@@ -196,20 +198,84 @@ func TestDNSAnswerIsReleasedWhenTheWorkerStops(t *testing.T) {
 	holdsDone(t, w)
 }
 
-func TestDNSAnswerIsNotHeldWithoutAQueue(t *testing.T) {
-	w, _ := holdWorker(t, false)
-	calls := stubRouteAwait(t, make(chan struct{}))
-
-	vc := &verdictCtx{verdict: engine.VerdictDrop}
-	w.processDnsPacket(vc, answerPacket(), 53, 40000, buildDNSResponse(6, "www.example.com", []net.IP{net.ParseIP("203.0.113.10")}))
-	if vc.verdict != engine.VerdictAccept {
-		t.Fatalf("TUN mode must keep answering in line, got verdict %v", vc.verdict)
-	}
-	if calls.Load() != 1 {
-		t.Fatal("TUN mode must still add the addresses to the set")
-	}
-	if n := len(dnsRouteHoldSlots); n != 0 {
-		t.Fatalf("%d answers are held in TUN mode", n)
+func TestTUNDNSRouteHold(t *testing.T) {
+	for _, mode := range []string{"ordinary", "filtered", "pinned", "timeout", "shutdown", "released", "known"} {
+		t.Run(mode, func(t *testing.T) {
+			w, set := holdWorker(t, false)
+			w.holdStop = make(chan struct{})
+			sent := captureSends(t)
+			gate := make(chan struct{})
+			if mode == "known" {
+				stubRouteAwait(t)
+			} else {
+				stubRouteAwait(t, gate)
+			}
+			if mode == "released" {
+				w.releaseHolds()
+			}
+			if mode == "timeout" {
+				holdLimit(t, 40*time.Millisecond)
+			} else {
+				holdLimit(t, time.Minute)
+			}
+			p := answerPacket()
+			sport, dport := uint16(53), uint16(40000)
+			const name = "www.example.com"
+			const address = "203.0.113.10"
+			payload := buildDNSResponse(6, name, []net.IP{net.ParseIP(address)})
+			switch mode {
+			case "filtered":
+				payload = buildTestMixedResponse(name, dnsTypeA, address, "2001:db8::10")
+			case "pinned":
+				set.DNS.Pins = map[string][]string{name: {address}}
+				payload = dns.BuildQuery(name, 6, dnsTypeA)
+				p = queryPacket()
+				sport, dport = dport, sport
+			}
+			raw := sock.BuildUDPPacketV4(p.src, p.dst, sport, dport, payload)
+			want := bytes.Clone(raw)
+			p, ok := w.parseIPHeaders(raw)
+			if !ok {
+				t.Fatal("invalid test packet")
+			}
+			vc := &verdictCtx{tunEntry: true}
+			start := time.Now()
+			w.processDnsPacket(vc, p, sport, dport, raw[p.ihl+8:])
+			if mode == "known" || mode == "released" {
+				if vc.verdict != engine.VerdictAccept || w.holdsLive.Load() != 0 {
+					t.Fatal("expected immediate accept")
+				}
+				return
+			}
+			if vc.verdict != engine.VerdictDrop || vc.dropsFlow() {
+				t.Fatalf("expected packet-only drop, got %+v", vc)
+			}
+			clear(raw)
+			if mode != "timeout" {
+				sent.none(t, time.Millisecond, "reply sent before route update")
+				if mode == "shutdown" {
+					w.releaseHolds()
+				} else {
+					close(gate)
+				}
+			}
+			got := sent.one(t)
+			holdsDone(t, w)
+			if mode == "timeout" && time.Since(start) < 40*time.Millisecond {
+				t.Fatal("released before deadline")
+			}
+			if mode == "filtered" || mode == "pinned" {
+				ips := dns.ParseResponseIPs(got[28:])
+				if len(ips) != 1 || ips[0].String() != address || !net.IP(got[16:20]).Equal(answerPacket().dst) {
+					t.Fatalf("wrong replacement packet: %x", got)
+				}
+			} else if !bytes.Equal(got, want) {
+				t.Fatal("held packet changed")
+			}
+			if len(sent) != 0 {
+				t.Fatal("duplicate reply")
+			}
+		})
 	}
 }
 
@@ -230,6 +296,11 @@ func TestDNSAnswerIsNotHeldWhenEveryHoldSlotIsTaken(t *testing.T) {
 			<-dnsRouteHoldSlots
 		}
 	})
+	vc := &verdictCtx{tunEntry: true, verdict: engine.VerdictDrop}
+	w.processDnsPacket(vc, answerPacket(), 53, 40000, buildDNSResponse(7, "www.example.com", []net.IP{net.ParseIP("203.0.113.10")}))
+	if vc.verdict != engine.VerdictAccept {
+		t.Fatalf("TUN verdict with full slots: %v", vc.verdict)
+	}
 	q := newFakeQueue()
 
 	w.processDnsPacket(&verdictCtx{id: 12, q: q}, answerPacket(), 53, 40000, buildDNSResponse(7, "www.example.com", []net.IP{net.ParseIP("203.0.113.10")}))
