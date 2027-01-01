@@ -15,11 +15,16 @@ var (
 )
 
 func (w *Worker) holdForRoutes(vc *verdictCtx, waits []<-chan struct{}, domain string, release func()) bool {
+	return w.prepareRouteHold(vc, waits, domain, func() func() { return release })
+}
+
+// prepare runs synchronously after a slot is reserved, before the input buffer is reused.
+func (w *Worker) prepareRouteHold(vc *verdictCtx, waits []<-chan struct{}, domain string, prepare func() func()) bool {
 	if vc != nil && vc.copy != nil {
 		vc.copy.waits = joinWaits(vc.copy.waits, waits)
 		return false
 	}
-	if len(waits) == 0 || vc == nil || vc.q == nil {
+	if len(waits) == 0 || vc == nil || (vc.q == nil && !vc.tunEntry) {
 		return false
 	}
 	w.holdsLive.Add(1)
@@ -33,6 +38,7 @@ func (w *Worker) holdForRoutes(vc *verdictCtx, waits []<-chan struct{}, domain s
 		w.holdsLive.Add(-1)
 		return false
 	}
+	release := prepare()
 	stop := w.holdStopSignal()
 	limit := dnsRouteHoldMax
 	w.wg.Add(1)

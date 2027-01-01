@@ -4,6 +4,10 @@ All notable changes to b4 are recorded in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- In TUN mode, b4 waits briefly for routing set updates before delivering a DNS reply, so the first packet to a newly learned address can use the configured route.
+
 ## [1.97.0] - 2026-12-30
 
 ### Added

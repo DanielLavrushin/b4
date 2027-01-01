@@ -745,7 +745,15 @@ func (w *Worker) processDnsPacket(vc *verdictCtx, pkt *pktInfo, sport uint16, dp
 			if domain != "" {
 				dns.Seen.Record(domain, dns.ParseResponseIPs(payload))
 			}
-			if w.holdForRoutes(vc, routeWaits, domain, func() { vc.accept() }) {
+			if w.prepareRouteHold(vc, routeWaits, domain, func() func() {
+				if !vc.tunEntry {
+					return func() { vc.accept() }
+				}
+				raw := append([]byte(nil), pkt.raw...)
+				client := append(net.IP(nil), clientIP...)
+				vc.drop()
+				return func() { w.sendClientPacket(ipVersion, raw, client) }
+			}) {
 				return 0
 			}
 		}
@@ -881,10 +889,6 @@ func (w *Worker) sendDNSPacket(ipVersion byte, originalDst, clientIP net.IP, cli
 		dnsReplyObserver(resp)
 	}
 	dns.Seen.Record(replyDomain(resp), dns.ParseResponseIPs(resp))
-	sender := dnsAnswerSenderFor(w)
-	if sender == nil {
-		return
-	}
 	var pkt []byte
 	if ipVersion == IPv4 {
 		pkt = sock.BuildUDPPacketV4(originalDst, clientIP, 53, clientPort, resp)
@@ -892,6 +896,14 @@ func (w *Worker) sendDNSPacket(ipVersion byte, originalDst, clientIP net.IP, cli
 		pkt = sock.BuildUDPPacketV6(originalDst, clientIP, 53, clientPort, resp)
 	}
 	if pkt == nil {
+		return
+	}
+	w.sendClientPacket(ipVersion, pkt, clientIP)
+}
+
+func (w *Worker) sendClientPacket(ipVersion byte, pkt []byte, clientIP net.IP) {
+	sender := dnsAnswerSenderFor(w)
+	if sender == nil {
 		return
 	}
 	dnsAnswerSendMu.Lock()
